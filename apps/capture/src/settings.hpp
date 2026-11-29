@@ -3,6 +3,7 @@
 // its default, and a file from a newer version is never overwritten with less.
 #pragma once
 
+#include <array>
 #include "ncap/automation.hpp"
 #include "ncap/hotkeys.hpp"
 #include "ncap/transition.hpp"
@@ -39,6 +40,12 @@ struct Settings {
     int recordKbps = 20000;           // video bitrate for recordings
     unsigned recordTracks = 0x0F;     // bit n-1 = recording track n (1-4 by default)
     bool recordMp4 = true;
+    // Your chat and camera on your own screen while live (0.28): on or off, where (x, y, width, height; 0 = not placed yet),
+    // and how see-through.
+    bool overlayChat = false, overlayCamera = false;
+    std::array<int, 4> overlayChatRect{0, 0, 0, 0}, overlayCameraRect{0, 0, 0, 0};
+    float overlayOpacity = 0.85f;
+    bool mediaKeys = true;             // the keyboard's play/pause, next and previous keys drive the music (0.28)
     bool dndReminder = true;           // remind about Windows' Do not disturb when going live
     int notesSpeed = 2;                // the teleprompter's speed (0-6)
     float notesSize = 32;              // its text size

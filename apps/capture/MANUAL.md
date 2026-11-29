@@ -124,15 +124,22 @@ The full list is in `shared/metadata/apps/capture.json` (features) and the relea
 - Read-only Twitch chat (no sign-in) in designs and in a Chat panel.
 - Now playing.
 - A music folder with auto-duck.
+- Media keys (0.28): your keyboard's or headset's play/pause, next and previous keys play, pause and skip the music in Capture (every music source running: media whose files are all sound) while Capture is open, wherever the focus is. Previous goes back a track, or to the start of this one after 3 seconds. Settings › Hotkeys › Media keys control Capture's music turns it off, so another player gets the keys. Built and cross-compiled; not yet tried on Windows.
 - Music by genre (0.27): a music source whose tracks come in more than one genre has **Genres** in its menu (tick which play, or **Every genre**) and **Add a genre as its own music**, so each scene can carry its own. A track's genre is its mood for the free music, otherwise the folder it's in. With no genre ticked the music is silent.
-- Free music for streams: **Sources › Free music for streams…** downloads 93 tracks made for streaming (about 5 hours) into your NorthRay library (Music › NorthRay free music, in folders by mood: Lo-fi and chill, Calm and ambient, Upbeat, Funk and jazz, Game and retro, Classical, Fantasy and medieval, Cinematic and epic, Mysterious) and adds them as a music source with auto-duck. Choosing it again brings that source up to date (new tracks, each with its genre) rather than adding another.
-  - Every track is free to use on streams and in videos. 30 are CC0 by Holizna: no credit needed. 63 are CC BY 4.0 by Kevin MacLeod (incompetech.com): you must credit him. The classical pieces are his own recordings of public-domain works (Satie, Bach, Pachelbel, Grieg, Saint-Saëns).
+- Free music for streams: **Sources › Free music for streams…** downloads 181 tracks made for streaming (about 10 hours, about 20 in each genre) into your NorthRay library (Music › NorthRay free music, in folders by mood: Lo-fi and chill, Calm and ambient, Upbeat, Funk and jazz, Game and retro, Classical, Fantasy and medieval, Cinematic and epic, Mysterious) and adds them as a music source with auto-duck. Choosing it again brings that source up to date (new tracks, each with its genre) rather than adding another.
+  - Every track is free to use on streams and in videos. 57 are CC0 by Holizna: no credit needed. 124 are CC BY 4.0 by Kevin MacLeod (incompetech.com): you must credit him. The classical pieces are his own recordings of public-domain works (Satie, Bach, Pachelbel, Grieg, Saint-Saëns).
   - Capture writes **NorthRay free music - credits.txt** to the library with every credit, CC BY tracks first. Paste it into your stream's or video's description.
   - In the library, the tags *cc by (credit)* and *no credit needed* tell the two apart.
   - Each file is checked (size and checksum) before it's kept. Choosing the item again only downloads what's missing, so tracks added to the collection later arrive the same way. Capture says how many tracks and megabytes before it starts.
   - Downloaded from NorthRay's website; nothing is sent but the request for the files. The first 30 were downloaded on Windows by the director (29 Nov); the larger collection was checked against the published catalogue, not yet downloaded on Windows.
 - A soundboard with 12 starter sounds made by NorthRay.
 - Animated GPU backgrounds: Aurora sky, pulse and wave, with a design per theme.
+
+**On your screen while live** (0.28, Settings › Streaming)
+- **Chat on my screen** and **Me on my screen**: your chat (drawn like the chat box in your theme, on cards so it reads over anything) and your camera (the first camera in the collection, filling its window) in small always-on-top windows while you stream or record.
+- Only you see them. Clicks go straight through to your game or app, and they're kept out of screen capture (Windows 10 version 2004 or later), so they're never in the stream, even when Capture captures your whole screen. On older Windows, Capture says so: capture a window instead, or turn them off.
+- **Arrange…** shows both at once with a teal frame so you can drag them where you want and size them by the bottom-right corner; **Done** locks them there (remembered). **See-through**: Half, A little, Barely or Solid.
+- Built and cross-compiled; not yet tried on Windows. Worth checking there: that they really are missing from the stream and recordings.
 
 **Writing Studio link** (one way: Studio writes, Capture reads)
 - A Writing card with toggleable parts: book, chapter, word progress, viewpoint, cast (scrolling), sprint timer, celebration, stream words.

@@ -313,6 +313,15 @@ public:
             }
         }
         else if (c == "next") skip_ = 1;
+        else if (c == "previous") skip_ = posSeconds_.load() > 3.0 ? 0 : 3;   // (0.28) the one before, or this one again once it's been going a while
+        else if (c == "toggle") {                                            // play or pause (0.28: the media keys)
+            bool p;
+            {
+                std::lock_guard<std::mutex> l(clockM_);
+                p = paused_;
+            }
+            pause(!p);
+        }
     }
 
     void update(Gpu& gpu) override {
@@ -412,6 +421,10 @@ private:
                 const int r = playFile(order[i], i + 1, order.size());
                 if (r > 0) ++played;
                 if (r == 2) --i;   // restart this one
+                if (r == 3) {   // the one before (from the first: the last)
+                    const std::size_t to = i == 0 ? order.size() - 1 : i - 1;
+                    i = to - 1;   // (wraps to the largest size_t for 0; the loop's ++i brings it back)
+                }
             }
             if (quit_) return;
             if (!played) {
@@ -553,6 +566,7 @@ private:
         while (!(videoDone && soundDone) && !quit_ && skip_ < 0) {
             bool paused = false;
             const double at = std::max<LONGLONG>(0, position(paused)) / 1e7;
+            posSeconds_ = at;
             std::wstring s = name + L" · " + widen(su::clockText(at));
             if (length > 0) s += L" / " + widen(su::clockText(length));
             if (paused) s += L" · paused";
@@ -564,14 +578,17 @@ private:
         skip_ = 1;   // let both threads go
         vt.join();
         at.join();
+        posSeconds_ = 0;
         if (asked == 0) return 2;
+        if (asked == 3) return 3;
         return 1;
     }
 
     std::shared_ptr<audio::Ring> sound_;
     std::thread control_;
     std::atomic<bool> quit_{false};
-    std::atomic<int> skip_{-1};   // -1 playing; 0 restart; 1 next
+    std::atomic<int> skip_{-1};   // -1 playing; 0 restart; 1 next; 3 previous (0.28)
+    std::atomic<double> posSeconds_{0};   // how far into the file it is (for previous)
     std::atomic<double> length_{0};
     std::atomic<bool> immediate_{false};
     bool atStart_ = false;   // (clockM_) open, paused at the very start

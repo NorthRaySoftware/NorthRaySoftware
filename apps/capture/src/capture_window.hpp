@@ -418,6 +418,22 @@ private:
     void addHotkey();
     float drawHotkeySettings(float x, float y0, float colW);
     int hkRegistered_ = 0;
+    bool mediaKeysOn_ = false;
+    // Your chat and camera on your own screen while live (0.28, capture_overlays.cpp).
+    HWND overlays_[2] = {nullptr, nullptr};
+    bool overlayArranging_ = false, overlayCaptureRisk_ = false, overlayNoCamera_ = false;
+    std::string overlayChatKey_;
+    unsigned overlayCamGen_ = 0;
+    void overlaysTick();
+    void makeOverlay(int which);
+    void closeOverlay(int which);
+    void arrangeOverlays(bool on);
+    float drawOverlaySettings(float x, float y, float colW);
+public:
+    void overlayMoved(int which, bool done);   // (from the overlay windows)
+    void overlayFrame(int which);
+private:
+    void mediaKey(int which);   // 0 play/pause, 1 next, 2 previous (0.28)
     std::vector<bool> hkFailed_;
     bool hkListening_ = false;
     int hkEditIndex_ = -1;

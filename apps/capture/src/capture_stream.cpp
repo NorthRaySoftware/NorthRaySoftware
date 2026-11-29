@@ -631,6 +631,7 @@ float CaptureWindow::drawStreamingSettings(float x, float y0, float colW) {
         });
         y += std::max(h, 34.0f) + 12;
     }
+    y += drawOverlaySettings(x, y, colW) + 4;
     y += drawLiveSettings(x, y, colW) + 4;
     y += gfx_.text(L"Every destination uses the encoder chosen under Recording, the canvas size and frame rate, and the Stream mix from the "
                    L"Audio mixer (AAC, 160 kbit/s).",

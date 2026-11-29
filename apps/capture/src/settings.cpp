@@ -75,6 +75,18 @@ bool Settings::load(const std::wstring& path) {
     timelapse = std::clamp(cj::valueOr(j, "timelapse", 0.0), 0.0, 600.0);
     notesSpeed = std::clamp(cj::valueOr(j, "notesSpeed", 2), 0, 6);
     dndReminder = cj::valueOr(j, "dndReminder", true);
+    mediaKeys = cj::valueOr(j, "mediaKeys", true);
+    overlayChat = cj::valueOr(j, "overlayChat", false);
+    overlayCamera = cj::valueOr(j, "overlayCamera", false);
+    overlayOpacity = std::clamp((float)cj::valueOr(j, "overlayOpacity", 0.85), 0.2f, 1.0f);
+    auto rect4 = [&](const char* k, std::array<int, 4>& r) {
+        r = {0, 0, 0, 0};
+        if (auto it = j.find(k); it != j.end() && it->is_array() && it->size() == 4)
+            for (int i = 0; i < 4; ++i)
+                if ((*it)[i].is_number_integer()) r[i] = std::clamp((*it)[i].get<int>(), -20000, 20000);
+    };
+    rect4("overlayChatRect", overlayChatRect);
+    rect4("overlayCameraRect", overlayCameraRect);
     notesSize = std::clamp(cj::valueOr(j, "notesSize", 32.0f), 18.0f, 72.0f);
     recordWhileStreaming = cj::valueOr(j, "recordWhileStreaming", true);
     sceneChapters = cj::valueOr(j, "sceneChapters", true);
@@ -181,7 +193,7 @@ bool Settings::save(const std::wstring& path) const {
                               {"savedLayouts", layouts},    {"sceneCollection", sceneCollection}, {"profile", profile},
                               {"recordingsFolder", narrow(recordingsFolder)}, {"welcomed", welcomed},
                               {"monitorDevice", narrow(monitorDevice)}, {"monitorHeadphones", monitorHeadphones}, {"secondDevice", narrow(secondDevice)}, {"secondBus", secondBus},
-                              {"recordEncoder", narrow(recordEncoder)}, {"recordKbps", recordKbps}, {"recordTracks", recordTracks}, {"recordMp4", recordMp4}, {"timelapse", timelapse}, {"notesSpeed", notesSpeed}, {"dndReminder", dndReminder}, {"notesSize", notesSize}, {"recordWhileStreaming", recordWhileStreaming}, {"sceneChapters", sceneChapters}, {"brbScene", brbScene}, {"goLiveAt", goLiveAt}, {"goLiveStarts", goLiveStarts}, {"goLiveScene", goLiveScene}, {"goLiveDone", goLiveDone}, {"plannedMinutes", plannedMinutes}, {"nextStreamAt", nextStreamAt}, {"preLiveChecklist", preLiveChecklist}, {"checklistItems", checklistItems}, {"streamTheme", streamTheme}, {"ownThemes", ownThemesJson.empty() ? nlohmann::json::object() : nlohmann::json::parse(ownThemesJson, nullptr, false)}, {"themeWorldAccent", themeWorldAccent}, {"themeWorldStrength", themeWorldStrength}, {"themeApplied", themeApplied},
+                              {"recordEncoder", narrow(recordEncoder)}, {"recordKbps", recordKbps}, {"recordTracks", recordTracks}, {"recordMp4", recordMp4}, {"timelapse", timelapse}, {"notesSpeed", notesSpeed}, {"dndReminder", dndReminder}, {"mediaKeys", mediaKeys}, {"overlayChat", overlayChat}, {"overlayCamera", overlayCamera}, {"overlayOpacity", overlayOpacity}, {"overlayChatRect", overlayChatRect}, {"overlayCameraRect", overlayCameraRect}, {"notesSize", notesSize}, {"recordWhileStreaming", recordWhileStreaming}, {"sceneChapters", sceneChapters}, {"brbScene", brbScene}, {"goLiveAt", goLiveAt}, {"goLiveStarts", goLiveStarts}, {"goLiveScene", goLiveScene}, {"goLiveDone", goLiveDone}, {"plannedMinutes", plannedMinutes}, {"nextStreamAt", nextStreamAt}, {"preLiveChecklist", preLiveChecklist}, {"checklistItems", checklistItems}, {"streamTheme", streamTheme}, {"ownThemes", ownThemesJson.empty() ? nlohmann::json::object() : nlohmann::json::parse(ownThemesJson, nullptr, false)}, {"themeWorldAccent", themeWorldAccent}, {"themeWorldStrength", themeWorldStrength}, {"themeApplied", themeApplied},
                               {"writingStudio", {{"spoilerSafe", writing.spoilerSafe}, {"worldColour", writing.worldColour}, {"celebrate", writing.celebrate},
                                                  {"markers", writing.markers}, {"scenes", writing.scenes}, {"sceneFor", writing.sceneFor}, {"hiddenParts", writing.hiddenParts}}}, {"automation", nlohmann::json::parse(automation::toJson(automationRules))}, {"hotkeys", nlohmann::json::parse(hotkeys::toJson(hotkeys))}, {"audioKbps", audioKbps},
                               {"streamDestinations", dests}, {"streamRetryMax", streamRetryMax},

@@ -29,11 +29,18 @@ namespace hk = hotkeys;
 
 namespace {
 constexpr int kHotkeyBase = 0x5000;
+// The keyboard's media keys (0.28): play/pause, next, previous. Registered with Windows like the hotkeys, so they reach
+// Capture whatever has the focus; while they're Capture's, other players don't get them (a switch in Hotkeys).
+constexpr int kMediaKeyBase = 0x5F00;
+const UINT kMediaKeys[] = {VK_MEDIA_PLAY_PAUSE, VK_MEDIA_NEXT_TRACK, VK_MEDIA_PREV_TRACK};
 }
 
 void CaptureWindow::unregisterHotkeys() {
     for (int i = 0; i < hkRegistered_; ++i) UnregisterHotKey(hwnd(), kHotkeyBase + i);
     hkRegistered_ = 0;
+    if (mediaKeysOn_)
+        for (int i = 0; i < 3; ++i) UnregisterHotKey(hwnd(), kMediaKeyBase + i);
+    mediaKeysOn_ = false;
 }
 
 void CaptureWindow::registerHotkeys() {
@@ -47,9 +54,42 @@ void CaptureWindow::registerHotkeys() {
         }
     }
     hkRegistered_ = (int)settings_.hotkeys.size();
+    if (settings_.mediaKeys) {
+        int ok = 0;
+        for (int i = 0; i < 3; ++i) ok += RegisterHotKey(hwnd(), kMediaKeyBase + i, MOD_NOREPEAT, kMediaKeys[i]) ? 1 : 0;
+        if (ok < 3) log::warn("Only " + std::to_string(ok) + " of the 3 media keys could be taken (another program has the rest)");
+        mediaKeysOn_ = true;
+    }
+}
+
+// A media key: to every music source running (media whose files are all sound), the music Capture plays.
+void CaptureWindow::mediaKey(int which) {
+    static const char* kCommands[] = {"toggle", "next", "previous"};
+    int sent = 0;
+    for (auto& src : scenes_.sources()) {
+        if (src.kind != SourceKind::Media) continue;
+        const nlohmann::json s = nlohmann::json::parse(src.settings, nullptr, false);
+        if (!s.is_object() || !s.contains("files") || !s["files"].is_array() || s["files"].empty()) continue;
+        bool sound = true;
+        for (auto& f : s["files"]) {
+            std::string e = f.is_string() ? f.get<std::string>() : std::string();
+            e = e.substr(e.find_last_of('.') == std::string::npos ? e.size() : e.find_last_of('.'));
+            for (auto& c : e) c = (char)std::tolower((unsigned char)c);
+            sound = sound && (e == ".mp3" || e == ".m4a" || e == ".aac" || e == ".wav" || e == ".wma" || e == ".flac" || e == ".ogg");
+        }
+        auto it = live_.find(src.id);
+        if (!sound || it == live_.end() || !it->second.capture) continue;
+        it->second.capture->command(kCommands[which]);
+        ++sent;
+    }
+    if (!sent) flash(L"No music is playing in Capture for the media keys to control.", 4);
 }
 
 bool CaptureWindow::hotkeyMessage(WPARAM id) {
+    if ((int)id >= kMediaKeyBase && (int)id < kMediaKeyBase + 3) {
+        mediaKey((int)id - kMediaKeyBase);
+        return true;
+    }
     const int i = (int)id - kHotkeyBase;
     if (i < 0 || i >= (int)settings_.hotkeys.size()) return false;
     runHotkey(settings_.hotkeys[(std::size_t)i]);
@@ -293,6 +333,19 @@ float CaptureWindow::drawHotkeySettings(float x, float y0, float colW) {
     if (settings_.hotkeys.empty() && !hkListening_) y += gfx_.text(L"No hotkeys yet.", {x, y, colW, 22}, Font::Body, pal_.inkFaint, {Align::Left, false, true}) + 10;
     button("hk:add", {x, y + 2, 200, 32}, L"Add a hotkey…", [this] { addHotkey(); });
     y += 44;
+    // The media keys (0.28).
+    toggle("hk:media", x, y + 1, settings_.mediaKeys, [this] {
+        settings_.mediaKeys = !settings_.mediaKeys;
+        settings_.save(settingsPath_);
+        registerHotkeys();
+        invalidate();
+    });
+    gfx_.text(L"Media keys control Capture's music", {x + 60, y, colW - 60, 22}, Font::Body, pal_.ink, {Align::Left, false, true});
+    y += 24;
+    y += gfx_.text(L"Your keyboard's play/pause, next and previous keys (or your headset's) play, pause and skip the music in Capture while "
+                   L"it's open. Previous goes back a track, or to the start of this one after a few seconds. Turn this off to leave the keys "
+                   L"to another music player.",
+                   {x + 60, y, colW - 60, 80}, Font::Small, pal_.inkMuted) + 14;
     return y - y0;
 }
 

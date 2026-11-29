@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.28.0",
+      "date": "2026-11-29",
+      "notes": [
+        "Your chat and your camera on your own screen while you're live: two switches in Settings › Streaming (On your screen while live). They sit over your game or app so you can read chat and see yourself; clicks go straight through them and they're kept out of screen capture, so viewers never see them. Arrange… lets you move and size them, then Done locks them; choose how see-through they are.",
+        "Your keyboard's (or headset's) play/pause, next and previous keys control Capture's music while it's open. Previous goes back a track, or to the start of this one once it's been playing a few seconds. A switch in Settings › Hotkeys leaves the keys to another player.",
+        "Free music for streams grows to 181 tracks, about 20 in each of the nine genres (about 10 hours). Choose it again to fetch the new ones; what you have isn't downloaded again."
+      ]
+    },
+    {
       "version": "0.27.0",
       "date": "2026-11-29",
       "notes": [

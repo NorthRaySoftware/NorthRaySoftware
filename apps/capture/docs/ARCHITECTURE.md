@@ -2001,3 +2001,33 @@ Also: the catalogue was rebuilt and checked by the parser (see below), and the a
 
 **Tested:** capturecore (the layout checks above; `testGenres`: folders, given genres winning, switched-off genres); cross-compiled. **Not seen on Windows:** the gallery, the pictures, the genre menus.
 
+## 79. 0.28.0: chat and camera on your own screen, media keys, more music (suite 0.201.0, 29 Nov 2026)
+
+**The director's request:** chat and camera on screen while streaming, "not interactable, just visually there, so the streamer can see chat and themselves"; the pause, play and skip buttons for the music; more music for each genre. His answers:
+- while live, each with a switch;
+- moveable, then locked;
+- the keyboard's media keys;
+- about 10 more per genre.
+
+**Overlays** (`src/capture_overlays.cpp`):
+- **The windows:** two `WS_POPUP` windows that are layered, tool windows, topmost and no-activate. Locked, they're also `WS_EX_TRANSPARENT`, so clicks go through. `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)` keeps them out of the Desktop Duplication, Windows Graphics Capture and GDI captures. If it fails (Windows before 10 2004), the settings say viewers could see them.
+- **Drawing:** pixels go out with `UpdateLayeredWindow` (premultiplied, with an overall opacity).
+- **When they show:** `overlaysTick` (every second) shows each one when its switch is on and a stream or recording is running, or while arranging.
+- **Chat:** the theme's chat box Chat element filling the window, on cards, with `chatCount` from the height. It's rendered with `renderDesign` when the messages, size or arranging change, checked every 250 ms.
+- **Camera:** `Engine::setSelfView(source, w, h)`. On the video thread, about 30 times a second, the source is drawn cropped to fill a target, copied to a staging texture and read back as BGRA (`makeSelfView`). It's updated even when the camera isn't in a shown scene. The window polls it every 33 ms and shows only new pictures. Engine frames run only while previewing or live, so while arranging off-air the camera window shows a dark stand-in.
+- **Arrange:** the windows are recreated without `WS_EX_TRANSPARENT`, `WM_NCHITTEST` gives `HTBOTTOMRIGHT` in the corner and `HTCAPTION` elsewhere, and a dashed teal frame is drawn. `WM_EXITSIZEMOVE` saves `overlayChatRect` and `overlayCameraRect`.
+- **Settings:** `overlayChat`, `overlayCamera`, `overlayOpacity`, plus the two rectangles.
+
+**Media keys** (`capture_hotkeys.cpp`):
+- `RegisterHotKey` for `VK_MEDIA_PLAY_PAUSE`, `VK_MEDIA_NEXT_TRACK` and `VK_MEDIA_PREV_TRACK` (ids 0x5F00 to 0x5F02) while `settings.mediaKeys` is on (on by default). A key another program already holds is logged.
+- `mediaKey` sends `toggle`, `next` or `previous` to every running media source whose files are all sound.
+- The media source gained:
+  - `toggle`: pause or play;
+  - `previous`: restarts the file when more than 3 s in, otherwise plays the file before (the last one, from the first). `playFile` returns 3 for this, and `posSeconds_` tracks how far into the file it is.
+
+**Music:** `tracks.json` version 3, with 181 tracks: 57 CC0 by Holizna (eight more OpenGameArt collections, each checked as CC0 and his) and 124 CC BY 4.0 by Kevin MacLeod. Every genre has 20 (Upbeat 21). 589.7 MB, 614 minutes.
+- **Website size:** this takes the Pages site to about 650 MB, within GitHub Pages' 1 GB. The repository's history grows with every batch.
+- **Before the next big batch,** move the music to GitHub Releases or another host: `music.json` could name full URLs per file.
+
+**Tested:** capturecore and ctest; the catalogue parsed with the core parser; cross-compiled. **Not run on Windows:** the overlays (above all, that they're missing from captures), the self view, the media keys.
+

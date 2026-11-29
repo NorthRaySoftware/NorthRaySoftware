@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.201.0",
+      "date": "2026-11-29",
+      "notes": [
+        "Brings NorthRay Capture 0.28.0: your chat and camera on your own screen while live (never in the stream), media keys for the music, and 181 free tracks."
+      ]
+    },
+    {
       "version": "0.200.0",
       "date": "2026-11-29",
       "notes": [

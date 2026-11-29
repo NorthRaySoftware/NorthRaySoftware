@@ -122,6 +122,13 @@ public:
     // One sink per output, by name ("record", "stream"); an empty sink removes it. When this
     // returns after removing one, the video thread is no longer calling it.
     void setFrameSink(const std::string& name, FrameSink sink);
+    // A small picture of one source made on the video thread about 30 times a second while set (0.28: your camera on
+    // your own screen while live). `w`×`h` is filled, cropping the source to that shape; empty `src` stops it.
+    void setSelfView(std::shared_ptr<VideoSource> src, int w, int h);
+    Thumb selfView() const {   // premultiplied BGRA (opaque) in rgba, newest; gen changes with each picture
+        std::lock_guard<std::mutex> l(m_);
+        return selfPic_;
+    }
     Gpu& gpu() { return gpu_; }   // for the UI thread's device-independent questions only
 
 private:
@@ -158,6 +165,16 @@ private:
     std::atomic<ULONGLONG> thumbsWanted_{0};
     ULONGLONG lastThumbs_ = 0;
     std::map<Id, Thumb> thumbs_;
+    // The self view (0.28).
+    void makeSelfView(std::set<VideoSource*>& done);
+    std::shared_ptr<VideoSource> selfSrc_;   // under m_
+    int selfW_ = 0, selfH_ = 0;              // under m_
+    Thumb selfPic_;                          // under m_
+    Target selfTarget_;
+    ComPtr<ID3D11Texture2D> selfStage_;
+    int selfStageW_ = 0, selfStageH_ = 0;
+    LONGLONG lastSelf_ = 0;
+    unsigned selfGen_ = 0;
     Target thumbTarget_;
     ComPtr<ID3D11Texture2D> thumbStage_;
     unsigned thumbGen_ = 0;

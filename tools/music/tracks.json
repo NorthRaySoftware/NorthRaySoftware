@@ -1,6 +1,6 @@
 {
  "name": "NorthRay free music",
- "version": 2,
+ "version": 3,
  "note": "Every track here is CC0, public domain or CC BY 4.0, checked at its source on 29 Nov 2026. raw: the downloaded original in the cache folder (tools/make-music.py --cache).",
  "tracks": [
   {
@@ -650,6 +650,615 @@
    "title": "Vibing Over Venus",
    "kevin": true,
    "mood": "Funk and jazz"
+  },
+  {
+   "raw": "oga/sad_lofi_1/Sad Lofi 1/05 HoliznaCC0 - Winter Blues.mp3",
+   "title": "Winter Blues",
+   "author": "Holizna",
+   "mood": "Lo-fi and chill",
+   "licence": "CC0",
+   "source": "OpenGameArt: Sad Lo-Fi (Lofi Collection) by Holizna",
+   "sourceUrl": "https://opengameart.org/content/sad-lo-fi-lofi-collectioni"
+  },
+  {
+   "raw": "oga/sad_lofi_1/Sad Lofi 1/04 HoliznaCC0 - Fire Place.mp3",
+   "title": "Fire Place",
+   "author": "Holizna",
+   "mood": "Lo-fi and chill",
+   "licence": "CC0",
+   "source": "OpenGameArt: Sad Lo-Fi (Lofi Collection) by Holizna",
+   "sourceUrl": "https://opengameart.org/content/sad-lo-fi-lofi-collectioni"
+  },
+  {
+   "raw": "oga/sad_lofi_1/Sad Lofi 1/05 HoliznaCC0 - Small Towns Smaller Lives.mp3",
+   "title": "Small Towns Smaller Lives",
+   "author": "Holizna",
+   "mood": "Lo-fi and chill",
+   "licence": "CC0",
+   "source": "OpenGameArt: Sad Lo-Fi (Lofi Collection) by Holizna",
+   "sourceUrl": "https://opengameart.org/content/sad-lo-fi-lofi-collectioni"
+  },
+  {
+   "raw": "oga/chill_beats/Chill Beats/05 HoliznaCC0 - Opinions.mp3",
+   "title": "Opinions",
+   "author": "Holizna",
+   "mood": "Lo-fi and chill",
+   "licence": "CC0",
+   "source": "OpenGameArt: Chill Beats (Collection) by Holizna",
+   "sourceUrl": "https://opengameart.org/content/chill-beats-collection"
+  },
+  {
+   "raw": "oga/happy_lo-fi_lofi_collection/Happy Lo-Fi (Lofi Collection)/21 HoliznaCC0 - Clouds.mp3",
+   "title": "Clouds",
+   "author": "Holizna",
+   "mood": "Upbeat",
+   "licence": "CC0",
+   "source": "OpenGameArt: Happy Lo-Fi (Lofi Collection) by Holizna",
+   "sourceUrl": "https://opengameart.org/content/happy-lo-fi-lofi-collection"
+  },
+  {
+   "raw": "oga/happy_lo-fi_lofi_collection/Happy Lo-Fi (Lofi Collection)/22 HoliznaCC0 - Happy, but a little off.mp3",
+   "title": "Happy, but a little off",
+   "author": "Holizna",
+   "mood": "Upbeat",
+   "licence": "CC0",
+   "source": "OpenGameArt: Happy Lo-Fi (Lofi Collection) by Holizna",
+   "sourceUrl": "https://opengameart.org/content/happy-lo-fi-lofi-collection"
+  },
+  {
+   "raw": "oga/chillout_instrumentals/Chillout Instrumentals/04 HoliznaCC0 - Dancing.mp3",
+   "title": "Dancing",
+   "author": "Holizna",
+   "mood": "Upbeat",
+   "licence": "CC0",
+   "source": "OpenGameArt: Chillout Instrumentals (Collection) by Holizna",
+   "sourceUrl": "https://opengameart.org/content/chillout-instrumentals-collection"
+  },
+  {
+   "raw": "oga/chillout_instrumentals/Chillout Instrumentals/02 HoliznaCC0 - Day Jobs.mp3",
+   "title": "Day Jobs",
+   "author": "Holizna",
+   "mood": "Upbeat",
+   "licence": "CC0",
+   "source": "OpenGameArt: Chillout Instrumentals (Collection) by Holizna",
+   "sourceUrl": "https://opengameart.org/content/chillout-instrumentals-collection"
+  },
+  {
+   "raw": "oga/happy_chiptunes/Happy Chiptunes/06 HoliznaCC0 - Sunny Afternoon.mp3",
+   "title": "Sunny Afternoon",
+   "author": "Holizna",
+   "mood": "Game and retro",
+   "licence": "CC0",
+   "source": "OpenGameArt: Happy Chiptunes (Collection) by Holizna",
+   "sourceUrl": "https://opengameart.org/content/happy-chiptunes-collection"
+  },
+  {
+   "raw": "oga/happy_chiptunes/Happy Chiptunes/12 HoliznaCC0 - NPC Theme.mp3",
+   "title": "NPC Theme",
+   "author": "Holizna",
+   "mood": "Game and retro",
+   "licence": "CC0",
+   "source": "OpenGameArt: Happy Chiptunes (Collection) by Holizna",
+   "sourceUrl": "https://opengameart.org/content/happy-chiptunes-collection"
+  },
+  {
+   "raw": "oga/chill_chiptunes/Chill Chiptunes/03 HoliznaCC0 - Pixel Party.mp3",
+   "title": "Pixel Party",
+   "author": "Holizna",
+   "mood": "Game and retro",
+   "licence": "CC0",
+   "source": "OpenGameArt: Chill Chiptunes (Collection) by Holizna",
+   "sourceUrl": "https://opengameart.org/content/chill-chiptunes-collection"
+  },
+  {
+   "raw": "oga/chill_chiptunes/Chill Chiptunes/04 HoliznaCC0 - Scroller.mp3",
+   "title": "Scroller",
+   "author": "Holizna",
+   "mood": "Game and retro",
+   "licence": "CC0",
+   "source": "OpenGameArt: Chill Chiptunes (Collection) by Holizna",
+   "sourceUrl": "https://opengameart.org/content/chill-chiptunes-collection"
+  },
+  {
+   "raw": "oga/chill_chiptunes/Chill Chiptunes/01 HoliznaCC0 - Asteroids.mp3",
+   "title": "Asteroids",
+   "author": "Holizna",
+   "mood": "Game and retro",
+   "licence": "CC0",
+   "source": "OpenGameArt: Chill Chiptunes (Collection) by Holizna",
+   "sourceUrl": "https://opengameart.org/content/chill-chiptunes-collection"
+  },
+  {
+   "raw": "oga/chill_chiptunes/Chill Chiptunes/04 HoliznaCC0 - Level 2.mp3",
+   "title": "Level 2",
+   "author": "Holizna",
+   "mood": "Game and retro",
+   "licence": "CC0",
+   "source": "OpenGameArt: Chill Chiptunes (Collection) by Holizna",
+   "sourceUrl": "https://opengameart.org/content/chill-chiptunes-collection"
+  },
+  {
+   "raw": "oga/action_chiptune/Action Chiptune/05 HoliznaCC0 - Space Castle.mp3",
+   "title": "Space Castle",
+   "author": "Holizna",
+   "mood": "Game and retro",
+   "licence": "CC0",
+   "source": "OpenGameArt: Adventure Chiptunes (Collection) by Holizna",
+   "sourceUrl": "https://opengameart.org/content/adventure-chiptunes-collection"
+  },
+  {
+   "raw": "oga/action_chiptune/Action Chiptune/13 HoliznaCC0 - Rising Hero.mp3",
+   "title": "Rising Hero",
+   "author": "Holizna",
+   "mood": "Game and retro",
+   "licence": "CC0",
+   "source": "OpenGameArt: Adventure Chiptunes (Collection) by Holizna",
+   "sourceUrl": "https://opengameart.org/content/adventure-chiptunes-collection"
+  },
+  {
+   "raw": "oga/gamer_beats/Gamer Beats/01 HoliznaCC0 - Final Level.mp3",
+   "title": "Final Level",
+   "author": "Holizna",
+   "mood": "Game and retro",
+   "licence": "CC0",
+   "source": "OpenGameArt: Gamer Beats (Collection) by Holizna",
+   "sourceUrl": "https://opengameart.org/content/gamer-beats-collection"
+  },
+  {
+   "raw": "oga/gamer_beats/Gamer Beats/03 HoliznaCC0 - Legends.mp3",
+   "title": "Legends",
+   "author": "Holizna",
+   "mood": "Game and retro",
+   "licence": "CC0",
+   "source": "OpenGameArt: Gamer Beats (Collection) by Holizna",
+   "sourceUrl": "https://opengameart.org/content/gamer-beats-collection"
+  },
+  {
+   "raw": "oga/haunted_mansion/Haunted Mansion/06 HoliznaCC0 - Floor 1.mp3",
+   "title": "Floor 1",
+   "author": "Holizna",
+   "mood": "Mysterious",
+   "licence": "CC0",
+   "source": "OpenGameArt: Haunted Mansion (Collection) by Holizna",
+   "sourceUrl": "https://opengameart.org/content/haunted-mansion-collection"
+  },
+  {
+   "raw": "oga/haunted_mansion/Haunted Mansion/01 HoliznaCC0 - Floor 2.mp3",
+   "title": "Floor 2",
+   "author": "Holizna",
+   "mood": "Mysterious",
+   "licence": "CC0",
+   "source": "OpenGameArt: Haunted Mansion (Collection) by Holizna",
+   "sourceUrl": "https://opengameart.org/content/haunted-mansion-collection"
+  },
+  {
+   "raw": "oga/haunted_mansion/Haunted Mansion/02 HoliznaCC0 - Floor 3.mp3",
+   "title": "Floor 3",
+   "author": "Holizna",
+   "mood": "Mysterious",
+   "licence": "CC0",
+   "source": "OpenGameArt: Haunted Mansion (Collection) by Holizna",
+   "sourceUrl": "https://opengameart.org/content/haunted-mansion-collection"
+  },
+  {
+   "raw": "oga/caves_zip_0/Caves Zip/05 HoliznaCC0 - Cave 1.mp3",
+   "title": "Cave 1",
+   "author": "Holizna",
+   "mood": "Mysterious",
+   "licence": "CC0",
+   "source": "OpenGameArt: Caves (Collection) by Holizna",
+   "sourceUrl": "https://opengameart.org/content/caves-collection"
+  },
+  {
+   "raw": "oga/caves_zip_0/Caves Zip/01 HoliznaCC0 - Cave 2.mp3",
+   "title": "Cave 2",
+   "author": "Holizna",
+   "mood": "Mysterious",
+   "licence": "CC0",
+   "source": "OpenGameArt: Caves (Collection) by Holizna",
+   "sourceUrl": "https://opengameart.org/content/caves-collection"
+  },
+  {
+   "raw": "oga/caves_zip_0/Caves Zip/02 HoliznaCC0 - Cave 3.mp3",
+   "title": "Cave 3",
+   "author": "Holizna",
+   "mood": "Mysterious",
+   "licence": "CC0",
+   "source": "OpenGameArt: Caves (Collection) by Holizna",
+   "sourceUrl": "https://opengameart.org/content/caves-collection"
+  },
+  {
+   "raw": "oga/scifi/SciFi/05 HoliznaCC0 - Somethings Out There.mp3",
+   "title": "Somethings Out There",
+   "author": "Holizna",
+   "mood": "Mysterious",
+   "licence": "CC0",
+   "source": "OpenGameArt: Sci-Fi (Collection) by Holizna",
+   "sourceUrl": "https://opengameart.org/content/scifi-collection"
+  },
+  {
+   "raw": "oga/scifi/SciFi/04 HoliznaCC0 - An Ocean in Outer Space.mp3",
+   "title": "An Ocean in Outer Space",
+   "author": "Holizna",
+   "mood": "Mysterious",
+   "licence": "CC0",
+   "source": "OpenGameArt: Sci-Fi (Collection) by Holizna",
+   "sourceUrl": "https://opengameart.org/content/scifi-collection"
+  },
+  {
+   "raw": "oga/scifi/SciFi/01 HoliznaCC0 - Sky Fish.mp3",
+   "title": "Sky Fish",
+   "author": "Holizna",
+   "mood": "Mysterious",
+   "licence": "CC0",
+   "source": "OpenGameArt: Sci-Fi (Collection) by Holizna",
+   "sourceUrl": "https://opengameart.org/content/scifi-collection"
+  },
+  {
+   "raw": "raw/kevin_Sheep_May_Safely_Graze___BWV_208.mp3",
+   "title": "Sheep May Safely Graze - BWV 208",
+   "kevin": true,
+   "mood": "Classical"
+  },
+  {
+   "raw": "raw/kevin_Divertimento_K131.mp3",
+   "title": "Divertimento K131",
+   "kevin": true,
+   "mood": "Classical"
+  },
+  {
+   "raw": "raw/kevin_Egmont_Overture_Finale.mp3",
+   "title": "Egmont Overture Finale",
+   "kevin": true,
+   "mood": "Classical"
+  },
+  {
+   "raw": "raw/kevin_Dance_of_the_Sugar_Plum_Fairy.mp3",
+   "title": "Dance of the Sugar Plum Fairy",
+   "kevin": true,
+   "mood": "Classical"
+  },
+  {
+   "raw": "raw/kevin_Habanera.mp3",
+   "title": "Habanera",
+   "kevin": true,
+   "mood": "Classical"
+  },
+  {
+   "raw": "raw/kevin_String_Impromptu_Number_1.mp3",
+   "title": "String Impromptu Number 1",
+   "kevin": true,
+   "mood": "Classical"
+  },
+  {
+   "raw": "raw/kevin_Canon_in_D_for_Two_Harps.mp3",
+   "title": "Canon in D for Two Harps",
+   "kevin": true,
+   "mood": "Classical"
+  },
+  {
+   "raw": "raw/kevin_Waltz__Tschikovsky_Op__40_.mp3",
+   "title": "Waltz (Tschikovsky Op. 40)",
+   "kevin": true,
+   "mood": "Classical"
+  },
+  {
+   "raw": "raw/kevin_The_Entertainer.mp3",
+   "title": "The Entertainer",
+   "kevin": true,
+   "mood": "Classical"
+  },
+  {
+   "raw": "raw/kevin_Maple_Leaf_Rag.mp3",
+   "title": "Maple Leaf Rag",
+   "kevin": true,
+   "mood": "Classical"
+  },
+  {
+   "raw": "raw/kevin_Ascending_the_Vale.mp3",
+   "title": "Ascending the Vale",
+   "kevin": true,
+   "mood": "Calm and ambient"
+  },
+  {
+   "raw": "raw/kevin_Almost_Bliss.mp3",
+   "title": "Almost Bliss",
+   "kevin": true,
+   "mood": "Calm and ambient"
+  },
+  {
+   "raw": "raw/kevin_Late_Night_Radio.mp3",
+   "title": "Late Night Radio",
+   "kevin": true,
+   "mood": "Calm and ambient"
+  },
+  {
+   "raw": "raw/kevin_Mana_Two___Part_1.mp3",
+   "title": "Mana Two - Part 1",
+   "kevin": true,
+   "mood": "Calm and ambient"
+  },
+  {
+   "raw": "raw/kevin_Equatorial_Complex.mp3",
+   "title": "Equatorial Complex",
+   "kevin": true,
+   "mood": "Calm and ambient"
+  },
+  {
+   "raw": "raw/kevin_Floating_Cities.mp3",
+   "title": "Floating Cities",
+   "kevin": true,
+   "mood": "Calm and ambient"
+  },
+  {
+   "raw": "raw/kevin_Lasting_Hope.mp3",
+   "title": "Lasting Hope",
+   "kevin": true,
+   "mood": "Calm and ambient"
+  },
+  {
+   "raw": "raw/kevin_Frozen_Star.mp3",
+   "title": "Frozen Star",
+   "kevin": true,
+   "mood": "Calm and ambient"
+  },
+  {
+   "raw": "raw/kevin_Happy_Bee.mp3",
+   "title": "Happy Bee",
+   "kevin": true,
+   "mood": "Upbeat"
+  },
+  {
+   "raw": "raw/kevin_Fun_in_a_Bottle.mp3",
+   "title": "Fun in a Bottle",
+   "kevin": true,
+   "mood": "Upbeat"
+  },
+  {
+   "raw": "raw/kevin_Life_of_Riley.mp3",
+   "title": "Life of Riley",
+   "kevin": true,
+   "mood": "Upbeat"
+  },
+  {
+   "raw": "raw/kevin_Merry_Go.mp3",
+   "title": "Merry Go",
+   "kevin": true,
+   "mood": "Upbeat"
+  },
+  {
+   "raw": "raw/kevin_Pamgaea.mp3",
+   "title": "Pamgaea",
+   "kevin": true,
+   "mood": "Upbeat"
+  },
+  {
+   "raw": "raw/kevin_Quirky_Dog.mp3",
+   "title": "Quirky Dog",
+   "kevin": true,
+   "mood": "Upbeat"
+  },
+  {
+   "raw": "raw/kevin_Funkorama.mp3",
+   "title": "Funkorama",
+   "kevin": true,
+   "mood": "Funk and jazz"
+  },
+  {
+   "raw": "raw/kevin_Groove_Grove.mp3",
+   "title": "Groove Grove",
+   "kevin": true,
+   "mood": "Funk and jazz"
+  },
+  {
+   "raw": "raw/kevin_Bossa_Antigua.mp3",
+   "title": "Bossa Antigua",
+   "kevin": true,
+   "mood": "Funk and jazz"
+  },
+  {
+   "raw": "raw/kevin_Hep_Cats.mp3",
+   "title": "Hep Cats",
+   "kevin": true,
+   "mood": "Funk and jazz"
+  },
+  {
+   "raw": "raw/kevin_Smooth_Lovin.mp3",
+   "title": "Smooth Lovin",
+   "kevin": true,
+   "mood": "Funk and jazz"
+  },
+  {
+   "raw": "raw/kevin_Space_Jazz.mp3",
+   "title": "Space Jazz",
+   "kevin": true,
+   "mood": "Funk and jazz"
+  },
+  {
+   "raw": "raw/kevin_Off_to_Osaka.mp3",
+   "title": "Off to Osaka",
+   "kevin": true,
+   "mood": "Funk and jazz"
+  },
+  {
+   "raw": "raw/kevin_Funky_Chunk.mp3",
+   "title": "Funky Chunk",
+   "kevin": true,
+   "mood": "Funk and jazz"
+  },
+  {
+   "raw": "raw/kevin_Cool_Vibes.mp3",
+   "title": "Cool Vibes",
+   "kevin": true,
+   "mood": "Funk and jazz"
+  },
+  {
+   "raw": "raw/kevin_Backbay_Lounge.mp3",
+   "title": "Backbay Lounge",
+   "kevin": true,
+   "mood": "Funk and jazz"
+  },
+  {
+   "raw": "raw/kevin_Galway.mp3",
+   "title": "Galway",
+   "kevin": true,
+   "mood": "Fantasy and medieval"
+  },
+  {
+   "raw": "raw/kevin_Minstrel_Guild.mp3",
+   "title": "Minstrel Guild",
+   "kevin": true,
+   "mood": "Fantasy and medieval"
+  },
+  {
+   "raw": "raw/kevin_Danse_Morialta.mp3",
+   "title": "Danse Morialta",
+   "kevin": true,
+   "mood": "Fantasy and medieval"
+  },
+  {
+   "raw": "raw/kevin_Pippin_the_Hunchback.mp3",
+   "title": "Pippin the Hunchback",
+   "kevin": true,
+   "mood": "Fantasy and medieval"
+  },
+  {
+   "raw": "raw/kevin_Sardana.mp3",
+   "title": "Sardana",
+   "kevin": true,
+   "mood": "Fantasy and medieval"
+  },
+  {
+   "raw": "raw/kevin_Skye_Cuillin.mp3",
+   "title": "Skye Cuillin",
+   "kevin": true,
+   "mood": "Fantasy and medieval"
+  },
+  {
+   "raw": "raw/kevin_Enchanted_Valley.mp3",
+   "title": "Enchanted Valley",
+   "kevin": true,
+   "mood": "Fantasy and medieval"
+  },
+  {
+   "raw": "raw/kevin_Moonlight_Hall.mp3",
+   "title": "Moonlight Hall",
+   "kevin": true,
+   "mood": "Fantasy and medieval"
+  },
+  {
+   "raw": "raw/kevin_Lord_of_the_Land.mp3",
+   "title": "Lord of the Land",
+   "kevin": true,
+   "mood": "Fantasy and medieval"
+  },
+  {
+   "raw": "raw/kevin_Frost_Waltz.mp3",
+   "title": "Frost Waltz",
+   "kevin": true,
+   "mood": "Fantasy and medieval"
+  },
+  {
+   "raw": "raw/kevin_Sovereign.mp3",
+   "title": "Sovereign",
+   "kevin": true,
+   "mood": "Cinematic and epic"
+  },
+  {
+   "raw": "raw/kevin_Clash_Defiant.mp3",
+   "title": "Clash Defiant",
+   "kevin": true,
+   "mood": "Cinematic and epic"
+  },
+  {
+   "raw": "raw/kevin_Impact_Prelude.mp3",
+   "title": "Impact Prelude",
+   "kevin": true,
+   "mood": "Cinematic and epic"
+  },
+  {
+   "raw": "raw/kevin_Exhilarate.mp3",
+   "title": "Exhilarate",
+   "kevin": true,
+   "mood": "Cinematic and epic"
+  },
+  {
+   "raw": "raw/kevin_Ossuary_6___Air.mp3",
+   "title": "Ossuary 6 - Air",
+   "kevin": true,
+   "mood": "Cinematic and epic"
+  },
+  {
+   "raw": "raw/kevin_Final_Count.mp3",
+   "title": "Final Count",
+   "kevin": true,
+   "mood": "Cinematic and epic"
+  },
+  {
+   "raw": "raw/kevin_Big_Rock.mp3",
+   "title": "Big Rock",
+   "kevin": true,
+   "mood": "Cinematic and epic"
+  },
+  {
+   "raw": "raw/kevin_The_Descent.mp3",
+   "title": "The Descent",
+   "kevin": true,
+   "mood": "Cinematic and epic"
+  },
+  {
+   "raw": "raw/kevin_Thunder_Dreams.mp3",
+   "title": "Thunder Dreams",
+   "kevin": true,
+   "mood": "Cinematic and epic"
+  },
+  {
+   "raw": "raw/kevin_Crossing_the_Chasm.mp3",
+   "title": "Crossing the Chasm",
+   "kevin": true,
+   "mood": "Cinematic and epic"
+  },
+  {
+   "raw": "raw/kevin_Eternal_Terminal.mp3",
+   "title": "Eternal Terminal",
+   "kevin": true,
+   "mood": "Cinematic and epic"
+  },
+  {
+   "raw": "raw/kevin_Unholy_Knight.mp3",
+   "title": "Unholy Knight",
+   "kevin": true,
+   "mood": "Cinematic and epic"
+  },
+  {
+   "raw": "raw/kevin_Vanishing.mp3",
+   "title": "Vanishing",
+   "kevin": true,
+   "mood": "Mysterious"
+  },
+  {
+   "raw": "raw/kevin_Ghost_Story.mp3",
+   "title": "Ghost Story",
+   "kevin": true,
+   "mood": "Mysterious"
+  },
+  {
+   "raw": "raw/kevin_Echoes_of_Time_v2.mp3",
+   "title": "Echoes of Time v2",
+   "kevin": true,
+   "mood": "Mysterious"
+  },
+  {
+   "raw": "raw/kevin_Darkest_Child.mp3",
+   "title": "Darkest Child",
+   "kevin": true,
+   "mood": "Mysterious"
+  },
+  {
+   "raw": "raw/kevin_Private_Reflection.mp3",
+   "title": "Private Reflection",
+   "kevin": true,
+   "mood": "Mysterious"
   }
  ]
 }

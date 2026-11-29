@@ -4,6 +4,7 @@
 #include <timeapi.h>
 
 #include <algorithm>
+#include <cstring>
 #include <cmath>
 #include <set>
 
@@ -287,6 +288,7 @@ void Engine::frame() {
     }
 
     compose(s);
+    makeSelfView(done);
     // The Sources panel's pictures, while it's shown, every 1.5 s.
     {
         const ULONGLONG t = GetTickCount64();
@@ -387,6 +389,71 @@ void Engine::makeThumbs(const Items& items) {
     }
     std::lock_guard<std::mutex> l(m_);
     thumbs_ = std::move(made);
+}
+
+void Engine::setSelfView(std::shared_ptr<VideoSource> src, int w, int h) {
+    std::lock_guard<std::mutex> l(m_);
+    selfSrc_ = std::move(src);
+    selfW_ = std::clamp(w, 16, 1920);
+    selfH_ = std::clamp(h, 16, 1080);
+    if (!selfSrc_) selfPic_ = Thumb{};
+}
+
+void Engine::makeSelfView(std::set<VideoSource*>& done) {
+    std::shared_ptr<VideoSource> src;
+    int W, H;
+    {
+        std::lock_guard<std::mutex> l(m_);
+        src = selfSrc_, W = selfW_, H = selfH_;
+    }
+    if (!src) return;
+    const LONGLONG t = now();
+    if ((t - lastSelf_) * 30 < frequency()) return;   // about 30 a second
+    lastSelf_ = t;
+    if (done.insert(src.get()).second) src->update(gpu_);   // not in a shown scene: its newest picture all the same
+    ID3D11ShaderResourceView* v = src->view();
+    const float sw = (float)src->width(), sh = (float)src->height();
+    if (!v || sw <= 0 || sh <= 0) return;
+    auto* dev = gpu_.device();
+    auto* ctx = gpu_.context();
+    if (!selfTarget_.ensure(dev, W, H)) return;
+    if (!selfStage_ || selfStageW_ != W || selfStageH_ != H) {
+        selfStage_.Reset();
+        D3D11_TEXTURE2D_DESC d{};
+        d.Width = (UINT)W;
+        d.Height = (UINT)H;
+        d.MipLevels = 1;
+        d.ArraySize = 1;
+        d.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+        d.SampleDesc.Count = 1;
+        d.Usage = D3D11_USAGE_STAGING;
+        d.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+        if (FAILED(dev->CreateTexture2D(&d, nullptr, &selfStage_))) return;
+        selfStageW_ = W, selfStageH_ = H;
+    }
+    // Filling the picture, the source cropped to its shape (centred).
+    const float k = std::max(W / sw, H / sh), cw = W / (sw * k), ch = H / (sh * k);
+    const float u0 = (1 - cw) / 2, v0 = (1 - ch) / 2;
+    gpu_.clear(selfTarget_.rtv.Get(), 0, 0, 0, 1);
+    gpu_.begin(selfTarget_.rtv.Get(), W, H);
+    const Pt corners[4] = {{0, 0}, {(float)W, 0}, {(float)W, (float)H}, {0, (float)H}};
+    const Pt uv[4] = {{u0, v0}, {u0 + cw, v0}, {u0 + cw, v0 + ch}, {u0, v0 + ch}};
+    gpu_.drawTexture(v, corners, uv, 1.0f, true);
+    ctx->CopyResource(selfStage_.Get(), selfTarget_.tex.Get());
+    D3D11_MAPPED_SUBRESOURCE m{};
+    if (FAILED(ctx->Map(selfStage_.Get(), 0, D3D11_MAP_READ, 0, &m))) return;
+    Thumb pic;
+    pic.w = W, pic.h = H, pic.gen = ++selfGen_;
+    pic.rgba.resize((size_t)W * H * 4);
+    for (int row = 0; row < H; ++row) {
+        const std::uint8_t* from = static_cast<const std::uint8_t*>(m.pData) + (size_t)row * m.RowPitch;
+        std::uint8_t* to = pic.rgba.data() + (size_t)row * W * 4;
+        std::memcpy(to, from, (size_t)W * 4);
+        for (int c = 0; c < W; ++c) to[c * 4 + 3] = 255;
+    }
+    ctx->Unmap(selfStage_.Get(), 0);
+    std::lock_guard<std::mutex> l(m_);
+    if (selfSrc_ == src) selfPic_ = std::move(pic);
 }
 
 void Engine::updateSources(const Items& items, std::set<VideoSource*>& done, int depth) {

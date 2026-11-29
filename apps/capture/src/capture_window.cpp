@@ -146,6 +146,8 @@ bool CaptureWindow::create(HINSTANCE inst, int show) {
 }
 
 void CaptureWindow::onDestroy() {
+    overlayArranging_ = false;
+    for (int i = 0; i < 2; ++i) closeOverlay(i);
     saveNotes();
     streamer_.stop();
     recorder_.stop();   // the file is finished properly even when the window closes mid-recording
@@ -936,6 +938,7 @@ void CaptureWindow::onTimer(UINT_PTR id) {
         automationTick();
         writingTick();
         liveTick();
+        overlaysTick();
         if (!audio_.empty()) analyseRouting();
         invalidate();
     } else if (id == kMeterTimer) {
