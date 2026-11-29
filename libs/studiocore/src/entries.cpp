@@ -405,6 +405,7 @@ std::string entryPageText(const Entry& e) {
     if (!e.colour.empty()) j["colour"] = e.colour;
     if (!e.iconStyle.empty()) j["iconStyle"] = e.iconStyle;
     if (!e.headerBlob.empty()) j["header"] = e.headerBlob;
+    if (!e.breakMark.empty()) j["breakMark"] = e.breakMark;
     if (!e.revealed.empty()) {
         json r = json::object();
         for (auto& [k, b] : e.revealed) if (!b.empty()) r[k] = b;
@@ -437,6 +438,7 @@ void readEntryPage(Entry& e, const std::string& text) {
     if (e.colour.size() != 7 || e.colour[0] != '#') e.colour.clear();
     e.iconStyle = j.value("iconStyle", std::string()) == "symbol" ? "symbol" : "";
     e.headerBlob = j.value("header", std::string());
+    e.breakMark = j.value("breakMark", std::string());
     if (auto r = j.find("revealed"); r != j.end() && r->is_object())
         for (auto it = r->begin(); it != r->end(); ++it) if (it->is_string()) e.revealed.emplace_back(it.key(), it->get<std::string>());
     if (auto m = j.find("map"); m != j.end() && m->is_object()) {
@@ -935,6 +937,7 @@ bool Library::mergeEntries(const Id& keepId, const Id& otherId) {
     if (k.colour.empty()) k.colour = other->colour;
     if (k.iconStyle.empty()) k.iconStyle = other->iconStyle;
     if (k.headerBlob.empty()) k.headerBlob = other->headerBlob;
+    if (k.breakMark.empty()) k.breakMark = other->breakMark;
     for (auto& r : other->revealed) if (k.revealedIn(r.first).empty()) k.setRevealedIn(r.first, r.second);
     k.modified = now();
     if (!saveEntry(k)) { rollback(); return false; }

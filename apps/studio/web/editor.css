@@ -196,7 +196,7 @@ article { max-width: var(--page-width, 44rem); margin: 36px auto 120px; backgrou
   padding: 64px 72px 96px; box-shadow: 0 1px 2px rgba(0, 0, 0, .04); animation: page-in .3s ease-out both; }
 @keyframes page-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { article { animation: none; } #scroller { scroll-behavior: auto; } }
-#title { font: 600 calc(var(--text-size, 1.12rem) * 1.43)/1.25 var(--text-font, var(--serif)); text-align: center; margin: 0 0 2.4rem; color: var(--ink); }
+#title { font: 600 calc(var(--text-size, 1.12rem) * 1.43)/1.25 var(--text-font, var(--serif)), var(--symbol-fonts, serif); text-align: center; margin: 0 0 2.4rem; color: var(--ink); }
 #title:empty { display: none; }
 /* The chapter's opening, as the book sets it (0.92): its header picture or ornament, then its date and viewpoint. Display
    only: none of it is in the text. */
@@ -265,7 +265,7 @@ article { max-width: var(--page-width, 44rem); margin: 36px auto 120px; backgrou
 .noheads #ctop.title-over { display: flex; }
 .noheads #ctop.title-over #title { color: var(--ink); }
 
-.ProseMirror { outline: none; font: var(--text-size, 1.12rem)/var(--line, 1.65) var(--text-font, var(--serif)); hyphens: manual; overflow-wrap: break-word; word-break: normal; white-space: pre-wrap; caret-color: var(--accent); }
+.ProseMirror { outline: none; font: var(--text-size, 1.12rem)/var(--line, 1.65) var(--text-font, var(--serif)), var(--symbol-fonts, serif); hyphens: manual; overflow-wrap: break-word; word-break: normal; white-space: pre-wrap; caret-color: var(--accent); }
 .ProseMirror ::selection { background: var(--sel); }
 .ProseMirror p { margin: 0; text-indent: 1.5em; }
 .ProseMirror > p:first-child, .ProseMirror h1 + p, .ProseMirror h2 + p, .ProseMirror h3 + p, .ProseMirror .scene-break + p,
@@ -545,3 +545,9 @@ article { max-width: var(--page-width, 44rem); margin: 36px auto 120px; backgrou
 .ProseMirror .scene-break .sdate .cline { display: block; }
 .ProseMirror .scene-break .sdate .ctime { display: block; font-size: .9em; opacity: .85; }
 .ProseMirror .scene-break .sdate:hover { color: var(--accent); }
+
+/* A scene's name under its break (0.109): the writer's own label, never printed. The viewpoint's mark as a picture. */
+.ProseMirror .scene-break .sname { letter-spacing: normal; font-family: var(--ui-font, inherit); font-size: .8em; color: var(--faint); margin-top: .35em; cursor: pointer; }
+.ProseMirror .scene-break .sname[hidden] { display: none; }
+.ProseMirror .scene-break .sname:hover { color: var(--accent); }
+.ProseMirror .scene-break .smarkpic { height: 1.6em; width: auto; vertical-align: middle; }

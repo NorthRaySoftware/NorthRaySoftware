@@ -22,6 +22,7 @@
 #include "studio/review.hpp"
 #include "miniz.h"
 #include "studio/typeset.hpp"
+#include "glyph/glyph.hpp"
 #include "importutil.hpp"
 #include "sqlite3.h"
 
@@ -6567,7 +6568,146 @@ static void testSceneDates108() {
     fs::remove_all(dir);
 }
 
+// 0.109: viewpoint scene-break marks: a character's symbol or own mark at breaks before their scenes, the break's own
+// viewpoint, off unless the design asks; printed in the book, ebook and Word.
+static void testPovBreaks109() {
+    using namespace studio::typeset;
+    const std::string dir = tempLibrary("povbreaks109");
+    auto lib = openOk(dir);
+    if (!lib) return;
+    const Id book = lib->createBook("Marks", {});
+    const Id ana = lib->createEntry({}, book, "character", "Ana");
+    const Id ben = lib->createEntry({}, book, "character", "Ben");
+    const Id cal = lib->createEntry({}, book, "character", "Cal");
+    {
+        Entry e = *lib->entry(ana); e.symbol = "\xE2\x9C\xA6"; CHECK(lib->updateEntry(e));          // ✦
+        Entry f = *lib->entry(ben); f.symbol = "\xE2\x9D\xA6"; f.breakMark = "~ ~ ~"; CHECK(lib->updateEntry(f));   // own mark wins
+    }
+    CHECK(lib->entry(ben)->breakMark == "~ ~ ~");
+    CHECK(breakMarkOf(*lib->entry(ana))->text == "\xE2\x9C\xA6" && breakMarkOf(*lib->entry(ben))->text == "~ ~ ~" && !breakMarkOf(*lib->entry(cal)));
+    const Id c1 = lib->createNode(book, {}, NodeKind::Chapter, "One");
+    { ManuscriptNode n = *lib->node(c1); n.povId = ana; CHECK(lib->updateNode(n)); }
+    auto para = [](const std::string& t) { return nlohmann::json{{"type", "paragraph"}, {"content", {{{"type", "text"}, {"text", t}}}}}; };
+    nlohmann::json content = nlohmann::json::array({para("First scene."), {{"type", "scene_break"}}, para("Second scene."),
+                                                    {{"type", "scene_break"}, {"attrs", {{"pov", ben}}}}, para("Third scene."),
+                                                    {{"type", "scene_break"}, {"attrs", {{"pov", cal}}}}, para("Fourth scene.")});
+    lib->saveNodeContent(c1, nlohmann::json{{"type", "doc"}, {"content", content}}.dump());
+    CHECK(lib->nodeContent(c1).find(ben) != std::string::npos);   // the sanitiser keeps a break's viewpoint
+    // Scene names (0.109): scene 1's with the book, the others' on their breaks; kept by the sanitiser; listed.
+    {
+        const ManuscriptNode& cn = *lib->node(c1);
+        CHECK(studio::dates::setSceneName(*lib, cn, 1, "  The forge  "));
+        CHECK(studio::dates::setSceneName(*lib, cn, 3, "The market"));
+        CHECK(!studio::dates::setSceneName(*lib, cn, 9, "Nowhere"));
+        const auto sc = studio::dates::scenesOf(*lib, *lib->node(c1));
+        CHECK(sc.size() == 4 && sc[0].name == "The forge" && sc[1].name.empty() && sc[2].name == "The market" && sc[2].pov == ben && !sc[2].sid.empty());
+        CHECK(studio::dates::firstSceneName(*lib, cn) == "The forge");
+        std::string longName(130, 'a');
+        longName += "\xC3\xA9";
+        CHECK(studio::dates::setSceneName(*lib, cn, 2, longName));
+        CHECK(studio::dates::scenesOf(*lib, *lib->node(c1))[1].name.size() == 120);
+        CHECK(studio::dates::setSceneName(*lib, cn, 2, ""));
+        CHECK(studio::dates::scenesOf(*lib, *lib->node(c1))[1].name.empty());
+        CHECK(lib->nodeContent(c1).find(ben) != std::string::npos);   // its viewpoint kept
+    }
+    const Source src = snapshot(*lib, book);
+    CHECK(src.sections.size() == 1 && src.sections[0].breakMarks.size() == 3);
+    if (src.sections[0].breakMarks.size() == 3) {
+        CHECK(src.sections[0].breakMarks[0] && src.sections[0].breakMarks[0]->text == "\xE2\x9C\xA6");   // the chapter's viewpoint
+        CHECK(src.sections[0].breakMarks[1] && src.sections[0].breakMarks[1]->text == "~ ~ ~");          // the break's own
+        CHECK(!src.sections[0].breakMarks[2]);                                                          // no mark: the book's
+    }
+    const Resources res{appFolder("fonts"), appFolder("hyphenation")};
+    Design d = preset("classic").design;
+    d.sceneBreak = "* * *";
+    auto text = [&](const Design& dd) {
+        const auto tb = typesetBook(src, dd, res);
+        std::string o;
+        for (auto& p : tb.pages)
+            for (auto& r : p.runs)
+                for (auto g : r.glyphs) if (auto it = tb.fonts[r.font].toUnicode.find(g); it != tb.fonts[r.font].toUnicode.end()) o += it->second;
+        return o;
+    };
+    {
+        const std::string o = text(d);   // off: the book's mark everywhere
+        CHECK(o.find("~ ~ ~") == std::string::npos);
+    }
+    d.povBreaks = true;
+    CHECK(designFromJson(designToJson(d)).povBreaks);
+    {
+        const auto tb = typesetBook(src, d, res);
+        std::string o;
+        for (auto& p : tb.pages) {
+            std::vector<const GlyphRun*> rs;
+            for (auto& r : p.runs) rs.push_back(&r);
+            std::stable_sort(rs.begin(), rs.end(), [](const GlyphRun* a, const GlyphRun* b) { return a->y < b->y; });
+            for (auto* r : rs)
+                for (auto g : r->glyphs) if (auto it = tb.fonts[r->font].toUnicode.find(g); it != tb.fonts[r->font].toUnicode.end()) o += it->second;
+        }
+        const size_t s2 = o.find("Second"), tilde = o.find("~ ~ ~"), s3 = o.find("Third"), s4 = o.find("Fourth");
+        CHECK(tilde != std::string::npos && s2 < tilde && tilde < s3);
+        CHECK(o.find("* * *") != std::string::npos && o.find("* * *") > s3 && o.find("* * *") < s4);   // Cal: the book's mark
+        // Ana's ✦ is set if a book font has it, else named in the warnings and the book's mark used.
+        const bool star = o.find("\xE2\x9C\xA6") != std::string::npos;
+        bool warned = false;
+        for (auto& w : tb.warnings) if (w.find("Ana") != std::string::npos) warned = true;
+        CHECK(star != warned);
+    }
+    {
+        const auto content2 = studio::ebook::build(src, {}, studio::ebook::styleFrom(d));
+        std::string all;
+        for (auto& ch : content2.chapters) all += ch.html;
+        CHECK(all.find("<p class=\"scenemark\" role=\"separator\" aria-label=\"Scene break\">~ ~ ~</p>") != std::string::npos);
+        CHECK(all.find("scenemark\" role=\"separator\" aria-label=\"Scene break\">\xE2\x9C\xA6") != std::string::npos);
+        CHECK(all.find("<hr class=\"scene\"/>") != std::string::npos);   // Cal's scene
+        studio::ebook::Style off = studio::ebook::styleFrom(d);
+        off.povBreaks = false;
+        std::string plainHtml;
+        for (auto& ch : studio::ebook::build(src, {}, off).chapters) plainHtml += ch.html;
+        CHECK(plainHtml.find("scenemark") == std::string::npos);
+    }
+    {
+        // A symbol drawn in NorthRay Glyph (0.109): published to the shared folder, it prints as Cal's mark.
+        {
+            const fs::path sym = fs::temp_directory_path() / "nr_shared_symbols_109";
+            fs::remove_all(sym);
+            glyph::Set gs;
+            gs.name = "Book Marks";
+            glyph::Glyph star;
+            star.name = "Star";
+            star.code = glyph::nextCode(gs);
+            star.contours.push_back(glyph::star(500, 300, 300, 120, 5));
+            gs.glyphs.push_back(star);
+            CHECK(glyph::publish(gs, sym.string()));
+            setSharedSymbols(glyph::fontFiles(sym.string()), glyph::stamp(sym.string()));
+            Entry c2 = *lib->entry(cal);
+            c2.breakMark = glyph::utf8(star.code);
+            CHECK(lib->updateEntry(c2));
+            const Source s2 = snapshot(*lib, book);
+            const auto tb = typesetBook(s2, d, res);
+            std::string o;
+            for (auto& p : tb.pages) for (auto& r : p.runs) for (auto g : r.glyphs) if (auto it = tb.fonts[r.font].toUnicode.find(g); it != tb.fonts[r.font].toUnicode.end()) o += it->second;
+            CHECK(o.find("\xEE\x80\x80") != std::string::npos);
+            bool named = false;
+            for (auto& f : tb.fonts) if (f.postscriptName.find("BookMarks") != std::string::npos) named = true;
+            CHECK(named);
+            setSharedSymbols({}, {});
+            fs::remove_all(sym);
+        }
+        studio::publish::DocxOptions o2;
+        o2.design = d;
+        o2.resources = res;
+        const auto dx = studio::publish::buildDocx(src, o2);
+        CHECK(dx.ok);
+        const std::string xml = unzipped(dx.bytes, "word/document.xml");
+        const size_t s2 = xml.find("Second scene"), tilde = xml.find("~ ~ ~"), s3 = xml.find("Third scene");
+        CHECK(tilde != std::string::npos && s2 < tilde && tilde < s3);
+    }
+    fs::remove_all(dir);
+}
+
 int main() {
+    testPovBreaks109();
     testSceneDates108();
     testQuotableProse108();
     testTypedDates107();

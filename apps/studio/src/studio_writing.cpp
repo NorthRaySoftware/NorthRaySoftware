@@ -121,6 +121,16 @@ void StudioApp::ensureEditor() {
         // On a scene break (0.108): its scene's own date, in the details card.
         if (!contextBreak_.sid.empty())
             items.push_back({L"Set this scene's date\u2026", [this, b = contextBreak_] { openBreakWhen(b); }});
+        if (!contextBreak_.sid.empty())
+            items.push_back({L"Name this scene\u2026", [this, b = contextBreak_] {
+                pendingBreakName_ = b;   // after the menu has closed
+                SetTimer(hwnd(), kBreakNameTimer, 10, nullptr);
+            }});
+        if (!contextBreak_.sid.empty())
+            items.push_back({L"Set this scene's viewpoint\u2026", [this, b = contextBreak_] {
+                pendingBreakPov_ = b;   // after the menu has closed
+                SetTimer(hwnd(), kBreakPovTimer, 10, nullptr);
+            }});
         // The chapter's header picture (0.92), whatever is under the pointer.
         if (lib_)
             if (const ManuscriptNode* cn = lib_->node(currentNode_); cn && cn->kind != NodeKind::Scene)
@@ -218,6 +228,8 @@ void StudioApp::editorMessage(const std::string& text) {
         return;
     }
     if (type == "ready") {
+        refreshSymbols();
+        editor_.send(json{{"type", "symbols"}, {"fonts", symbolsJson()}}.dump());   // NorthRay Glyph's (0.109)
         editor_.send(json{{"type", "theme"}, {"dark", pal_.dark}}.dump());
         sendView();
         if (loadPending_ || !currentNode_.empty()) sendLoad();
@@ -293,6 +305,10 @@ void StudioApp::editorMessage(const std::string& text) {
     } else if (type == "contextBreak") {   // a right-click, on a scene break or not (0.108)
         contextBreak_ = breakFrom(m);
         return;
+    } else if (type == "breakName") {      // its name under the break clicked (0.109)
+        pendingBreakName_ = breakFrom(m);
+        pendingBreakName_.name = m.value("name", "");
+        SetTimer(hwnd(), kBreakNameTimer, 10, nullptr);
     } else if (type == "breakWhen") {      // its date under the break clicked (0.108)
         openBreakWhen(breakFrom(m));
     } else if (type == "editWhen") {
@@ -916,11 +932,13 @@ void StudioApp::drawBinder(const Rect& r) {
                 const float sx = tx + 14 + 12;
                 std::wstring when = sc.number > 1 && sc.differs && sc.line ? w(sc.line->date) : L"";
                 const float ww = when.empty() ? 0 : std::min(gfx_.measureWidth(when, Font::Small) + 6, (sr.right() - sx) * 0.62f);
-                gfx_.text(L"Scene " + std::to_wstring(sc.number), {sx, sr.y, sr.right() - sx - ww - 8, sh}, Font::Small,
+                gfx_.text(sc.name.empty() ? L"Scene " + std::to_wstring(sc.number) : std::to_wstring(sc.number) + L"  " + w(sc.name),
+                          {sx, sr.y, sr.right() - sx - ww - 8, sh}, Font::Small,
                           pal_.inkMuted.mix(pal_.ink, 0.2f * shv), {Align::Left, false, true, true});
                 if (!when.empty())
                     gfx_.text(when, {sr.right() - ww - 4, sr.y, ww, sh}, Font::Small, pal_.inkFaint, {Align::Right, false, true, true});
-                tooltip(sid, L"Go to scene " + std::to_wstring(sc.number) + (sc.line ? L"  \u00B7  " + w(sc.line->date) : L""));
+                tooltip(sid, L"Go to scene " + std::to_wstring(sc.number) + (sc.line ? L"  \u00B7  " + w(sc.line->date) : L"") +
+                                 L"  \u00B7  right-click to name it");
                 if (focused(sid)) focusRing(sr);
                 y += sh;
             }

@@ -61,6 +61,7 @@ Principles, drawn from `docs/DESIGN.md`, `docs/ARCHITECTURE.md`, `README.md` and
 | **NorthRay Browser** | `NorthRayBrowser.exe` | 0.9.2 | Preview, released | A WebView2 browser with reference boards, a colour picker and a video pop-out |
 | **NorthRay Files** | `NorthRayFiles.exe` | 0.9.2 | Preview, released | A file manager with labels, tags, collections and art-file previews |
 | **NorthRay Capture** | `NorthRayCapture.exe` | 0.21.2 | **In development**; released early | Streaming and recording: per-program audio, multistreaming, overlays. Recording and streaming are **not yet verified on real hardware** |
+| **NorthRay Glyph** | `NorthRayGlyph.exe` | 0.1.0 | **In development** (29 Nov 2026) | A symbol designer: symbols and ornaments drawn as outlines, each set saved as a font the other apps pick up by themselves |
 | SkillSwap | none | none | **Abandoned** (26 Nov 2026) | Not coming back. Dormant rules (`libs/cjcore`) and metadata remain |
 | Community launcher and radio app | none | none | **Removed** (suite 0.131, 22 Nov 2026) | Removed at the director's request; only in git history |
 
@@ -130,6 +131,15 @@ Principles, drawn from `docs/DESIGN.md`, `docs/ARCHITECTURE.md`, `README.md` and
   - An overlay designer with nine themes, a brand kit, timers, chat and now playing.
   - Writing Studio overlays.
   - Automation, hotkeys and a setup wizard.
+
+### NorthRay Glyph
+- **Purpose:** draw your own symbols, ornaments and scene-break marks, the first step towards a full font editor.
+- **What it does (0.1):**
+  - A pen for corners and curves; rectangle, ellipse, hexagon and star shapes; holes.
+  - Each set saved as a TrueType font as you draw.
+  - Export as SVG and as a font.
+- **Sync:** every set lives in `%LOCALAPPDATA%\NorthRay\Symbols`. Writing Studio uses the symbols in choosers, the text, the interface and print; Capture uses them as fonts for its text. Both pick them up within two seconds of a save, with no import.
+- **Manual:** `apps/glyph/MANUAL.md`; architecture: `apps/glyph/docs/ARCHITECTURE.md`.
 
 ## 4. How the applications relate
 

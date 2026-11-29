@@ -805,19 +805,27 @@ struct Docx {
     }
 
     std::function<void()> afterSceneBreak;   // the scene's own date (0.108), set for each section
-    void sceneBreak() {
+    // The next break's viewpoint mark (0.109), set for each section: nullopt keeps the book's.
+    std::function<std::optional<typeset::BreakMark>()> breakMark;
+    void sceneBreak(std::optional<typeset::BreakMark> own = std::nullopt) {
         struct After { Docx& x; ~After() { if (x.afterSceneBreak) x.afterSceneBreak(); } } after{*this};
         const typeset::Design& d = opt.design;
-        if (!d.sceneBreakBlob.empty()) {
+        if (!own && breakMark) own = breakMark();
+        std::string blob = d.sceneBreakBlob, mark = d.sceneBreak;
+        if (d.povBreaks && own) {
+            if (!own->blob.empty()) blob = own->blob;
+            else if (!own->text.empty()) { blob.clear(); mark = own->text; }
+        }
+        if (!blob.empty()) {
             int w = 0, h = 0;
-            const std::string rid = blobPicture(d.sceneBreakBlob, Placement{}, w, h);
+            const std::string rid = blobPicture(blob, Placement{}, w, h);
             if (!rid.empty() && w > 0) {
                 const double wi = textWidthIn * 0.2;
                 para("SceneBreak", drawing(rid, wi, wi * h / w, "Scene break"));
                 return;
             }
         }
-        para("SceneBreak", run(d.sceneBreak));
+        para("SceneBreak", run(mark));
     }
 
     // The manuscript's blocks. `first`: the next body paragraph opens (no indent).
@@ -1066,11 +1074,16 @@ DocxResult buildDocx(const typeset::Source& src, const DocxOptions& options) {
     for (const auto& sec : src.sections) {
         // After each of its own scene breaks, the scene's date where it differs and the format asks (0.108).
         x.afterSceneBreak = nullptr;
-        size_t breakNo = 0;
+        x.breakMark = nullptr;
+        size_t breakNo = 0, markNo = 0;
         auto ownBreaks = [&, s = &sec] {
             if (breakNo < s->breakDates.size() && s->breakDates[breakNo] && d.chapterDates && s->breakDates[breakNo]->look.sceneDates)
                 dateParas(*s->breakDates[breakNo]);
             ++breakNo;
+        };
+        auto ownMarks = [&, s = &sec]() -> std::optional<typeset::BreakMark> {
+            const size_t k = markNo++;
+            return k < s->breakMarks.size() ? s->breakMarks[k] : std::nullopt;
         };
         const nlohmann::json doc = nlohmann::json::parse(sec.kind == NodeKind::Chapter ? typeset::withOpening(sec.content) : sec.content, nullptr, false);
         const nlohmann::json content = doc.is_object() ? doc.value("content", nlohmann::json::array()) : nlohmann::json::array();
@@ -1078,16 +1091,18 @@ DocxResult buildDocx(const typeset::Source& src, const DocxOptions& options) {
         const std::string newPage = firstSection && !d.titlePage && !d.contents ? std::string() : std::string("<w:pageBreakBefore/>");
         firstSection = false;
         if (sec.kind == NodeKind::Scene) {
-            x.sceneBreak();
+            x.sceneBreak(sec.sceneMark);
             // Its own date after the break, where it differs from its chapter's and the format asks (5b, 0.106).
             if (d.chapterDates && !sec.dateLine.empty() && sec.dates.look.sceneDates) dateParas(sec.dates);
             x.afterSceneBreak = ownBreaks;
+            x.breakMark = ownMarks;
             x.blocks(content, first, 0);
             continue;
         }
         if (sec.kind == NodeKind::Part) {
             x.para("PartTitle", Docx::run(sec.title), newPage);
             x.afterSceneBreak = ownBreaks;
+            x.breakMark = ownMarks;
             x.blocks(content, first, 0);
             continue;
         }
@@ -1148,9 +1163,11 @@ DocxResult buildDocx(const typeset::Source& src, const DocxOptions& options) {
         if (dated && datePlace == "under") dateParas(sec.dates);
         if (dated && datePlace == "above") { x.para("ChapterDate", "", "<w:spacing w:before=\"240\"/>"); dateParas(sec.dates); }
         x.afterSceneBreak = ownBreaks;
+        x.breakMark = ownMarks;
         x.blocks(content, first, 0);
     }
     x.afterSceneBreak = nullptr;
+    x.breakMark = nullptr;
     if (d.povIcon && d.povKey == "back") key();
 
     // Page size and margins (mirrored, like the book), and page numbers at the foot.

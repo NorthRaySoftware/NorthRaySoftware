@@ -25,9 +25,19 @@ Fonts& Fonts::get() {
 
 Fonts::Fonts() { FT_Init_FreeType(&ft_); }
 
-int Fonts::open(const std::string& path) {
+int Fonts::open(const std::string& path) { return openKeyed(path, path); }
+
+void Fonts::setShared(const std::vector<std::string>& files, const std::string& stamp) {
     std::lock_guard<std::recursive_mutex> g(mutex_);
-    if (auto it = byPath_.find(path); it != byPath_.end()) return it->second;
+    if (files == sharedFiles_ && stamp == sharedStamp_) return;
+    sharedFiles_ = files;
+    sharedStamp_ = stamp;
+    fallbackFolder_ = "\x01";   // read again on the next use
+}
+
+int Fonts::openKeyed(const std::string& path, const std::string& key) {
+    std::lock_guard<std::recursive_mutex> g(mutex_);
+    if (auto it = byPath_.find(key); it != byPath_.end()) return it->second;
     auto f = std::make_unique<Face>();
     f->path = path;
     {
@@ -62,7 +72,7 @@ int Fonts::open(const std::string& path) {
     if (f->postscriptName.empty()) f->postscriptName = fs::path(studio::detail::u8path(path)).stem().string();
     faces_.push_back(std::move(f));
     const int idx = (int)faces_.size() - 1;
-    byPath_[path] = idx;
+    byPath_[key] = idx;
     return idx;
 }
 
@@ -75,6 +85,7 @@ void Fonts::useFallbacks(const std::string& folder) {
     std::lock_guard<std::recursive_mutex> g(mutex_);
     if (folder == fallbackFolder_) return;
     fallbackFolder_ = folder;
+    if (folder == "\x01") return;
     fallbacks_.clear();
     std::vector<std::string> files;
     std::error_code ec;
@@ -84,6 +95,8 @@ void Fonts::useFallbacks(const std::string& folder) {
     }
     std::sort(files.begin(), files.end());
     for (auto& p : files) if (const int i = open(p); i >= 0) fallbacks_.push_back(i);
+    // Then NorthRay Glyph's (keyed by the stamp, so a symbol redrawn in Glyph is read afresh).
+    for (auto& p : sharedFiles_) if (const int i = openKeyed(p, p + "@" + sharedStamp_); i >= 0) fallbacks_.push_back(i);
 }
 
 bool Fonts::hasChar(int face, std::uint32_t cp) {

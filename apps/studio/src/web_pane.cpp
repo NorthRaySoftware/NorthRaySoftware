@@ -1,3 +1,4 @@
+#include <shlobj.h>
 #include "web_pane.hpp"
 
 #include <shellapi.h>
@@ -16,7 +17,8 @@ namespace {
 const wchar_t kEditorHost[] = L"editor.nrstudio.localhost";
 const wchar_t kObjectsHost[] = L"objects.nrstudio.localhost";
 const wchar_t kFontsHost[] = L"fonts.nrstudio.localhost";   // the bundled book fonts (the ebook preview)
-const wchar_t kWorldFontsHost[] = L"worldfonts.nrstudio.localhost";   // the library's own fonts (a world's typefaces, 0.40)
+const wchar_t kWorldFontsHost[] = L"worldfonts.nrstudio.localhost";
+const wchar_t kSymbolsHost[] = L"symbols.nrstudio.localhost";   // NorthRay Glyph's shared symbol fonts (0.109)   // the library's own fonts (a world's typefaces, 0.40)
 
 template <class Iface, class... Args>
 class Callback final : public Iface {
@@ -185,6 +187,15 @@ bool WebPane::create(HWND parent, const std::wstring& exeDir, const std::wstring
                     w3->SetVirtualHostNameToFolderMapping(kEditorHost, s->webFolder.c_str(), COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_DENY);
                     // Fonts are fetched with CORS, so this host allows it (they're the program's own files).
                     w3->SetVirtualHostNameToFolderMapping(kFontsHost, s->fontsFolder.c_str(), COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_ALLOW);
+                    {   // NorthRay Glyph's symbols, for the text (0.109)
+                        PWSTR local = nullptr;
+                        if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &local)) && local) {
+                            const std::wstring sym = std::wstring(local) + L"\\NorthRay\\Symbols";
+                            SHCreateDirectoryExW(nullptr, sym.c_str(), nullptr);
+                            w3->SetVirtualHostNameToFolderMapping(kSymbolsHost, sym.c_str(), COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_ALLOW);
+                        }
+                        if (local) CoTaskMemFree(local);
+                    }
                     w3->Release();
                     s->mapObjects();
                     // NorthRay's items at the top of the right-click menu ("Add to the bible").

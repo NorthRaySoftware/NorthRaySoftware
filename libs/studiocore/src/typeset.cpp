@@ -1135,6 +1135,8 @@ std::string withOpening(const std::string& docJson) {
     return d.dump();
 }
 
+void setSharedSymbols(const std::vector<std::string>& fontFiles, const std::string& stamp) { Fonts::get().setShared(fontFiles, stamp); }
+
 Source snapshot(const Library& lib, const Id& bookId) {
     Source s;
     const studio::Book* b = lib.book(bookId);
@@ -1270,8 +1272,61 @@ Source snapshot(const Library& lib, const Id& bookId) {
             }
         }
     }
+    // Each scene break's viewpoint mark (0.109): the break's own viewpoint, else the chapter's.
+    {
+        auto picture = [&](const std::string& h) {
+            if (h.empty() || s.picturePaths.count(h)) return;
+            s.picturePaths[h] = lib.blobPath(h);
+            if (const Artwork* a = lib.artworkForBlob(h)) s.pictureSizes[h] = {a->width, a->height};
+            else {
+                std::ifstream in(studio::detail::u8path(s.picturePaths[h]), std::ios::binary);
+                std::string head(256 * 1024, '\0');
+                in.read(head.data(), (std::streamsize)head.size());
+                head.resize((size_t)in.gcount());
+                const ImageInfo info = imageInfo(head);
+                if (info.width > 0) s.pictureSizes[h] = {info.width, info.height};
+            }
+        };
+        auto markFor = [&](const Id& who) -> std::optional<BreakMark> {
+            const Entry* e = who.empty() ? nullptr : lib.entry(who);
+            if (!e || e->deleted) return std::nullopt;
+            auto m = breakMarkOf(*e);
+            if (m) picture(m->blob);
+            return m;
+        };
+        size_t i = 0;
+        for (const ManuscriptNode* n : lib.manuscriptOf(bookId)) {
+            Source::Section& sec = s.sections[i++];
+            const Id chapterPov = icons::viewpointOf(lib, *n);
+            if (n->kind == NodeKind::Scene) sec.sceneMark = markFor(n->povId.empty() ? chapterPov : n->povId);
+            const json doc = json::parse(sec.content, nullptr, false);
+            std::function<void(const json&)> walk = [&](const json& x) {
+                if (!x.is_object()) return;
+                if (x.value("type", "") == "scene_break") {
+                    std::string own;
+                    if (x.contains("attrs") && x["attrs"].is_object() && x["attrs"].contains("pov") && x["attrs"]["pov"].is_string())
+                        own = x["attrs"]["pov"].get<std::string>();
+                    sec.breakMarks.push_back(markFor(own.empty() ? chapterPov : own));
+                    return;
+                }
+                if (x.contains("content") && x["content"].is_array()) for (const json& c : x["content"]) walk(c);
+            };
+            walk(doc);
+        }
+    }
     tidyForPrint(s);
     return s;
+}
+
+std::optional<BreakMark> breakMarkOf(const Entry& e) {
+    BreakMark m;
+    m.who = e.name;
+    if (e.breakMark.rfind("blob:", 0) == 0) { m.blob = e.breakMark.substr(5); if (m.blob.size() == 64) return m; return std::nullopt; }
+    if (!e.breakMark.empty()) { m.text = e.breakMark; return m; }
+    const icons::Icon ic = icons::iconOf(e);
+    if (!ic.symbolImage.empty()) { m.blob = ic.symbolImage; return m; }
+    if (!ic.symbol.empty()) { m.text = ic.symbol; return m; }
+    return std::nullopt;
 }
 
 // A viewpoint's icon (phase 4c, 0.103), drawn into `into` centred at (cx, cy): x from the text's left, y relative
@@ -1425,6 +1480,7 @@ Design designFromJson(const std::string& text) {
     d.dateEra = j.value("dateEra", d.dateEra);
     if (d.dateEra != "name" && d.dateEra != "none") d.dateEra = "abbr";
     d.povIcon = j.value("povIcon", d.povIcon);
+    d.povBreaks = j.value("povBreaks", d.povBreaks);
     auto oneOf = [&](const char* key, std::string& v, std::initializer_list<const char*> ok) {
         const std::string got = j.value(key, v);
         for (const char* o : ok) if (got == o) { v = got; return; }
@@ -1442,7 +1498,7 @@ std::string designToJson(const Design& d) {
                 {"indentEm", d.indentEm}, {"justify", d.justify}, {"hyphenate", d.hyphenate}, {"titlePage", d.titlePage}, {"copyrightPage", d.copyrightPage}, {"contents", d.contents}, {"leadIn", d.leadIn}, {"dropCap", d.dropCap}, {"frontRoman", d.frontRoman}, {"chapterStyle", d.chapterStyle},
                 {"chaptersOnRecto", d.chaptersOnRecto}, {"runningHeads", d.runningHeads}, {"chapterSinkLines", d.chapterSinkLines},
                 {"sceneBreak", d.sceneBreak}, {"sceneBreakBlob", d.sceneBreakBlob}, {"comicScript", d.comicScript}, {"chapterDates", d.chapterDates}, {"dateForm", d.dateForm},
-                {"dateEra", d.dateEra}, {"povIcon", d.povIcon}, {"povShow", d.povShow}, {"povPlace", d.povPlace}, {"povColour", d.povColour},
+                {"dateEra", d.dateEra}, {"povIcon", d.povIcon}, {"povBreaks", d.povBreaks}, {"povShow", d.povShow}, {"povPlace", d.povPlace}, {"povColour", d.povColour},
                 {"povKey", d.povKey}}
         .dump();
 }
@@ -1532,14 +1588,24 @@ Book typesetBook(const Source& src, const Design& design, const Resources& res) 
         return {pw, ph};
     };
     // A scene break (0.91): the design's picture, a fifth of the text's width and at most three lines tall, or its mark.
-    auto addSceneBreak = [&](const std::string& where) {
+    // A viewpoint's own mark (0.109) in place of the book's, when the design asks: a mark the book's fonts can't set,
+    // or a picture that can't be read, falls back to the book's (and is named in the warnings).
+    std::set<std::string> markWarned;
+    auto addSceneBreak = [&](const std::string& where, const std::optional<BreakMark>& own = std::nullopt) {
+        std::string blob = d.sceneBreakBlob, mark = d.sceneBreak;
+        if (d.povBreaks && own) {
+            if (!own->blob.empty() && pixelSize(own->blob).first > 0) { blob = own->blob; }
+            else if (!own->text.empty() && set.covers(own->text, plain, fs)) { blob.clear(); mark = own->text; }
+            else if (markWarned.insert(own->who).second)
+                book.warnings.push_back(own->who + "'s scene break mark can't be printed with the book's fonts, so their scenes use the book's mark.");
+        }
         space(1);
-        if (!d.sceneBreakBlob.empty()) {
-            const auto [pw, ph] = pixelSize(d.sceneBreakBlob);
+        if (!blob.empty()) {
+            const auto [pw, ph] = pixelSize(blob);
             if (pw > 0 && ph > 0) {
                 Flow f;
                 f.kind = Flow::Picture;
-                f.pic.blob = d.sceneBreakBlob;
+                f.pic.blob = blob;
                 f.pic.role = "scenebreak";
                 double w = measure * 0.2, h = w * ph / pw;
                 const double cap = 3 * d.leading;
@@ -1554,7 +1620,7 @@ Book typesetBook(const Source& src, const Design& design, const Resources& res) 
             }
             book.warnings.push_back("The scene break's picture couldn't be read, so “" + where + "” uses the mark instead.");
         }
-        addLines({set.centred(d.sceneBreak, plain, fs, measure)}, true);
+        addLines({set.centred(mark, plain, fs, measure)}, true);
         space(1);
     };
     // A chapter's or part's header (0.89), put with the heading set from flow[headStart] on: a picture (the text's
@@ -1923,7 +1989,7 @@ Book typesetBook(const Source& src, const Design& design, const Resources& res) 
         } else if (n->kind == NodeKind::Scene) {
             // A scene page from an import: a scene break between scenes, no title printed.
             if (!firstInChapter) {
-                addSceneBreak(title);
+                addSceneBreak(title, n->sceneMark);
                 // Its own date after the break, where it differs from its chapter's and the format asks (5b, 0.106).
                 if (d.chapterDates && !n->dateLine.empty() && n->dates.look.sceneDates) { addDate(*n); space(1); }
             }
@@ -1932,7 +1998,7 @@ Book typesetBook(const Source& src, const Design& design, const Resources& res) 
         size_t breakNo = 0;
         for (const Block& b : blocks) {
             if (b.type == Block::SceneBreak) {
-                addSceneBreak(title);
+                addSceneBreak(title, breakNo < n->breakMarks.size() ? n->breakMarks[breakNo] : std::nullopt);
                 // The scene's own date after it, where it differs from its chapter's and the format asks (0.108).
                 if (breakNo < n->breakDates.size() && n->breakDates[breakNo] && d.chapterDates && n->breakDates[breakNo]->look.sceneDates) {
                     Source::Section at;

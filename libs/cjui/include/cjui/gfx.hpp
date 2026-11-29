@@ -92,6 +92,15 @@ public:
     void bookmark(const Rect& r, Color c);
     void fillTriangle(float x1, float y1, float x2, float y2, float x3, float y3, Color c);  // ribbon with a V-notch at the bottom
     void curve(float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3, Color c, float width);
+    // Closed outlines of lines and quadratic curves (suite 0.186, for NorthRay Glyph): each contour's points in DIPs, `on`
+    // the curve or a control point between two (TrueType's rule: two control points in a row imply an on-curve point
+    // half way). Filled by the non-zero rule, so a contour turning the other way cuts a hole; or stroked (fill = false).
+    struct PathPoint { float x = 0, y = 0; bool on = true; };
+    // Font files of the app's own (suite 0.186: NorthRay Glyph's symbol fonts) used for characters the interface's
+    // fonts don't have: `ranges` (first, last code points) go to these fonts first, then Windows' own fallback. The
+    // fallback is the whole program's (menus and message boxes use it too); none turns it off.
+    void setExtraFonts(const std::vector<std::wstring>& files, const std::vector<std::pair<std::uint32_t, std::uint32_t>>& ranges);
+    void path(const std::vector<std::vector<PathPoint>>& contours, Color c, bool fill = true, float width = 1.0f);
 
     // Draws text and returns the height used.
     float text(const std::wstring& s, const Rect& r, Font f, Color c, TextOpts o = {});
@@ -152,6 +161,7 @@ private:
     size_t zoomClips_ = 0;   // clips_ before beginZoom
     ID2D1Factory* d2d_ = nullptr;
     IDWriteFactory* dw_ = nullptr;
+
     ID2D1HwndRenderTarget* rt_ = nullptr;
     ID2D1SolidColorBrush* brush_ = nullptr;
     std::map<Font, IDWriteTextFormat*> formats_;

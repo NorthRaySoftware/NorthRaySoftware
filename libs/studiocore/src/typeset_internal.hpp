@@ -45,6 +45,8 @@ public:
     // Fonts for characters a book font doesn't have (symbols writers use, such as ✧ or 🗡): every .ttf
     // in `folder`, in name order. Opened once.
     void useFallbacks(const std::string& folder);
+    // NorthRay Glyph's symbol fonts (0.109), after the folder's: set by the app, read again when `stamp` changes.
+    void setShared(const std::vector<std::string>& files, const std::string& stamp);
     const std::vector<int>& fallbacks() { std::lock_guard<std::recursive_mutex> g(mutex_); return fallbacks_; }
     bool hasChar(int face, std::uint32_t codepoint);
 private:
@@ -55,6 +57,9 @@ private:
     std::unordered_map<std::string, int> byPath_;
     std::vector<int> fallbacks_;
     std::string fallbackFolder_;
+    std::vector<std::string> sharedFiles_;
+    std::string sharedStamp_;
+    int openKeyed(const std::string& path, const std::string& key);
 };
 
 struct Shaped {

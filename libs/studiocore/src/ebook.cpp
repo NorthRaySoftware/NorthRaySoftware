@@ -260,6 +260,28 @@ static std::string withBreakDates(std::string html, const typeset::Source::Secti
     return html;
 }
 
+// Viewpoint marks (0.109): the n-th <hr class="scene"/> of a text becomes its viewpoint's mark (text in a paragraph, or
+// its picture), announced as a scene break. `first`: a mark for a break put before the text (a scene page's).
+static std::string markHtml(const typeset::BreakMark& m, const Pictures& url) {
+    if (!m.blob.empty() && url.url)
+        return "<div class=\"scenepic\" role=\"separator\" aria-label=\"Scene break\"><img src=\"" + escape(url.url(m.blob, Placement{})) +
+               "\" alt=\"\"/></div>\n";
+    if (!m.text.empty()) return "<p class=\"scenemark\" role=\"separator\" aria-label=\"Scene break\">" + escape(m.text) + "</p>\n";
+    return {};
+}
+static std::string withBreakMarks(std::string html, const std::vector<std::optional<typeset::BreakMark>>& marks, const Pictures& url, bool on) {
+    if (!on || marks.empty()) return html;
+    static const std::string hr = "<hr class=\"scene\"/>\n";
+    size_t at = 0, n = 0;
+    while ((at = html.find(hr, at)) != std::string::npos) {
+        std::string m = n < marks.size() && marks[n] ? markHtml(*marks[n], url) : std::string();
+        if (!m.empty()) { html.replace(at, hr.size(), m); at += m.size(); }
+        else at += hr.size();
+        ++n;
+    }
+    return html;
+}
+
 Content buildWith(const typeset::Source& src, const Pictures& url, const Style& style) {
     Content c;
     c.title = src.title;
@@ -270,10 +292,13 @@ Content buildWith(const typeset::Source& src, const Pictures& url, const Style& 
     for (const auto& sec : src.sections) {
         if (sec.kind == NodeKind::Scene && !c.chapters.empty()) {
             // A scene page from an import continues its chapter after a scene break.
-            c.chapters.back().html += "<hr class=\"scene\"/>\n";
+            {
+                const std::string own = style.povBreaks && sec.sceneMark ? markHtml(*sec.sceneMark, url) : std::string();
+                c.chapters.back().html += own.empty() ? std::string("<hr class=\"scene\"/>\n") : own;
+            }
             // Its own date after the break, where it differs from its chapter's and the format asks (5b, 0.106).
             if (style.chapterDates && !sec.dateLine.empty() && sec.dates.look.sceneDates) c.chapters.back().html += dateHtml(sec.dates);
-            c.chapters.back().html += withBreakDates(docHtml(sec.content, url), sec, style.chapterDates);
+            c.chapters.back().html += withBreakMarks(withBreakDates(docHtml(sec.content, url), sec, style.chapterDates), sec.breakMarks, url, style.povBreaks);
             c.chapters.back().words += sec.words;
             continue;
         }
@@ -281,8 +306,8 @@ Content buildWith(const typeset::Source& src, const Pictures& url, const Style& 
         ch.title = sec.title;
         ch.part = sec.kind == NodeKind::Part;
         ch.words = sec.words;
-        std::string body = withBreakDates(docHtml(sec.kind == NodeKind::Chapter ? typeset::withOpening(sec.content) : sec.content, url), sec,
-                                          style.chapterDates);
+        std::string body = withBreakMarks(withBreakDates(docHtml(sec.kind == NodeKind::Chapter ? typeset::withOpening(sec.content) : sec.content, url), sec,
+                                                         style.chapterDates), sec.breakMarks, url, style.povBreaks);
         std::string heading = "<h1>" + escape(sec.title) + "</h1>\n";
         auto withHeader = [&](const std::string& h) {
             if (!sec.hasHeader) return h;
@@ -403,6 +428,7 @@ Style styleFrom(const typeset::Design& d) {
     s.sceneBreakBlob = d.sceneBreakBlob;
     s.chapterDates = d.chapterDates;
     s.povIcon = d.povIcon;
+    s.povBreaks = d.povBreaks;
     s.povShow = d.povShow;
     s.povPlace = d.povPlace;
     s.povColour = d.povColour;
@@ -518,6 +544,7 @@ blockquote { margin: 1em 1.5em; font-size: 0.95em; }
 ul, ol { margin: 0.6em 0 0.6em 1.6em; padding: 0; }
 hr.scene { border: 0; margin: 1.1em 0; text-align: center; height: 1.2em; }
 hr.scene::after { content: "*\2003*\2003*"; }
+p.scenemark { text-align: center; text-indent: 0; margin: 1.1em 0; }
 figure.pic { margin: 1.2em auto; break-inside: avoid; page-break-inside: avoid; text-align: center; }
 figure.pic.left { margin-left: 0; }
 figure.pic.right { margin-right: 0; }

@@ -1846,3 +1846,13 @@ Phase 2c of the director's combined request (responsive layouts), Capture's part
 ## 71. 0.22.1: Interface size for the whole window (suite 0.185.0, 27 Nov 2026)
 
 Settings › Interface size gains cjui's "Also scale the bars along the top and side, menus and messages" tick box (in `zoomControl`). The preview's handles and guides take `gfx_.dpiScale() * contentZoom()`, so they aren't scaled twice when it's on. Cross-compiled; not run on Windows.
+
+## 72. 0.23.0: NorthRay Glyph's symbols as fonts (suite 0.186.0, 29 Nov 2026)
+
+- **`design_render.cpp`:** `withSymbols(brandFiles)` adds `glyph::fontFiles` from the shared symbols folder, plus a `#<stamp>` entry, to the font files `fontsFor` builds its DirectWrite collection from.
+  - The folder is checked at most every two seconds.
+  - The stamp entry makes the collection be built again when Glyph saves; it isn't a file, so it's skipped when files are added.
+  - The sets' families then appear in `brandFontFamilies`, so they're in the designer's font choices.
+- **Not done here:** DirectWrite doesn't fall back to a custom collection by itself, so a symbol only shows in a text set in its set's font. Links `glyphcore`.
+- **Tested:** cross-compiled only; not run on Windows.
+

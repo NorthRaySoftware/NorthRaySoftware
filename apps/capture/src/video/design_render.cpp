@@ -1,5 +1,8 @@
 #include "video/design_render.hpp"
 #include "ncap/live.hpp"
+#include "glyph/glyph.hpp"
+
+#include <shlobj.h>
 
 #include <windows.h>
 #include <d2d1.h>
@@ -631,7 +634,34 @@ std::vector<std::string> gFontsFor;
 ComPtr<IDWriteFontCollection> gFonts;
 std::wstring gFontsError;
 
-ComPtr<IDWriteFontCollection> fontsFor(IDWriteFactory* dw, const std::vector<std::string>& files) {
+// NorthRay Glyph's symbol fonts (Capture 0.23): every set saved in Glyph, with a stamp entry ("#...") that changes when
+// any of them does, so the collection is made again. Checked at most every two seconds.
+std::vector<std::string> withSymbols(const std::vector<std::string>& files) {
+    static std::mutex m;
+    static ULONGLONG checked = 0;
+    static std::vector<std::string> extra;
+    std::lock_guard<std::mutex> l(m);
+    if (GetTickCount64() - checked > 2000) {
+        checked = GetTickCount64();
+        PWSTR local = nullptr;
+        std::string folder;
+        if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &local)) && local) {
+            const int n = WideCharToMultiByte(CP_UTF8, 0, local, -1, nullptr, 0, nullptr, nullptr);
+            std::string s((size_t)std::max(0, n - 1), '\0');
+            WideCharToMultiByte(CP_UTF8, 0, local, -1, s.data(), n, nullptr, nullptr);
+            folder = glyph::sharedFolder(s);
+        }
+        if (local) CoTaskMemFree(local);
+        extra = folder.empty() ? std::vector<std::string>{} : glyph::fontFiles(folder);
+        if (!extra.empty()) extra.push_back("#" + glyph::stamp(folder));
+    }
+    std::vector<std::string> all = files;
+    all.insert(all.end(), extra.begin(), extra.end());
+    return all;
+}
+
+ComPtr<IDWriteFontCollection> fontsFor(IDWriteFactory* dw, const std::vector<std::string>& brandFiles) {
+    const std::vector<std::string> files = withSymbols(brandFiles);
     std::lock_guard<std::mutex> l(gFontsM);
     if (files == gFontsFor && (gFonts || !gFontsError.empty() || files.empty())) return gFonts;
     gFontsFor = files;
@@ -648,6 +678,7 @@ ComPtr<IDWriteFontCollection> fontsFor(IDWriteFactory* dw, const std::vector<std
     builder->AddFontSet(system.Get());
     std::wstring bad;
     for (auto& f : files) {
+        if (!f.empty() && f[0] == '#') continue;   // the symbols' stamp
         ComPtr<IDWriteFontFile> ff;
         if (FAILED(f5->CreateFontFileReference(widen(f).c_str(), nullptr, &ff)) || FAILED(builder->AddFontFile(ff.Get())))
             bad += (bad.empty() ? L"" : L", ") + widen(f.substr(f.find_last_of("\\/") + 1));

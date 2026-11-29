@@ -81,6 +81,8 @@ struct Scene {
     bool differs = false;               // dated, and not the chapter's date and time
     double day = 0;                     // when dated: as stored
     cal::TimeOfDay time;
+    std::string name;                   // its name (0.109): on its break, or for scene 1 with the book's scene names
+    std::string pov;                    // its own viewpoint, set on its break (0.109; "" the chapter's)
 };
 // The scenes of `n`'s text (`content`, else its saved text). Empty when the text has no scene breaks.
 std::vector<Scene> scenesOf(const Library& lib, const ManuscriptNode& n, const std::string& content = {});
@@ -88,7 +90,11 @@ std::vector<Scene> scenesOf(const Library& lib, const ManuscriptNode& n, const s
 std::optional<Lines> breakLine(const Library& lib, const ManuscriptNode& n, const std::string& attrsJson);
 // The date lines to print after each break of a text, in order: set where the scene's date differs from its chapter's.
 std::vector<std::optional<Lines>> breakLines(const Library& lib, const ManuscriptNode& n, const std::string& content);
-std::string newBreakId();               // a fresh break id (12 lower-case letters and digits)
+std::string newBreakId();
+// A scene's name (0.109), for the writer: scene 1's is kept with the book (setting "scenes:<book>"), the others' on their
+// breaks. Saved text changes only when the chapter isn't open in the editor (the app sends those there).
+std::string firstSceneName(const Library& lib, const ManuscriptNode& n);
+bool setSceneName(Library& lib, const ManuscriptNode& n, int number, const std::string& name);               // a fresh break id (12 lower-case letters and digits)
 // "A scene's own date at its scene break": the book's format's look, and every chapter's own format's.
 bool printsSceneDates(const Library& lib, const Id& book);
 void setPrintsSceneDates(Library& lib, const Id& book, bool on);

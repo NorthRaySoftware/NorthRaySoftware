@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "glyph",
+  "name": "NorthRay Glyph",
+  "tagline": "Draw your own symbols and ornaments, and use them in every NorthRay app.",
+  "description": "NorthRay Glyph is a symbol designer for Windows, the first step towards a full font editor. You draw symbols, ornaments, scene-break marks and character symbols as outlines on an em square, with a pen for corners and curves and shapes for rectangles, ellipses, hexagons and stars, cutting holes where you need them. Each set of symbols is saved as a font as you draw, into a folder the other NorthRay apps read: Writing Studio offers the symbols as character symbols and scene-break marks and prints them in books, and Capture offers them as a font for its text. You can also save a symbol as SVG or a set as a TrueType font for other programs. In development: full alphabets, kerning and OpenType features come later.",
+  "features": [
+    "Draw symbols as outlines: a pen for corners and curves (quadratic, as TrueType has them), rectangles, ellipses, hexagons and stars, and holes",
+    "Move, nudge and delete points, turn a corner into a curve's control point, flip, and undo everything",
+    "Sets of symbols, each a font named after the set; every symbol has a private character of its own, or one you choose",
+    "Saved as you draw into a shared folder, so Writing Studio and Capture have the symbols at once, with no import",
+    "Writing Studio: use them as a character's symbol, a viewpoint's scene-break mark or the book's scene-break mark, and they print in the book",
+    "Save a symbol as SVG, or a set as a TrueType font (.ttf) for other programs",
+    "Previews at the sizes symbols are used, from 16 to 96 pixels"
+  ],
+  "category": "Symbols and fonts",
+  "status": "in-development",
+  "version": "0.1.0",
+  "accent": "#7A5BD6",
+  "artwork": {
+    "fallbackStyle": "sketchbook",
+    "banner": "",
+    "icon": "icons/glyph.png",
+    "screenshots": []
+  },
+  "credits": {
+    "developer": "",
+    "publisher": "",
+    "associatedCreator": "",
+    "comment": "Empty developer and publisher mean the central identity in brand/identity.json."
+  },
+  "launch": {
+    "executable": "NorthRayGlyph.exe",
+    "canOpenInsideLauncher": false,
+    "keepsRunningWithoutLauncher": true
+  },
+  "website": {
+    "slug": "glyph"
+  },
+  "installer": {
+    "file": "NorthRayGlyph-Setup",
+    "name": "NorthRay Glyph"
+  }
+}

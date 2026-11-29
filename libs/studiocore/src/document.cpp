@@ -209,6 +209,19 @@ json cleanBlock(const json& n, std::vector<std::string>* problems, int depth, bo
             const std::string sid = attrs["sid"].get<std::string>();
             if (!sid.empty() && sid.size() <= 32 && sid.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789") == std::string::npos) a["sid"] = sid;
         }
+        // Its scene's name (0.109), for the writer.
+        if (attrs.contains("name") && attrs["name"].is_string()) {
+            std::string nm = attrs["name"].get<std::string>();
+            if (nm.size() > 120) { size_t cut = 120; while (cut > 0 && ((unsigned char)nm[cut] & 0xC0) == 0x80) --cut; nm.resize(cut); }   // on a character's edge
+            if (!nm.empty()) a["name"] = nm;
+        }
+        // Its scene's own viewpoint (0.109): an entry's id.
+        if (attrs.contains("pov") && attrs["pov"].is_string()) {
+            const std::string pov = attrs["pov"].get<std::string>();
+            if (!pov.empty() && pov.size() <= 64 &&
+                pov.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_") == std::string::npos)
+                a["pov"] = pov;
+        }
         if (attrs.contains("day") && attrs["day"].is_number() && std::isfinite(attrs["day"].get<double>())) {
             a["day"] = attrs["day"].get<double>();
             if (attrs.contains("time") && attrs["time"].is_number_integer() && attrs["time"].get<int>() >= 0 && attrs["time"].get<int>() < 1440)

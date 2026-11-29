@@ -35,6 +35,7 @@ struct Style {
     std::string sceneBreak = "* * *";
     std::string sceneBreakBlob;         // a small picture in its place (0.91)
     std::string fontFamily;               // the CSS family when the typeface is embedded ("" = the reader's own)
+    bool povBreaks = false;               // viewpoint scene-break marks (0.109), as the typeset book
     bool chapterDates = false;            // each chapter's date under its heading (0.85), as the typeset book
     std::string dateForm = "words", dateEra = "abbr";
     // The viewpoint's icon with each chapter's heading, and the key of viewpoints (0.103), as the typeset book.

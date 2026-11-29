@@ -1,6 +1,16 @@
 {
   "releases": [
     {
+      "version": "0.109.0",
+      "date": "2026-11-29",
+      "notes": [
+        "Viewpoint scene breaks. Typesetting › Scene breaks can give each viewpoint their own mark: a break before a scene seen through a character's eyes takes their symbol, or the mark chosen on their page (⋯ › Scene break mark: their symbol, a mark of its own, a symbol from NorthRay Glyph or a picture). Anyone without one keeps the book's mark. It prints in the book, the ebook and the Word document, and shows on the break in Writing.",
+        "A scene can have its own viewpoint. Right-click its scene break › Set this scene's viewpoint… (otherwise it's the chapter's).",
+        "Scenes can be named. Right-click a scene break › Name this scene…, click the name under the break, use the scene's details card, right-click a scene in the outline, or click a scene's card on its chapter's Planning page (new: Scenes in the text). Names show in the outline, in Planning and under the break, and are never printed.",
+        "Symbols drawn in NorthRay Glyph appear by themselves. They're offered when you choose a character's symbol and in the scene-break marks, they show in the text and the interface, and they print in books, picked up a moment after each save in Glyph."
+      ]
+    },
+    {
       "version": "0.108.0",
       "date": "2026-11-27",
       "notes": [

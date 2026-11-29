@@ -83,7 +83,9 @@ export const schema = new Schema({
     // A scene break can carry its scene's own date (0.108): sid (its id), day (from the timeline's start), time or part.
     scene_break: {
       group: "block", atom: true, selectable: true,
-      attrs: { sid: { default: null }, day: { default: null }, time: { default: null }, part: { default: null } },
+      // 0.109: pov (the scene's own viewpoint, an entry id) and name (the scene's name, for the writer).
+      attrs: { sid: { default: null }, day: { default: null }, time: { default: null }, part: { default: null },
+        pov: { default: null }, name: { default: null } },
       parseDOM: [{ tag: "hr" }], toDOM: () => ["div", { class: "scene-break", contenteditable: "false" }, ["span", "*  *  *"]],
     },
     image: {
@@ -209,7 +211,7 @@ function breakInfo(pos) {
     return !x.isTextblock;
   });
   const a = node.attrs;
-  return { sid: a.sid || "", scene: n + 1, day: a.day, time: a.time, part: a.part };
+  return { sid: a.sid || "", scene: n + 1, day: a.day, time: a.time, part: a.part, pov: a.pov || "", name: a.name || "" };
 }
 class BreakView {
   constructor(node, v, getPos) {
@@ -218,7 +220,20 @@ class BreakView {
     this.dom.className = "scene-break";
     this.dom.contentEditable = "false";
     const mark = document.createElement("span");
+    mark.className = "smark";
     mark.textContent = "*  *  *";
+    this.mark = mark;
+    // Its scene's name (0.109): the writer's, never printed; click to rename it.
+    this.name = document.createElement("div");
+    this.name.className = "sname";
+    this.name.title = "This scene's name (not printed): click to rename it";
+    this.name.addEventListener("mousedown", (e) => e.preventDefault());
+    this.name.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const i = breakInfo(this.getPos());
+      if (i) { flush(); send({ type: "breakName", ...i }); }
+    });
     this.date = document.createElement("div");
     this.date.className = "sdate";
     this.date.title = "This scene's own date: click to change it";
@@ -229,7 +244,7 @@ class BreakView {
       const i = breakInfo(this.getPos());
       if (i) { flush(); send({ type: "breakWhen", ...i }); }
     });
-    this.dom.append(mark, this.date);
+    this.dom.append(mark, this.name, this.date);
     breakViews.add(this);
     this.update(node);
   }
@@ -241,6 +256,21 @@ class BreakView {
   }
   render() {
     const a = this.node.attrs, line = a.day == null ? null : chapterHead && chapterHead.sceneLines && chapterHead.sceneLines[sceneKey(a)];
+    // The viewpoint's mark (0.109), when the book's design uses them: the break's own viewpoint, else the chapter's.
+    const bm = chapterHead && chapterHead.breakMarks;
+    const who = bm ? (a.pov || bm.chapter || "") : "";
+    const m = bm && bm.marks && who ? bm.marks[who] : null;
+    this.mark.replaceChildren();
+    if (bm && bm.on && m && typeof m.blob === "string" && /^[0-9a-f]{64}$/.test(m.blob)) {
+      const img = document.createElement("img");
+      img.src = objectUrl(m.blob);
+      img.alt = "";
+      img.className = "smarkpic";
+      this.mark.append(img);
+    } else this.mark.textContent = bm && bm.on && m && m.t ? m.t : "*  *  *";
+    this.dom.title = m && m.name ? (a.pov ? "Seen through " + m.name + "'s eyes (set on this break)" : "Seen through " + m.name + "'s eyes (the chapter's)") : "";
+    this.name.textContent = a.name || "";
+    this.name.hidden = !a.name;
     this.date.replaceChildren();
     this.date.hidden = !line;
     if (!line) return;
@@ -299,6 +329,22 @@ function setBreakDate(msg) {
   view.dispatch(view.state.tr.setNodeMarkup(at, null, { ...node.attrs, day: typeof a.day === "number" ? a.day : null,
     time: Number.isInteger(a.time) ? a.time : null, part: typeof a.part === "string" && a.part ? a.part : null }));
   renderBreaks();
+}
+// The app chose a scene's viewpoint or name (0.109): on the break with that id.
+function setBreakAttr(msg, key, value) {
+  if (!view || readOnly) return;
+  // By the break's id, else (a break never used yet) by its scene's number.
+  let at = -1, k = 1;
+  view.state.doc.descendants((x, p) => {
+    if (at < 0 && x.type === schema.nodes.scene_break) {
+      ++k;
+      if ((msg.sid && x.attrs.sid === msg.sid) || (!msg.sid && msg.scene === k)) at = p;
+    }
+    return at < 0 && !x.isTextblock;
+  });
+  if (at < 0) return;
+  const node = view.state.doc.nodeAt(at);
+  view.dispatch(view.state.tr.setNodeMarkup(at, null, { ...node.attrs, sid: node.attrs.sid || newSid(), [key]: value || null }));
 }
 // The outline's scene row: the n-th scene's start, in view.
 function goToScene(n) {
@@ -1157,6 +1203,21 @@ function setWorldFonts(list) {
   }
   if (view) updateToolbar(view.state);
 }
+// NorthRay Glyph's symbol fonts (0.109): loaded from the app's symbols host, and put after the text's own fonts so a
+// symbol drawn in Glyph shows wherever it's typed (in a mark, a name, the text).
+const loadedSymbols = new Set();
+function setSymbolFonts(list) {
+  const fams = [];
+  for (const f of Array.isArray(list) ? list : []) {
+    if (!f || typeof f.family !== "string" || typeof f.url !== "string" || !f.url.startsWith("https://symbols.nrstudio.localhost/")) continue;
+    const family = f.family.replace(/[^\w -]/g, "").slice(0, 80);
+    fams.push(`"${family}"`);
+    if (loadedSymbols.has(f.url)) continue;
+    loadedSymbols.add(f.url);
+    try { const face = new FontFace(family, `url("${f.url}")`); document.fonts.add(face); face.load().catch(() => {}); } catch {}
+  }
+  document.documentElement.style.setProperty("--symbol-fonts", fams.length ? fams.join(", ") : "serif");
+}
 let bookFontName = "";   // the book's own typeface (from its Typesetting design), sent by the app
 
 // Sets the selection (or what's typed next) in a world typeface, or back in the book's own (id "").
@@ -1901,6 +1962,9 @@ function receive(msg) {
   else if (msg.type === "theme") setTheme(!!msg.dark);
   else if (msg.type === "head") setHead(msg.head);
   else if (msg.type === "breakDate") setBreakDate(msg);
+  else if (msg.type === "symbols") setSymbolFonts(msg.fonts);
+  else if (msg.type === "breakPov") setBreakAttr(msg, "pov", typeof msg.pov === "string" ? msg.pov : "");
+  else if (msg.type === "breakName") setBreakAttr(msg, "name", typeof msg.name === "string" ? msg.name.slice(0, 120) : "");
   else if (msg.type === "goToScene") goToScene(msg.scene | 0);
   else if (msg.type === "image") insertImage(msg.blob, msg.alt, msg.width);
   else if (msg.type === "setPicture") setPicture(msg.pos, msg.attrs || {});

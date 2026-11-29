@@ -66,7 +66,18 @@ struct Design {
     // "front" (after the contents), "back" or "none".
     bool povIcon = false;
     std::string povShow = "symbol", povPlace = "above", povColour = "full", povKey = "none";
+    // Viewpoint scene breaks (0.109), off unless chosen: a break before a scene seen through a character's eyes takes
+    // their mark (Entry::breakMark, else their symbol) instead of the book's; anyone without one keeps the book's.
+    bool povBreaks = false;
 };
+
+// A scene break's own mark (0.109): text set as the mark, or a small picture (a blob); `who` the viewpoint's name.
+struct BreakMark {
+    std::string text, blob, who;
+    bool operator==(const BreakMark& o) const { return text == o.text && blob == o.blob; }
+};
+// A character's mark: their own break mark, else their symbol (a typed one, or their symbol picture); nullopt: none.
+std::optional<BreakMark> breakMarkOf(const Entry& e);
 
 struct Preset {
     const char* id;
@@ -158,6 +169,10 @@ struct Source {
         // After each scene break in its text, in order (0.108): the scene's own date line where it differs from the chapter's.
         // Printed when the line's look asks for scene dates (look.sceneDates).
         std::vector<std::optional<dates::Lines>> breakDates;
+        // Each break's viewpoint mark (0.109), in order: the scene after it seen through its own viewpoint (set on the
+        // break) or the chapter's. `sceneMark`: a scene page's, for the break that opens it.
+        std::vector<std::optional<BreakMark>> breakMarks;
+        std::optional<BreakMark> sceneMark;
         // The picture or ornament it opens with (0.89), resolved from its own, its viewpoint's and the book's defaults.
         bool hasHeader = false;
         headers::Header header;
@@ -174,6 +189,9 @@ struct Source {
     std::map<std::string, std::pair<int, int>> pictureSizes;      // blob -> pixels
 };
 Source snapshot(const Library& lib, const Id& bookId);
+// NorthRay Glyph's symbol fonts (0.109): offered to the typesetter after the book's symbol fonts, so a symbol drawn in
+// Glyph prints. `stamp` changes when any of them does (glyph::stamp); the same files and stamp change nothing.
+void setSharedSymbols(const std::vector<std::string>& fontFiles, const std::string& stamp);
 
 // A chapter title split into its label and the rest: "Chapter 3: The Storm" -> {3, "", "The Storm"};
 // "Chapter Three" -> {3, "Three", ""}. Prologues, acknowledgements and the like are `special` (never numbered).

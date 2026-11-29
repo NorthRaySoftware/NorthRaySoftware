@@ -232,6 +232,10 @@ struct Entry {
     // A viewpoint character's chapter header picture (0.89): the picture a chapter seen through their eyes opens with
     // when it hasn't chosen its own ("" = their symbol, as an ornament, if it's one that prints).
     std::string headerBlob;
+    // The mark a scene break takes before a scene seen through their eyes (0.109), when the book's Typesetting chooses
+    // viewpoint marks: "" their symbol (a character or emoji, or its picture), a mark of its own ("~ ~ ~"), or
+    // "blob:<id>" a small picture.
+    std::string breakMark;
     // Spoilers: facts revealed in a book, so they're kept out of what readers of earlier books see. The key
     // is "detail:<label>", "section:<title>", "summary" or "entry" (the whole entry); the value a book.
     std::vector<std::pair<std::string, Id>> revealed;

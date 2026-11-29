@@ -4,6 +4,8 @@
 // Everything is edited through the same fields as the quick panel (Focus::Node), so the card, the other views and
 // Writing stay in step. ‹ › step through every card in the corkboard's order; Back (or Esc) returns to the board.
 #include "studio_app.hpp"
+#include "studio/icons.hpp"
+#include "studio/chapter_dates.hpp"
 #include "cjui/menu.hpp"
 #include "studio/document.hpp"
 #include "studio/planning.hpp"
@@ -399,6 +401,37 @@ void StudioApp::drawPlanPage(const Rect& r) {
                 gfx_.text(sub, {cr.x + 12, cr.y + 46, cr.w - 24, 16}, Font::Small, pal_.inkMuted, {Align::Left, false, true});
                 if (!s->synopsis.empty())
                     gfx_.text(w(s->synopsis), {cr.x + 12, cr.y + 64, cr.w - 24, 34}, Font::Small, pal_.inkFaint, {Align::Left, true, true});
+                if (focused(id)) focusRing(cr);
+                x += cw + 12;
+            }
+            ly += ch + 22;
+        }
+        // Its scenes in the text (0.109): one card each, from its scene breaks, with its name, viewpoint and date.
+        const auto inText = studio::dates::scenesOf(*lib_, *n);
+        if (!inText.empty()) {
+            Rect c = left;
+            panelHeading(c, ly, L"SCENES IN THE TEXT", false);
+            const float cw = 210, ch = 84;
+            float x = left.x;
+            const Id chapterPov = studio::icons::viewpointOf(*lib_, *n);
+            for (const auto& sc : inText) {
+                if (x + cw > left.right() + 1 && x > left.x) { x = left.x; ly += ch + 12; }
+                const Rect cr{x, ly, cw, ch};
+                const std::string id = "plp:tscene:" + std::to_string(sc.number);
+                addHit(id, cr, [this, node, k = sc.number, nm = sc.name, sid = sc.sid] { nameSceneUi(node, k, sid, nm); });
+                tooltip(id, L"Name this scene (for you; never printed)");
+                const float hv = hoverAmount(id);
+                softShadow(cr, 6, 0.6f + 0.6f * hv);
+                gfx_.fillRounded(cr, 6, pal_.dark ? pal_.surface : cjui::hexColor("#FFFDF7"));
+                const Entry* pov = entryOf(sc.pov.empty() ? chapterPov : sc.pov);
+                if (pov) gfx_.fillRounded({cr.x, cr.y, cr.w, 4}, 2, povColour(pov->id));
+                gfx_.text(L"SCENE " + std::to_wstring(sc.number), {cr.x + 12, cr.y + 10, cr.w - 24, 14}, Font::Label, gold_, {Align::Left, false});
+                gfx_.text(sc.name.empty() ? std::wstring(L"Name it\u2026") : w(sc.name), {cr.x + 12, cr.y + 26, cr.w - 24, 20},
+                          sc.name.empty() ? Font::Body : Font::BodyStrong, sc.name.empty() ? pal_.inkFaint : pal_.ink, {Align::Left, false, true});
+                std::wstring sub;
+                if (pov) sub = w(pov->name);
+                if (sc.number > 1 && sc.differs && sc.line) sub += (sub.empty() ? L"" : L" \u00B7 ") + w(sc.line->date);
+                gfx_.text(sub, {cr.x + 12, cr.y + 48, cr.w - 24, 30}, Font::Small, pal_.inkMuted, {Align::Left, true, true});
                 if (focused(id)) focusRing(cr);
                 x += cw + 12;
             }

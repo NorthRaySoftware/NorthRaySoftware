@@ -549,6 +549,13 @@ void StudioApp::drawTypesetSidebar(const Rect& r) {
             ts_.design.sceneBreakBlob.clear();
             changed();
         });
+        small("side:ts:sbglyph", L"From NorthRay Glyph…", [this, changed] {   // 0.109
+            const std::string s = pickGlyphSymbol(L"The scene break");
+            if (s.empty()) return;
+            ts_.design.sceneBreak = s;
+            ts_.design.sceneBreakBlob.clear();
+            changed();
+        });
         small("side:ts:sbpic", ts_.design.sceneBreakBlob.empty() ? L"Choose a picture…" : L"Change the picture…", [this, changed] {
             const std::string blob = pickPicture(L"A picture for the scene break");
             if (blob.empty()) return;
@@ -559,7 +566,26 @@ void StudioApp::drawTypesetSidebar(const Rect& r) {
             small("side:ts:sbnopic", L"Remove the picture", [this, changed] { ts_.design.sceneBreakBlob.clear(); changed(); });
         y += 40;
         y += gfx_.text(L"The ebook shows the same; a picture is set small and centred, and readers hear only that it's a scene break.",
-                       {tx0, y, cw, 60}, Font::Small, pal_.inkFaint) + 16;
+                       {tx0, y, cw, 60}, Font::Small, pal_.inkFaint) + 10;
+        // Viewpoint marks (0.109): a break before a character's scene takes their mark.
+        {
+            const std::string id = "side:ts:povbreaks";
+            const bool on = ts_.design.povBreaks;
+            const std::wstring t = L"Each viewpoint's own mark: a break before a scene seen through a character's eyes takes their symbol, "
+                                   L"or the mark chosen on their page";
+            const float th = std::max(26.0f, gfx_.measureHeight(t, cw - 28, Font::Small));
+            const Rect hit{x, y, wd, th};
+            addHit(id, hit, [this, changed] { ts_.design.povBreaks = !ts_.design.povBreaks; changed(); });
+            const Rect cb{tx0, y + 4, 18, 18};
+            gfx_.strokeRounded(cb, 3, pal_.inkMuted.mix(pal_.ink, hoverAmount(id)), 1.5f);
+            const float a = anim(id + "#on", on ? 1.0f : 0.0f, 24.0f);
+            if (a > 0.01f) gfx_.fillRounded(cb.inset(4 + 3 * (1 - a)), 2, pal_.ribbon.withAlpha(a));
+            gfx_.text(t, {tx0 + 28, y + 3, cw - 28, th}, Font::Small, pal_.ink, {Align::Left, false, true});
+            if (focused(id)) focusRing(hit);
+            y += th + 8;
+            y += gfx_.text(L"A scene's viewpoint is the chapter's unless you right-click its break in Writing and choose another. "
+                           L"Anyone without a symbol or mark keeps the book's.", {tx0, y, cw, 60}, Font::Small, pal_.inkFaint) + 16;
+        }
     }
     // Text block.
     label(L"Right edge");

@@ -9,6 +9,7 @@ Everything more than one NorthRay app depends on. Checked against the code on 26
 | **cjui** | `libs/cjui` | No (Windows) | Launcher, Writing Studio, Browser, Files, Capture | The UI toolkit; see below |
 | **cjcore** | `libs/cjcore` | Yes (Linux, Windows, macOS) | Launcher, Browser, Files, Capture (and cjui) | `registry` (the app metadata format), `time` (UK time and formatting), `medialib` (the NorthRay media library), `json_safe.hpp` (`cj::valueOr`, defensive JSON reads), `skillswap` (dormant rules for the abandoned SkillSwap app) |
 | **studiocore** | `libs/studiocore` | Yes | Writing Studio only | The library format, the manuscript, the bible, planning, typesetting, publishing, import and sync. See the Writing Studio manual |
+| **glyphcore** | `libs/glyphcore` | Yes | NorthRay Glyph, Writing Studio, Capture | Symbol sets as quadratic outlines, `.nrglyph` JSON, SVG, the TrueType writer, and the shared symbols catalogue (`%LOCALAPPDATA%\NorthRay\Symbols`: `publish`, `catalogue`, `fontFiles`, `stamp`) |
 | App cores | `apps/browser/core` (`nrb/`), `apps/files/core` (`nrf/`), `apps/capture/core` (`ncap/`) | Yes | One app each | Logic kept out of Windows code so it can be unit-tested on Linux |
 
 ### cjui modules (`libs/cjui/include/cjui/`)
@@ -16,7 +17,7 @@ Everything more than one NorthRay app depends on. Checked against the code on 26
 | Header | What it provides |
 |---|---|
 | `window.hpp` | `AppWindow`: the custom frame and caption buttons, per-monitor DPI, the interface zoom (0.172: `setInterfaceZoom`, `zoomStep`, `zoomControl`, the `ownZoomAt`/`ctrlZoomKeysAreApps`/`onInterfaceZoomChanged` hooks; `interfaceZoomOf(hwnd)`, `zoomSteps()`), hit areas, focus and keyboard, buttons (calm style), segmented controls, links, toasts with Undo, animations, `drawCaptionButtons`, `linkButton`, `setLabelStyle` |
-| `gfx.hpp` | `Gfx`: Direct2D and DirectWrite drawing, a text layout cache, clip stack and culling (0.88), images (`CachedImage`, rounded), `drawPixels`, arcs, gradients drawn as solid bands |
+| `gfx.hpp` | `Gfx`: Direct2D and DirectWrite drawing, a text layout cache, clip stack and culling (0.88), images (`CachedImage`, rounded), `drawPixels`, arcs, gradients drawn as solid bands; `path` (0.186: filled or stroked outlines of lines and quadratic curves, non-zero rule); `setExtraFonts` (0.186: an app's font files as DirectWrite fallback for chosen characters, for every Gfx of the program; Writing Studio and Glyph give it Glyph's fonts) |
 | `menu.hpp` | `showMenu` and `trackMenu`: themed pop-up menus with keyboard control, submenus, icons, and type-to-search for lists of 13 or more (capped and scrolling) |
 | `dialog.hpp` | `messageBox`: themed question and message boxes. Since 0.93, long text scrolls inside the box and the box always fits the screen. `choiceBox` (0.170) has buttons named for what they do, a default and Cancel. `askText` is a one-line text prompt. The interface zoom doesn't apply to them (0.173) |
 | `icons.hpp` | About 66 line icons drawn with `Gfx`; `iconFor(label)` picks one from a command's words |

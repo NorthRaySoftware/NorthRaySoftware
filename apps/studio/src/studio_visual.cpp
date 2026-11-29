@@ -254,7 +254,8 @@ void StudioApp::chooseEntrySymbol(const Id& entryId) {
     {
         std::vector<cjui::MenuItem> first{cjui::MenuItem::item(L"A small picture of its own…", 1, {}, true, e->symbol.rfind("blob:", 0) == 0),
                                           cjui::MenuItem::item(L"A character you type (a letter, a rune, an emoji)…", 2),
-                                          cjui::MenuItem::item(L"Ornaments, emoji and drawn symbols…", 3)};
+                                          cjui::MenuItem::item(L"Ornaments, emoji and drawn symbols…", 3),
+                                          cjui::MenuItem::item(L"A symbol from NorthRay Glyph…", 4)};
         POINT pt;
         GetCursorPos(&pt);
         const UINT c = cjui::showMenu(hwnd(), first, pt, pal_);
@@ -271,8 +272,11 @@ void StudioApp::chooseEntrySymbol(const Id& entryId) {
             while (!v.empty() && iswspace(v.front())) v.erase(v.begin());
             if (v.size() > 8) v.resize(8);   // a few characters (an emoji can take several)
             sym = narrow(v);
+        } else if (c == 4) {   // drawn in NorthRay Glyph (0.109)
+            sym = pickGlyphSymbol(L"Its symbol");
+            if (sym.empty()) return;
         }
-        if (c == 1 || c == 2) {
+        if (c == 1 || c == 2 || c == 4) {
             const Entry* x0 = lib_->entry(entryId);
             if (!x0 || x0->symbol == sym) return;
             const Entry before = *x0;

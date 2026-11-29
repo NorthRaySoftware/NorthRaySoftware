@@ -107,6 +107,7 @@ The full list is in `shared/metadata/apps/capture.json` (features) and the relea
 - QR codes.
 - Icons. These are general ones; official social logos are deliberately not drawn as imitations.
 - A brand kit.
+- Your symbols from NorthRay Glyph (0.23): each set is a font the designer's text can use, picked up a moment after Glyph saves. Choose the set's font for a text and paste a symbol copied in Glyph. Built and cross-compiled, not yet run on Windows.
 - **Themes:**
   - Nine built in: NorthRay aurora, Bookish, Dark fantasy, Sci-fi, Cosy, Minimal (charcoal and white), Radio, Steampunk.
   - Your own themes, made by copying a built-in one.

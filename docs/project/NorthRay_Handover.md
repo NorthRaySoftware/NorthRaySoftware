@@ -1,6 +1,6 @@
 # NorthRay Development Handover
 
-**Written:** 26 November 2026. Last updated 27 November 2026 at suite **0.185.0** (Writing Studio 0.108.0, Browser 0.9.6, Files 0.9.5, Capture 0.22.1).
+**Written:** 26 November 2026. Last updated 29 November 2026 at suite **0.186.0** (Writing Studio 0.109.0, Browser 0.9.6, Files 0.9.5, Capture 0.23.0, Glyph 0.1.0).
 
 **Purpose:** everything needed to resume NorthRay development in a fresh conversation, with no access to earlier chats.
 
@@ -21,11 +21,12 @@ They are written in C++20 on Win32 and Direct2D, with a shared toolkit (cjui) an
 
 | App | Version | Status | Health |
 |---|---|---|---|
-| NorthRay Launcher | 0.185.0 | Preview, released | Stable. Tray and notifications not checked on real Windows |
-| NorthRay Writing Studio | 0.108.0 | Preview, released | Very active. Core tests 2,711 pass and editor tests 31 pass. Editor features need checking on Windows |
+| NorthRay Launcher | 0.186.0 | Preview, released | Stable. Tray and notifications not checked on real Windows |
+| NorthRay Writing Studio | 0.109.0 | Preview, released | Very active. Core tests 2,747 pass and editor tests 31 pass. Editor features need checking on Windows |
 | NorthRay Browser | 0.9.6 | Preview, released | Stable. Engine-dependent features need checking on Windows. 315 tests pass |
 | NorthRay Files | 0.9.5 | Preview, released | Stable. 373 tests pass |
-| NorthRay Capture | 0.22.1 | In development | Feature-rich. **Recording and streaming are unverified on real hardware or platforms.** 45,641 tests pass |
+| NorthRay Capture | 0.23.0 | In development | Feature-rich. **Recording and streaming are unverified on real hardware or platforms.** 45,641 tests pass |
+| NorthRay Glyph | 0.1.0 | **In development**, released 29 Nov 2026 | New: a symbol designer whose sets are fonts the other apps pick up by themselves. Core tests 64 pass. **Not yet run on Windows** |
 | SkillSwap | none | **Abandoned** (26 Nov 2026) | Dormant rules and metadata only; delete when agreed |
 | Community launcher and radio app | none | Removed in 0.131 | History only |
 
@@ -81,7 +82,24 @@ Decisions I made without him (he was asleep), for him to confirm or change:
 6. **Quotes skip "heading-like" lines**: short lines starting Chapter/Prologue/Part…, short all-caps lines without a sentence end, short all-bold lines, and the chapter's title. A one-word shout such as "THEY RAN." is kept because it ends a sentence.
 7. **Browser and Files** got the whole-window option in their Interface size menus, as they have no Settings page for it.
 
-Not run on Windows: the right-click item, the scene details card, the outline rows, the ask-once box, and whole-window scaling in every app. The editor side was run in Chromium, and printing was checked in the tests. The per-app "Planned" lists are in each manual and in `Roadmap_and_Outstanding_Work.md`.
+Not run on Windows: the right-click item, the scene details card, the outline rows, the ask-once box, and whole-window scaling in every app. The editor side was run in Chromium, and printing was checked in the tests.
+
+**Suite 0.186.0 (28–29 Nov), the director's picks given in the question box:**
+- **Writing Studio 0.109.0:**
+  - **Viewpoint scene-break marks:** a viewpoint's symbol, or a mark chosen on their page. A scene can set its own viewpoint on its break, else it's the chapter's. Off until Typesetting turns it on.
+  - **Named scenes** in Writing (break menu, under the break, the scene's card, outline rows) and Planning (Scenes in the text cards). Names are never printed.
+  - Glyph's symbols are everywhere symbols are chosen, shown and printed.
+- **NorthRay Glyph 0.1.0 (new, `apps/glyph`, `libs/glyphcore`):** draws symbols and saves each set as a font into `%LOCALAPPDATA%\NorthRay\Symbols`. That folder is the sync, which the director asked to happen automatically: Writing Studio checks its stamp every two seconds, and Capture 0.23.0 adds the fonts to its text fonts.
+- **cjui:** `Gfx::path` and `Gfx::setExtraFonts` (a process-wide DirectWrite fallback).
+
+Decisions I made within his picks:
+1. Scene 1's name is kept with the book (setting `scenes:<book>`), since it has no break.
+2. New symbols take private-use characters from U+E000.
+3. Glyph's library is the shared folder itself, so the copies never drift.
+4. One copy of Glyph runs at a time.
+5. Capture shows a symbol only in a text set in its set's font, as DirectWrite won't fall back to private fonts there. Copy in Glyph is how symbols get pasted.
+
+None of 0.186 has run on Windows. Wine crashes on start in this environment. The per-app "Planned" lists are in each manual and in `Roadmap_and_Outstanding_Work.md`.
 
 ## 6. Important technical decisions (summary; full list in `Decision_Log.md`)
 
@@ -125,7 +143,7 @@ See `Environment_and_Setup.md`.
 
 ## 9. Recommended next steps
 
-0. Ask the director to check 0.185.0 on Windows (scene dates end to end, and Interface size with the new option on and off in each app) and to confirm or change the seven decisions under section 5.
+0. Ask the director to try NorthRay Glyph and 0.186.0 on Windows: drawing, saving, and the symbols turning up in Writing Studio (symbol choosers, marks, the text, print) and Capture. Next for Glyph: alphabets and metrics, kerning, importing SVG to trace. Also ask him to check 0.185.0 on Windows (scene dates end to end, and Interface size with the new option on and off in each app) and to confirm or change the seven decisions under section 5.
 
 1. Start a fresh conversation in the Claude project, with `CLAUDE_PROJECT_INSTRUCTIONS.md` as the instructions and this archive attached or extracted.
 2. Choose: a Windows verification pass (Capture and the Studio editor), housekeeping, or the next feature round.

@@ -3,9 +3,12 @@
 // character's (⋯ on their page). Kept by studio::headers; the typesetter, ebook, review copy and Plans page draw them.
 #include "studio_app.hpp"
 #include "studio/chapter_dates.hpp"
+#include "studio/icons.hpp"
+#include "studio/typeset.hpp"
 #include "cjui/dialog.hpp"
 #include "cjui/menu.hpp"
 
+#include <shlobj.h>
 #include <shobjidl.h>
 
 #include <algorithm>
@@ -17,6 +20,17 @@ namespace nrs {
 using namespace studio;
 
 static std::wstring w(const std::string& s) { return widen(s); }
+
+static int popupAtCursor(HWND owner, const std::vector<std::wstring>& items, int checked = -1) {
+    HMENU m = CreatePopupMenu();
+    for (size_t i = 0; i < items.size(); ++i)
+        AppendMenuW(m, MF_STRING | ((int)i == checked ? MF_CHECKED : 0), 1 + (UINT)i, items[i].c_str());
+    POINT pt;
+    GetCursorPos(&pt);
+    const int cmd = (int)cjui::trackMenu(m, pt, owner);
+    DestroyMenu(m);
+    return cmd - 1;
+}
 
 // A picture from the Artwork library (newest first; the menu searches when long) or from a file, which is added to it.
 std::string StudioApp::pickPicture(const std::wstring& title) {
@@ -282,6 +296,7 @@ nlohmann::json StudioApp::chapterHeadJson(const ManuscriptNode& n) {
         }
         if (!sl.empty()) j["sceneLines"] = sl;
     }
+    j["breakMarks"] = breakMarksJson(n);   // viewpoint marks at the breaks (0.109)
     // Whose eyes it's seen through: their portrait, else their symbol, else initials, ringed in their colour.
     Id pov = n.povId;
     if (pov.empty() && n.kind == NodeKind::Chapter)
@@ -400,6 +415,8 @@ StudioApp::BreakAt StudioApp::breakFrom(const nlohmann::json& m) {
     BreakAt b;
     b.sid = m.value("sid", "");
     b.scene = m.value("scene", 0);
+    if (m.contains("pov") && m["pov"].is_string()) b.pov = m["pov"].get<std::string>();
+    if (m.contains("name") && m["name"].is_string()) b.name = m["name"].get<std::string>();
     if (m.contains("day") && m["day"].is_number()) {
         b.dated = true;
         b.day = m["day"].get<double>();
@@ -438,6 +455,7 @@ void StudioApp::drawBreakPanel(const Rect& c, float& y, const ManuscriptNode& n)
     std::wstring kicker = L"Scene " + std::to_wstring(std::max(2, breakAt_.scene)) + L" of " + nodeLabel(n);
     CharUpperBuffW(kicker.data(), (DWORD)kicker.size());
     panelHeading(c, y, kicker, true);
+    y = panelField(c, y, L"Name (for you; never printed)", FName);   // 0.109
     y += gfx_.text(L"Its own date, when it happens on another day (or at another time) than the chapter's. "
                    L"Writing shows it under the scene break.", {c.x, y, c.w, 60}, Font::Small, pal_.inkMuted) + 10;
     panelHeading(c, y, L"WHEN IN THE STORY", false);
@@ -470,6 +488,7 @@ void StudioApp::drawBreakPanel(const Rect& c, float& y, const ManuscriptNode& n)
 
 void StudioApp::loadBreakFields() {
     const ManuscriptNode* n = lib_->node(focus_.id);
+    if (n) setFieldText(FName, breakAt_.name);   // 0.109
     if (!n || !breakAt_.dated) return;
     if (timelineInCalendar(n->bookId)) {
         setFieldText(FStoryDay, narrow(storyDayText(n->bookId, breakAt_.day)));
@@ -488,6 +507,13 @@ void StudioApp::commitBreakFields() {
     const ManuscriptNode* n = lib_->node(loadedFocus_.id);
     if (!n || loadedFocus_.contextSeries != "break:" + breakAt_.sid) return;
     BreakAt b = breakAt_;
+    // Its name (0.109).
+    if (const std::string nm = fieldText(FName); nm != breakAt_.name) {
+        breakAt_.name = b.name = nm;
+        if (editor_.ready() && n->id == currentNode_)
+            editor_.send(nlohmann::json{{"type", "breakName"}, {"sid", b.sid}, {"name", nm}}.dump());
+        sceneCache_.clear();
+    }
     const std::string d = fieldText(FStoryDay), tm = fieldText(FTimeOfDay);
     if (d.empty()) { b.dated = false; b.minutes = -1; b.part.clear(); }
     else {
@@ -552,6 +578,143 @@ void StudioApp::askSceneDates() {
         flash(L"Scene dates print at their breaks. Typesetting › Chapter dates can turn it off.", 5);
     }
     invalidate();
+}
+
+// ------------------------------------------------- viewpoint scene breaks (0.109)
+
+// For the editor: whether the book's design uses viewpoint marks, the chapter's viewpoint and each character's mark
+// ({t: text} or {blob}), with their names for the break's tooltip.
+nlohmann::json StudioApp::breakMarksJson(const ManuscriptNode& n) {
+    const studio::typeset::Design d = studio::typeset::designFromJson(lib_->setting("typeset:" + n.bookId));
+    nlohmann::json j = {{"on", d.povBreaks}, {"chapter", studio::icons::viewpointOf(*lib_, n)}, {"marks", nlohmann::json::object()}};
+    const studio::Book* bk = lib_->book(n.bookId);
+    if (!bk) return j;
+    for (const Entry* e : bk->worldId.empty() ? lib_->entriesOf({}, bk->id) : lib_->entriesOf(bk->worldId)) {
+        if (e->kind != "character" && e->kind != "creature") continue;
+        nlohmann::json m = {{"name", e->name}};
+        if (const auto bm = studio::typeset::breakMarkOf(*e)) {
+            if (!bm->blob.empty()) m["blob"] = bm->blob;
+            else m["t"] = bm->text;
+        }
+        j["marks"][e->id] = m;
+    }
+    return j;
+}
+
+// "Set this scene's viewpoint…": the chapter's, or one of the world's characters, kept on the break.
+void StudioApp::chooseBreakViewpoint(const BreakAt& b) {
+    const ManuscriptNode* n = lib_->node(currentNode_);
+    const studio::Book* bk = n ? lib_->book(n->bookId) : nullptr;
+    if (!n || !bk || b.sid.empty()) return;
+    std::vector<const Entry*> people;
+    for (const Entry* e : bk->worldId.empty() ? lib_->entriesOf({}, bk->id) : lib_->entriesOf(bk->worldId))
+        if (e->kind == "character" || e->kind == "creature") people.push_back(e);
+    if (people.empty()) { flash(L"Add characters in Worldbuilding first; then choose whose eyes this scene is seen through.", 6); return; }
+    const Entry* chapterPov = lib_->entry(studio::icons::viewpointOf(*lib_, *n));
+    std::vector<std::wstring> items{chapterPov ? L"The chapter's (" + w(chapterPov->name) + L")" : std::wstring(L"The chapter's (none)")};
+    int cur = 0;
+    for (size_t i = 0; i < people.size(); ++i) {
+        items.push_back(w(people[i]->name));
+        if (people[i]->id == b.pov) cur = (int)i + 1;
+    }
+    const int i = popupAtCursor(hwnd(), items, cur);
+    if (i < 0 || i == cur) return;
+    const std::string pov = i == 0 ? std::string() : people[(size_t)i - 1]->id;
+    if (editor_.ready()) editor_.send(nlohmann::json{{"type", "breakPov"}, {"sid", b.sid}, {"pov", pov}}.dump());
+    const studio::typeset::Design d = studio::typeset::designFromJson(lib_->setting("typeset:" + n->bookId));
+    flash(i == 0 ? L"This scene is seen through the chapter's viewpoint."
+                 : L"This scene is seen through " + items[(size_t)i] + L"'s eyes." +
+                       (d.povBreaks ? L"" : L" Typesetting › Scene breaks can give its break their mark."), 6);
+}
+
+// ------------------------------------------------- scene names (0.109)
+
+void StudioApp::nameSceneUi(const Id& chapter, int number, const std::string& sid, const std::optional<std::string>& current) {
+    const ManuscriptNode* n = lib_->node(chapter);
+    if (!n || number < 1) return;
+    if (editor_.ready() && chapter == currentNode_) editor_.send(R"({"type":"flush"})");
+    std::string now = current ? *current : std::string();
+    std::string breakId = sid;
+    if (!current || (number > 1 && breakId.empty()))
+        for (const auto& sc : studio::dates::scenesOf(*lib_, *n))
+            if (sc.number == number) { if (!current) now = sc.name; if (breakId.empty()) breakId = sc.sid; }
+    std::wstring v = w(now);
+    if (!cjui::askText(hwnd(), L"Scene " + std::to_wstring(number) + L" of " + nodeLabel(*n),
+                       L"A name for this scene, for you: shown in the outline, Planning and under its break; never printed.", v, L"Name it"))
+        return;
+    const std::string name = narrow(v);
+    if (name == now) return;
+    if (number > 1 && chapter == currentNode_ && editor_.ready()) {
+        // The open chapter: the editor holds its text, so the name goes there (and saves with it); a break without an id
+        // is found by its scene's number.
+        editor_.send(nlohmann::json{{"type", "breakName"}, {"sid", breakId}, {"scene", number}, {"name", name}}.dump());
+    } else if (!studio::dates::setSceneName(*lib_, *n, number, name)) {
+        flash(L"The scene couldn't be named: " + w(lib_->lastError()), 6);
+        return;
+    }
+    sceneCache_.clear();
+    flash(name.empty() ? L"Scene " + std::to_wstring(number) + L" has no name now." : L"Scene " + std::to_wstring(number) + L" is “" + v + L"”.");
+    invalidate();
+}
+
+// ------------------------------------------------- NorthRay Glyph's symbols (0.109)
+
+void StudioApp::refreshSymbols() {
+    if (symbolsFolder_.empty()) {
+        PWSTR local = nullptr;
+        if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &local)) && local) symbolsFolder_ = glyph::sharedFolder(narrow(local));
+        if (local) CoTaskMemFree(local);
+        if (symbolsFolder_.empty()) return;
+    }
+    const std::string st = glyph::stamp(symbolsFolder_);
+    if (st == symbolsStamp_) return;
+    symbolsStamp_ = st;
+    symbols_ = glyph::catalogue(symbolsFolder_);
+    const std::vector<std::string> files = glyph::fontFiles(symbolsFolder_);
+    studio::typeset::setSharedSymbols(files, st);
+    // The interface's own text (bible icons, choosers): these fonts first for their characters.
+    std::vector<std::wstring> wfiles;
+    for (const auto& f : files) wfiles.push_back(w(f));
+    std::vector<std::pair<std::uint32_t, std::uint32_t>> ranges;
+    for (const auto& p : symbols_) for (const auto& g : p.glyphs) if (g.code) ranges.push_back({g.code, g.code});
+    gfx_.setExtraFonts(wfiles, ranges);
+    if (editor_.ready()) editor_.send(nlohmann::json{{"type", "symbols"}, {"fonts", symbolsJson()}}.dump());
+    if (ws_ == Workspace::Typesetting && !ts_.book.empty()) SetTimer(hwnd(), 4 /* kTypesetTimer */, 400, nullptr);
+    invalidate();
+}
+
+nlohmann::json StudioApp::symbolsJson() const {
+    nlohmann::json a = nlohmann::json::array();
+    for (const auto& p : symbols_) {
+        // The stamp in the address, so a redrawn symbol isn't taken from the editor's cache.
+        a.push_back({{"family", "NR Glyph " + glyph::slug(p.name)},
+                     {"url", "https://symbols.nrstudio.localhost/" + p.font + "?v=" + std::to_string(std::hash<std::string>{}(symbolsStamp_))}});
+    }
+    return a;
+}
+
+std::string StudioApp::pickGlyphSymbol(const std::wstring& title) {
+    (void)title;
+    refreshSymbols();
+    std::vector<cjui::MenuItem> items;
+    std::vector<std::uint32_t> codes;
+    for (const auto& p : symbols_) {
+        std::vector<cjui::MenuItem> sub;
+        for (const auto& g : p.glyphs) {
+            codes.push_back(g.code);
+            sub.push_back(cjui::MenuItem::item(w(glyph::utf8(g.code)) + L"   " + w(g.name), (UINT)codes.size()));
+        }
+        if (!sub.empty()) items.push_back(cjui::MenuItem::sub(w(p.name), sub));
+    }
+    if (items.empty()) {
+        flash(L"No symbols yet: draw some in NorthRay Glyph and they appear here as you save.", 6);
+        return {};
+    }
+    POINT pt;
+    GetCursorPos(&pt);
+    const UINT c = cjui::showMenu(hwnd(), items, pt, pal_);
+    if (!c || c > codes.size()) return {};
+    return glyph::utf8(codes[c - 1]);
 }
 
 }  // namespace nrs

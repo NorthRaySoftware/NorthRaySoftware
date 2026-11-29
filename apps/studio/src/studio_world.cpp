@@ -2393,6 +2393,33 @@ std::vector<StudioApp::ToolItem> StudioApp::entryTools(const Entry& e) {
                 }
             }));
     }
+    // The mark a scene break takes before their scenes (0.109), when Typesetting asks for viewpoint marks.
+    if (e.kind == "character" || e.kind == "creature") {
+        std::vector<ToolItem> mk;
+        const bool pic = e.breakMark.rfind("blob:", 0) == 0;
+        mk.push_back(ToolItem::item(L"Their symbol", [this, id = e.id] { setBreakMark(id, ""); }, e.breakMark.empty()));
+        mk.push_back(ToolItem::item(!e.breakMark.empty() && !pic ? L"Its own mark: " + w(e.breakMark) + L"\u2026" : L"Its own mark\u2026",
+                                    [this, id = e.id] {
+                                        const Entry* x = lib_->entry(id);
+                                        if (!x) return;
+                                        std::wstring v = x->breakMark.rfind("blob:", 0) == 0 ? L"" : w(x->breakMark);
+                                        if (!cjui::askText(hwnd(), L"Scene break mark",
+                                                           L"The mark a scene break takes before " + w(x->name) +
+                                                               L"'s scenes: any characters, such as ~ ~ ~ or \u2726 \u2726 \u2726. Spaces are printed wide.",
+                                                           v, L"Use it") || v.empty())
+                                            return;
+                                        setBreakMark(id, narrow(v));
+                                    }, !e.breakMark.empty() && !pic));
+        mk.push_back(ToolItem::item(L"A symbol from NorthRay Glyph\u2026", [this, id = e.id] {
+            const std::string s = pickGlyphSymbol(L"Scene break mark");
+            if (!s.empty()) setBreakMark(id, s);
+        }));
+        mk.push_back(ToolItem::item(pic ? L"A picture (change it)\u2026" : L"A picture\u2026", [this, id = e.id] {
+            const std::string blob = pickPicture(L"A picture for the scene break before their scenes");
+            if (!blob.empty()) setBreakMark(id, "blob:" + blob);
+        }, pic));
+        t.push_back(ToolItem::menu(L"Scene break mark", mk));
+    }
     if (e.kind == "creature" || e.kind == "character") {
         const Entry* parent = nullptr;
         for (const EntryLink& l : lib_->linksOf(e.id))
@@ -4649,4 +4676,19 @@ void StudioApp::drawGlossary(const Rect& r) {
 
 // ------------------------------------------------------------- sharing
 
+// A character's scene break mark (0.109): "" their symbol, a mark, or "blob:<id>". At once, with Undo.
+void StudioApp::setBreakMark(const Id& id, const std::string& mark) {
+    const Entry* x = lib_->entry(id);
+    if (!x || x->breakMark == mark) return;
+    const Entry before = *x;
+    Entry u = *x;
+    u.breakMark = mark;
+    if (!lib_->updateEntry(u)) { flash(w(lib_->lastError()), 6); return; }
+    flashUndo(mark.empty() ? L"Scene breaks before " + w(u.name) + L"'s scenes use their symbol."
+                           : L"Scene breaks before " + w(u.name) + L"'s scenes use their own mark. Typesetting \u203A Scene breaks turns viewpoint marks on.",
+              [this, before] { lib_->updateEntry(before); invalidate(); });
+    invalidate();
+}
+
 }  // namespace nrs
+

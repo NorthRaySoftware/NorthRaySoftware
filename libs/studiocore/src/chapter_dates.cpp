@@ -299,12 +299,15 @@ std::vector<Scene> scenesOf(const Library& lib, const ManuscriptNode& n, const s
     const auto own = lineFor(lib, n);
     Scene first;
     first.line = own;
+    first.name = firstSceneName(lib, n);
     out.push_back(first);
     for (const json& a : breaks) {
         Scene s;
         s.number = (int)out.size() + 1;
         if (a.is_object() && a.contains("sid") && a["sid"].is_string()) s.sid = a["sid"].get<std::string>();
         s.dated = readWhen(a, s.day, s.time);
+        if (a.is_object() && a.contains("name") && a["name"].is_string()) s.name = a["name"].get<std::string>();
+        if (a.is_object() && a.contains("pov") && a["pov"].is_string()) s.pov = a["pov"].get<std::string>();
         if (s.dated) {
             s.line = breakLineOf(lib, n, a);
             s.differs = s.line && (!own || own->date != s.line->date || own->time != s.line->time);
@@ -321,6 +324,46 @@ std::vector<std::optional<Lines>> breakLines(const Library& lib, const Manuscrip
         out.push_back(s.differs ? s.line : std::nullopt);
     }
     return out;
+}
+
+std::string firstSceneName(const Library& lib, const ManuscriptNode& n) {
+    const json j = json::parse(lib.setting("scenes:" + n.bookId), nullptr, false);
+    if (j.is_object() && j.contains(n.id) && j[n.id].is_object()) return j[n.id].value("first", std::string());
+    return {};
+}
+
+bool setSceneName(Library& lib, const ManuscriptNode& n, int number, const std::string& name) {
+    std::string nm = name;
+    while (!nm.empty() && std::isspace((unsigned char)nm.back())) nm.pop_back();
+    while (!nm.empty() && std::isspace((unsigned char)nm.front())) nm.erase(0, 1);
+    if (nm.size() > 120) { size_t cut = 120; while (cut > 0 && ((unsigned char)nm[cut] & 0xC0) == 0x80) --cut; nm.resize(cut); }   // on a character's edge
+    if (number <= 1) {
+        json j = json::parse(lib.setting("scenes:" + n.bookId), nullptr, false);
+        if (!j.is_object()) j = json::object();
+        if (nm.empty()) { if (j.contains(n.id) && j[n.id].is_object()) j[n.id].erase("first"); }
+        else { if (!j.contains(n.id) || !j[n.id].is_object()) j[n.id] = json::object(); j[n.id]["first"] = nm; }
+        if (j.contains(n.id) && j[n.id].is_object() && j[n.id].empty()) j.erase(n.id);
+        return lib.setSetting("scenes:" + n.bookId, j.dump());
+    }
+    json doc = json::parse(lib.nodeContent(n.id), nullptr, false);
+    int k = 1;
+    bool done = false;
+    std::function<void(json&)> walk = [&](json& x) {
+        if (done || !x.is_object()) return;
+        if (x.value("type", "") == "scene_break") {
+            if (++k == number) {
+                json a = x.contains("attrs") && x["attrs"].is_object() ? x["attrs"] : json::object();
+                if (!a.contains("sid") || !a["sid"].is_string() || a["sid"].get<std::string>().empty()) a["sid"] = newBreakId();
+                if (nm.empty()) a.erase("name"); else a["name"] = nm;
+                x["attrs"] = a;
+                done = true;
+            }
+            return;
+        }
+        if (x.contains("content") && x["content"].is_array()) for (json& ch : x["content"]) walk(ch);
+    };
+    walk(doc);
+    return done && lib.saveNodeContent(n.id, doc.dump());
 }
 
 std::string newBreakId() {

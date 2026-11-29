@@ -19,6 +19,7 @@ add_compile_definitions("CJ_DEVELOPER_WSTR=L\"${CJ_DEVELOPER}\"" "CJ_DEVELOPER_S
 # Portable core: registry, schedule, time rules. No Windows dependencies.
 add_subdirectory(libs/cjcore)
 add_subdirectory(libs/studiocore)
+add_subdirectory(libs/glyphcore)
 
 if(WIN32)
   add_subdirectory(libs/cjui)
@@ -34,12 +35,13 @@ endif()
 add_subdirectory(apps/browser)
 add_subdirectory(apps/files)
 add_subdirectory(apps/capture)
+add_subdirectory(apps/glyph)
 
 if(CJ_BUILD_TESTS)
   add_executable(cjcore_tests tests/cjcore_tests.cpp)
   target_link_libraries(cjcore_tests PRIVATE cjcore miniz)
   add_executable(studiocore_tests tests/studiocore_tests.cpp)
-  target_link_libraries(studiocore_tests PRIVATE studiocore miniz)
+  target_link_libraries(studiocore_tests PRIVATE studiocore glyphcore miniz)
   target_include_directories(studiocore_tests PRIVATE libs/third_party libs/studiocore/src libs/third_party/miniz)
   if(WIN32)
     target_link_options(studiocore_tests PRIVATE -static)
@@ -50,6 +52,13 @@ if(CJ_BUILD_TESTS)
     target_link_options(cjcore_tests PRIVATE -static)
   endif()
   add_test(NAME cjcore_tests COMMAND cjcore_tests)
+  # NorthRay Glyph's core (0.186): its fonts are read back with FreeType.
+  add_executable(glyphcore_tests tests/glyphcore_tests.cpp)
+  target_link_libraries(glyphcore_tests PRIVATE glyphcore freetype)
+  if(MINGW)
+    target_link_options(glyphcore_tests PRIVATE -static)
+  endif()
+  add_test(NAME glyphcore COMMAND glyphcore_tests)
 endif()
 
 # Developer tool: shows what the Studio's importer finds in a file.

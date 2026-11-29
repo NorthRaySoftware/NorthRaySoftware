@@ -415,6 +415,41 @@ with small arrows at the edges instead of scroll bars. Every long pop-up list in
   editor on Windows: the right-click menu, and the editor's keys reaching the app.
 
 
+## 0.109.0: viewpoint scene-break marks, named scenes, NorthRay Glyph's symbols (suite 0.186.0, 29 Nov 2026)
+
+The director's picks (28 Nov): a viewpoint's symbol with an override on their page; a scene can set its own viewpoint on its break; symbols first in the new NorthRay Glyph, which syncs to the apps by itself. Then: scenes can be named, in Planning and Writing.
+
+- **studiocore:**
+  - `Entry::breakMark` (`breakMark` in the page JSON; merged like the header): "" their symbol, a mark, or `blob:<id>`.
+  - `Design::povBreaks` (JSON `povBreaks`, off).
+  - `typeset::BreakMark {text, blob, who}`; `breakMarkOf(entry)` gives their own mark, else their symbol picture, else their typed symbol, else nullopt.
+  - `Source::Section::breakMarks` (per break, in document order: the break's `pov` attribute, else `icons::viewpointOf` the node) and `sceneMark` (a scene page's own viewpoint). Pictures go into `picturePaths`.
+  - **Typesetter:** `addSceneBreak(where, own)` takes the own mark when `povBreaks`: a readable picture, else text the fonts cover, else the book's mark with one warning per character.
+  - **Ebook:** `withBreakMarks` turns the n-th `<hr class="scene"/>` into `p.scenemark` (role separator, labelled "Scene break") or the picture's `div.scenepic`; a scene page's leading break likewise.
+  - **Word:** `Docx::breakMark` hook; `sceneBreak(own)`.
+- **Scene names:**
+  - `scene_break` attribute `name` (up to 120 bytes, cut on a character's edge) and `pov` (an id), both kept by the sanitiser.
+  - `dates::Scene::name`/`pov`; `firstSceneName`/`setSceneName(lib, node, number, name)`. Scene 1's name goes in the setting `scenes:<book>` → `{chapter: {first}}`; the others' go on their break, which is given an id if it has none.
+- **Editor:**
+  - `BreakView` draws the mark from `chapterHead.breakMarks {on, chapter, marks: {id: {t | blob, name}}}` (the break's `pov`, else the chapter's), with a tooltip saying whose eyes it is. It shows `.sname`, the name, which sends `breakName` when clicked.
+  - Messages: `breakPov {sid, pov}` and `breakName {sid | scene, name}` (`setBreakAttr`; by the scene's number when the break has no id yet). `breakInfo` now carries `pov` and `name`.
+  - `setSymbolFonts` (FontFace from the symbols host; `--symbol-fonts` after the text's fonts).
+- **App:**
+  - `chapterHeadJson` sends `breakMarks` (`breakMarksJson`).
+  - The text's menu adds Name this scene… and Set this scene's viewpoint… (`chooseBreakViewpoint`; timers 15 and 14).
+  - `nameSceneUi(chapter, number, sid, current)` sends a name to the editor when the chapter is open, else uses `setSceneName`.
+  - The break card's Name field (`FName`).
+  - Outline rows show the name; right-click a row to Name this scene… or Go to it.
+  - Planning's chapter page has Scenes in the text cards (name, viewpoint colour and name, date when it differs; click to name).
+  - A character's ⋯ has Scene break mark (`setBreakMark`, with Undo); Typesetting › Scene breaks has the switch and From NorthRay Glyph….
+- **NorthRay Glyph's symbols:**
+  - `refreshSymbols()` (the two-second tick and the editor's ready) compares `glyph::stamp`. When it changes, it calls `typeset::setSharedSymbols(files, stamp)` (the typesetter's fallback fonts after the book's `symbols` folder, keyed by the stamp) and `gfx_.setExtraFonts` (cjui: DirectWrite fallback for the sets' codes, process-wide), sends `symbols` to the editor (host `symbols.nrstudio.localhost` mapped to the folder), and sets an open Typesetting again.
+  - `pickGlyphSymbol` is a menu of the sets and their symbols, used for a character's symbol (A symbol from NorthRay Glyph…), the Scene break mark and the book's scene break. Links `glyphcore`.
+- **Tested:**
+  - studiocore 2,747: viewpoint marks (own, the break's, none; the sanitiser; off and on in the book, the ebook (on and off) and Word's document.xml); a font the book can't set warned; scene names (scene 1 and a break, too many, too long, cleared); a Glyph set published and printed as a mark, with its font embedded.
+  - glyphcore 64; editor 31, plus a Chromium run of marks, `breakPov`, naming by number and clicking a name.
+  - Cross-compiled. **Not run on Windows.**
+
 ## 0.108.0: scene dates at their breaks, prose-only quotes, whole-window interface size (suite 0.185.0, 27 Nov 2026)
 
 CJ's three outstanding requests (1.7, 2.1 and the scene-date set), done unattended overnight; the decisions below are mine, recorded in the handover.

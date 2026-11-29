@@ -94,7 +94,7 @@ add_executable(NorthRayCapture WIN32
   ${CMAKE_CURRENT_BINARY_DIR}/generated/app.rc
 )
 target_include_directories(NorthRayCapture PRIVATE src ${CMAKE_CURRENT_BINARY_DIR}/generated ${CMAKE_SOURCE_DIR}/libs/third_party)
-target_link_libraries(NorthRayCapture PRIVATE capturecore cjui cjcore ole32 shell32 comctl32 uuid mfplat mfuuid psapi advapi32 dxgi d3d11 dwmapi mf mfreadwrite winmm mmdevapi version mfreadwrite ws2_32 secur32 crypt32 d2d1 dwrite windowscodecs propsys wintrust winhttp)
+target_link_libraries(NorthRayCapture PRIVATE capturecore glyphcore cjui cjcore ole32 shell32 comctl32 uuid mfplat mfuuid psapi advapi32 dxgi d3d11 dwmapi mf mfreadwrite winmm mmdevapi version mfreadwrite ws2_32 secur32 crypt32 d2d1 dwrite windowscodecs propsys wintrust winhttp)
 if(MSVC)
   target_compile_options(NorthRayCapture PRIVATE /W4 /utf-8)
 else()
@@ -108,7 +108,7 @@ else()
   # Not a test by itself: every design template drawn to PNGs with sample details (tests/design_render_check.cpp).
   add_executable(capture_design_render_check tests/design_render_check.cpp src/video/design_render.cpp)
   target_include_directories(capture_design_render_check PRIVATE src)
-  target_link_libraries(capture_design_render_check PRIVATE capturecore cjcore ole32 d2d1 dwrite windowscodecs uuid)
+  target_link_libraries(capture_design_render_check PRIVATE capturecore glyphcore cjcore ole32 d2d1 dwrite windowscodecs uuid)
   target_link_options(capture_design_render_check PRIVATE -static -municode)
 endif()
 

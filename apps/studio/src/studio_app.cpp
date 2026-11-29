@@ -1120,6 +1120,27 @@ void StudioApp::contextMenuFor(const std::string& hitId, float x, float y) {
         return;
     }
     if (hitId.rfind("node:", 0) == 0) { nodeContextMenu(hitId.substr(5)); return; }
+    if (hitId.rfind("scene:", 0) == 0) {   // an outline scene row (0.109): name it
+        const std::string rest = hitId.substr(6);
+        const size_t colon = rest.rfind(':');
+        if (colon != std::string::npos) {
+            const Id chapter = rest.substr(0, colon);
+            const int number = std::atoi(rest.c_str() + colon + 1);
+            HMENU m = CreatePopupMenu();
+            AppendMenuW(m, MF_STRING, 1, L"Name this scene\u2026");
+            AppendMenuW(m, MF_STRING, 2, L"Go to it");
+            POINT pt;
+            GetCursorPos(&pt);
+            const int cmd = (int)cjui::trackMenu(m, pt, hwnd());
+            DestroyMenu(m);
+            if (cmd == 1) nameSceneUi(chapter, number);
+            else if (cmd == 2) {
+                if (chapter != currentNode_) { selectNode(chapter); pendingScene_ = number; }
+                else if (editor_.ready()) editor_.send(json{{"type", "goToScene"}, {"scene", number}}.dump());
+            }
+        }
+        return;
+    }
     if (hitId.rfind("wb:card:", 0) == 0) { entryKindMenu(hitId.substr(8)); return; }
     if (hitId.rfind("wb:tree:", 0) == 0) { entryKindMenu(hitId.substr(8)); return; }
     // A corkboard card: whichever of its page and its details a click doesn't open (0.90).
@@ -1433,10 +1454,18 @@ void StudioApp::onTimer(UINT_PTR id) {
         return;
     }
     if (id == kSceneAskTimer) { KillTimer(hwnd(), kSceneAskTimer); askSceneDates(); return; }
+    if (id == kBreakPovTimer) { KillTimer(hwnd(), kBreakPovTimer); chooseBreakViewpoint(pendingBreakPov_); return; }
+    if (id == kBreakNameTimer) {
+        KillTimer(hwnd(), kBreakNameTimer);
+        const BreakAt b = pendingBreakName_;
+        if (!currentNode_.empty()) nameSceneUi(currentNode_, std::max(2, b.scene), b.sid, b.name);
+        return;
+    }
     if (id == kBackupTimer) { backupTick(); return; }
     if (id == kSyncTimer) { syncTick(); return; }
     if (id == kTickTimer) {   // the summary for NorthRay Launcher and Capture (every 2 s, written only when it changed)
         writeSummary();
+        refreshSymbols();   // NorthRay Glyph saved new symbols (0.109)
         static int ticks = 0;
         if (++ticks % 15) return;   // the page itself as before, every 30 s
     }

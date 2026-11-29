@@ -1,0 +1,14 @@
+{
+  "releases": [
+    {
+      "version": "0.1.0",
+      "date": "2026-11-29",
+      "notes": [
+        "The first version of NorthRay Glyph, a symbol designer. Draw symbols as outlines with the pen (corners and curves) and shapes (rectangle, ellipse, hexagon, star), cut holes, move and nudge points, flip, and undo.",
+        "Every set is saved as a font as you draw, into a shared folder that Writing Studio and Capture read, so your symbols appear in them without importing anything.",
+        "Save a symbol as SVG, or a set as a TrueType font for other programs. Copy puts a symbol's character on the clipboard to paste where its font is used.",
+        "In development: not yet run on Windows. Full alphabets, kerning and OpenType features come in later versions."
+      ]
+    }
+  ]
+}

@@ -1,6 +1,14 @@
 {
   "releases": [
     {
+      "version": "0.186.0",
+      "date": "2026-11-29",
+      "notes": [
+        "Brings NorthRay Glyph 0.1.0, new and in development: draw your own symbols and ornaments, saved as fonts that Writing Studio and Capture pick up by themselves.",
+        "Brings Writing Studio 0.109.0: each viewpoint's own scene-break mark, a scene's own viewpoint, and named scenes in Writing and Planning. Brings Capture 0.23.0: Glyph's symbols as fonts for its text."
+      ]
+    },
+    {
       "version": "0.185.0",
       "date": "2026-11-27",
       "notes": [

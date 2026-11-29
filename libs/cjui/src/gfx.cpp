@@ -1,6 +1,10 @@
 #include "cjui/gfx.hpp"
 
 #include <vector>
+#include <dwrite_3.h>
+
+// The app's own symbol fonts as DirectWrite fallback (0.186), for every Gfx of the program (its windows, menus, boxes).
+static IDWriteFontFallback* fallback_ = nullptr;
 
 #include <algorithm>
 #include <cmath>
@@ -39,6 +43,58 @@ bool Gfx::init(HWND hwnd) {
                                    reinterpret_cast<IUnknown**>(&dw_))))
         return false;
     return true;
+}
+
+void Gfx::setExtraFonts(const std::vector<std::wstring>& files, const std::vector<std::pair<std::uint32_t, std::uint32_t>>& ranges) {
+    if (!dw_) return;
+    dropLayouts();
+    if (fallback_) { fallback_->Release(); fallback_ = nullptr; }
+    if (files.empty() || ranges.empty()) return;
+    IDWriteFactory5* f5 = nullptr;
+    if (FAILED(dw_->QueryInterface(__uuidof(IDWriteFactory5), reinterpret_cast<void**>(&f5))) || !f5) return;   // Windows 10 1703 on
+    IDWriteFontSetBuilder1* builder = nullptr;
+    IDWriteFontSet* set = nullptr;
+    IDWriteFontCollection1* coll = nullptr;
+    IDWriteFontFallbackBuilder* fb = nullptr;
+    IDWriteFontFallback* system = nullptr;
+    std::vector<std::wstring> families;
+    if (SUCCEEDED(f5->CreateFontSetBuilder(&builder))) {
+        for (const auto& f : files) {
+            IDWriteFontFile* ff = nullptr;
+            if (SUCCEEDED(f5->CreateFontFileReference(f.c_str(), nullptr, &ff)) && ff) { builder->AddFontFile(ff); ff->Release(); }
+        }
+        if (SUCCEEDED(builder->CreateFontSet(&set)) && set && SUCCEEDED(f5->CreateFontCollectionFromFontSet(set, &coll)) && coll) {
+            for (UINT32 i = 0; i < coll->GetFontFamilyCount(); ++i) {
+                IDWriteFontFamily1* fam = nullptr;
+                IDWriteLocalizedStrings* names = nullptr;
+                if (SUCCEEDED(coll->GetFontFamily(i, &fam)) && fam && SUCCEEDED(fam->GetFamilyNames(&names)) && names) {
+                    UINT32 len = 0;
+                    if (SUCCEEDED(names->GetStringLength(0, &len))) {
+                        std::wstring n(len + 1, L'\0');
+                        if (SUCCEEDED(names->GetString(0, n.data(), len + 1))) { n.resize(len); families.push_back(n); }
+                    }
+                }
+                if (names) names->Release();
+                if (fam) fam->Release();
+            }
+        }
+    }
+    if (coll && !families.empty() && SUCCEEDED(f5->CreateFontFallbackBuilder(&fb)) && fb) {
+        std::vector<DWRITE_UNICODE_RANGE> rs;
+        for (const auto& [a, b] : ranges) rs.push_back({a, b});
+        std::vector<const wchar_t*> names;
+        for (const auto& n : families) names.push_back(n.c_str());
+        fb->AddMapping(rs.data(), (UINT32)rs.size(), names.data(), (UINT32)names.size(), coll, nullptr, nullptr, 1.0f);
+        if (SUCCEEDED(f5->GetSystemFontFallback(&system)) && system) fb->AddMappings(system);
+        IDWriteFontFallback* out = nullptr;
+        if (SUCCEEDED(fb->CreateFontFallback(&out)) && out) fallback_ = out;
+    }
+    if (system) system->Release();
+    if (fb) fb->Release();
+    if (coll) coll->Release();
+    if (set) set->Release();
+    if (builder) builder->Release();
+    f5->Release();
 }
 
 void Gfx::dropLayouts() {
@@ -391,6 +447,46 @@ void Gfx::curve(float x0, float y0, float x1, float y1, float x2, float y2, floa
     g->Release();
 }
 
+void Gfx::path(const std::vector<std::vector<PathPoint>>& contours, Color c, bool fill, float width) {
+    ID2D1PathGeometry* g = nullptr;
+    if (FAILED(d2d_->CreatePathGeometry(&g))) return;
+    ID2D1GeometrySink* s = nullptr;
+    if (FAILED(g->Open(&s))) { g->Release(); return; }
+    s->SetFillMode(D2D1_FILL_MODE_WINDING);
+    auto mid = [](const PathPoint& a, const PathPoint& b) { return PathPoint{(a.x + b.x) / 2, (a.y + b.y) / 2, true}; };
+    for (const auto& k : contours) {
+        const size_t n = k.size();
+        if (n < 2) continue;
+        size_t first = n;
+        for (size_t i = 0; i < n; ++i) if (k[i].on) { first = i; break; }
+        PathPoint start;
+        std::vector<PathPoint> seq;
+        if (first < n) { start = k[first]; for (size_t j = 1; j < n; ++j) seq.push_back(k[(first + j) % n]); }
+        else { start = mid(k[n - 1], k[0]); seq = k; }
+        s->BeginFigure(D2D1::Point2F(start.x, start.y), fill ? D2D1_FIGURE_BEGIN_FILLED : D2D1_FIGURE_BEGIN_HOLLOW);
+        PathPoint ctrl;
+        bool have = false;
+        for (const PathPoint& p : seq) {
+            if (p.on) {
+                if (have) s->AddQuadraticBezier(D2D1::QuadraticBezierSegment(D2D1::Point2F(ctrl.x, ctrl.y), D2D1::Point2F(p.x, p.y)));
+                else s->AddLine(D2D1::Point2F(p.x, p.y));
+                have = false;
+            } else {
+                if (have) { const PathPoint m = mid(ctrl, p); s->AddQuadraticBezier(D2D1::QuadraticBezierSegment(D2D1::Point2F(ctrl.x, ctrl.y), D2D1::Point2F(m.x, m.y))); }
+                ctrl = p;
+                have = true;
+            }
+        }
+        if (have) s->AddQuadraticBezier(D2D1::QuadraticBezierSegment(D2D1::Point2F(ctrl.x, ctrl.y), D2D1::Point2F(start.x, start.y)));
+        s->EndFigure(D2D1_FIGURE_END_CLOSED);
+    }
+    s->Close();
+    if (fill) rt_->FillGeometry(g, brush(c));
+    else rt_->DrawGeometry(g, brush(c), width);
+    s->Release();
+    g->Release();
+}
+
 void Gfx::bookmark(const Rect& r, Color c) {
     ID2D1PathGeometry* g = nullptr;
     if (FAILED(d2d_->CreatePathGeometry(&g))) return;
@@ -541,6 +637,13 @@ IDWriteTextLayout* Gfx::layoutWith(IDWriteTextFormat* tf, const std::wstring& s,
                          : o.align == Align::Right ? DWRITE_TEXT_ALIGNMENT_TRAILING
                                                    : DWRITE_TEXT_ALIGNMENT_LEADING);
     if (o.centerVertically) tl->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+    if (fallback_) {   // the app's own symbol fonts first (0.186)
+        IDWriteTextLayout2* t2 = nullptr;
+        if (SUCCEEDED(tl->QueryInterface(__uuidof(IDWriteTextLayout2), reinterpret_cast<void**>(&t2))) && t2) {
+            t2->SetFontFallback(fallback_);
+            t2->Release();
+        }
+    }
     if (o.strike) tl->SetStrikethrough(TRUE, {0, (UINT32)s.size()});
     if (o.ellipsis) {
         if (!ellipsis_ || ellipsisOwner_ != tf) {

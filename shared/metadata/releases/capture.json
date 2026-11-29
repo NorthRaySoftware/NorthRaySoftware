@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.23.0",
+      "date": "2026-11-29",
+      "notes": [
+        "Symbols drawn in NorthRay Glyph are fonts Capture's text can use, picked up a moment after each save in Glyph: choose the set's font for a text and paste its symbols (Glyph's Copy)."
+      ]
+    },
+    {
       "version": "0.22.1",
       "date": "2026-11-27",
       "notes": [

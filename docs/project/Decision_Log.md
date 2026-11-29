@@ -30,6 +30,8 @@ Important decisions, newest first. Each links to its source. The director's own 
 
 | Date | Decision | Source |
 |---|---|---|
+| 28 Nov | Viewpoint scene breaks: a break takes the viewpoint's symbol, or the mark chosen on their page; a scene can set its own viewpoint on its break, else the chapter's; off per book until Typesetting turns it on. Scenes can be named (in Writing and Planning). | `studio-glyph-request-2026-11-28.md` |
+| 28 Nov | NorthRay Glyph: symbols first, fonts later; named NorthRay Glyph; it syncs to every relevant app by itself (a shared folder the apps watch) | `studio-glyph-request-2026-11-28.md` |
 | 26 Nov | Combined request: phase 1 fixes (0.94); the bible and plan as Markdown that imports back exactly (0.95, computed parts off by default); a DOCX export of the manuscript to be added for phases 4 and 5 | `studio-combined-request-2026-11-26.md` |
 | 26 Nov | Chapter header pictures (0.89), a chapter's own page in Planning (0.90), scene-break pictures and print checks (0.91), openings in Writing (0.92) | `studio-chapter-headers-*`, `studio-chapter-page-request-2026-11-26.md` |
 | 26 Nov | More visual, less text: icons, kind symbols, portraits, the year wheel and strip, status rings; speed work | `studio-visual-requests-2026-11-26.md` |

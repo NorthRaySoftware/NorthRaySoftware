@@ -11,6 +11,7 @@
 #include "cjui/window.hpp"
 #include "cjui/icons.hpp"
 #include "studio/chapter_dates.hpp"
+#include "glyph/glyph.hpp"
 #include "studio/conlang.hpp"
 #include "studio/cover.hpp"
 #include "studio/ebook.hpp"
@@ -574,10 +575,13 @@ private:
     void editWhenInWriting();
     // A scene's own date at its scene break (0.108, studio_headers.cpp). The break right-clicked in the text, and the one
     // whose date is open in the details card (focus: the chapter, contextSeries "break:<sid>").
-    struct BreakAt { std::string sid; int scene = 0; bool dated = false; double day = 0; int minutes = -1; std::string part; };
+    struct BreakAt { std::string sid; int scene = 0; bool dated = false; double day = 0; int minutes = -1; std::string part; std::string pov; std::string name; };
     BreakAt contextBreak_, breakAt_;
     Id pendingSceneAsk_;                 // the book to ask, once, about printing scene dates
     static constexpr UINT_PTR kSceneAskTimer = 13;
+    static constexpr UINT_PTR kBreakPovTimer = 14;
+    static constexpr UINT_PTR kBreakNameTimer = 15;
+    BreakAt pendingBreakPov_, pendingBreakName_;
     // The outline's scene rows (0.108): each chapter's scenes, kept until its text, the timeline or the dates change.
     struct SceneRows { bool filled = false; std::int64_t modified = 0; std::size_t key = 0; std::vector<studio::dates::Scene> scenes; };
     std::map<Id, SceneRows> sceneCache_;
@@ -591,6 +595,20 @@ private:
     void loadBreakFields();
     void commitBreakFields();
     void askSceneDatesSoon(const Id& book);
+    // Viewpoint scene breaks (0.109): a character's mark, and a scene's own viewpoint set on its break.
+    void setBreakMark(const Id& entry, const std::string& mark);
+    void chooseBreakViewpoint(const BreakAt& b);
+    // NorthRay Glyph's shared symbols (0.109): read again whenever Glyph saves (every two seconds the stamp is checked), for
+    // the typesetter, the interface's own text, the editor and the symbol choosers.
+    std::string symbolsFolder_, symbolsStamp_;
+    std::vector<glyph::Published> symbols_;
+    void refreshSymbols();
+    nlohmann::json symbolsJson() const;
+    std::string pickGlyphSymbol(const std::wstring& title);   // the chosen symbol as text ("" none)
+    // A scene's name (0.109): asked for, then on its break (sent to the editor when its chapter is open) or kept with
+    // the book for scene 1. `current`: its name now, when the caller knows it.
+    void nameSceneUi(const Id& chapter, int number, const std::string& sid = {}, const std::optional<std::string>& current = std::nullopt);
+    nlohmann::json breakMarksJson(const studio::ManuscriptNode& n);
     void askSceneDates();
     // The number of a scene page (an import's) among its chapter's scenes, for "Scene 2 of The Harbour".
     int sceneNumberOf(const studio::ManuscriptNode& n) const;
