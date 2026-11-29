@@ -141,7 +141,7 @@ This document consolidates what's planned, as of suite 0.186.0 (29 November 2026
 
 | Item | Status |
 |---|---|
-| 0.1: layers, blend modes, masks, selections; pressure brushes (touch now; pen untested); vector and raster in one file; unlimited undo and timelapse; map mode (coast, river, mountain and forest brushes, scale bars, compass roses, curved labels, pins shared with the bible's maps) | Planned, after Conlang 0.1 |
+| 0.1: layers, blend modes, masks, selections; pressure brushes (touch now; pen untested); vector and raster in one file; unlimited undo and timelapse; map mode (coast, river, mountain and forest brushes, scale bars, compass roses, curved labels, pins shared with the bible's maps) | **Released as Drawing 0.1.0 (suite 0.194.0)**; not yet run on Windows; pen pressure untested |
 | 0.2: character sheets (turnarounds, palettes synced to the bible page), reference boards | Planned |
 | 0.3: cover art on Writing Studio's own wrap (spine, bleed, safe areas), chapter header and interior art into Typesetting, soft proofing, DPI warnings | Planned |
 | Hand-made by design: no generative AI, said plainly | A rule from the start (the suite's own) |

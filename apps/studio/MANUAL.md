@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Application | NorthRay Writing Studio (`WritingStudio.exe`) |
-| Version at the time of writing | 0.114.0 (last checked against it on 29 November 2026). The latest entry in `shared/metadata/releases/writing-studio.json`; the installer carries the suite version, 0.192.0 |
+| Version at the time of writing | 0.115.0 (last checked against it on 29 November 2026). The latest entry in `shared/metadata/releases/writing-studio.json`; the installer carries the suite version, 0.194.0 |
 | Status | **Preview**, released. The suite's most developed app |
 | Source | `apps/studio/` (the Windows app), `apps/studio/editor/` (the ProseMirror editor, bundled to `apps/studio/web/editor.js`), `libs/studiocore/` (the portable core) |
 | Architecture notes | `docs/studio/ARCHITECTURE.md`: decisions, then a section per release, newest near the top |
@@ -117,6 +117,7 @@ Status labels used in this manual:
 
 **Words and time**
 - Glossary with pronunciation.
+- Pictures in Artwork and places' maps open in NorthRay Drawing (Edit in NorthRay Drawing; Draw one in NorthRay Drawing for a place with no map). What Drawing saves to the library shows here within a couple of seconds: Writing Studio notices another app's changes to the library (SQLite's data_version) and reads it again.
 - Constructed languages, imported and exported (CSV, SFM, lists, `.nrlang`). They live in the library, which NorthRay Conlang opens too: a language's panel has **Open in NorthRay Conlang** for its sounds, pronunciation guides, word generator, grammar tables and sound changes. Each app sees the other's changes as they're made.
 - A calendar maker: months, month 0, weeks, leap rules, eras (counting up or down), moons with anchors, pauses and eclipses, seasons, holidays, times of day. It feeds dates in the bible, ages per book and Planning's timeline.
 

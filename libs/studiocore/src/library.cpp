@@ -1381,3 +1381,17 @@ bool Library::backup(std::string& err, int keep, std::string* madePath) {
 }
 
 }  // namespace studio
+
+namespace studio {
+bool Library::changedElsewhere() {
+    if (!db_) return false;
+    sqlite3_stmt* st = nullptr;
+    long long v = -1;
+    if (sqlite3_prepare_v2(db_, "PRAGMA data_version", -1, &st, nullptr) == SQLITE_OK && sqlite3_step(st) == SQLITE_ROW) v = sqlite3_column_int64(st, 0);
+    sqlite3_finalize(st);
+    if (v < 0) return false;
+    const bool changed = dataVersion_ >= 0 && v != dataVersion_;
+    dataVersion_ = v;
+    return changed;
+}
+}  // namespace studio

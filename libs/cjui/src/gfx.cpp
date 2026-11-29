@@ -305,6 +305,37 @@ bool Gfx::drawPixels(const std::wstring& key, int w, int h, const std::uint8_t* 
     return true;
 }
 
+bool Gfx::updatePixels(const std::wstring& key, int x, int y, int w, int h, const std::uint8_t* rgba, int stride, bool useAlpha) {
+    auto it = images_.find(key);
+    if (it == images_.end() || !it->second.bitmap || w <= 0 || h <= 0 || !rgba) return false;
+    const int bw = (int)it->second.w, bh = (int)it->second.h;
+    const int x0 = std::max(0, x), y0 = std::max(0, y), x1 = std::min(bw, x + w), y1 = std::min(bh, y + h);
+    if (x1 <= x0 || y1 <= y0) return true;
+    std::vector<std::uint8_t> bgra((size_t)(x1 - x0) * (y1 - y0) * 4);
+    for (int yy = y0; yy < y1; ++yy)
+        for (int xx = x0; xx < x1; ++xx) {
+            const std::uint8_t* s = rgba + (size_t)(yy - y) * stride + (size_t)(xx - x) * 4;
+            std::uint8_t* d = &bgra[((size_t)(yy - y0) * (x1 - x0) + (xx - x0)) * 4];
+            const unsigned a = useAlpha ? s[3] : 255;
+            d[0] = (std::uint8_t)(s[2] * a / 255);
+            d[1] = (std::uint8_t)(s[1] * a / 255);
+            d[2] = (std::uint8_t)(s[0] * a / 255);
+            d[3] = (std::uint8_t)a;
+        }
+    const D2D1_RECT_U r = D2D1::RectU((UINT32)x0, (UINT32)y0, (UINT32)x1, (UINT32)y1);
+    return SUCCEEDED(it->second.bitmap->CopyFromMemory(&r, bgra.data(), (UINT32)(x1 - x0) * 4));
+}
+
+bool Gfx::drawPixelsPart(const std::wstring& key, const Rect& src, const Rect& dst, bool nearest, float opacity) {
+    if (!rt_) return false;
+    auto it = images_.find(key);
+    if (it == images_.end() || !it->second.bitmap) return false;
+    const D2D1_RECT_F s = D2D1::RectF(src.x, src.y, src.right(), src.bottom());
+    rt_->DrawBitmap(it->second.bitmap, D2D1::RectF(dst.x, dst.y, dst.right(), dst.bottom()), std::clamp(opacity, 0.0f, 1.0f),
+                    nearest ? D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR : D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, &s);
+    return true;
+}
+
 void Gfx::forgetImage(const std::wstring& path) {
     auto it = images_.find(path);
     if (it == images_.end()) return;

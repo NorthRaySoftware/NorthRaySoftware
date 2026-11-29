@@ -1,6 +1,14 @@
 {
   "releases": [
     {
+      "version": "0.115.0",
+      "date": "2026-11-29",
+      "notes": [
+        "Edit in NorthRay Drawing: on a picture in Artwork, and on a place's or realm's map (or Draw one in NorthRay Drawing when it has none). What Drawing saves to Writing Studio shows here within a couple of seconds.",
+        "Writing Studio now notices when NorthRay Drawing or NorthRay Conlang changes the library while it's open, and reads it again after saving what you're typing."
+      ]
+    },
+    {
       "version": "0.114.0",
       "date": "2026-11-29",
       "notes": [

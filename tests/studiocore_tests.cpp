@@ -62,6 +62,24 @@ static std::unique_ptr<Library> openOk(const std::string& dir) {
     return lib;
 }
 
+// Another program writing to the library (NorthRay Drawing, Conlang) is noticed, and the program's own writes aren't (0.194).
+static void testChangedElsewhere() {
+    const std::string dir = tempLibrary("elsewhere");
+    auto a = openOk(dir);
+    OpenResult r;
+    auto b = Library::open(dir, r, false);
+    CHECK(r.ok && b);
+    if (!a || !b) return;
+    CHECK(!a->changedElsewhere());          // the first call remembers
+    a->setSetting("mine", "1");
+    CHECK(!a->changedElsewhere());          // its own write
+    b->setSetting("theirs", "2");
+    CHECK(a->changedElsewhere());
+    CHECK(!a->changedElsewhere());          // once
+    const Id w = b->createWorld("Shared");
+    CHECK(a->changedElsewhere() && a->reload() && a->world(w) != nullptr);
+}
+
 static void testCreateAndReopen() {
     const std::string dir = tempLibrary("create");
     {
@@ -7382,6 +7400,7 @@ int main() {
     testGlyphLink113();
     testConlang01();
     testConlang011();
+    testChangedElsewhere();
     testHeaderlessBible110();
     testStraightQuotes110();
     testPovBreaks109();

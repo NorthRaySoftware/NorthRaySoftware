@@ -1,0 +1,14 @@
+{
+  "releases": [
+    {
+      "version": "0.1.0",
+      "date": "2026-11-29",
+      "notes": [
+        "NorthRay Drawing is new: painting and map-making, by hand, with no generative AI. Layers with blend modes, opacity and masks; pen, pencil, soft brush, airbrush and marker, with smoothing and pen pressure; selections, flood fill and editable shapes; unlimited undo and a timelapse.",
+        "Map mode: coastline, river, mountain, hill, forest and road brushes, labels along a curved line, compass roses and scale bars.",
+        "Works with Writing Studio: open a picture from its Artwork or a place's map from its bible, pin the place's places, and save the result back. Writing Studio shows it within a couple of seconds.",
+        "In development: not yet run on Windows. Touch drawing should work on a touch screen; pen pressure is untested until a pen is available."
+      ]
+    }
+  ]
+}

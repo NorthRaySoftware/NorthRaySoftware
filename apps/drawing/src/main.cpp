@@ -1,0 +1,48 @@
+// NorthRay Drawing: start-up and the message loop. One window; a second launch passes its file or library picture to the
+// first and brings it forward.
+#include "drawing_window.hpp"
+
+#include "cjui/packages.hpp"
+
+#include <objbase.h>
+
+#include <string>
+
+int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmdLine, int show) {
+    const std::wstring command = cmdLine ? cmdLine : L"";
+    cjui::installCrashReport(L"NorthRay Drawing", L"Drawing");
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    HANDLE once = CreateMutexW(nullptr, TRUE, L"NorthRay.Drawing.Running");
+    if (once && GetLastError() == ERROR_ALREADY_EXISTS) {
+        if (HWND other = FindWindowW(L"NorthRayDrawing", nullptr)) {
+            if (!IsWindowVisible(other)) ShowWindow(other, SW_SHOWNORMAL);
+            if (IsIconic(other)) ShowWindow(other, SW_RESTORE);
+            if (!command.empty()) {
+                COPYDATASTRUCT cd{nrd::kOpenMessage, (DWORD)((command.size() + 1) * sizeof(wchar_t)), (void*)command.c_str()};
+                SendMessageW(other, WM_COPYDATA, 0, (LPARAM)&cd);
+            }
+            SetForegroundWindow(other);
+        }
+        CloseHandle(once);
+        return 0;
+    }
+    if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED))) return 1;
+    int code = 0;
+    {
+        nrd::DrawingWindow window;
+        if (!window.create(inst, show, command)) {
+            MessageBoxW(nullptr, L"NorthRay Drawing couldn't create its window. Your graphics driver may not support Direct2D.", L"NorthRay Drawing", MB_ICONERROR);
+            code = 1;
+        } else {
+            MSG msg;
+            while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
+                TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+            code = (int)msg.wParam;
+        }
+    }
+    CoUninitialize();
+    if (once) CloseHandle(once);
+    return code;
+}

@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.194.0",
+      "date": "2026-11-29",
+      "notes": [
+        "Brings NorthRay Drawing 0.1.0 (new, in development): painting and map-making by hand, with layers, masks, pressure brushes, selections, unlimited undo and a timelapse, and map mode with coast, river, mountain, forest and road brushes, curved labels, compass roses and scale bars. It saves art and maps, with their pins, straight into Writing Studio. And Writing Studio 0.115.0, which opens pictures and maps in it."
+      ]
+    },
+    {
       "version": "0.193.0",
       "date": "2026-11-29",
       "notes": [

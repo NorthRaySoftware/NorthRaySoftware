@@ -633,6 +633,9 @@ public:
     bool applyWorldFiles(const Id& world, const std::map<std::string, std::optional<std::string>>& changes,
                          const std::vector<std::pair<Id, std::string>>& keepVersions, std::string& error);
     bool reload();
+    // Whether another program (NorthRay Drawing, Conlang) has written to the library since the last call: SQLite's
+    // data_version, which this connection's own writes don't change (suite 0.194). The first call only remembers it.
+    bool changedElsewhere();
     // Makes a backup copy of the database now. Keeps the newest `keep`.
     bool backup(std::string& error, int keep = 10, std::string* madePath = nullptr);
     // A complete copy of the database written to `dbPath` (0.84: an import's preview works on one).
@@ -669,6 +672,7 @@ private:
 
     std::string folder_;
     sqlite3* db_ = nullptr;
+    long long dataVersion_ = -1;
     std::vector<World> worlds_;
     std::vector<Series> series_;
     std::vector<Book> books_;

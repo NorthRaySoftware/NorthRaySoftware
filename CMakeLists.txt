@@ -38,6 +38,7 @@ add_subdirectory(apps/files)
 add_subdirectory(apps/capture)
 add_subdirectory(apps/glyph)
 add_subdirectory(apps/conlang)
+add_subdirectory(apps/drawing)
 
 if(CJ_BUILD_TESTS)
   add_executable(cjcore_tests tests/cjcore_tests.cpp)

@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "drawing",
+  "name": "NorthRay Drawing",
+  "tagline": "Paint your art and draw your maps, by hand, straight into Writing Studio.",
+  "description": "NorthRay Drawing is a painting and map-making app for Windows. You paint with pressure-sensitive brushes on layers with blend modes and masks, select areas to keep paint inside them, and mix pictures with editable shapes in one file, with unlimited undo and a timelapse of the drawing as it grew. Map mode adds coastline, river, mountain, hill, forest and road brushes, labels that follow a curved line, compass roses and scale bars. A map can belong to a place in Writing Studio's bible: Drawing places that place's pins and saves the map back to it, and anything you draw can go straight into Writing Studio's Artwork. Everything is drawn by hand: there is no generative AI. In development: it has not yet been run on Windows.",
+  "features": [
+    "Layers with blend modes, opacity and masks; picture layers and editable shapes layers in one drawing",
+    "Pen, pencil, soft brush, airbrush and marker, with smoothing; pen pressure for size and opacity (Windows pointer input; touch draws too, two fingers pan and zoom)",
+    "Selections (box, ellipse, lasso) that keep paint inside them; move, clear and fill what's selected; flood fill",
+    "Map mode: coastline (with water lines), river, mountain, hill, forest and road brushes",
+    "Labels that follow a curved line, in open-licence lettering fonts, with a halo so they read over the map; compass roses and scale bars",
+    "A place's map in Writing Studio's bible: pin its places, then save the map and pins back to it",
+    "Unlimited undo, and a timelapse saved with the drawing and exported as an animated GIF",
+    "Save as a NorthRay drawing (.nrdraw), export a PNG, or save to Writing Studio's Artwork",
+    "Hand-made by design: no generative AI"
+  ],
+  "category": "Art and maps",
+  "status": "in-development",
+  "version": "0.1.0",
+  "accent": "#3FB98A",
+  "artwork": {
+    "fallbackStyle": "sketchbook",
+    "banner": "",
+    "icon": "icons/drawing.png",
+    "screenshots": []
+  },
+  "credits": {
+    "developer": "",
+    "publisher": "",
+    "associatedCreator": "",
+    "comment": "Empty developer and publisher mean the central identity in brand/identity.json."
+  },
+  "launch": {
+    "executable": "NorthRayDrawing.exe",
+    "canOpenInsideLauncher": false,
+    "keepsRunningWithoutLauncher": true
+  },
+  "website": {
+    "slug": "drawing"
+  },
+  "installer": {
+    "file": "NorthRayDrawing-Setup",
+    "name": "NorthRay Drawing"
+  }
+}

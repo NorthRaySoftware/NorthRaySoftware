@@ -40,3 +40,9 @@ NorthRay Software is a project identity, not a company or a team: credits never 
 - Uses the same components as Writing Studio's core (studiocore): SQLite, JSON for Modern C++, FreeType, HarfBuzz, stb and miniz. Their licences ship in `licenses/` beside the app.
 - The IPA chart's descriptions, examples and pronunciation-guide spellings were written for NorthRay.
 - No sound recordings are bundled yet. When the openly licensed set is added, each recording will be credited here with its author and licence.
+
+## NorthRay Drawing (0.1.0)
+
+- Uses studiocore's and drawcore's components: FreeType (FreeType Licence) for lettering, stb_image and stb_image_write (public domain / MIT), miniz (MIT), JSON for Modern C++ (MIT) and SQLite (public domain). Their licences ship in `licenses/` beside the app.
+- Lettering fonts, shipped in `fonts\` with their licences (SIL Open Font License 1.1): Cinzel, IM Fell English, EB Garamond, MedievalSharp, Uncial Antiqua, Crimson Text and Source Sans 3. These are the same files as Writing Studio's (`apps/studio/fonts/`).
+- The brushes, map brushes, compass rose and scale bar are drawn in code for NorthRay. No generative AI is used anywhere in it.

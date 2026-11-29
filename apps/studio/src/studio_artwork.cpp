@@ -1,6 +1,7 @@
 // Artwork: the artwork library page, a picture's details, and a picture in the
 // text (crop, width, alignment, caption, print resolution).
 #include "studio_app.hpp"
+#include "cjui/packages.hpp"
 #include "cjui/menu.hpp"
 
 #include <shobjidl.h>
@@ -355,6 +356,9 @@ void StudioApp::drawArtworkPanel(const Rect& c, float& y) {
         y += 24;
     }
     y += 6;
+    linkText("art:drawing", c.x, y, L"Edit in NorthRay Drawing", [this, id = a->id] { openInDrawing("--artwork", id); });
+    tooltip("art:drawing", L"Paint on it, with layers. Saving there adds the result here as a new picture.");
+    y += 30;
     const bool canInsert = !writingBook_.empty() && !currentNode_.empty() && lib_->book(writingBook_) && editor_.ready();
     if (canInsert) {
         const ManuscriptNode* n = lib_->node(currentNode_);
@@ -362,6 +366,30 @@ void StudioApp::drawArtworkPanel(const Rect& c, float& y) {
                [this, id = a->id] { insertArtwork(id); }, true);
         y += 46;
     }
+}
+
+// Opens NorthRay Drawing on a picture (--artwork) or a place's map (--map) in this library (0.115).
+void StudioApp::openInDrawing(const char* what, const std::string& id) {
+    const cjui::InstalledInfo inst = cjui::findInstalledApp("drawing", "NorthRayDrawing.exe");
+    if (!inst.found || inst.exe.empty()) {
+        flash(L"NorthRay Drawing isn't installed. Get it from NorthRay Launcher, then try again.", 7);
+        return;
+    }
+    commitFields();
+    std::wstring folder = w(lib_->folder());
+    while (!folder.empty() && (folder.back() == L'\\' || folder.back() == L'/')) folder.pop_back();   // a closing \" would be read as a quote
+    std::wstring line = L"\"" + inst.exe + L"\" --library \"" + folder + L"\" " + w(what) + L" " + w(id);
+    STARTUPINFOW si{};
+    si.cb = sizeof si;
+    PROCESS_INFORMATION pi{};
+    if (!CreateProcessW(nullptr, line.data(), nullptr, nullptr, FALSE, 0, nullptr, inst.dir.c_str(), &si, &pi)) {
+        flash(L"NorthRay Drawing couldn't be started.", 6);
+        return;
+    }
+    AllowSetForegroundWindow(pi.dwProcessId);
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    flash(L"Opening NorthRay Drawing. What you save to Writing Studio there shows here by itself.", 6);
 }
 
 void StudioApp::popupTrimMenu() {

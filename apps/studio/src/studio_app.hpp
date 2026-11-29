@@ -372,6 +372,7 @@ private:
     std::string sentConlangs_;   // the languages' stored text the editor's spell checker last had (NorthRay Conlang changes it, 0.114)
     void refreshConlangs();
     void openInConlang(const std::string& languageId);
+    void openInDrawing(const char* what, const std::string& id);
     void styleFileExport(const std::string& json);
     void styleFileImport();
     bool focusMode() const;           // Writing in focus mode: no side panels

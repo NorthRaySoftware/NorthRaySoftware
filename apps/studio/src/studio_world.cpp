@@ -4016,6 +4016,9 @@ float StudioApp::drawMapSection(const Rect& m, float y, const Entry& e) {
     if (e.mapBlob.empty()) {
         const std::wstring t = L"+ Choose a map…";
         linkText("wb:mapchoose", m.right() - gfx_.measureWidth(t, Font::Small), y - 2, t, [this, id = e.id] { chooseMapPicture(id); });
+        const std::wstring d = L"Draw one in NorthRay Drawing";
+        linkText("wb:mapdraw", m.right() - gfx_.measureWidth(t, Font::Small) - 22 - gfx_.measureWidth(d, Font::Small), y - 2, d,
+                 [this, id = e.id] { openInDrawing("--map", id); });
         y += 30;
         y += gfx_.text(L"A map of " + w(e.name) + L": a picture you've drawn or made. Pin the places, people and events on it.",
                        {m.x, y, std::min(cw, 640.0f), 40}, Font::Small, pal_.inkFaint) + 8;
@@ -4044,6 +4047,7 @@ float StudioApp::drawMapSection(const Rect& m, float y, const Entry& e) {
             invalidate();
         });
         act("wb:mapreplace", L"Replace…", [this, id = e.id] { chooseMapPicture(id); });
+        act("wb:mapdraw", L"Edit in NorthRay Drawing", [this, id = e.id] { openInDrawing("--map", id); });
         act("wb:mappin", L"+ Pin an entry…", [this, id = e.id] { pinOnMenu(id); });
         act("wb:mapopen", L"Open the map \u203A", [this, id = e.id] { openMap(id); });
     }

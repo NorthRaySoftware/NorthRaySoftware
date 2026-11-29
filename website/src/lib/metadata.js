@@ -10,7 +10,7 @@ const noteFiles = import.meta.glob('../../../shared/metadata/releases/*.json', {
 const releaseFiles = import.meta.glob('../generated/releases.json', { eager: true, import: 'default' });
 
 // Catalogue order.
-const order = ['writing-studio', 'browser', 'files', 'capture', 'glyph', 'conlang'];
+const order = ['writing-studio', 'browser', 'files', 'capture', 'glyph', 'conlang', 'drawing'];
 function allApps() {
   return Object.values(appFiles).sort((a, b) => (order.indexOf(a.id) + 99) % 99 - (order.indexOf(b.id) + 99) % 99);
 }

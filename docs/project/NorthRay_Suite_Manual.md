@@ -62,7 +62,8 @@ Principles, drawn from `docs/DESIGN.md`, `docs/ARCHITECTURE.md`, `README.md` and
 | **NorthRay Files** | `NorthRayFiles.exe` | 0.9.2 | Preview, released | A file manager with labels, tags, collections and art-file previews |
 | **NorthRay Capture** | `NorthRayCapture.exe` | 0.21.2 | **In development**; released early | Streaming and recording: per-program audio, multistreaming, overlays. Recording and streaming are **not yet verified on real hardware** |
 | **NorthRay Glyph** | `NorthRayGlyph.exe` | 0.3.1 | **In development** (29 Nov 2026) | A symbol designer: symbols and ornaments drawn, traced or imported, checked for print, each set saved as a font the other apps pick up by themselves |
-| **NorthRay Conlang** | `NorthRayConlang.exe` | 0.1.0 | **In development** (29 Nov 2026) | Constructed languages for your stories: sounds, words with pronunciation guides, a generator, grammar tables and sound changes, kept in the Writing Studio library |
+| **NorthRay Conlang** | `NorthRayConlang.exe` | 0.1.1 | **In development** (29 Nov 2026) | Constructed languages for your stories: sounds, words with pronunciation guides, a generator, grammar tables and sound changes, kept in the Writing Studio library |
+| **NorthRay Drawing** | `NorthRayDrawing.exe` | 0.1.0 | **In development** (29 Nov 2026) | Painting and map-making by hand (no generative AI): layers, masks, pressure brushes, map brushes, curved labels and the bible's map pins, saved into Writing Studio |
 | SkillSwap | none | none | **Abandoned** (26 Nov 2026) | Not coming back. Dormant rules (`libs/cjcore`) and metadata remain |
 | Community launcher and radio app | none | none | **Removed** (suite 0.131, 22 Nov 2026) | Removed at the director's request; only in git history |
 
@@ -157,6 +158,16 @@ Principles, drawn from `docs/DESIGN.md`, `docs/ARCHITECTURE.md`, `README.md` and
   - A recording for any sound: the writer's own, from the microphone or a file. Openly licensed recordings are planned.
 - **Sync:** there are no files of its own. Languages live in the Writing Studio library with their world or book, and each app sees the other's changes within seconds. Writing Studio's spell checker learns new words while a chapter is open, and its Languages page has Open in NorthRay Conlang.
 - **Manual:** `apps/conlang/MANUAL.md`; architecture: `apps/conlang/docs/ARCHITECTURE.md`.
+
+### NorthRay Drawing
+- **Purpose:** paint art and draw maps by hand, for books and their worlds. It has no generative AI.
+- **What it does (0.1):**
+  - Layers with blend modes, opacity and masks, and editable shapes layers.
+  - Pen, pencil, soft brush, airbrush and marker, with smoothing and pen pressure. Touch draws; two fingers pan and zoom.
+  - Selections, flood fill, unlimited undo, and a timelapse exported as a GIF.
+  - Map mode: coastline, river, mountain, hill, forest and road brushes, labels along curved lines, compass roses and scale bars.
+- **Sync:** it opens pictures from Writing Studio's Artwork and places' maps from the bible, and saves them back, pins included. Writing Studio notices the change within seconds.
+- **Manual:** `apps/drawing/MANUAL.md`; architecture: `apps/drawing/docs/ARCHITECTURE.md`.
 
 ## 4. How the applications relate
 

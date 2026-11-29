@@ -415,6 +415,11 @@ with small arrows at the edges instead of scroll bars. Every long pop-up list in
   editor on Windows: the right-click menu, and the editor's keys reaching the app.
 
 
+## 0.115.0: working with NorthRay Drawing (suite 0.194.0, 29 Nov 2026)
+
+- `Library::changedElsewhere()` reads `PRAGMA data_version`, which changes only for other connections' commits. The 2-second tick calls `commitFields()` then `lib_->reload()` when it's true, so pictures, maps, pins and languages written by Drawing or Conlang appear without a restart. Test: `testChangedElsewhere`.
+- `openInDrawing(what, id)` runs `NorthRayDrawing.exe --library "<folder>" --artwork <id>` or `--map <entry id>`. The buttons are on a picture's panel in Artwork (Edit in NorthRay Drawing) and on a place's or realm's map section (Edit in NorthRay Drawing; Draw one in NorthRay Drawing).
+
 ## 0.114.0: working with NorthRay Conlang (suite 0.192.0, 29 Nov 2026)
 
 - `studio/conlang` gains the fields NorthRay Conlang edits: consonants and vowels (`Phoneme`), spelling systems, classes, syllable shapes, stress, paradigms, parent, sound changes and recordings, and on `Word`: forms, from and history. They're round-tripped by `fromJson` / `toJson`, so Writing Studio's own edits keep them. The new `studio/phono` holds the IPA chart and the rules (see `apps/conlang/docs/ARCHITECTURE.md`). Test: `testConlang01`.

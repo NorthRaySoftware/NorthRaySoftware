@@ -125,6 +125,11 @@ public:
     // `key` until forgetImage(key). Opaque unless `useAlpha` (then the alpha
     // channel is kept, e.g. for site icons). Returns false if the bitmap couldn't be made.
     bool drawPixels(const std::wstring& key, int w, int h, const std::uint8_t* rgba, const Rect& dst, bool useAlpha = false, float opacity = 1.0f);
+    // Changes part of pixels kept by drawPixels (straight RGBA, `stride` bytes a row), without making the whole bitmap
+    // again (suite 0.194: NorthRay Drawing's canvas). False when there's no such bitmap yet.
+    bool updatePixels(const std::wstring& key, int x, int y, int w, int h, const std::uint8_t* rgba, int stride, bool useAlpha = true);
+    // Draws part (`src`, in the bitmap's pixels) of kept pixels into dst; `nearest` shows each pixel as a square (zoomed in).
+    bool drawPixelsPart(const std::wstring& key, const Rect& src, const Rect& dst, bool nearest, float opacity = 1.0f);
 
     void pushClip(const Rect& r);
     void popClip();
