@@ -1,4 +1,5 @@
 #include "studio_app.hpp"
+#include "studio/goals.hpp"
 #include "studio/planning.hpp"
 #include "cjui/dialog.hpp"
 #include "cjui/northray.hpp"
@@ -2216,6 +2217,11 @@ void StudioApp::loadFields() {
     } else if (focus_.kind == Focus::Goal) {
         const std::int64_t g = dailyGoal();
         setFieldText(FTarget, g > 0 ? std::to_string(g) : std::string());
+        // The book's length and the day to finish it by (0.116).
+        const std::int64_t t = bookTarget(rv_.book);
+        setFieldText(FNumber, t > 0 ? std::to_string(t) : std::string());
+        const std::string by = planPref(rv_.book, "deadline", "");
+        setFieldText(FWhen, by.empty() ? std::string() : studio::goals::dayWords(by));
     } else if (focus_.kind == Focus::Plan) {
         const std::int64_t t = bookTarget(focus_.id);
         setFieldText(FTarget, t > 0 ? std::to_string(t) : std::string());
@@ -2328,6 +2334,17 @@ void StudioApp::commitFields() {
         const std::string t = fieldText(FTarget);
         const std::int64_t g = t.empty() ? 0 : std::strtoll(t.c_str(), nullptr, 10);
         lib_->setSetting("goal:daily", g > 0 ? std::to_string(g) : std::string());
+        if (lib_->book(rv_.book)) {   // the book's length and deadline (0.116)
+            std::string len = fieldText(FNumber);
+            len.erase(std::remove_if(len.begin(), len.end(), [](char c) { return c == ',' || c == ' ' || c == '.'; }), len.end());
+            setBookTarget(rv_.book, len.empty() ? 0 : std::strtoll(len.c_str(), nullptr, 10));
+            const std::string by = fieldText(FWhen);
+            std::string day;
+            rv_.dateError = false;
+            if (by.empty()) setPlanPref(rv_.book, "deadline", "");
+            else if (studio::goals::parseDay(by, Library::localDay(now()), day)) setPlanPref(rv_.book, "deadline", day);
+            else rv_.dateError = true;
+        }
     } else if (f.kind == Focus::Plan) {
         if (lib_->book(f.id)) {
             const std::string t = fieldText(FTarget);

@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.116.0",
+      "date": "2026-11-29",
+      "notes": [
+        "A goal with a deadline: give a book its length and a day to finish by (Review › Goals, in the details card), and Studio shows the words a day it needs, how many are left, whether your pace over the last two weeks is on track, and when you'd finish at that pace.",
+        "The writing heatmap: a year of days in Review › Goals, each shaded by the words written across every book, with your days written, best day and longest run. Point at a day for its words.",
+        "A revision checklist per chapter (Review › Revision): your own list (a suggested one to start) ticked chapter by chapter, with each chapter's progress and the book's. Reword, add or remove items in the details card."
+      ]
+    },
+    {
       "version": "0.115.0",
       "date": "2026-11-29",
       "notes": [

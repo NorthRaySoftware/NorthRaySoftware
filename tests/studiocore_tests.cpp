@@ -24,6 +24,7 @@
 #include "studio/typeset.hpp"
 #include "glyph/glyph.hpp"
 #include "studio/glyphlink.hpp"
+#include "studio/goals.hpp"
 #include "studio/phono.hpp"
 #include "importutil.hpp"
 #include "sqlite3.h"
@@ -7393,7 +7394,63 @@ static void testPlanScenes110() {
     fs::remove_all(dir);
 }
 
+// 0.116: a deadline, the heatmap, the revision checklist.
+static void testGoals116() {
+    namespace g = studio::goals;
+    // Days.
+    CHECK(g::addDays("2026-12-30", 3) == "2027-01-02" && g::addDays("2028-02-28", 1) == "2028-02-29" && g::addDays("2027-03-01", -1) == "2027-02-28");
+    CHECK(g::daysBetween("2026-11-29", "2027-01-01") == 33 && g::daysBetween("2027-01-01", "2026-11-29") == -33);
+    CHECK(g::weekday("2026-11-30") == 0 && g::weekday("2026-11-29") == 6);   // a Monday, a Sunday
+    std::string d;
+    CHECK(g::parseDay("2027-03-31", "2026-11-29", d) && d == "2027-03-31");
+    CHECK(g::parseDay("31/03/2027", "2026-11-29", d) && d == "2027-03-31");
+    CHECK(g::parseDay("31 March 2027", "2026-11-29", d) && d == "2027-03-31");
+    CHECK(g::parseDay("March 31, 2027", "2026-11-29", d) && d == "2027-03-31");
+    CHECK(g::parseDay("31 mar", "2026-11-29", d) && d == "2027-03-31");     // already past this year: next year
+    CHECK(g::parseDay("5 Dec", "2026-11-29", d) && d == "2026-12-05");
+    CHECK(g::parseDay("sept 3 27", "2026-11-29", d) && d == "2027-09-03");
+    CHECK(!g::parseDay("31 Feb 2027", "2026-11-29", d) && !g::parseDay("soon", "2026-11-29", d) && !g::parseDay("", "2026-11-29", d));
+    CHECK(g::dayWords("2027-03-31") == "31 March 2027");
+    // A deadline: 40,000 of 80,000 words with 40 days to go (today counts) needs 1,000 a day.
+    std::map<std::string, std::int64_t> wr;
+    for (int i = 0; i < 14; ++i) wr[g::addDays("2026-11-29", -i)] = 1200;
+    g::Deadline p = g::plan(40000, 80000, "2026-11-29", "2027-01-07", wr);
+    CHECK(p.set && !p.done && !p.passed && p.daysLeft == 40 && p.left == 40000 && p.perDay == 1000 && p.onTrack);
+    CHECK(std::fabs(p.recentPerDay - 1200) < 1e-6 && p.projected == g::addDays("2026-11-29", 33));   // ceil(40000/1200) = 34 days
+    for (auto& [k, v] : wr) v = 500;
+    p = g::plan(40000, 80000, "2026-11-29", "2027-01-07", wr);
+    CHECK(!p.onTrack && p.projected == g::addDays("2026-11-29", 79));
+    CHECK(g::plan(80000, 80000, "2026-11-29", "2027-01-07", wr).done);
+    CHECK(g::plan(100, 80000, "2027-02-01", "2027-01-07", wr).passed);
+    CHECK(!g::plan(100, 0, "2026-11-29", "2027-01-07", wr).set && !g::plan(100, 900, "2026-11-29", "never", wr).set);
+    CHECK(g::plan(1, 900, "2026-11-29", "2027-01-07", {}).projected.empty());
+    // The heatmap: whole weeks ending this week, shades by quarters, streaks.
+    std::map<std::string, std::int64_t> h;
+    const std::string today = "2026-11-26";   // a Thursday
+    for (int i = 0; i < 5; ++i) h[g::addDays(today, -i)] = 100 * (i + 1);   // five days in a row up to today
+    h[g::addDays(today, -20)] = 9000;
+    h[g::addDays(today, 3)] = 77;   // the future: never shown
+    const g::Heat hm = g::heat(h, today, 53);
+    CHECK(hm.days.size() == 53 * 7 && hm.days.front().day == g::addDays("2026-11-23", -7 * 52) && hm.days.back().day == "2026-11-29");
+    CHECK(hm.daysWritten == 6 && hm.total == 1500 + 9000 && hm.best == 9000 && hm.bestDay == g::addDays(today, -20));
+    CHECK(hm.longestStreak == 5 && hm.currentStreak == 5 && hm.days.back().future && hm.days.back().words == 0);
+    int top = 0, bottom = 0;
+    for (auto& x : hm.days) top += x.level == 4, bottom += x.level == 1;
+    CHECK(top >= 1 && bottom >= 1);
+    for (auto& x : hm.days) if (x.day == g::addDays(today, -20)) CHECK(x.level == 4);
+    // The revision checklist.
+    auto list = g::suggestedList();
+    CHECK(list.size() == 8);
+    const std::string lj = g::listJson(list);
+    CHECK(g::parseList(lj).size() == 8 && g::parseList(lj)[2].text == list[2].text && g::parseList("nonsense").empty());
+    CHECK(g::parseList(R"([{"id":"a","text":"x"},{"id":"a","text":"y"},{"id":"","text":"z"},{"id":"b","text":""}])").size() == 1);
+    CHECK(g::newItemId(list) == "i1" && g::newItemId({{"i1", "x"}}) == "i2");
+    const std::set<std::string> ticks = {"opening", "polish", "gone"};
+    CHECK(g::parseTicks(g::ticksJson(ticks)) == ticks && g::ticked(list, ticks) == 2 && g::parseTicks("{}").empty());
+}
+
 int main() {
+    testGoals116();
     testPlanScenes110();
     testEditorMarks111();
     testEbookSymbols111();

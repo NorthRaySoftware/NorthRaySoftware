@@ -415,6 +415,40 @@ with small arrows at the edges instead of scroll bars. Every long pop-up list in
   editor on Windows: the right-click menu, and the editor's keys reaching the app.
 
 
+## 0.116.0: a deadline, the heatmap, a revision checklist (suite 0.203.0, 29 Nov 2026)
+
+The first of five releases for the features the director said yes to on 18 Nov and chose on 29 Nov. The order:
+1. this release;
+2. set-ups and pay-offs, and comparing two characters;
+3. series-wide find and replace, and charts;
+4. manuscript format, query letter and synopsis;
+5. the Word round trip.
+
+**Core** (`studio/goals`), tested in `testGoals116`.
+- **Days:** `addDays`, `daysBetween`, `weekday` (civil-day sums) and `parseDay`. `parseDay` reads ISO, day/month/year, "31 March 2027", "March 31, 2027" and "31 Mar"; with no year it takes the next one that hasn't passed.
+- **`plan(words, target, today, by, written)`:**
+  - the words left and the days left (today counts);
+  - the words a day needed (rounded up);
+  - the last 14 days' average, whether that meets the need, and the day it projects;
+  - flags for done and passed.
+- **`heat(written, today, 53)`:**
+  - whole weeks, Monday first, ending this week; future days are flagged;
+  - shades 1 to 4 by quartiles of the days written, so a few huge days don't flatten the rest;
+  - the best day, the longest run in the window and the current run.
+- **The checklist:** `suggestedList` (8 items), list and tick JSON, `newItemId` and `ticked`. Ticks for items no longer on the list don't count.
+
+**Storage** (library settings):
+- `plan:<book>`: `targetWords` (as before, the same as Planning's target) and `deadline` (`YYYY-MM-DD`);
+- `revision:list:<book>`: the book's list, empty meaning the suggested one;
+- `revision:ticks:<node>`: one chapter's ticks.
+
+**App** (`studio_review.cpp`):
+- **Goals:** "Finishing this book" (the figure in the warning colour when behind or passed, the pace line, a progress bar) and "The last year" (a heatmap with month names, Mon, Wed and Fri, a tooltip per day, Less to More, and the facts).
+- **The Goal details card:** "This book" adds Its length (`FNumber`) and Finish by (`FWhen`). A date it can't read is said there and not saved.
+- **Revision (section 6, sidebar between Quotes and Comments):** the numbered list, then a row per chapter with a tick box per item, its count and the book's percentage. The details card rewords, removes and adds items, and can put the suggested list back.
+
+**Tested:** studiocore (2,985 checks); cross-compiled. **Not run on Windows:** the pages, the card, the tick boxes.
+
 ## 0.115.0: working with NorthRay Drawing (suite 0.194.0, 29 Nov 2026)
 
 - `Library::changedElsewhere()` reads `PRAGMA data_version`, which changes only for other connections' commits. The 2-second tick calls `commitFields()` then `lib_->reload()` when it's true, so pictures, maps, pins and languages written by Drawing or Conlang appear without a restart. Test: `testChangedElsewhere`.

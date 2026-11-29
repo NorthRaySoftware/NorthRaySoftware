@@ -10,6 +10,7 @@
 
 #include "cjui/window.hpp"
 #include "cjui/icons.hpp"
+#include "studio/goals.hpp"
 #include "studio/chapter_dates.hpp"
 #include "glyph/glyph.hpp"
 #include "studio/glyphlink.hpp"
@@ -452,6 +453,8 @@ private:
     void drawReviewPage(const Rect& r);
     void drawReviewPanel(const Rect& r);
     std::int64_t dailyGoal() const;
+    std::vector<studio::goals::Item> revisionList(const Id& bookId) const;   // (0.116)
+    void setRevisionList(const Id& bookId, const std::vector<studio::goals::Item>& items);
     int writingStreak() const;   // days in a row with any words written (to today, or yesterday if none yet today)
     std::wstring todayLine() const;
     std::int64_t wordsToday() const;
@@ -1041,7 +1044,7 @@ private:
     struct DiffWord { float x, y, w; std::wstring text; int kind; };
     struct ReviewState {
         Id book;
-        int section = 0;           // 0 changes, 1 snapshots, 2 names, 3 goals, 4 comments, 5 quotes
+        int section = 0;           // 0 changes, 1 snapshots, 2 names, 3 goals, 4 comments, 5 quotes, 6 revision (0.116)
         Id node;                   // the chapter compared
         std::string against;       // "v:<version id>" or "s:<snapshot id>"
         std::vector<studio::review::DiffPart> diff;
@@ -1057,6 +1060,8 @@ private:
         std::vector<studio::review::QuoteIssue> quotes;   // section 5 (0.110): straight quotes left in the text
         bool quotesDone = false;
         bool allComments = false;  // comments: resolved ones too
+        bool dateError = false;    // goals (0.116): the deadline typed couldn't be read as a date
+        Id revItem;                // revision (0.116): the checklist item selected in the details card
         float scroll = 0, content = 0, sideScroll = 0, sideContent = 0;
     } rv_;
     // Planning

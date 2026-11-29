@@ -2,6 +2,7 @@
 // versions and snapshots, its snapshots, a check of its names against the
 // world's bible, and daily writing goals.
 #include "studio_app.hpp"
+#include "studio/goals.hpp"
 #include "studio/planning.hpp"
 #include "cjui/dialog.hpp"
 #include "cjui/menu.hpp"
@@ -191,6 +192,18 @@ void StudioApp::writeSummary() {
     if (atomicWrite(narrow(stateDir() + L"\\summary.json"), text, err)) lastSummary_ = text;
 }
 
+// The book's revision checklist (0.116): its own once changed, else the suggested one.
+std::vector<studio::goals::Item> StudioApp::revisionList(const Id& bookId) const {
+    const std::string s = lib_ ? lib_->setting("revision:list:" + bookId) : std::string();
+    if (s.empty()) return studio::goals::suggestedList();
+    return studio::goals::parseList(s);
+}
+
+void StudioApp::setRevisionList(const Id& bookId, const std::vector<studio::goals::Item>& items) {
+    lib_->setSetting("revision:list:" + bookId, studio::goals::listJson(items));
+    invalidate();
+}
+
 std::int64_t StudioApp::dailyGoal() const {
     const std::string s = lib_ ? lib_->setting("goal:daily") : std::string();
     return s.empty() ? 0 : std::max<std::int64_t>(0, std::strtoll(s.c_str(), nullptr, 10));
@@ -287,8 +300,9 @@ void StudioApp::drawReviewSidebar(const Rect& r) {
                           {L"Names", L"Spellings and names not in the bible"},
                           {L"Goals", L"Words written each day"},
                           {L"Comments", L"Notes left on the text"},
-                          {L"Quotes", L"Straight quotes, -- and ... left in"}};
-    for (int i : {0, 1, 2, 5, 4, 3}) {
+                          {L"Quotes", L"Straight quotes, -- and ... left in"},
+                          {L"Revision", L"Your checklist, chapter by chapter"}};
+    for (int i : {0, 1, 2, 5, 6, 4, 3}) {
         const std::string id = "side:rv:s" + std::to_string(i);
         const Rect rr{x, y, wd, 48};
         addHit(id, rr, [this, i] { showReviewSection(i); });
@@ -764,6 +778,68 @@ void StudioApp::drawReviewPage(const Rect& r) {
                 gfx_.line(m.x, y - 6.5f, m.right(), y - 6.5f, pal_.rule.withAlpha(0.5f));
             }
         }
+    } else if (rv_.section == 6) {
+        // ---- Revision (0.116): the book's checklist, ticked chapter by chapter.
+        namespace gl = studio::goals;
+        y += reviewHeader(m, L"Go through each chapter with your own list and tick off what's done. Change the list in the details card on the right.");
+        const std::vector<gl::Item> items = revisionList(b->id);
+        std::vector<const ManuscriptNode*> chapters;
+        for (const ManuscriptNode* n : lib_->manuscriptOf(b->id))
+            if (n->kind == NodeKind::Chapter) chapters.push_back(n);
+        int done = 0, total = (int)(items.size() * chapters.size());
+        for (const ManuscriptNode* n : chapters) done += gl::ticked(items, gl::parseTicks(lib_->setting("revision:ticks:" + n->id)));
+        if (items.empty()) {
+            y += gfx_.text(L"The checklist is empty. Add items in the details card on the right.", {m.x, y, cw, 40}, Font::Body, pal_.inkMuted) + 14;
+        } else if (chapters.empty()) {
+            y += gfx_.text(L"This book has no chapters yet.", {m.x, y, cw, 40}, Font::Body, pal_.inkMuted) + 14;
+        } else {
+            // Overall.
+            gfx_.text(std::to_wstring(total ? done * 100 / total : 0) + L"%", {m.x, y, 120, 34}, Font::Title, pal_.ink, {Align::Left, false});
+            gfx_.text(std::to_wstring(done) + L" of " + std::to_wstring(total) + L" ticked across " + std::to_wstring(chapters.size()) +
+                          (chapters.size() == 1 ? L" chapter" : L" chapters"),
+                      {m.x + 120, y + 10, cw - 120, 20}, Font::Small, pal_.inkMuted, {Align::Left, false, true});
+            y += 48;
+            // The list, numbered: the numbers head the columns below.
+            for (std::size_t k = 0; k < items.size(); ++k) {
+                gfx_.text(std::to_wstring(k + 1), {m.x, y, 24, 20}, Font::BodyStrong, pal_.ribbon, {Align::Left, false});
+                y += gfx_.text(w(items[k].text), {m.x + 26, y, cw - 26, 40}, Font::Small, pal_.ink) + 4;
+            }
+            y += 14;
+            const float box = 22, gapX = 8, nameW = std::max(140.0f, cw - items.size() * (box + gapX) - 90);
+            for (std::size_t k = 0; k < items.size(); ++k)
+                gfx_.text(std::to_wstring(k + 1), {m.x + nameW + k * (box + gapX), y, box, 16}, Font::Small, pal_.inkFaint, {Align::Center, false});
+            y += 22;
+            for (const ManuscriptNode* n : chapters) {
+                std::set<std::string> ticks = gl::parseTicks(lib_->setting("revision:ticks:" + n->id));
+                const int mine = gl::ticked(items, ticks);
+                const bool all = mine == (int)items.size();
+                gfx_.text(nodeLabel(*n), {m.x, y + 2, nameW - 12, 20}, all ? Font::Body : Font::BodyStrong, all ? pal_.inkMuted : pal_.ink,
+                          {Align::Left, false, true, true});
+                for (std::size_t k = 0; k < items.size(); ++k) {
+                    const Rect bx{m.x + nameW + k * (box + gapX), y, box, box};
+                    const std::string id = "rv:rev:" + n->id + ":" + items[k].id;
+                    const bool on = ticks.count(items[k].id) > 0;
+                    addHit(id, bx, [this, nid = n->id, iid = items[k].id] {
+                        std::set<std::string> t = studio::goals::parseTicks(lib_->setting("revision:ticks:" + nid));
+                        if (!t.erase(iid)) t.insert(iid);
+                        lib_->setSetting("revision:ticks:" + nid, studio::goals::ticksJson(t));
+                        invalidate();
+                    });
+                    tooltip(id, w(items[k].text) + (on ? L" (done)" : L""));
+                    const float hv = hoverAmount(id);
+                    gfx_.fillRounded(bx, 5, on ? pal_.ribbon : pal_.surface.withAlpha(0.6f + 0.4f * hv));
+                    gfx_.strokeRounded(bx, 5, on ? pal_.ribbon : pal_.rule, 1);
+                    if (on) {   // a tick
+                        gfx_.line(bx.x + 5, bx.y + 11.5f, bx.x + 9.5f, bx.y + 16, pal_.paper, 2.2f);
+                        gfx_.line(bx.x + 9.5f, bx.y + 16, bx.x + 17, bx.y + 6.5f, pal_.paper, 2.2f);
+                    }
+                    if (focused(id)) focusRing(bx);
+                }
+                gfx_.text(std::to_wstring(mine) + L"/" + std::to_wstring(items.size()), {m.right() - 60, y + 2, 60, 20}, Font::Small,
+                          all ? pal_.ribbon : pal_.inkMuted, {Align::Right, false});
+                y += box + 10;
+            }
+        }
     } else {
         // ---- Goals.
         y += reviewHeader(m, L"Words you add while writing, day by day, across every book. Imported text doesn't count.");
@@ -819,7 +895,96 @@ void StudioApp::drawReviewPage(const Rect& r) {
         gfx_.text(w(b->title), {m.x + 18, y, 260, 18}, Font::Small, pal_.inkMuted, {Align::Left, false, true});
         gfx_.fillRounded({m.x + 290, y + 3, 12, 12}, 2, pal_.ribbon.withAlpha(0.3f));
         gfx_.text(L"Other books", {m.x + 308, y, 200, 18}, Font::Small, pal_.inkMuted, {Align::Left, false});
-        y += 34;
+        y += 44;
+        // ---- Finishing by a date (0.116): the book's length and deadline, set in the details card.
+        {
+            namespace gl = studio::goals;
+            gfx_.text(L"FINISHING THIS BOOK", {m.x, y, cw, 16}, Font::Label, pal_.inkFaint, {Align::Left, false});
+            y += 24;
+            const std::string by = planPref(b->id, "deadline", "");
+            const gl::Deadline dl = gl::plan(b->wordCount, bookTarget(b->id), today, by, lib_->wordsWritten(b->id, dayBefore(today, 30)));
+            if (!dl.set) {
+                y += gfx_.text(bookTarget(b->id) > 0 ? L"Give this book a day to finish by, in the details card on the right, and Studio works out the words a day it needs."
+                                                     : L"Give this book its length and a day to finish by, in the details card on the right, and Studio works out the words a day it needs.",
+                               {m.x, y, cw, 60}, Font::Body, pal_.inkMuted) + 18;
+            } else {
+                auto wd = [&](const std::string& d) { return w(gl::dayWords(d)); };
+                std::wstring big, line;
+                Color tone = pal_.ink;
+                if (dl.done) {
+                    big = L"Done";
+                    line = num(dl.words) + L" of " + num(dl.target) + L" words: the book has reached its length.";
+                } else if (dl.passed) {
+                    big = num(dl.left) + L" to go";
+                    line = L"The day to finish by, " + wd(by) + L", has passed. Choose a new one in the details card.";
+                    tone = pal_.live;
+                } else {
+                    big = num(dl.perDay) + L" a day";
+                    line = num(dl.left) + L" words to go in " + std::to_wstring(dl.daysLeft) + (dl.daysLeft == 1 ? L" day" : L" days") + L", by " + wd(by) + L".";
+                    tone = dl.onTrack ? pal_.ink : pal_.live;
+                }
+                gfx_.text(big, {m.x, y, cw, 34}, Font::Title, tone, {Align::Left, false});
+                y += 40;
+                y += gfx_.text(line, {m.x, y, cw, 40}, Font::Body, pal_.ink) + 4;
+                if (!dl.done && !dl.passed) {
+                    std::wstring pace = L"Lately you've written " + num((std::int64_t)std::lround(dl.recentPerDay)) + L" a day on it (the last 14 days). ";
+                    if (dl.onTrack) pace += L"At that pace you're on track" + (dl.projected.empty() ? std::wstring(L".") : L", finishing about " + wd(dl.projected) + L".");
+                    else if (dl.projected.empty()) pace += L"Write a little each day and it'll show when you'd finish.";
+                    else pace += L"At that pace you'd finish about " + wd(dl.projected) + L", after the day you chose.";
+                    y += gfx_.text(pace, {m.x, y, cw, 60}, Font::Small, dl.onTrack ? pal_.inkMuted : pal_.live) + 6;
+                }
+                // How far along: a bar.
+                const float f = std::clamp((float)dl.words / (float)std::max<std::int64_t>(1, dl.target), 0.0f, 1.0f);
+                gfx_.fillRounded({m.x, y + 4, cw, 8}, 4, pal_.rule);
+                if (f > 0) gfx_.fillRounded({m.x, y + 4, std::max(8.0f, cw * f), 8}, 4, dl.done ? pal_.ink : pal_.ribbon);
+                y += 22;
+                gfx_.text(num(dl.words) + L" of " + num(dl.target) + L" words", {m.x, y, cw, 18}, Font::Small, pal_.inkMuted, {Align::Left, false});
+                y += 36;
+            }
+        }
+        // ---- The year (0.116): every day's words, every book, shaded.
+        {
+            namespace gl = studio::goals;
+            gfx_.text(L"THE LAST YEAR", {m.x, y, cw, 16}, Font::Label, pal_.inkFaint, {Align::Left, false});
+            y += 24;
+            const gl::Heat hm = gl::heat(lib_->wordsWritten({}, dayBefore(today, 380)), today, 53);
+            const float label = 34, gap = 3;
+            const float cell = std::clamp((cw - label) / hm.weeks - gap, 6.0f, 16.0f);
+            const float gx0 = m.x + label, gy0 = y + 18;
+            const Color shades[] = {pal_.rule.withAlpha(0.55f), pal_.ribbon.withAlpha(0.3f), pal_.ribbon.withAlpha(0.5f), pal_.ribbon.withAlpha(0.75f), pal_.ribbon};
+            static const wchar_t* kDays[] = {L"Mon", L"", L"Wed", L"", L"Fri", L"", L""};
+            for (int r = 0; r < 7; ++r)
+                if (*kDays[r]) gfx_.text(kDays[r], {m.x, gy0 + r * (cell + gap) - 2, label - 4, cell + 4}, Font::Small, pal_.inkFaint, {Align::Left, false});
+            std::string lastMonth;
+            for (std::size_t i = 0; i < hm.days.size(); ++i) {
+                const auto& d = hm.days[i];
+                const int col = (int)(i / 7), row = (int)(i % 7);
+                const float cx = gx0 + col * (cell + gap), cy = gy0 + row * (cell + gap);
+                if (row == 0 && d.day.substr(5, 2) != lastMonth && d.day.substr(8, 2) <= "07") {   // a month's name over its first week
+                    lastMonth = d.day.substr(5, 2);
+                    static const wchar_t* kM[] = {L"Jan", L"Feb", L"Mar", L"Apr", L"May", L"Jun", L"Jul", L"Aug", L"Sep", L"Oct", L"Nov", L"Dec"};
+                    gfx_.text(kM[std::stoi(lastMonth) - 1], {cx, y, 40, 16}, Font::Small, pal_.inkFaint, {Align::Left, false});
+                }
+                if (d.future) continue;
+                const Rect c{cx, cy, cell, cell};
+                gfx_.fillRounded(c, 2, shades[d.level]);
+                if (d.day == today) gfx_.strokeRounded(c.inset(-1.5f), 3, pal_.ink, 1.2f);
+                const std::string hid = "rv:heat:" + d.day;
+                addHit(hid, c, [] {}, false);
+                tooltip(hid, w(gl::dayWords(d.day)) + L": " + (d.words ? num(d.words) + L" words" : std::wstring(L"nothing written")));
+            }
+            y = gy0 + 7 * (cell + gap) + 12;
+            // Less to more.
+            float lx = m.right() - 5 * (cell + gap) - 80;
+            gfx_.text(L"Less", {lx - 40, y - 2, 36, 16}, Font::Small, pal_.inkFaint, {Align::Right, false});
+            for (int k = 0; k < 5; ++k) gfx_.fillRounded({lx + k * (cell + gap), y, cell, cell}, 2, shades[k]);
+            gfx_.text(L"More", {lx + 5 * (cell + gap) + 4, y - 2, 40, 16}, Font::Small, pal_.inkFaint, {Align::Left, false});
+            std::wstring facts = std::to_wstring(hm.daysWritten) + (hm.daysWritten == 1 ? L" day" : L" days") + L" written, " + num(hm.total) + L" words";
+            if (hm.best > 0) facts += L" · best day " + num(hm.best) + L" (" + w(gl::dayWords(hm.bestDay)) + L")";
+            facts += L" · longest run " + std::to_wstring(hm.longestStreak) + (hm.longestStreak == 1 ? L" day" : L" days");
+            gfx_.text(facts, {m.x, y - 2, lx - m.x - 50, 36}, Font::Small, pal_.inkMuted, {Align::Left, false, true});
+            y += 40;
+        }
     }
     rv_.content = y + rv_.scroll - r.y + 40;
     rv_.scroll = std::clamp(rv_.scroll, 0.0f, std::max(0.0f, rv_.content - r.h));
@@ -884,6 +1049,50 @@ void StudioApp::drawReviewPanel(const Rect& r) {
         panelHeading(c, y, L"QUOTES", true);
         y += gfx_.text(L"Pasting and typing already make quotes curly. Paste as plain text (Ctrl+Shift+V, or the text's right-click menu) "
                        L"leaves the source's bold and italics behind.", {c.x, y, c.w, 300}, Font::Small, pal_.inkMuted) + 14;
+    } else if (rv_.section == 6) {
+        // The checklist itself (0.116): the book's own, or the suggested one until it's changed.
+        panelHeading(c, y, L"YOUR CHECKLIST", true);
+        std::vector<studio::goals::Item> items = revisionList(rv_.book);
+        y += gfx_.text(L"The same list for every chapter of this book. Click an item to reword it.", {c.x, y, c.w, 60}, Font::Small, pal_.inkMuted) + 10;
+        for (std::size_t k = 0; k < items.size(); ++k) {
+            const std::string id = "rv:revitem:" + items[k].id;
+            const float h = std::max(22.0f, gfx_.measureHeight(std::to_wstring(k + 1) + L". " + w(items[k].text), c.w - 70, Font::Body));
+            addHit(id, {c.x, y, c.w - 64, h}, [this, k] {
+                auto list = revisionList(rv_.book);
+                if (k >= list.size()) return;
+                std::wstring v = w(list[k].text);
+                if (!cjui::askText(hwnd(), L"Checklist item", L"What to check in each chapter.", v, L"Save") || v.empty()) return;
+                list[k].text = narrow(v).substr(0, 300);
+                setRevisionList(rv_.book, list);
+            });
+            gfx_.text(std::to_wstring(k + 1) + L". " + w(items[k].text), {c.x, y, c.w - 70, h + 4}, Font::Body,
+                      hovered(id) ? pal_.ribbon : pal_.ink);
+            linkText("rv:revdel:" + items[k].id, c.right() - 56, y, L"Remove", [this, k] {
+                auto list = revisionList(rv_.book);
+                if (k >= list.size()) return;
+                list.erase(list.begin() + (long)k);
+                setRevisionList(rv_.book, list);
+            });
+            y += h + 8;
+        }
+        y += 6;
+        button("rv:revadd", {c.x, y, c.w, 32}, L"Add an item…", [this] {
+            std::wstring v;
+            if (!cjui::askText(hwnd(), L"Add to the checklist", L"Something to check in each chapter.", v, L"Add") || v.empty()) return;
+            auto list = revisionList(rv_.book);
+            if (list.size() >= 40) return;
+            list.push_back({studio::goals::newItemId(list), narrow(v).substr(0, 300)});
+            setRevisionList(rv_.book, list);
+        });
+        y += 44;
+        linkText("rv:revreset", c.x, y, L"Use the suggested list again", [this] {
+            if (cjui::messageBox(hwnd(), L"Put back the suggested checklist? Ticks for items you keep stay; ticks for items you added are kept too, "
+                                         L"in case you add them again.", L"Revision checklist", MB_OKCANCEL | MB_ICONQUESTION) != IDOK)
+                return;
+            lib_->setSetting("revision:list:" + rv_.book, std::string());
+            invalidate();
+        });
+        y += 30;
     } else if (rv_.section == 4) {
         panelHeading(c, y, L"COMMENTS", true);
         y += gfx_.text(L"Select words in Writing and press Ctrl+Alt+M to comment. Comments never reach what you publish.",
@@ -893,6 +1102,14 @@ void StudioApp::drawReviewPanel(const Rect& r) {
         y = panelField(c, y, L"Words a day (blank: none)", FTarget);
         y += gfx_.text(L"Counted across every book. A streak is the days in a row you've written anything.",
                        {c.x, y, c.w, 100}, Font::Small, pal_.inkMuted) + 14;
+        // This book: its length and the day to finish it by (0.116).
+        panelHeading(c, y, L"THIS BOOK", true);
+        y = panelField(c, y, L"Its length (words)", FNumber);
+        y = panelField(c, y, L"Finish by (a date, e.g. 31 March 2027)", FWhen);
+        if (rv_.dateError)
+            y += gfx_.text(L"That isn't a date Studio can read. Try 31 March 2027 or 2027-03-31.", {c.x, y, c.w, 40}, Font::Small, pal_.live) + 6;
+        y += gfx_.text(L"Blank the date to have no deadline. The length is the same as the book's target in Planning.", {c.x, y, c.w, 60}, Font::Small,
+                       pal_.inkMuted) + 14;
     }
     clearHitClip();
     gfx_.popClip();

@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.203.0",
+      "date": "2026-11-29",
+      "notes": [
+        "Brings NorthRay Writing Studio 0.116.0: a goal with a deadline, a writing heatmap, and a revision checklist per chapter."
+      ]
+    },
+    {
       "version": "0.202.0",
       "date": "2026-11-29",
       "notes": [

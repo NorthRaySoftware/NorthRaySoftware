@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Application | NorthRay Writing Studio (`WritingStudio.exe`) |
-| Version at the time of writing | 0.115.0 (last checked against it on 29 November 2026). The latest entry in `shared/metadata/releases/writing-studio.json`; the installer carries the suite version, 0.194.0 |
+| Version at the time of writing | 0.116.0 (last checked against it on 29 November 2026). The latest entry in `shared/metadata/releases/writing-studio.json`; the installer carries the suite version, 0.203.0 |
 | Status | **Preview**, released. The suite's most developed app |
 | Source | `apps/studio/` (the Windows app), `apps/studio/editor/` (the ProseMirror editor, bundled to `apps/studio/web/editor.js`), `libs/studiocore/` (the portable core) |
 | Architecture notes | `docs/studio/ARCHITECTURE.md`: decisions, then a section per release, newest near the top |
@@ -86,13 +86,15 @@ Status labels used in this manual:
 - Names linked to bible entries, with hover cards.
 - Ctrl+K quick jump, which also finds the page's tools by name (0.100); Ctrl+/ shortcut sheet.
 - Writing sprints; daily goal bar; streaks.
+- A goal with a deadline per book (0.116): its length and a day to finish by, in Review › Goals' details card; Goals shows the words a day needed, words left, the last 14 days' pace, on track or not, and the day you'd finish at that pace.
+- The writing heatmap (0.116): a year of days in Review › Goals, shaded by quarters of the days written (every book), with days written, the best day and the longest run; each day's words on pointing.
 
 **Chapter openings (0.92)**
 - Each chapter's header picture, date and viewpoint shown above its text.
 - Display only, never part of the text.
 
 ### Comments and review
-- Comments pinned to words. Review: Changes (word-level comparison with versions and snapshots), Snapshots, Names (likely misspellings, names missing from the bible), Quotes (straight quotes and apostrophes, "--" and "..." left in the text, with Fix these per chapter and Fix all, and Undo; code left alone), Comments, Goals.
+- Comments pinned to words. Review: Changes (word-level comparison with versions and snapshots), Snapshots, Names (likely misspellings, names missing from the bible), Quotes (straight quotes and apostrophes, "--" and "..." left in the text, with Fix these per chapter and Fix all, and Undo; code left alone), Comments, Goals, Revision (0.116: your own checklist, suggested to start, ticked per chapter with progress per chapter and for the book; the list is reworded, added to or removed from in the details card, per book).
 - Review copies for beta readers: a single HTML file. Readers' comments come back as `.nrcomments` files.
 
 ### World bible (Worldbuilding)
