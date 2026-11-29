@@ -127,6 +127,25 @@ This document consolidates what's planned, as of suite 0.186.0 (29 November 2026
 | Capture: symbols in any text (a fallback for its custom font collection), a symbol picker | Proposed |
 | Browser and Files: symbols in their text | Proposed (cjui's setExtraFonts makes it a few lines each) |
 
-## 8. Abandoned
+## 8. NorthRay Conlang (new, 29 Nov 2026)
+
+| Item | Status |
+|---|---|
+| 0.1 (stars first): sound inventory from an IPA chart with examples and audio, syllable rules, romanisation systems, pronunciation guides, word and name generator, inflection tables, sound changes over time, sync with Writing Studio (the same library) | In progress |
+| IPA recordings: openly licensed (CC BY-SA allowed for audio), credited, each replaceable by the writer's own | Needs `upload.wikimedia.org` and `commons.wikimedia.org` allowed for the session |
+| 0.2: roots and derivation, search both ways and gaps, starter lists (Swadesh), grammar notebook, glossed sentences, family trees and borrowing, dialects | Planned |
+| 0.3: scripts from NorthRay Glyph, numbers and dates, translation help in Writing (never inventing words), consistency checks, a printed glossary and pronunciation guide | Planned |
+
+## 9. NorthRay Drawing (new, 29 Nov 2026)
+
+| Item | Status |
+|---|---|
+| 0.1: layers, blend modes, masks, selections; pressure brushes (touch now; pen untested); vector and raster in one file; unlimited undo and timelapse; map mode (coast, river, mountain and forest brushes, scale bars, compass roses, curved labels, pins shared with the bible's maps) | Planned, after Conlang 0.1 |
+| 0.2: character sheets (turnarounds, palettes synced to the bible page), reference boards | Planned |
+| 0.3: cover art on Writing Studio's own wrap (spine, bleed, safe areas), chapter header and interior art into Typesetting, soft proofing, DPI warnings | Planned |
+| Hand-made by design: no generative AI, said plainly | A rule from the start (the suite's own) |
+| One picture library: Writing Studio's Artwork, opened by Drawing and Glyph; Edit in Drawing from any picture | Planned |
+
+## 10. Abandoned
 
 **SkillSwap: abandoned** (26 Nov 2026). Not coming back. The broken build option was removed; dormant rules and metadata remain until deleted.
