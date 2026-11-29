@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.204.0",
+      "date": "2026-11-29",
+      "notes": [
+        "Brings NorthRay Writing Studio 0.117.0: set-ups and pay-offs, and comparing two characters."
+      ]
+    },
+    {
       "version": "0.203.0",
       "date": "2026-11-29",
       "notes": [

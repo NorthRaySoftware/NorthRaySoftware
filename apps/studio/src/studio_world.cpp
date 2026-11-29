@@ -4,6 +4,7 @@
 // relationships and where it appears in the manuscripts; the right-hand panel
 // edits it.
 #include "studio_app.hpp"
+#include "studio/compare.hpp"
 #include "studio/entry_paste.hpp"
 #include "studio/family_tree.hpp"
 #include "cjui/dialog.hpp"
@@ -398,6 +399,7 @@ void StudioApp::openEntry(const Id& id) {
     wb_.pinning.clear();
     wb_.mapView.clear();
     wb_.checks = false;
+    wb_.comparePage = false;
     wb_.glossary = false;
     wb_.languages = false;
     wb_.calendarPage = false;
@@ -608,6 +610,17 @@ std::vector<StudioApp::ToolItem> StudioApp::bibleTools() {
     auto open = [this](std::function<void()> f) { return [this, f] { f(); invalidate(); }; };
     t.push_back(ToolItem::heading(L"The world"));
     t.push_back(ToolItem::item(L"Glossary", open([this] { openEntry({}); wb_.glossary = true; wb_.scroll = 0; }), wb_.glossary).in("glossary", tb::Organise, Icon::List));
+    t.push_back(ToolItem::item(L"Compare two characters", [this] {
+        // The character open, against the next one in the bible.
+        Id a, b;
+        if (const Entry* e = lib_->entry(wb_.entry); e && e->kind == "character") a = e->id;
+        for (const Entry* x : lib_->entriesOf(wb_.world, wb_.world.empty() ? wb_.book : Id{}))
+            if (x->kind == "character" && !x->deleted) {
+                if (a.empty()) a = x->id;
+                else if (x->id != a && b.empty()) b = x->id;
+            }
+        openCompare(a, b);
+    }, wb_.comparePage).in("compare", tb::Check, Icon::People));
     {
         const size_t n = conlangs(wb_.world, wb_.world.empty() ? wb_.book : Id{}).size();
         t.push_back(ToolItem::item(n ? L"Languages  (" + std::to_wstring(n) + L")" : L"Languages", [this] { openLanguages(); }, wb_.languages).in("languages", tb::Organise, Icon::Speech));
@@ -750,6 +763,7 @@ void StudioApp::drawWorldPage(const Rect& r) {
     if (wb_.relationsPage) { drawRelations(r); return; }
     if (wb_.fontsPage) { drawFonts(r); return; }
     if (wb_.checks) { drawChecks(r); return; }
+    if (wb_.comparePage) { drawCompare(r); return; }
     if (wb_.glossary) { drawGlossary(r); return; }
     if (wb_.languages) { drawLanguages(r); return; }
     if (wb_.calendarPage) { drawCalendar(r); return; }
@@ -4696,3 +4710,161 @@ void StudioApp::setBreakMark(const Id& id, const std::string& mark) {
 
 }  // namespace nrs
 
+
+namespace nrs {
+
+// ---------------------------------------------------------------- two characters side by side (0.117)
+
+void StudioApp::openCompare(const Id& a, const Id& b) {
+    openEntry({});
+    wb_.comparePage = true;
+    wb_.compareA = a;
+    wb_.compareB = b;
+    wb_.scroll = 0;
+    invalidate();
+}
+
+void StudioApp::drawCompare(const Rect& r) {
+    namespace cm = studio::compare;
+    gfx_.pushClip(r);
+    setHitClip(r);
+    const float pad = r.w > 900 ? 40 : 28;
+    const float cw = std::min(r.w - pad * 2, 1100.0f);
+    const Rect m{r.x + pad, r.y + 26 - wb_.scroll, cw, 0};
+    float y = m.y;
+    gfx_.text(L"Compare two characters", {m.x, y, cw, 40}, Font::SerifTitle, pal_.ink, {Align::Left, false});
+    y += 50;
+    std::vector<const Entry*> people;
+    for (const Entry* x : lib_->entriesOf(wb_.world, wb_.world.empty() ? wb_.book : Id{}))
+        if (x->kind == "character" && !x->deleted) people.push_back(x);
+    if (people.size() < 2) {
+        y += gfx_.text(L"The bible needs two characters to compare.", {m.x, y, cw, 30}, Font::Body, pal_.inkMuted) + 10;
+        wb_.content = y + wb_.scroll - r.y + 40;
+        clearHitClip();
+        gfx_.popClip();
+        return;
+    }
+    const Entry* A = lib_->entry(wb_.compareA);
+    const Entry* B = lib_->entry(wb_.compareB);
+    const float colW = (cw - 180) / 2, xa = m.x + 180, xb = xa + colW;
+    // The two, each with a button to choose another.
+    auto chooser = [&](bool left, const Entry* e, float x) {
+        const std::string id = left ? "wb:cmp:a" : "wb:cmp:b";
+        const Rect pr{x, y, 64, 64};
+        if (e) drawPortrait(*e, pr, 32);
+        gfx_.text(e ? w(e->name) : std::wstring(L"Choose\u2026"), {x + 76, y + 4, colW - 90, 28}, Font::Heading, pal_.ink, {Align::Left, false, true, true});
+        button(id, {x + 76, y + 36, std::min(160.0f, colW - 90), 28}, L"Choose another\u2026", [this, left, people] {
+            std::vector<cjui::MenuItem> items;
+            for (std::size_t i = 0; i < people.size(); ++i) items.push_back(cjui::MenuItem::item(w(people[i]->name), (UINT)(i + 1)));
+            POINT pt;
+            GetCursorPos(&pt);
+            const UINT c = cjui::showMenu(hwnd(), items, pt, pal_);
+            if (c >= 1 && c <= people.size()) (left ? wb_.compareA : wb_.compareB) = people[c - 1]->id;
+            invalidate();
+        });
+    };
+    chooser(true, A, xa);
+    chooser(false, B, xb);
+    y += 80;
+    if (!A || !B) {
+        wb_.content = y + wb_.scroll - r.y + 40;
+        clearHitClip();
+        gfx_.popClip();
+        return;
+    }
+    auto heading = [&](const wchar_t* t) {
+        y += 10;
+        gfx_.text(t, {m.x, y, cw, 18}, Font::Label, pal_.inkFaint, {Align::Left, false});
+        y += 24;
+        gfx_.line(m.x, y - 4.5f, m.right(), y - 4.5f, pal_.rule);
+    };
+    auto row = [&](const std::wstring& label, const std::wstring& a, const std::wstring& b, int state) {   // state: 0 plain, 1 same, 2 differ
+        const float h = std::max({22.0f, gfx_.measureHeight(a, colW - 16, Font::Body), gfx_.measureHeight(b, colW - 16, Font::Body)});
+        if (state == 2) gfx_.fillRounded({m.x - 6, y - 3, cw + 12, h + 6}, 4, pal_.ribbon.withAlpha(0.07f));
+        gfx_.text(label, {m.x, y, 170, 22}, Font::Small, pal_.inkMuted, {Align::Left, false, true});
+        gfx_.text(a.empty() ? L"\u2014" : a, {xa, y, colW - 16, h + 4}, Font::Body, a.empty() ? pal_.inkFaint : pal_.ink);
+        gfx_.text(b.empty() ? L"\u2014" : b, {xb, y, colW - 16, h + 4}, Font::Body, b.empty() ? pal_.inkFaint : pal_.ink);
+        if (state == 1) gfx_.text(L"same", {m.right() - 40, y + 2, 40, 18}, Font::Small, pal_.inkFaint, {Align::Right, false});
+        y += h + 10;
+    };
+    heading(L"IN A LINE");
+    row(L"Summary", w(A->summary), w(B->summary), 0);
+    if (!A->aliases.empty() || !B->aliases.empty()) {
+        auto join = [](const std::vector<std::string>& v) { std::string s; for (auto& x : v) s += (s.empty() ? "" : ", ") + x; return s; };
+        row(L"Other names", w(join(A->aliases)), w(join(B->aliases)), 0);
+    }
+    heading(L"DETAILS");
+    const auto rows = cm::details(A->details, B->details);
+    if (rows.empty()) y += gfx_.text(L"Neither has any details yet.", {m.x, y, cw, 22}, Font::Small, pal_.inkFaint) + 8;
+    for (const auto& d : rows) row(w(d.label), w(d.a), w(d.b), d.same ? 1 : (!d.a.empty() && !d.b.empty() ? 2 : 0));
+    // Relationships: each one's, and who they both know.
+    heading(L"RELATIONSHIPS");
+    auto linksText = [&](const Entry* e, std::set<Id>& who) {
+        std::wstring out;
+        for (const EntryLink& l : lib_->linksOf(e->id)) {
+            const bool from = l.from == e->id;
+            const Entry* other = lib_->entry(from ? l.to : l.from);
+            if (!other || other->deleted) continue;
+            who.insert(other->id);
+            out += (out.empty() ? L"" : L"\n") + w(from ? l.label : lib_->relationReverse(wb_.world, wb_.world.empty() ? wb_.book : Id{}, l.label)) + L" " + w(other->name);
+        }
+        return out;
+    };
+    std::set<Id> wa, wbSet;
+    const std::wstring la = linksText(A, wa), lb = linksText(B, wbSet);
+    row(L"Linked to", la, lb, 0);
+    std::wstring both;
+    for (const Id& id : wa)
+        if (wbSet.count(id))
+            if (const Entry* x = lib_->entry(id)) both += (both.empty() ? L"" : L", ") + w(x->name);
+    if (wa.count(B->id) || wbSet.count(A->id)) both = L"each other" + (both.empty() ? L"" : L", " + both);
+    if (!both.empty()) row(L"Both linked to", both, L"", 0);
+    // In the books: whose eyes, and where each is named.
+    heading(L"IN THE BOOKS");
+    auto mentionsOf = [&](const Entry* e) -> const std::vector<studio::Mention>& {
+        std::string key = e->name;
+        for (auto& al : e->aliases) key += "\n" + al;
+        auto& slot = wb_.compareMentions[e->id];
+        if (slot.first != key + "|" + std::to_string(lib_->changesMade())) slot = {key + "|" + std::to_string(lib_->changesMade()), lib_->mentionsOf(*e)};
+        return slot.second;
+    };
+    const auto& ma = mentionsOf(A);
+    const auto& mb = mentionsOf(B);
+    auto povText = [&](const Entry* e) {
+        int n = 0;
+        std::int64_t words = 0;
+        for (const ManuscriptNode& x : lib_->nodes())
+            if (!x.deleted && x.povId == e->id) ++n, words += x.wordCount;
+        return n ? std::to_wstring(n) + (n == 1 ? L" chapter or scene, " : L" chapters and scenes, ") + std::to_wstring(words) + L" words" : std::wstring();
+    };
+    row(L"Through their eyes", povText(A), povText(B), 0);
+    auto mentionText = [&](const std::vector<studio::Mention>& v) {
+        int total = 0;
+        for (auto& x : v) total += x.count;
+        return v.empty() ? std::wstring() : std::to_wstring(total) + L" times in " + std::to_wstring(v.size()) + (v.size() == 1 ? L" chapter or scene" : L" chapters and scenes");
+    };
+    row(L"Named", mentionText(ma), mentionText(mb), 0);
+    std::set<Id> na;
+    for (auto& x : ma) na.insert(x.nodeId);
+    int together = 0;
+    std::wstring first;
+    for (auto& x : mb)
+        if (na.count(x.nodeId)) {
+            if (!together)
+                if (const ManuscriptNode* n = lib_->node(x.nodeId)) first = nodeLabel(*n);
+            ++together;
+        }
+    row(L"Together", together ? std::to_wstring(together) + (together == 1 ? L" chapter or scene with both, " : L" chapters and scenes with both, the first ") + first
+                              : std::wstring(L"Never named in the same chapter or scene"),
+        L"", 0);
+    y += 10;
+    linkText("wb:cmp:openA", xa, y, L"Open " + w(A->name) + L"'s page", [this, id = A->id] { openEntry(id); });
+    linkText("wb:cmp:openB", xb, y, L"Open " + w(B->name) + L"'s page", [this, id = B->id] { openEntry(id); });
+    y += 40;
+    wb_.content = y + wb_.scroll - r.y + 40;
+    wb_.scroll = std::clamp(wb_.scroll, 0.0f, std::max(0.0f, wb_.content - r.h));
+    clearHitClip();
+    gfx_.popClip();
+}
+
+}  // namespace nrs

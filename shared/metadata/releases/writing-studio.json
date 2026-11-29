@@ -1,6 +1,14 @@
 {
   "releases": [
     {
+      "version": "0.117.0",
+      "date": "2026-11-29",
+      "notes": [
+        "Set-ups and pay-offs: select the words that plant something, right-click and choose Mark as a set-up… (and give it a name); where it pays off, choose Mark as a pay-off… and pick its set-up. Review › Set-ups lists each with its pay-offs, never paid off first, and says when a pay-off comes before its set-up. They're comments, so they're never printed.",
+        "Compare two characters (in the bible's tools): their summaries and details side by side with where they agree and differ, who each is linked to and who they both know, the chapters through each one's eyes, how often each is named, and the chapters they share."
+      ]
+    },
+    {
       "version": "0.116.0",
       "date": "2026-11-29",
       "notes": [

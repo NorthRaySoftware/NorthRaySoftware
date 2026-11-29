@@ -11,7 +11,8 @@
 // Messages to the app:    {type:"ready"} {type:"change", id, doc, words} {type:"stats", id, words, selectionWords}
 //                         {type:"link", href} {type:"insertImage"} {type:"pasteImage", mime, name, data(base64) | tooLarge} {type:"saved-state", dirty} {type:"navigate", delta}
 //                         {type:"picture", id, pos, attrs} (a picture selected; pos null when none is)
-//                         {type:"comment", id, node, quote} (a comment was made on the selection)
+//                         {type:"comment", id, node, quote, purpose?} (a comment was made on the selection; purpose
+//                         "setup" or "payoff" when it's one of those, 0.117)
 //                         {type:"commentFocus", id, node} (the cursor is in a comment; id null when it isn't)
 // Comments from the app:  {type:"comments", resolved:[ids]} {type:"selectComment", id} {type:"stripComment", id}
 // Pictures from the app:  {type:"image", blob, alt, width} {type:"setPicture", pos, attrs} {type:"removePicture", pos}
@@ -576,7 +577,7 @@ let activeComment = null;
 const newCommentId = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join("");
 
 // Ctrl+Alt+M: a comment on the selected words. The app asks for what it says.
-function addComment(state, dispatch) {
+function addComment(state, dispatch, purpose) {
   const { from, to, empty } = state.selection;
   if (empty || readOnly || state.selection instanceof NodeSelection) return false;
   if (dispatch) {
@@ -585,7 +586,8 @@ function addComment(state, dispatch) {
     dispatch(state.tr.addMark(from, to, M.comment.create({ id })));
     flush();   // stored with its place in the text straight away
     activeComment = id;
-    send({ type: "comment", id, node: currentId, quote });
+    // A set-up or a pay-off (0.117) is a comment the app labels as one.
+    send(purpose ? { type: "comment", id, node: currentId, quote, purpose } : { type: "comment", id, node: currentId, quote });
   }
   return true;
 }
@@ -2078,7 +2080,7 @@ const COMMANDS = {
   body: () => setStyle("body"), h1: () => setBlockType(S.heading, { level: 1 }), h2: () => setBlockType(S.heading, { level: 2 }),
   h3: () => setBlockType(S.heading, { level: 3 }), quote: () => wrapIn(S.blockquote),
   bullets: () => wrapInList(S.bullet_list), numbers: () => wrapInList(S.ordered_list),
-  comment: () => addComment, sceneBreak: () => insertSceneBreak, lineBreak: () => hardBreak, newScene: () => newSceneAtEnd,
+  comment: () => addComment, setup: () => (s, d) => addComment(s, d, "setup"), payoff: () => (s, d) => addComment(s, d, "payoff"), sceneBreak: () => insertSceneBreak, lineBreak: () => hardBreak, newScene: () => newSceneAtEnd,
 };
 
 function receive(msg) {

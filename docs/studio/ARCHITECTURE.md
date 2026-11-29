@@ -415,6 +415,29 @@ with small arrows at the edges instead of scroll bars. Every long pop-up list in
   editor on Windows: the right-click menu, and the editor's keys reaching the app.
 
 
+## 0.117.0: set-ups and pay-offs, two characters side by side (suite 0.204.0, 29 Nov 2026)
+
+The second of the five releases (see 0.116.0).
+
+**Set-ups and pay-offs are comments.** The comment mark already holds a place in the text, survives editing, is never printed or exported, and has Show it, Review › Comments, resolving and deleting. A new editor mark would have meant touching the document model, the typesetter and every export. What's new:
+- The editor's `addComment` takes a purpose: commands `setup` and `payoff`, sending `{type:"comment", …, purpose}`. Writing's right-click menu offers Mark as a set-up… and Mark as a pay-off… when words are selected.
+- `commentMessage` adds the comment, then a timer (`kPlantTimer`) runs `finishPlant` outside the editor's call:
+  - a set-up asks for a short name (the selection to start); the comment's words become "Set-up: <name>";
+  - a pay-off shows a menu of the book's set-ups (never paid off marked, with their chapter); the comment becomes "Pays off: <name>".
+  - Cancelling takes the comment back (`deleteCommentSilently`). A pay-off in a book with no set-ups is refused with a hint.
+- Which comment is which is the library setting `plants:<book>`: comment id → role, name, and `of` for a pay-off.
+- `studio/plants` (`testPlants117`): `threads(marks, places)` gives each set-up with its pay-offs in book order. The order is never paid off, then paid off early (a pay-off before its set-up), then the rest. Pay-offs whose set-up's comment is gone come last; comments no longer in the book are left out. `places` comes from `commentsInBook` order.
+- Review › Set-ups (section 7) lists them with Show it for each part.
+
+**Compare two characters** (the bible's tools, under The world):
+- It opens with the character open (if any) and the next character; Choose another… picks either side.
+- **In a line:** the summary, plus other names when either has some.
+- **Details:** `studio/compare` lines up "Label: value" lines by label, case- and space-folded, first one's order first (`testCompare117`). Rows that disagree are shaded and agreeing ones say "same".
+- **Relationships:** each one's links, read from their side, plus who both are linked to (and "each other").
+- **In the books:** chapters and scenes through their eyes (`povId`) with their words, how often each is named (`mentionsOf`, cached per entry until the library changes), and the chapters naming both, with the first.
+
+**Tested:** studiocore (2,999 checks); editor `npm test` (39) and rebuilt; cross-compiled. **Not run on Windows:** the right-click items, the naming and choosing, Review › Set-ups, the comparison page.
+
 ## 0.116.0: a deadline, the heatmap, a revision checklist (suite 0.203.0, 29 Nov 2026)
 
 The first of five releases for the features the director said yes to on 18 Nov and chose on 29 Nov. The order:

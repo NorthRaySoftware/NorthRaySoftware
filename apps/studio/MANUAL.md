@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Application | NorthRay Writing Studio (`WritingStudio.exe`) |
-| Version at the time of writing | 0.116.0 (last checked against it on 29 November 2026). The latest entry in `shared/metadata/releases/writing-studio.json`; the installer carries the suite version, 0.203.0 |
+| Version at the time of writing | 0.117.0 (last checked against it on 29 November 2026). The latest entry in `shared/metadata/releases/writing-studio.json`; the installer carries the suite version, 0.204.0 |
 | Status | **Preview**, released. The suite's most developed app |
 | Source | `apps/studio/` (the Windows app), `apps/studio/editor/` (the ProseMirror editor, bundled to `apps/studio/web/editor.js`), `libs/studiocore/` (the portable core) |
 | Architecture notes | `docs/studio/ARCHITECTURE.md`: decisions, then a section per release, newest near the top |
@@ -94,7 +94,7 @@ Status labels used in this manual:
 - Display only, never part of the text.
 
 ### Comments and review
-- Comments pinned to words. Review: Changes (word-level comparison with versions and snapshots), Snapshots, Names (likely misspellings, names missing from the bible), Quotes (straight quotes and apostrophes, "--" and "..." left in the text, with Fix these per chapter and Fix all, and Undo; code left alone), Comments, Goals, Revision (0.116: your own checklist, suggested to start, ticked per chapter with progress per chapter and for the book; the list is reworded, added to or removed from in the details card, per book).
+- Comments pinned to words. Review: Changes (word-level comparison with versions and snapshots), Snapshots, Names (likely misspellings, names missing from the bible), Quotes (straight quotes and apostrophes, "--" and "..." left in the text, with Fix these per chapter and Fix all, and Undo; code left alone), Comments, Goals, Set-ups (0.117: set-ups and pay-offs made from Writing's right-click menu as labelled comments; each set-up with its pay-offs, never paid off first, paid off early flagged, pay-offs whose set-up was removed last), Revision (0.116: your own checklist, suggested to start, ticked per chapter with progress per chapter and for the book; the list is reworded, added to or removed from in the details card, per book).
 - Review copies for beta readers: a single HTML file. Readers' comments come back as `.nrcomments` files.
 
 ### World bible (Worldbuilding)

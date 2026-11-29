@@ -4,6 +4,8 @@
 // library keeps what the comment says, and whether it's resolved. A resolved
 // comment keeps its place in the text, so it can be reopened, but isn't shown.
 #include "studio_app.hpp"
+#include "cjui/menu.hpp"
+#include "studio/plants.hpp"
 #include "cjui/dialog.hpp"
 
 #include "cjui/format.hpp"
@@ -48,6 +50,14 @@ void StudioApp::commentMessage(const std::string& text) {
     if (type == "comment") {
         const std::string id = m.value("id", "");
         if (!lib_->addComment(node, id, m.value("quote", ""))) { flash(w("Couldn't add the comment: " + lib_->lastError()), 8); return; }
+        const std::string purpose = m.value("purpose", "");
+        if (purpose == "setup" || purpose == "payoff") {   // (0.117) labelled after this message, outside the editor's call
+            pendingPlant_ = {id, purpose, m.value("quote", "")};
+            SetTimer(hwnd(), kPlantTimer, 10, nullptr);
+            setFocus({Focus::Comment, id, {}});
+            invalidate();
+            return;
+        }
         setFocus({Focus::Comment, id, {}});
         focusCommentField_ = true;
     } else if (type == "commentFocus") {
@@ -312,6 +322,88 @@ float StudioApp::drawReviewComments(const Rect& m, float y) {
                                    : L"Every comment is resolved.",
                        {m.x, y, cw, 50}, Font::Body, pal_.inkMuted) + 12;
     return y;
+}
+
+
+// ---------------------------------------------------------------- set-ups and pay-offs (0.117)
+
+studio::plants::Marks StudioApp::plantMarks(const Id& bookId) const {
+    return studio::plants::parse(lib_ ? lib_->setting("plants:" + bookId) : std::string());
+}
+
+void StudioApp::setPlantMarks(const Id& bookId, const studio::plants::Marks& marks) {
+    lib_->setSetting("plants:" + bookId, studio::plants::toJson(marks));
+}
+
+// A comment just made as a set-up or a pay-off: named, or tied to its set-up; taken back if that's cancelled.
+void StudioApp::finishPlant() {
+    const PendingPlant p = pendingPlant_;
+    pendingPlant_ = {};
+    const Comment* c = lib_ ? lib_->comment(p.id) : nullptr;
+    if (!c) return;
+    const ManuscriptNode* n = lib_->node(c->nodeId);
+    if (!n) return;
+    const Id book = n->bookId;
+    auto marks = plantMarks(book);
+    if (p.purpose == "setup") {
+        std::wstring name = w(p.quote.substr(0, 60));
+        if (!cjui::askText(hwnd(), L"A set-up", L"A short name for what this plants, to find its pay-off by (\u201CThe locked drawer\u201D).", name, L"Mark it") ||
+            name.empty()) {
+            deleteCommentSilently(p.id);
+            return;
+        }
+        marks[p.id] = {"setup", narrow(name).substr(0, 120), ""};
+        setPlantMarks(book, marks);
+        lib_->updateComment(p.id, "Set-up: " + narrow(name));
+        flash(L"Marked as a set-up. Mark its pay-off later on with Mark as a pay-off; Review \u203A Set-ups lists them.", 6);
+    } else {
+        // Which set-up it pays off: the book's set-ups, in book order, never paid off first.
+        std::map<std::string, int> places;
+        int i = 0;
+        for (const Comment* x : lib_->commentsInBook(book)) places[x->id] = i++;
+        std::vector<cjui::MenuItem> items;
+        std::vector<std::string> ids;
+        for (const auto& t : studio::plants::threads(marks, places)) {
+            if (t.setupGone) continue;
+            const Comment* sc = lib_->comment(t.setup);
+            const ManuscriptNode* sn = sc ? lib_->node(sc->nodeId) : nullptr;
+            ids.push_back(t.setup);
+            items.push_back(cjui::MenuItem::item(w(t.name) + (sn ? L"  \u00B7  " + nodeLabel(*sn) : std::wstring()) + (t.paid ? L"" : L"  (not paid off yet)"),
+                                                 (UINT)ids.size()));
+        }
+        if (ids.empty()) {
+            deleteCommentSilently(p.id);
+            flash(L"This book has no set-ups yet. Select the words that plant something and choose Mark as a set-up first.", 7);
+            return;
+        }
+        POINT pt;
+        GetCursorPos(&pt);
+        const UINT cmd = cjui::showMenu(hwnd(), items, pt, pal_);
+        if (cmd < 1 || cmd > ids.size()) {
+            deleteCommentSilently(p.id);
+            return;
+        }
+        const std::string of = ids[cmd - 1];
+        marks[p.id] = {"payoff", "", of};
+        setPlantMarks(book, marks);
+        lib_->updateComment(p.id, "Pays off: " + marks[of].name);
+        flash(L"Marked as the pay-off of \u201C" + w(marks[of].name) + L"\u201D.", 5);
+    }
+    sendComments();
+    loadedFocus_ = {Focus::None, "-", ""};   // the comment's card shows its new words
+    invalidate();
+}
+
+// A comment taken back without asking (a set-up or pay-off cancelled as it was made).
+void StudioApp::deleteCommentSilently(const Id& id) {
+    const Comment* c = lib_ ? lib_->comment(id) : nullptr;
+    if (!c) return;
+    const Id node = c->nodeId;
+    const bool open = node == currentNode_ && editor_.ready();
+    if (open) editor_.send(json{{"type", "stripComment"}, {"id", id}}.dump());
+    lib_->removeComment(id, !open);
+    if (focus_.kind == Focus::Comment && focus_.id == id) setFocus(node == currentNode_ ? Focus{Focus::Node, node, {}} : Focus{});
+    invalidate();
 }
 
 }  // namespace nrs

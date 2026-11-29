@@ -11,6 +11,7 @@
 #include "cjui/window.hpp"
 #include "cjui/icons.hpp"
 #include "studio/goals.hpp"
+#include "studio/plants.hpp"
 #include "studio/chapter_dates.hpp"
 #include "glyph/glyph.hpp"
 #include "studio/glyphlink.hpp"
@@ -540,6 +541,8 @@ private:
     // Pictures for pages (0.87): the page's picture filling `r` with corners of `radius` (a circle when it's half the
     // side), else its chosen symbol (an emoji or a drawn one) or its initials, on its kind's colour.
     void drawPortrait(const studio::Entry& e, const Rect& r, float radius);
+    void openCompare(const Id& a, const Id& b);   // (0.117)
+    void drawCompare(const Rect& r);
     // Character icons (phase 4a, 0.101): an entry's colour (its own, else a character's or creature's as on the
     // timeline, else its kind's); ink that reads on it; its symbol as a badge on a picture; the size setting's scale.
     cjui::Color entryColour(const studio::Entry& e) const;
@@ -590,6 +593,14 @@ private:
     static constexpr UINT_PTR kBreakPovTimer = 14;
     static constexpr UINT_PTR kBreakNameTimer = 15;
     BreakAt pendingBreakPov_, pendingBreakName_;
+    // A set-up or pay-off just made (0.117), labelled once the editor's message has been handled.
+    struct PendingPlant { std::string id, purpose, quote; };
+    PendingPlant pendingPlant_;
+    static constexpr UINT_PTR kPlantTimer = 31;
+    void finishPlant();
+    void deleteCommentSilently(const Id& id);
+    studio::plants::Marks plantMarks(const Id& bookId) const;
+    void setPlantMarks(const Id& bookId, const studio::plants::Marks& marks);
     // The outline's scene rows (0.108): each chapter's scenes, kept until its text, the timeline or the dates change.
     struct SceneRows { bool filled = false; std::int64_t modified = 0; std::size_t key = 0; std::vector<studio::dates::Scene> scenes; };
     std::map<Id, SceneRows> sceneCache_;
@@ -1044,7 +1055,7 @@ private:
     struct DiffWord { float x, y, w; std::wstring text; int kind; };
     struct ReviewState {
         Id book;
-        int section = 0;           // 0 changes, 1 snapshots, 2 names, 3 goals, 4 comments, 5 quotes, 6 revision (0.116)
+        int section = 0;           // 0 changes, 1 snapshots, 2 names, 3 goals, 4 comments, 5 quotes, 6 revision (0.116), 7 set-ups (0.117)
         Id node;                   // the chapter compared
         std::string against;       // "v:<version id>" or "s:<snapshot id>"
         std::vector<studio::review::DiffPart> diff;
@@ -1143,6 +1154,10 @@ private:
         float mapDownX = 0, mapDownY = 0, mapStartCX = 0, mapStartCY = 0, mapPinX = 0, mapPinY = 0;
         cjui::Rect mapBoard, mapImage;                    // where the board and the picture were drawn
         bool checks = false;       // the Checks page
+        // Two characters side by side (0.117): who, and where each appears (looked up when either changes).
+        bool comparePage = false;
+        Id compareA, compareB;
+        std::map<Id, std::pair<std::string, std::vector<studio::Mention>>> compareMentions;   // by entry: its names key, mentions
         bool glossary = false;     // the Glossary page
         bool languages = false;    // the Languages page (constructed languages)
         bool calendarPage = false; // the Calendar page (0.74)

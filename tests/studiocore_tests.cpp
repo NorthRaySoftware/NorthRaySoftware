@@ -25,6 +25,8 @@
 #include "glyph/glyph.hpp"
 #include "studio/glyphlink.hpp"
 #include "studio/goals.hpp"
+#include "studio/plants.hpp"
+#include "studio/compare.hpp"
 #include "studio/phono.hpp"
 #include "importutil.hpp"
 #include "sqlite3.h"
@@ -7449,7 +7451,49 @@ static void testGoals116() {
     CHECK(g::parseTicks(g::ticksJson(ticks)) == ticks && g::ticked(list, ticks) == 2 && g::parseTicks("{}").empty());
 }
 
+// 0.117: set-ups and pay-offs.
+static void testPlants117() {
+    namespace pl = studio::plants;
+    pl::Marks m;
+    m["a"] = {"setup", "The locked drawer", ""};
+    m["b"] = {"setup", "The scar", ""};
+    m["c"] = {"payoff", "", "a"};
+    m["d"] = {"setup", "Gone one", ""};
+    m["e"] = {"payoff", "", "z"};      // its set-up was never kept
+    m["f"] = {"setup", "Early", ""};
+    m["g"] = {"payoff", "", "f"};      // before its set-up
+    m["h"] = {"payoff", "", "a"};
+    const pl::Places at = {{"a", 10}, {"b", 20}, {"c", 30}, {"e", 5}, {"f", 40}, {"g", 15}, {"h", 25}};   // "d" is gone from the book
+    const auto t = pl::threads(m, at);
+    CHECK(t.size() == 4);
+    CHECK(t[0].setup == "b" && !t[0].paid);                                   // never paid off first
+    CHECK(t[1].setup == "f" && t[1].early && t[1].payoffs == std::vector<std::string>{"g"});
+    CHECK(t[2].setup == "a" && t[2].paid && !t[2].early && t[2].payoffs == (std::vector<std::string>{"h", "c"}));
+    CHECK(t[3].setupGone && t[3].payoffs == std::vector<std::string>{"e"});
+    const pl::Marks back = pl::parse(pl::toJson(m));
+    CHECK(back.size() == m.size() && back.at("a").name == "The locked drawer" && back.at("c").of == "a");
+    CHECK(pl::parse(R"({"x":{"role":"payoff"},"y":{"role":"other"},"z":{"role":"setup","name":"n"}})").size() == 1 && pl::parse("[]").empty());
+}
+
+// 0.117: two characters side by side.
+static void testCompare117() {
+    namespace cm = studio::compare;
+    const std::string a = "Gender: Female\nAge: 34\nHair:  Brown \nEyes: grey\nNot a line\nAge: 99\n";
+    const std::string b = "Hair: brown\nAge: 41\nHeight: tall\nGender:\nWeapon: bow";
+    const auto lines = cm::detailLines(a);
+    CHECK(lines.size() == 4 && lines[1].second == "34" && lines[2].second == "Brown");   // the second Age is ignored
+    const auto rows = cm::details(a, b);
+    CHECK(rows.size() == 6);
+    CHECK(rows[0].label == "Gender" && rows[0].a == "Female" && rows[0].b.empty() && !rows[0].same);
+    CHECK(rows[2].label == "Hair" && rows[2].same);                         // case and spacing aside
+    CHECK(rows[1].label == "Age" && !rows[1].same && rows[3].label == "Eyes" && rows[3].b.empty());
+    CHECK(rows[4].label == "Height" && rows[4].a.empty() && rows[5].label == "Weapon");
+    CHECK(cm::details("Gender:\n", "Gender:\n").empty() && cm::details("Gender:\n", "Gender:\n", false).size() == 1);
+}
+
 int main() {
+    testCompare117();
+    testPlants117();
     testGoals116();
     testPlanScenes110();
     testEditorMarks111();

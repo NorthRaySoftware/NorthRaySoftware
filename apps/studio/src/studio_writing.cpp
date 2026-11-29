@@ -133,6 +133,11 @@ void StudioApp::ensureEditor() {
         // Words chosen as a note to yourself (0.94): never printed or exported. Again on a note takes it off.
         if (!selection.empty())
             items.push_back({L"Draft note (not printed)", [this] { editor_.send(R"({"type":"command","name":"draftNote"})"); }});
+        // Set-ups and pay-offs (0.117): comments that say what's planted and where it pays off.
+        if (!selection.empty()) {
+            items.push_back({L"Mark as a set-up\u2026", [this] { editor_.send(R"({"type":"command","name":"setup"})"); }});
+            items.push_back({L"Mark as a pay-off\u2026", [this] { editor_.send(R"({"type":"command","name":"payoff"})"); }});
+        }
         // On a scene break (0.108): its scene's own date, in the details card.
         if (!contextBreak_.sid.empty())
             items.push_back({L"Set this scene's date\u2026", [this, b = contextBreak_] { openBreakWhen(b); }});

@@ -301,8 +301,9 @@ void StudioApp::drawReviewSidebar(const Rect& r) {
                           {L"Goals", L"Words written each day"},
                           {L"Comments", L"Notes left on the text"},
                           {L"Quotes", L"Straight quotes, -- and ... left in"},
-                          {L"Revision", L"Your checklist, chapter by chapter"}};
-    for (int i : {0, 1, 2, 5, 6, 4, 3}) {
+                          {L"Revision", L"Your checklist, chapter by chapter"},
+                          {L"Set-ups", L"What's planted, and where it pays off"}};
+    for (int i : {0, 1, 2, 5, 6, 7, 4, 3}) {
         const std::string id = "side:rv:s" + std::to_string(i);
         const Rect rr{x, y, wd, 48};
         addHit(id, rr, [this, i] { showReviewSection(i); });
@@ -778,6 +779,47 @@ void StudioApp::drawReviewPage(const Rect& r) {
                 gfx_.line(m.x, y - 6.5f, m.right(), y - 6.5f, pal_.rule.withAlpha(0.5f));
             }
         }
+    } else if (rv_.section == 7) {
+        // ---- Set-ups and pay-offs (0.117).
+        namespace pl = studio::plants;
+        y += reviewHeader(m, L"Select words in Writing, right-click and choose Mark as a set-up\u2026 for something you plant, or Mark as a pay-off\u2026 where it "
+                             L"pays off. They're comments, so they never reach what you publish.");
+        std::map<std::string, int> places;
+        int k = 0;
+        for (const Comment* c : lib_->commentsInBook(b->id)) places[c->id] = k++;
+        const auto list = pl::threads(plantMarks(b->id), places);
+        int unpaid = 0;
+        for (auto& t : list) unpaid += !t.paid;
+        if (list.empty()) {
+            y += gfx_.text(L"No set-ups yet.", {m.x, y, cw, 30}, Font::Body, pal_.inkFaint) + 10;
+        } else {
+            gfx_.text(std::to_wstring(unpaid) + (unpaid == 1 ? L" set-up isn't paid off yet" : L" set-ups aren't paid off yet"), {m.x, y, cw, 24},
+                      Font::BodyStrong, unpaid ? pal_.live : pal_.ink, {Align::Left, false});
+            y += 34;
+            auto where = [&](const std::string& commentId, float x, float& yy, const std::wstring& lead) {
+                const Comment* c = lib_->comment(commentId);
+                if (!c) return;
+                const ManuscriptNode* n = lib_->node(c->nodeId);
+                const std::wstring head = lead + (n ? nodeLabel(*n) : std::wstring(L"?"));
+                gfx_.text(head, {x, yy, cw - (x - m.x) - 90, 20}, Font::Small, pal_.inkMuted, {Align::Left, false, true});
+                linkButton("rv:pl:show:" + commentId, m.right() - 80, yy - 2, L"Show it", [this, id = commentId] { showComment(id); });
+                yy += 20;
+                yy += gfx_.text(L"\u201C" + w(c->quote.substr(0, 220)) + L"\u201D", {x, yy, cw - (x - m.x), 60}, Font::Small, pal_.ink) + 8;
+            };
+            for (const auto& t : list) {
+                std::wstring title = t.setupGone ? L"A pay-off whose set-up was removed" : w(t.name);
+                std::wstring state = t.setupGone ? L"" : !t.paid ? L"Not paid off yet" : t.early ? L"Paid off before it's set up" : L"Paid off";
+                gfx_.text(title, {m.x, y, cw - 200, 24}, Font::BodyStrong, pal_.ink, {Align::Left, false, true, true});
+                gfx_.text(state, {m.right() - 200, y + 2, 200, 20}, Font::Small, !t.paid || t.early || t.setupGone ? pal_.live : pal_.inkMuted,
+                          {Align::Right, false});
+                y += 28;
+                if (!t.setupGone) where(t.setup, m.x + 14, y, L"Set up in ");
+                for (auto& p : t.payoffs) where(p, m.x + 14, y, L"Paid off in ");
+                y += 8;
+                gfx_.line(m.x, y - 4.5f, m.right(), y - 4.5f, pal_.rule.withAlpha(0.5f));
+                y += 6;
+            }
+        }
     } else if (rv_.section == 6) {
         // ---- Revision (0.116): the book's checklist, ticked chapter by chapter.
         namespace gl = studio::goals;
@@ -1049,6 +1091,11 @@ void StudioApp::drawReviewPanel(const Rect& r) {
         panelHeading(c, y, L"QUOTES", true);
         y += gfx_.text(L"Pasting and typing already make quotes curly. Paste as plain text (Ctrl+Shift+V, or the text's right-click menu) "
                        L"leaves the source's bold and italics behind.", {c.x, y, c.w, 300}, Font::Small, pal_.inkMuted) + 14;
+    } else if (rv_.section == 7) {
+        panelHeading(c, y, L"SET-UPS AND PAY-OFFS", true);
+        y += gfx_.text(L"A set-up is something planted early (an object, a skill, a promise) and its pay-off is where it matters. Each is a comment "
+                       L"on the words, labelled Set-up or Pays off; delete the comment to take it away. A set-up can have more than one pay-off.",
+                       {c.x, y, c.w, 200}, Font::Small, pal_.inkMuted) + 14;
     } else if (rv_.section == 6) {
         // The checklist itself (0.116): the book's own, or the suggested one until it's changed.
         panelHeading(c, y, L"YOUR CHECKLIST", true);
