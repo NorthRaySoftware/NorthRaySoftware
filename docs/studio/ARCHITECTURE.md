@@ -415,6 +415,37 @@ with small arrows at the edges instead of scroll bars. Every long pop-up list in
   editor on Windows: the right-click menu, and the editor's keys reaching the app.
 
 
+## 0.110.0: pasted quotes, bible import without the header, plan scenes in the text (suite 0.187.0, 29 Nov 2026)
+
+These fix the director's outstanding requests of 29 Nov.
+
+- **Pasting:**
+  - **The bug:** a paste of words only (a chat window's or web page's `<span>`/`<strong>`) gives ProseMirror a slice of inline nodes with no paragraph round them. `tidyBlocks` passed text nodes through as leaves, untouched. It now tidies such a fragment with `tidyInline` (joining the text, with the character before). `typographic` leaves runs of three or more hyphens alone.
+  - **Paste as plain text:** Ctrl+Shift+V (ProseMirror's shift-paste) and the right-click item, which reads `CF_UNICODETEXT` and sends `pastePlain` to `view.pasteText`.
+  - **Tests:** `test/paste.test.mjs` (inline fragment, code untouched, a whole paragraph), and a Chromium run of span, strong, plain, list, two paragraphs and shift-paste in the middle of a paragraph.
+- **Review › Quotes** (section 5):
+  - `review::typographic` (the editor's rules in C++).
+  - `fixQuotes(doc)` per textblock, carrying the character before across text nodes and leaving code marks alone.
+  - `straightQuotes(lib, book)` → `QuoteIssue {node, title, count, snippet}`.
+  - `fixStraightQuotes(lib, book, only)` returns the texts before, for Undo.
+  - The app flushes the editor first and reloads the open chapter.
+- **Bible import:**
+  - **Kind headings:** the export wrote `plural(kind)` as "Realm or planes" and "Magic or power", which `kindNamed` didn't know. Without the header, the generic splitter took them for pages and swallowed the entries under them. The export now writes `entryKindPlural`, and `kindNamed` knows every kind's label and plural plus the old forms.
+  - **Header-less exports:** `looksLikeExport(text)` (kind headings, `##` entries and known `###` parts, without the marker); the app asks, and `exportPages` reads it exactly.
+  - **Kind headings never become entries:** `Batch::kindHeading` (the app's own kind names only, no Kind: line); `importPages` leaves them out (`Import::kindHeadings`), and the question names them.
+  - **Links pointing at a replaced entry:** `clearEntryText` removes only the links the entry makes. The wrapper `importPages` captures `Import::allLinksBefore`. After an import, a relationship now there both ways (a page's "Parent of" beside the other entry's own "Child of") keeps the page's, for asymmetric relations only.
+  - **The preview:** `Preview::linksElsewhere` (links other entries make that go, "Name: loses the link …", not counting a relationship kept the other way round) and `kindHeadings`.
+  - **Undo:** `restoreLinks(lib, before)` sets every link back. `Library::allLinks()`.
+- **Plan scenes in the text:**
+  - **Parsing:** `OutlineItem::position` ("Position:").
+  - **Exporting:** `outlineText` writes a chapter's in-text scenes (when it has no scene pages) as `Scene: <name or "Scene N">`, `Position: N`, and Viewpoint, When and Time from the break.
+  - **Importing:** `importOutline` sends a scene of such a chapter to `sceneInText` (Position, name, "Scene N" title, next free). `dates::setScene(lib, node, n, SceneSet {name, pov, date})` sets it; scene 1 takes only its name. A scene with no room isn't added (`scenesNotAdded`). `scenesInText` and `scenesIntoWritten` are reported.
+  - **The question:** `planFit` works the same lists out in advance, for the question.
+- **Tested:**
+  - studiocore 2,807, including straight quotes; a header-less export with the old and new kind headings; kept links, undo, kind headings left out, family both ways; plan scenes by name, position and order, export with positions, renaming by position, and the plan-fit lists.
+  - Editor 35.
+  - Cross-compiled. **Not run on Windows.**
+
 ## 0.109.0: viewpoint scene-break marks, named scenes, NorthRay Glyph's symbols (suite 0.186.0, 29 Nov 2026)
 
 The director's picks (28 Nov): a viewpoint's symbol with an override on their page; a scene can set its own viewpoint on its break; symbols first in the new NorthRay Glyph, which syncs to the apps by itself. Then: scenes can be named, in Planning and Writing.

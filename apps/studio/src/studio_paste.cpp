@@ -499,7 +499,22 @@ void StudioApp::importManyPages(bool fromClipboard) {
 }
 
 void StudioApp::importPagesText(const std::string& text, const std::wstring& from, const std::string& baseFolder) {
-    std::vector<paste::Batch> pages = paste::splitPages(text, "");
+    std::vector<paste::Batch> pages;
+    // Laid out as a bible export without its first line (0.110): read exactly, as the export it is, if that's what it is.
+    if (paste::looksLikeExport(text)) {
+        const int c = cjui::choiceBox(hwnd(),
+            from + L" looks like a bible export (kind headings, entry headings and parts such as Summary and Relationships) but "
+                   L"doesn't start with the export's header line.\n\nRead as an export, each entry is set to exactly what its page says, "
+                   L"with its relationships as links. Read as ordinary pages, its headings are guessed at, and its relationship lines may "
+                   L"be read as text.",
+            L"Import many pages", {L"Read it as an export", L"Read it as ordinary pages"}, 0, MB_ICONQUESTION);
+        if (c < 0) return;
+        if (c == 0) pages = paste::exportPages(text);
+    }
+    if (pages.empty()) pages = paste::splitPages(text, "");
+    // Kind headings taken for pages (0.110): left out and said so.
+    std::vector<std::string> headings;
+    for (const auto& b : pages) if (b.kindHeading) headings.push_back(b.name);
     if (pages.empty()) {
         cjui::messageBox(hwnd(),
                          (L"No pages were found in " + from +
@@ -510,7 +525,7 @@ void StudioApp::importPagesText(const std::string& text, const std::wstring& fro
         return;
     }
     // Pages with no kind given: ask once for all of them.
-    const size_t kindless = (size_t)std::count_if(pages.begin(), pages.end(), [](const paste::Batch& b) { return b.kind.empty(); });
+    const size_t kindless = (size_t)std::count_if(pages.begin(), pages.end(), [](const paste::Batch& b) { return b.kind.empty() && !b.kindHeading; });
     if (kindless > 0) {
         HMENU m = CreatePopupMenu();
         const auto& kinds = entryKinds();
@@ -522,12 +537,13 @@ void StudioApp::importPagesText(const std::string& text, const std::wstring& fro
         const int cmd = (int)cjui::trackMenu(m, pt, hwnd());
         DestroyMenu(m);
         if (cmd < 1) return;
-        for (auto& b : pages) if (b.kind.empty()) b.kind = kinds[(size_t)cmd - 1];
+        for (auto& b : pages) if (b.kind.empty() && !b.kindHeading) b.kind = kinds[(size_t)cmd - 1];
     }
     const Id scopeBook = wb_.world.empty() ? wb_.book : Id{};
     std::map<std::string, int> byKind;
     int existing = 0;
     for (auto& b : pages) {
+        if (b.kindHeading) continue;
         ++byKind[b.kind];
         if (lib_->findEntryNamed(wb_.world, scopeBook, b.name, b.kind) || lib_->findEntryNamed(wb_.world, scopeBook, b.name)) ++existing;
     }
@@ -539,8 +555,14 @@ void StudioApp::importPagesText(const std::string& text, const std::wstring& fro
             for (auto& c : label) c = (char)std::tolower((unsigned char)c);
             kinds += (kinds.empty() ? L"" : L", ") + std::to_wstring(it->second) + L" " + w(label);
         }
-    std::wstring q = L"Bring " + std::to_wstring(pages.size()) + (pages.size() == 1 ? L" page" : L" pages") + L" from " + from +
+    const size_t realPages = pages.size() - headings.size();
+    std::wstring q = L"Bring " + std::to_wstring(realPages) + (realPages == 1 ? L" page" : L" pages") + L" from " + from +
                      L" into the bible?\n\n" + kinds + L".";
+    if (!headings.empty()) {
+        std::wstring hl;
+        for (size_t i = 0; i < headings.size(); ++i) hl += std::wstring(i ? L", " : L"") + L"\u201C" + w(headings[i]) + L"\u201D";
+        q += L"\n\nLeft out, as they're kinds' headings, not entries: " + hl + L". (A page really called that needs a \u201CKind:\u201D line.)";
+    }
     if (existing > 0)
         q += L"\n\n" + std::to_wstring(existing) + (existing == 1 ? L" of them has the name of an entry already in the bible: its"
                                                                  : L" of them have the names of entries already in the bible: their") +
@@ -632,6 +654,8 @@ void StudioApp::importPagesText(const std::string& text, const std::wstring& fro
                     pre += line + L".";
                 }
                 if (pv.changes.size() > shown) pre += L"\n\u2022 and " + std::to_wstring(pv.changes.size() - shown) + L" more entries change.";
+                // Links other entries make that the import takes away (0.110), said from their side.
+                for (const std::string& l : pv.linksElsewhere) pre += L"\n\u2022 " + w(l) + L" (an entry that isn't one of the pages).";
                 if (pv.unchanged) pre += L"\n\u2022 " + std::to_wstring(pv.unchanged) + (pv.unchanged == 1 ? L" page is already in the bible as it is." : L" pages are already in the bible as they are.");
                 if (pv.linksKept)
                     pre += L"\n\u2022 " + std::to_wstring(pv.linksKept) +
@@ -777,6 +801,8 @@ bool StudioApp::undoPagesImport() {
     // Entries the import made: to the Trash.
     for (const Id& id : imp.extra) lib_->trashEntry(id);
     for (const Id& id : imp.made) lib_->trashEntry(id);
+    // Every link as it was before the import, on any entry (0.110): one Undo puts everything back.
+    if (!imp.allLinksBefore.empty() || !lib_->allLinks().empty()) paste::restoreLinks(*lib_, imp.allLinksBefore);
     if (std::find(imp.made.begin(), imp.made.end(), wb_.entry) != imp.made.end() ||
         std::find(imp.extra.begin(), imp.extra.end(), wb_.entry) != imp.extra.end())
         openEntry({});

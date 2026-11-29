@@ -131,6 +131,9 @@ struct OutlineItem {
     int matter = -1;
     bool outsidePart = false;
     std::string notes;                // "Notes:" lines, one paragraph each (0.90)
+    // "Position: 2" (0.110): a scene in its chapter's text, by number (scene 2 follows the first scene break), for
+    // chapters whose scenes are made by scene breaks rather than scene pages.
+    int position = 0;
 };
 // `structure`, if given, gets the "Book structure:" line (the structure the book follows, by name).
 std::vector<OutlineItem> parseOutline(const std::string& text, std::string* structure = nullptr);
@@ -161,6 +164,10 @@ struct OutlineImport {
     std::vector<std::string> unreadDates;
     // The book's structure when the plan names none (0.83): cleared, like a blank chapter detail; its name here.
     std::string removedStructure;
+    // 0.110: chapters whose scenes are made by scene breaks: the plan's scenes went onto them (by Position:, by name, or
+    // in order) as "Chapter: 3 scenes"; plan scenes beyond the text's ("Chapter: Title"), not added; and new scene pages
+    // put into chapters that have writing ("Chapter: 2 new scenes").
+    std::vector<std::string> scenesInText, scenesNotAdded, scenesIntoWritten;
 };
 // The plan replaces the book's plan (0.62). Parts, chapters and scenes already in the book are matched rather than added
 // again: a part by its title, a chapter by its title or its key (matchKey: numbers, "Chapter 3:" and symbols aside),
@@ -199,6 +206,9 @@ struct PlanFit {
     int planned = 0, matched = 0, bookChapters = 0;
     // The parts and chapters the import will make because nothing in the book matches them (0.94), as the plan titles them.
     std::vector<std::string> newParts, newChapters;
+    // 0.110, as OutlineImport has them: chapters whose plan scenes match the scenes in their text, plan scenes the text
+    // hasn't room for, and chapters with writing that would get new scene pages.
+    std::vector<std::string> scenesInText, scenesNotAdded, scenesIntoWritten;
 };
 PlanFit planFit(const Library& lib, const Id& book, const std::string& text);
 // The book's whole plan as such a text: the outline (with its beats), its threads, and the structure it follows when

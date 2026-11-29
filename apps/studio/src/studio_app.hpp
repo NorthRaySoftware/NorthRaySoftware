@@ -1025,7 +1025,7 @@ private:
     struct DiffWord { float x, y, w; std::wstring text; int kind; };
     struct ReviewState {
         Id book;
-        int section = 0;           // 0 changes, 1 snapshots, 2 names, 3 goals
+        int section = 0;           // 0 changes, 1 snapshots, 2 names, 3 goals, 4 comments, 5 quotes
         Id node;                   // the chapter compared
         std::string against;       // "v:<version id>" or "s:<snapshot id>"
         std::vector<studio::review::DiffPart> diff;
@@ -1038,6 +1038,8 @@ private:
         Id bookCompareFor;
         std::vector<studio::review::NameIssue> names;
         bool namesDone = false;
+        std::vector<studio::review::QuoteIssue> quotes;   // section 5 (0.110): straight quotes left in the text
+        bool quotesDone = false;
         bool allComments = false;  // comments: resolved ones too
         float scroll = 0, content = 0, sideScroll = 0, sideContent = 0;
     } rv_;

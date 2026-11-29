@@ -94,7 +94,17 @@ std::string newBreakId();
 // A scene's name (0.109), for the writer: scene 1's is kept with the book (setting "scenes:<book>"), the others' on their
 // breaks. Saved text changes only when the chapter isn't open in the editor (the app sends those there).
 std::string firstSceneName(const Library& lib, const ManuscriptNode& n);
-bool setSceneName(Library& lib, const ManuscriptNode& n, int number, const std::string& name);               // a fresh break id (12 lower-case letters and digits)
+bool setSceneName(Library& lib, const ManuscriptNode& n, int number, const std::string& name);
+// A scene in the text set from a plan (0.110): its name, its own viewpoint (an entry id, "" the chapter's) and its own
+// date (`dated`: day from the timeline's start, with the time or part; not dated: none of its own). Scene 1 takes only
+// its name. False when the text has no such scene.
+struct SceneSet {
+    std::optional<std::string> name, pov;
+    bool setDate = false, dated = false;
+    double day = 0;
+    cal::TimeOfDay time;
+};
+bool setScene(Library& lib, const ManuscriptNode& n, int number, const SceneSet& s);               // a fresh break id (12 lower-case letters and digits)
 // "A scene's own date at its scene break": the book's format's look, and every chapter's own format's.
 bool printsSceneDates(const Library& lib, const Id& book);
 void setPrintsSceneDates(Library& lib, const Id& book, bool on);

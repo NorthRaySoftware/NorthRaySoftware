@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.187.0",
+      "date": "2026-11-29",
+      "notes": [
+        "Brings Writing Studio 0.110.0: pasted text always gets curly quotes, Paste as plain text, a Review check for straight quotes, safer bible imports (header-less exports recognised, links kept, one Undo for everything), and plans that can name and date scenes made by scene breaks."
+      ]
+    },
+    {
       "version": "0.186.0",
       "date": "2026-11-29",
       "notes": [

@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Application | NorthRay Writing Studio (`WritingStudio.exe`) |
-| Version at the time of writing | 0.107.0. The latest entry in `shared/metadata/releases/writing-studio.json`; the installer carries the suite version, 0.184.0 |
+| Version at the time of writing | 0.110.0 (last checked against it on 29 November 2026). The latest entry in `shared/metadata/releases/writing-studio.json`; the installer carries the suite version, 0.187.0 |
 | Status | **Preview**, released. The suite's most developed app |
 | Source | `apps/studio/` (the Windows app), `apps/studio/editor/` (the ProseMirror editor, bundled to `apps/studio/web/editor.js`), `libs/studiocore/` (the portable core) |
 | Architecture notes | `docs/studio/ARCHITECTURE.md`: decisions, then a section per release, newest near the top |
@@ -59,6 +59,7 @@ Status labels used in this manual:
 ### Writing
 - ProseMirror editor in WebView2, one chapter or scene at a time.
 - Semantic paragraph styles. Comic-script styles: page, panel, dialogue, caption, SFX.
+- Pasting: whatever is pasted, a whole chapter or a few words inside a paragraph, gets curly quotes and apostrophes, an em dash for "--" and an ellipsis for "...", as typing does (not in code). Ctrl+Shift+V, or the text's right-click menu › Paste as plain text, leaves the source's bold, italics and layout behind.
 - Draft notes: the Draft note style for a paragraph, or Ctrl+Shift+D / right-click › Draft note (not printed) for words. Never printed, exported, sent in review copies or quoted; still counted in word counts.
 - Saves as you type; versions of every chapter; undo that survives reopening.
 - A ribbon-style writing bar; the outline (narrow, hideable); a details card. The outline lists each chapter's scenes under it (0.108), with a scene's name (0.109) and its date when it differs from the chapter's; click one to go to it, right-click to name it; Hide scenes at the top of the outline puts them away.
@@ -86,7 +87,7 @@ Status labels used in this manual:
 - Display only, never part of the text.
 
 ### Comments and review
-- Comments pinned to words. Review: Changes (word-level comparison with versions and snapshots), Snapshots, Names (likely misspellings, names missing from the bible), Comments, Goals.
+- Comments pinned to words. Review: Changes (word-level comparison with versions and snapshots), Snapshots, Names (likely misspellings, names missing from the bible), Quotes (straight quotes and apostrophes, "--" and "..." left in the text, with Fix these per chapter and Fix all, and Undo; code left alone), Comments, Goals.
 - Review copies for beta readers: a single HTML file. Readers' comments come back as `.nrcomments` files.
 
 ### World bible (Worldbuilding)
@@ -122,6 +123,11 @@ Status labels used in this manual:
 
 **Import and sharing**
 - Pasting a whole page puts each part where it belongs. Import many pages at once from text, Markdown, Word or ODT, with templates for every kind, a preview of what changes, and undo.
+  - A file read as a bible export starts with the export's header line. A file laid out like one without it (kind headings, entry headings, Summary and Relationships parts) is recognised, and the import asks whether to read it as an export (recommended) or as ordinary pages.
+  - A kind's heading ("Characters", "Realms and planes") is never made into an entry: it's left out and named in the question.
+  - "Replace all their text" clears only what an entry itself says, including the links it makes. Links other entries make to it stay.
+  - The preview also lists links on other entries that would go ("Alex: loses the link Enemy of Morgan").
+  - One Undo (Ctrl+Z) puts back everything the import changed, including every link in the bible.
 - Long import confirmations scroll, so OK and Cancel stay on screen (0.93).
 - For entries already in the bible, a box of its own asks Update (the default) or Replace all their text; the preview lists every section, detail and link each would lose.
 - Bible tools › Export as Markdown: the whole bible, chosen kinds or one entry, with its pictures beside it; Import many pages reads it back exactly (a backup, a record to compare, bulk editing). Appears in, ages and excerpts can be added for reading. Excerpts quote the story's words only: never date lines, headings typed as paragraphs, a repeat of the chapter's title or scene-break marks typed as text ("* * *", "#", "⁂").
@@ -136,6 +142,7 @@ Status labels used in this manual:
   - Threads.
 - Who's there, viewpoint, place and dates on each card.
 - A chapter's own page (0.90): its opening, facts, notes, scene cards, the text folded, ‹ › stepping.
+- Scenes made by scene breaks in a plan: exported as "Scene: …" with "Position: 2" (and the scene's viewpoint and date), and imported onto the scenes in the chapter's text by Position:, else by name, else a "Scene 3" title, else in order. They take the plan's name, viewpoint and date. The import's question lists them, any the text has no room for (not added), and chapters with writing that would get new scene pages.
 - Plans imported and exported as plain text that round-trips. Titles match whatever their apostrophes, quotation marks, dashes or spacing; the import question names every new chapter and part. Front or back matter in a plan is always a chapter. The plan also exports as Markdown, with headings for parts, chapters and scenes.
 - Header pictures per chapter.
 
@@ -180,6 +187,7 @@ Status labels used in this manual:
 ### Partial or not verified
 - The editor's behaviour inside the real app (WebView2) on Windows: the right-click menu items (including Draft note), pasting pictures, keys reaching the app, the draft-note look.
 - Interface size (0.96, 0.98), page zoom (0.97), the layouts that follow the window (0.99), the toolbars (0.100) and the character icons (0.101–0.103): built and cross-compiled, not yet run on Windows. The printed icons were checked in the typesetter's own page renders on Linux.
+- Pasting tidied mid-paragraph and Paste as plain text (0.110) were run in the editor in Chromium (and unit-tested); the right-click item needs Windows. Review › Quotes, the bible import's question for header-less exports and the plan import's scene lists are built and cross-compiled, not yet run on Windows; their core is tested.
 - Viewpoint marks, scene names and Glyph's symbols (0.109): the menus, the Typesetting switch, Planning's scene cards and the symbols in the interface are built and cross-compiled, not yet run on Windows. The marks and names on the breaks were run in the editor in Chromium; printing (the book, ebook and Word, and a Glyph symbol embedded in a typeset book) is checked in the tests. The editor's Glyph fonts (the symbols host) need Windows.
 - Scene dates (0.108): the right-click item Set this scene's date…, the scene's details card, the outline's scene rows and the ask-once box are built and cross-compiled, not yet run on Windows. The date under the break, clicking it, the break ids and going to a scene were run in the editor in Chromium; the printing in the book, ebook and Word was checked in the tests. "Also scale the top bar, rail, menus and messages" (0.108) is cross-compiled, not yet run on Windows.
 - The named-button boxes of Import many pages (0.94) and Export as Markdown (0.95) and PDF copy and read-aloud in Acrobat, Edge and Narrator.

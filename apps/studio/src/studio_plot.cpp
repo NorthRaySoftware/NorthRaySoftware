@@ -1477,6 +1477,24 @@ void StudioApp::importPlanText() {
                 q += L"\n\nNew part" + std::wstring(fit.newParts.size() == 1 ? L"" : L"s") + L" it will add:" + list(fit.newParts);
             q += L"\n\nIf one of these is a chapter you already have under a slightly different title, choose Cancel and make the titles match.";
         }
+        // Scenes (0.110): onto the scenes in chapters' text, those with no room there, and new scene pages in written chapters.
+        {
+            auto list = [](const std::vector<std::string>& v) {
+                std::wstring s;
+                for (size_t i = 0; i < v.size() && i < 20; ++i) s += L"\n   \u2022 " + w(v[i]);
+                if (v.size() > 20) s += L"\n   \u2022 and " + std::to_wstring(v.size() - 20) + L" more";
+                return s;
+            };
+            if (!fit.scenesInText.empty())
+                q += L"\n\nScenes matched to the scenes already in a chapter's text (made by its scene breaks), by Position:, by name or "
+                     L"in order; each takes the plan's name, viewpoint and date:" + list(fit.scenesInText);
+            if (!fit.scenesNotAdded.empty())
+                q += L"\n\nScenes the text has no room for (it has fewer scene breaks), so they aren't added:" + list(fit.scenesNotAdded);
+            if (!fit.scenesIntoWritten.empty())
+                q += L"\n\nNEW SCENE PAGES in chapters that already have writing (the writing stays in the chapter; the scenes are added "
+                     L"after it, empty):" + list(fit.scenesIntoWritten);
+        }
+        if (editor_.ready()) editor_.send(R"({"type":"flush"})");   // scenes in the open chapter's text are changed in the saved text
         const int a = cjui::messageBox(hwnd(), q, L"Import planning", MB_OKCANCEL | (poorFit ? MB_ICONWARNING : MB_ICONINFORMATION));
         if (a != IDOK) return;
     }
@@ -1509,6 +1527,12 @@ void StudioApp::importPlanText() {
     if (o.updatedParts) filled.push_back(plural(o.updatedParts, L"part", L"parts"));
     if (o.updatedChapters) filled.push_back(plural(o.updatedChapters, L"chapter", L"chapters"));
     if (o.updatedScenes) filled.push_back(plural(o.updatedScenes, L"scene", L"scenes"));
+    {
+        int inText = 0;
+        for (const auto& s : o.scenesInText) inText += std::atoi(s.c_str() + s.rfind(": ") + 2);
+        if (inText) filled.push_back(plural(inText, L"scene in a chapter's text", L"scenes in chapters' text"));
+        if (inText) { sceneCache_.clear(); if (!currentNode_.empty()) sendLoad(); }   // the open chapter's names, dates and viewpoints
+    }
     if (!filled.empty()) {
         std::wstring f;
         for (size_t i = 0; i < filled.size(); ++i) f += (i ? (i + 1 == filled.size() ? L" and " : L", ") : L"") + filled[i];

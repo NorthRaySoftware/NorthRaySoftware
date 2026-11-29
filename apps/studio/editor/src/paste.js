@@ -68,7 +68,7 @@ export function typographic(text, before) {
     const opens = prev === "" || /[\s([{—–/-]/.test(prev);
     if (c === '"') out += opens ? "“" : "”";
     else if (c === "'") out += opens ? "‘" : "’";
-    else if (c === "-" && text[i + 1] === "-" && text[i + 2] !== "-") { out += "—"; i++; }
+    else if (c === "-" && text[i - 1] !== "-" && text[i + 1] === "-" && text[i + 2] !== "-") { out += "—"; i++; }   // not inside ---
     else if (c === "." && text[i + 1] === "." && text[i + 2] === "." && text[i + 3] !== ".") { out += "…"; i += 2; }
     else out += c;
     prev = out[out.length - 1];
@@ -102,6 +102,9 @@ function tidyInline(fragment, schema, open, beforeText) {
 }
 
 function tidyBlocks(fragment, schema, top, openStart, before) {
+  // A paste of words only (a <span> or <strong> from a chat window or web page, pasted inside a paragraph): the slice
+  // holds inline nodes with no paragraph round them. They're tidied the same way (0.110: they used to keep straight quotes).
+  if (fragment.childCount && fragment.firstChild.isInline) return tidyInline(fragment, schema, true, before);
   const out = [];
   const count = fragment.childCount;
   fragment.forEach((n, _, i) => {

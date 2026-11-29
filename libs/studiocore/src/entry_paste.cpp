@@ -1094,6 +1094,12 @@ std::string kindNamed(const std::string& wordIn) {
         {"event", "event"}, {"events", "event"}, {"battles", "event"}, {"wars", "event"}, {"timeline", "event"}, {"history", "event"},
     };
     for (auto& [n, k] : names) if (w == n) return k;
+    // Every kind's own label and plural, and the headings exports before 0.110 wrote ("Realm or planes", "Magic or power").
+    for (const std::string& k : entryKinds()) {
+        const std::string label = key(entryKindLabel(k)), plural = key(entryKindPlural(k));
+        if (w == label || w == plural || w == label + "s" || w == label + "es") return k;
+    }
+    if (w == "realm or planes" || w == "realms or planes" || w == "magic or powers" || w == "magics") return w[0] == 'r' ? "realm" : "magic";
     return {};
 }
 
@@ -1260,9 +1266,36 @@ std::vector<Batch> splitPages(const std::string& text, const std::string& defaul
         if (!pg.named) continue;
         const Page parsed = parse(pg.text);
         if (parsed.name.empty()) continue;
-        out.push_back({pg.ownKind.empty() ? pg.kind : pg.ownKind, parsed.name, pg.text});
+        Batch b{pg.ownKind.empty() ? pg.kind : pg.ownKind, parsed.name, pg.text};
+        // A kind's heading read as a page (0.110: "Realms and planes" made an entry holding the pages under it).
+        // Only the app's own kind names ("Characters", "Realms and planes", "Realm or planes"), so an entry called "History"
+        // or "Magic" is still a page.
+        {
+            const std::string k = key(parsed.name);
+            bool heading = k == "realm or planes" || k == "magic or power" || k == "realms or planes";
+            for (const std::string& kind : entryKinds()) heading = heading || k == key(entryKindPlural(kind)) || (k == key(entryKindLabel(kind)) && kind != "lore" && kind != "magic");
+            b.kindHeading = pg.ownKind.empty() && heading;
+        }
+        out.push_back(b);
     }
     return out;
+}
+
+bool looksLikeExport(const std::string& text) {
+    if (isMarkdownExport(text)) return false;   // it is one
+    int kinds = 0, entries = 0, parts = 0;
+    static const std::set<std::string> known{"summary", "details", "relationships", "family", "notes", "notes per book", "spoilers",
+                                             "gallery", "map pins"};
+    std::istringstream in(text);
+    for (std::string l; std::getline(in, l);) {
+        if (!l.empty() && l.back() == '\r') l.pop_back();
+        if (l.rfind("### ", 0) == 0) {
+            const std::string h = key(trim(l.substr(4)));
+            if (known.count(h) || h.rfind("section:", 0) == 0) ++parts;
+        } else if (l.rfind("## ", 0) == 0) ++entries;
+        else if (l.rfind("# ", 0) == 0 && !kindNamed(trim(l.substr(2))).empty()) ++kinds;
+    }
+    return kinds >= 1 && entries >= 1 && parts >= 1;
 }
 
 std::string documentPagesText(const std::vector<std::pair<std::string, std::string>>& sections) {
@@ -1290,12 +1323,56 @@ bool clearEntryText(Library& lib, const Id& entryId) {
     x.notes.clear();
     x.revealed.clear();
     if (!lib.updateEntry(x)) return false;
-    for (const EntryLink& l : lib.linksOf(entryId)) lib.removeLink(l.from, l.to, l.label);
+    for (const EntryLink& l : lib.linksOf(entryId))
+        if (l.from == entryId) lib.removeLink(l.from, l.to, l.label);   // links from others to it stay (0.110)
     return true;
 }
 
-bool importPages(Library& lib, const Id& world, const Id& book, const std::vector<Batch>& pages, const std::vector<Id>& booksInOrder,
+void restoreLinks(Library& lib, const std::vector<EntryLink>& before) {
+    auto same = [](const EntryLink& a, const EntryLink& b) { return a.from == b.from && a.to == b.to && a.label == b.label; };
+    const std::vector<EntryLink> now = lib.allLinks();
+    for (const EntryLink& l : now)
+        if (std::none_of(before.begin(), before.end(), [&](const EntryLink& x) { return same(x, l); })) lib.removeLink(l.from, l.to, l.label);
+    const std::vector<EntryLink> after = lib.allLinks();
+    for (const EntryLink& l : before)
+        if (lib.entry(l.from) && lib.entry(l.to) && std::none_of(after.begin(), after.end(), [&](const EntryLink& x) { return same(x, l); }))
+            lib.addLink(l.from, l.to, l.label);
+}
+
+namespace {
+bool importPagesImpl(Library& lib, const Id& world, const Id& book, const std::vector<Batch>& pages, const std::vector<Id>& booksInOrder,
+                     Import& out, bool replaceAll, const std::string& baseFolder);
+}
+
+bool importPages(Library& lib, const Id& world, const Id& book, const std::vector<Batch>& allPages, const std::vector<Id>& booksInOrder,
                  Import& out, bool replaceAll, const std::string& baseFolder) {
+    out.allLinksBefore = lib.allLinks();
+    // Kind headings taken for pages are left out (0.110).
+    std::vector<Batch> pages;
+    for (const Batch& b : allPages) {
+        if (b.kindHeading) out.kindHeadings.push_back(b.name);
+        else pages.push_back(b);
+    }
+    const bool ok = importPagesImpl(lib, world, book, pages, booksInOrder, out, replaceAll, baseFolder);
+    // A relationship now there both ways (a page's "Children: Ann" beside Ann's own "Child of" link, kept since 0.110):
+    // the one the page made stays.
+    const Id scopeBook = world.empty() ? book : Id{};
+    std::set<Id> pageIds(out.updated.begin(), out.updated.end());
+    pageIds.insert(out.made.begin(), out.made.end());
+    for (const EntryLink& l : std::vector<EntryLink>(lib.allLinks())) {
+        if (!pageIds.count(l.from)) continue;
+        const std::string rev = lib.relationReverse(world, scopeBook, l.label);
+        if (rev.empty() || rev == l.label) continue;   // "Enemy of" both ways is left as it is
+        for (const EntryLink& m : std::vector<EntryLink>(lib.allLinks()))
+            if (m.from == l.to && m.to == l.from && m.label == rev && !pageIds.count(m.from)) lib.removeLink(m.from, m.to, m.label);
+    }
+    return ok;
+}
+
+namespace {
+bool importPagesImpl(Library& lib, const Id& world, const Id& book, const std::vector<Batch>& pages, const std::vector<Id>& booksInOrder,
+                     Import& out, bool replaceAll, const std::string& baseFolder) {
+
     // A bible export (0.95): each page is exactly its entry, so Update and Replace come to the same thing.
     if (!pages.empty() && pages.front().exact) return importExact(lib, world, book, pages, booksInOrder, out, baseFolder);
     const Id scopeBook = world.empty() ? book : Id{};
@@ -1470,6 +1547,7 @@ bool importPages(Library& lib, const Id& world, const Id& book, const std::vecto
     }
     return true;
 }
+}  // namespace
 
 std::string Import::words() const {
     std::vector<std::string> parts;
@@ -1512,6 +1590,34 @@ bool previewImport(Library& lib, const Id& world, const Id& book, const std::vec
             const Entry* e = l.entry(id);
             return e ? e->name : std::string();
         };
+        out.kindHeadings = im.kindHeadings;
+        // Links on entries that aren't pages which the import takes away (0.110), said from their side.
+        {
+            std::set<Id> pageIds(im.updated.begin(), im.updated.end());
+            const auto& afterLinks = copy->allLinks();
+            std::set<std::string> said;
+            for (const EntryLink& x : lib.allLinks()) {
+                // Kept as it was, or the same relationship the other way round (a page's "Parent of" for an entry's
+                // own "Child of").
+                const Entry* fe = lib.entry(x.from);
+                const std::string rev = fe ? lib.relationReverse(fe->worldId, fe->worldId.empty() ? fe->bookId : Id{}, x.label) : std::string();
+                const bool kept = std::any_of(afterLinks.begin(), afterLinks.end(), [&](const EntryLink& y) {
+                    return (y.from == x.from && y.to == x.to && y.label == x.label) || (y.from == x.to && y.to == x.from && y.label == rev);
+                });
+                if (kept) continue;
+                // Links other entries make (a page's own are listed with it).
+                for (const Id& side : {x.from}) {
+                    if (pageIds.count(side) || !lib.entry(side)) continue;
+                    const Entry* me = lib.entry(side);
+                    const bool mine = x.from == side;
+                    const Id wid = me->worldId, bid = me->worldId.empty() ? me->bookId : Id{};
+                    const std::string label = mine ? x.label : lib.relationReverse(wid, bid, x.label);
+                    const Entry* other = lib.entry(mine ? x.to : x.from);
+                    const std::string line = me->name + ": loses the link " + label + " " + (other ? other->name : std::string("?"));
+                    if (said.insert(line).second) out.linksElsewhere.push_back(line);
+                }
+            }
+        }
         for (const Id& id : im.made) out.made.push_back(nameOf(*copy, id));
         for (const Id& id : im.extra) out.extra.push_back(nameOf(*copy, id));
         out.unread = im.unread;

@@ -1,6 +1,6 @@
 # NorthRay Development Handover
 
-**Written:** 26 November 2026. Last updated 29 November 2026 at suite **0.186.0** (Writing Studio 0.109.0, Browser 0.9.6, Files 0.9.5, Capture 0.23.0, Glyph 0.1.0).
+**Written:** 26 November 2026. Last updated 29 November 2026 at suite **0.187.0** (Writing Studio 0.110.0, Browser 0.9.6, Files 0.9.5, Capture 0.23.0, Glyph 0.1.0).
 
 **Purpose:** everything needed to resume NorthRay development in a fresh conversation, with no access to earlier chats.
 
@@ -21,8 +21,8 @@ They are written in C++20 on Win32 and Direct2D, with a shared toolkit (cjui) an
 
 | App | Version | Status | Health |
 |---|---|---|---|
-| NorthRay Launcher | 0.186.0 | Preview, released | Stable. Tray and notifications not checked on real Windows |
-| NorthRay Writing Studio | 0.109.0 | Preview, released | Very active. Core tests 2,747 pass and editor tests 31 pass. Editor features need checking on Windows |
+| NorthRay Launcher | 0.187.0 | Preview, released | Stable. Tray and notifications not checked on real Windows |
+| NorthRay Writing Studio | 0.110.0 | Preview, released | Very active. Core tests 2,807 pass and editor tests 35 pass and editor tests 31 pass. Editor features need checking on Windows |
 | NorthRay Browser | 0.9.6 | Preview, released | Stable. Engine-dependent features need checking on Windows. 315 tests pass |
 | NorthRay Files | 0.9.5 | Preview, released | Stable. 373 tests pass |
 | NorthRay Capture | 0.23.0 | In development | Feature-rich. **Recording and streaming are unverified on real hardware or platforms.** 45,641 tests pass |
@@ -99,7 +99,19 @@ Decisions I made within his picks:
 4. One copy of Glyph runs at a time.
 5. Capture shows a symbol only in a text set in its set's font, as DirectWrite won't fall back to private fonts there. Copy in Glyph is how symbols get pasted.
 
-None of 0.186 has run on Windows. Wine crashes on start in this environment. The per-app "Planned" lists are in each manual and in `Roadmap_and_Outstanding_Work.md`.
+None of 0.186 has run on Windows. Wine crashes on start in this environment.
+
+**Suite 0.187.0 (29 Nov): Writing Studio 0.110.0, the director's outstanding requests.** He confirmed scene dates work on Windows (a typed date line after a break was converted and printed).
+- **Pasted text keeps straight quotes (fixed).** A paste of words only (no paragraph around them) skipped the tidying. Also new: Paste as plain text (Ctrl+Shift+V and the right-click menu), and Review › Quotes with Fix all.
+- **Bible import without the header line (fixed).** The two real causes:
+  1. The export's "Realm or planes" and "Magic or power" headings weren't known kind names, so they became entries.
+  2. "Replace all their text" removed links other entries make to the entry.
+
+  Now header-less exports are recognised (the import asks), kind headings are left out, incoming links are kept, the preview lists links lost on other entries, and Undo restores every link.
+- **Plan scenes in the text.** Scenes made by scene breaks are matched by Position:, name or order, and take the plan's name, viewpoint and date. They're exported with Position:. The import's question lists them, scenes with no room (not added), and written chapters getting new scene pages.
+- **Docs:** the developer manual's header now gives 0.110.0, "last checked" on 29 Nov. The guide says a bible file needs the header line to be read as an export.
+
+The paste fix was run in Chromium. The rest is tested in the core; not yet run on Windows. The per-app "Planned" lists are in each manual and in `Roadmap_and_Outstanding_Work.md`.
 
 ## 6. Important technical decisions (summary; full list in `Decision_Log.md`)
 

@@ -6706,7 +6706,187 @@ static void testPovBreaks109() {
     fs::remove_all(dir);
 }
 
+// 0.110: straight quotes, -- and ... left in the text, found and fixed as typing makes them (not in code).
+static void testStraightQuotes110() {
+    namespace rv = studio::review;
+    CHECK(rv::typographic("She said \"it's fine,\" and left...") == "She said \xE2\x80\x9C" "it\xE2\x80\x99s fine,\xE2\x80\x9D and left\xE2\x80\xA6");
+    CHECK(rv::typographic("well--yes") == "well\xE2\x80\x94yes" && rv::typographic("a---b") == "a---b");
+    CHECK(rv::typographic("'Tis", "") == "\xE2\x80\x98Tis" && rv::typographic("\"x", "a") == "\xE2\x80\x9Dx");
+    const std::string dir = tempLibrary("quotes110");
+    auto lib = openOk(dir);
+    if (!lib) return;
+    const Id book = lib->createBook("Quotes", {});
+    const Id c1 = lib->createNode(book, {}, NodeKind::Chapter, "One");
+    const Id c2 = lib->createNode(book, {}, NodeKind::Chapter, "Two");
+    nlohmann::json p = {{"type", "paragraph"}, {"content", nlohmann::json::array({
+        {{"type", "text"}, {"text", "She said "}},
+        {{"type", "text"}, {"text", "\"it's fine,\""}, {"marks", nlohmann::json::array({{{"type", "strong"}}})}},
+        {{"type", "text"}, {"text", " and left. "}},
+        {{"type", "text"}, {"text", "x = \"a\""}, {"marks", nlohmann::json::array({{{"type", "code"}}})}}})}};
+    lib->saveNodeContent(c1, nlohmann::json{{"type", "doc"}, {"content", nlohmann::json::array({p})}}.dump());
+    lib->saveNodeContent(c2, R"({"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"All curly “here”."}]}]})");
+    auto found = rv::straightQuotes(*lib, book);
+    CHECK(found.size() == 1 && found[0].nodeId == c1 && found[0].count == 3 && found[0].snippet.find("She said") != std::string::npos);
+    const std::string before = lib->nodeContent(c1);
+    const auto undo = rv::fixStraightQuotes(*lib, book);
+    CHECK(undo.size() == 1 && undo[0].second == before);
+    const std::string after = lib->nodeContent(c1);
+    CHECK(after.find("\xE2\x80\x9C" "it\xE2\x80\x99s fine,\xE2\x80\x9D") != std::string::npos);   // across the bold, the opening quote after a space
+    CHECK(after.find("x = \\\"a\\\"") != std::string::npos);                                        // code untouched
+    CHECK(rv::straightQuotes(*lib, book).empty());
+    fs::remove_all(dir);
+}
+
+// 0.110: a bible file in the export's layout without its header line: recognised, kind headings never made entries,
+// links from other entries kept when a page's text is replaced, the preview naming links lost elsewhere, and undo
+// putting every link back.
+static void testHeaderlessBible110() {
+    namespace pa = studio::paste;
+    const std::string dir = tempLibrary("headerless110");
+    auto lib = openOk(dir);
+    if (!lib) return;
+    const Id world = lib->createWorld("World");
+    const Id alex = lib->createEntry(world, {}, "character", "Alex");
+    const Id morgan = lib->createEntry(world, {}, "character", "Morgan");
+    const Id deep = lib->createEntry(world, {}, "realm", "The Deep");
+    const Id fire = lib->createEntry(world, {}, "magic", "Fire-binding");
+    const Id sam = lib->createEntry(world, {}, "character", "Sam");
+    CHECK(lib->addLink(alex, morgan, "Enemy of") && lib->addLink(sam, deep, "Lives in") && lib->addLink(morgan, fire, "Uses"));
+    for (const Id& id : {alex, morgan, deep, fire}) { Entry e = *lib->entry(id); e.summary = "Old summary of " + e.name + "."; CHECK(lib->updateEntry(e)); }
+    // The headings the export writes are read back as kinds.
+    CHECK(pa::kindNamed("Realms and planes") == "realm" && pa::kindNamed("Realm or planes") == "realm" && pa::kindNamed("Magic and powers") == "magic" &&
+          pa::kindNamed("Magic or power") == "magic");
+    pa::MarkdownOptions only;
+    only.entries = {morgan, deep, fire};
+    only.picturesFolder.clear();
+    std::string text = pa::exportMarkdown(*lib, world, {}, only).text;
+    CHECK(text.find("# Realms and planes") != std::string::npos && text.find("# Magic and powers") != std::string::npos);
+    // Without its first line, and with new summaries.
+    text = text.substr(text.find("-->") + 3);
+    for (const char* who : {"Morgan", "The Deep", "Fire-binding"}) {
+        const std::string old = std::string("Old summary of ") + who + ".";
+        const size_t at = text.find(old);
+        CHECK(at != std::string::npos);
+        if (at != std::string::npos) text.replace(at, old.size(), std::string("New summary of ") + who + ".");
+    }
+    CHECK(!pa::isMarkdownExport(text) && pa::looksLikeExport(text));
+    CHECK(!pa::looksLikeExport("Name: Tom\nKind: Character\n") && !pa::looksLikeExport("# Tom\nSome words.\n"));
+    // Read as the export it is: three pages, of the right kinds.
+    {
+        const auto pages = pa::exportPages(text);
+        CHECK(pages.size() == 3);
+        if (pages.size() == 3) CHECK(pages[0].kind == "character" && pages[1].kind == "realm" && pages[2].kind == "magic");
+    }
+    // Read the other way (asked and declined): no page is named after a kind heading.
+    const auto generic = pa::splitPages(text, "");
+    int headings = 0;
+    for (const auto& b : generic) if (b.kindHeading) ++headings;
+    for (const auto& b : generic) if (!b.kindHeading) CHECK(pa::kindNamed(b.name).empty() || b.name == "Fire-binding");
+    // Replacing all the text of Morgan's page by a plain page keeps the link Alex makes to Morgan.
+    std::vector<pa::Batch> plain{{"character", "Morgan", "Name: Morgan\nSummary: Replaced.\n"}};
+    pa::Preview pv;
+    CHECK(pa::previewImport(*lib, world, {}, plain, {}, pv, true));
+    CHECK(pv.linksElsewhere.empty());   // nothing elsewhere lost now
+    pa::Import imp;
+    CHECK(pa::importPages(*lib, world, {}, plain, {}, imp, true));
+    bool kept = false;
+    for (const auto& l : lib->linksOf(morgan)) if (l.from == alex && l.label == "Enemy of") kept = true;
+    CHECK(kept);
+    bool usesGone = true;
+    for (const auto& l : lib->linksOf(morgan)) if (l.from == morgan && l.label == "Uses") usesGone = false;
+    CHECK(usesGone);   // its own link, not on the page, goes
+    // Undo puts every link back as it was, whichever entry it's on.
+    pa::restoreLinks(*lib, imp.allLinksBefore);
+    CHECK(lib->allLinks().size() == imp.allLinksBefore.size());
+    // A kind heading page is left out and listed.
+    std::vector<pa::Batch> withHeading{{"character", "Realms and planes", "Name: Realms and planes\nOther names: Morgan, The Deep\n"}};
+    withHeading[0].kindHeading = true;
+    pa::Import imp2;
+    const size_t before = lib->entriesOf(world).size();
+    CHECK(pa::importPages(*lib, world, {}, withHeading, {}, imp2, false));
+    CHECK(lib->entriesOf(world).size() == before && imp2.kindHeadings.size() == 1);
+    // A page put in the Trash keeps the links to it (they come back with it): nothing lost elsewhere.
+    std::vector<pa::Batch> removing{{"realm", "The Deep", "Name: The Deep\nRemove: yes\n"}};
+    pa::Preview pv2;
+    CHECK(pa::previewImport(*lib, world, {}, removing, {}, pv2, false));
+    CHECK(pv2.linksElsewhere.empty());
+    // A page's family the other way round to a link another entry makes: one link stays, and it isn't called lost.
+    CHECK(lib->addLink(sam, alex, "Child of"));
+    std::vector<pa::Batch> family{{"character", "Alex", "Name: Alex\nChildren: Sam\n"}};
+    pa::Preview pv3;
+    CHECK(pa::previewImport(*lib, world, {}, family, {}, pv3, true));
+    CHECK(pv3.linksElsewhere.empty());
+    pa::Import imp3;
+    CHECK(pa::importPages(*lib, world, {}, family, {}, imp3, true));
+    int between = 0;
+    for (const auto& l : lib->allLinks()) if ((l.from == alex && l.to == sam) || (l.from == sam && l.to == alex)) ++between;
+    CHECK(between == 1);
+    (void)headings;
+    fs::remove_all(dir);
+}
+
+// 0.110: a plan names, dates and gives viewpoints to scenes made by scene breaks (by position, name or order), exports
+// them with their positions, never adds stray scenes to such a chapter, and says which written chapters get new scenes.
+static void testPlanScenes110() {
+    namespace pl = studio::plan;
+    namespace cal = studio::cal;
+    const std::string dir = tempLibrary("planscenes110");
+    auto lib = openOk(dir);
+    if (!lib) return;
+    const Id book = lib->createBook("Planned", {});
+    const Id ben = lib->createEntry({}, book, "character", "Ben");
+    const Id c1 = lib->createNode(book, {}, NodeKind::Chapter, "One");
+    const Id c2 = lib->createNode(book, {}, NodeKind::Chapter, "Two");
+    auto para = [](const std::string& t) { return nlohmann::json{{"type", "paragraph"}, {"content", {{{"type", "text"}, {"text", t}}}}}; };
+    const nlohmann::json brk = {{"type", "scene_break"}};
+    lib->saveNodeContent(c1, nlohmann::json{{"type", "doc"}, {"content", {para("First."), brk, para("Second."), brk, para("Third.")}}}.dump());
+    lib->saveNodeContent(c2, nlohmann::json{{"type", "doc"}, {"content", {para("Written words here.")}}}.dump());
+    const cal::Calendar cc = cal::fromText("Calendar: Reckoning\nMonths:\n- Frostmoon: 30\n- Bloomtide: 30\nEra: The Third Age (TA) from year 1\n");
+    CHECK(cal::saveBookCalendar(*lib, book, cc));
+    CHECK(lib->setSetting("timeline:" + book, nlohmann::json{{"unit", "day"}, {"calendar", true}, {"start", cal::toDay(cc, {2033, 0, 1})},
+                                                             {"nodes", nlohmann::json::object()}}.dump()));
+    // The plain plan's scenes, before importing: what it will do.
+    const std::string plan = "Chapter: One\nScene: Arrival\nScene: The market\nViewpoint: Ben\nWhen: 4 Frostmoon 2033 TA\nScene: Scene 3\nScene: Extra\n\n"
+                             "Chapter: Two\nScene: New one\n";
+    const pl::PlanFit fit = pl::planFit(*lib, book, plan);
+    CHECK(fit.scenesInText.size() == 1 && fit.scenesInText[0] == "One: 3 scenes");
+    CHECK(fit.scenesNotAdded.size() == 1 && fit.scenesNotAdded[0] == "One: Extra");
+    CHECK(fit.scenesIntoWritten.size() == 1 && fit.scenesIntoWritten[0] == "Two: 1 new scene");
+    pl::OutlineImport out;
+    CHECK(pl::importOutline(*lib, book, plan, out));
+    CHECK(out.scenesInText.size() == 1 && out.scenesNotAdded.size() == 1 && out.scenesIntoWritten.size() == 1);
+    const auto sc = studio::dates::scenesOf(*lib, *lib->node(c1));
+    CHECK(sc.size() == 3);
+    if (sc.size() == 3) {
+        CHECK(sc[0].name == "Arrival" && sc[1].name == "The market" && sc[1].pov == ben && sc[1].dated && sc[2].name.empty());
+        CHECK(sc[1].line && sc[1].line->date.find("4 Frostmoon 2033") != std::string::npos);
+    }
+    int pagesInOne = 0;
+    for (const ManuscriptNode* n : lib->childrenOf(book, c1)) if (n->kind == NodeKind::Scene && !n->deleted) ++pagesInOne;
+    CHECK(pagesInOne == 0);   // no stray scene pages in the written chapter with breaks
+    // Exported with their positions, and read back the same.
+    const std::string text = pl::outlineText(*lib, book);
+    CHECK(text.find("Scene: The market\nPosition: 2\nViewpoint: Ben\nWhen: 4 Frostmoon 2033") != std::string::npos);
+    CHECK(text.find("Scene: Scene 3\nPosition: 3") != std::string::npos);
+    const auto items = pl::parseOutline(text);
+    int positions = 0;
+    for (const auto& it : items) if (it.kind == NodeKind::Scene && it.position > 0) ++positions;
+    CHECK(positions == 3);
+    // By position, whatever the title: renaming through an edited plan.
+    std::string edited = text;
+    const size_t at = edited.find("Scene: Scene 3");
+    if (at != std::string::npos) edited.replace(at, 14, "Scene: The end");
+    pl::OutlineImport out2;
+    CHECK(pl::importOutline(*lib, book, edited, out2));
+    CHECK(studio::dates::scenesOf(*lib, *lib->node(c1))[2].name == "The end");
+    CHECK(studio::dates::scenesOf(*lib, *lib->node(c1))[1].name == "The market");
+    fs::remove_all(dir);
+}
+
 int main() {
+    testPlanScenes110();
+    testHeaderlessBible110();
+    testStraightQuotes110();
     testPovBreaks109();
     testSceneDates108();
     testQuotableProse108();

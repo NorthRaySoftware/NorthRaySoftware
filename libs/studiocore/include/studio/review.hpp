@@ -122,6 +122,25 @@ struct ImportReport {
 // on the words it was about (found by the words and what's around them).
 ImportReport importReviewComments(Library& lib, const Id& bookId, const std::string& fileText);
 
+// ------------------------------------------------- straight quotes (0.110)
+
+// Straight quotes and apostrophes, "--" and "..." left in a book's text (pasted from elsewhere, or imported), as typing
+// would have made them curly quotes, a dash and an ellipsis. Not in code.
+struct QuoteIssue {
+    Id nodeId;
+    std::string title;
+    int count = 0;              // straight quotes, -- and ...
+    std::string snippet;        // around the first
+};
+std::vector<QuoteIssue> straightQuotes(const Library& lib, const Id& bookId);
+// The same rules as typing and pasting: " and ' turn after a space, an opening bracket or a dash into opening quotes and
+// otherwise closing ones (so an apostrophe is ’), "--" into an em dash, "..." into an ellipsis. `before`: the character
+// before the text ("" the start of a paragraph).
+std::string typographic(const std::string& text, const std::string& before = {});
+// Every one fixed in a document (its JSON), or in the book's chapters (`only`: those); returns what changed, for undoing.
+std::string fixQuotes(const std::string& docJson, int* changed = nullptr);
+std::vector<std::pair<Id, std::string>> fixStraightQuotes(Library& lib, const Id& bookId, const std::vector<Id>& only = {});
+
 // Marks `quote` (whitespace-insensitive; the occurrence that best matches `prefix`/`suffix`) in a
 // document with a comment mark `id`. False if it isn't there.
 bool markQuote(std::string& docJson, const std::string& quote, const std::string& prefix, const std::string& suffix, const std::string& id);

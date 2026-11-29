@@ -51,13 +51,9 @@ std::string oneLine(std::string s) {
     return s;
 }
 
-std::string plural(const std::string& kind) {
-    std::string l = entryKindLabel(kind);
-    if (kind == "lore" || kind == "magic") return l;
-    if (!l.empty() && l.back() == 's') return l + "es";
-    if (!l.empty() && l.back() == 'y') return l.substr(0, l.size() - 1) + "ies";
-    return l + "s";
-}
+// The kind's heading: the app's own plural ("Realms and planes", "Magic and powers"). Before 0.110 this made "Realm or
+// planes" and "Magic or power", which the import's kindNamed didn't know; it reads both now.
+std::string plural(const std::string& kind) { return entryKindPlural(kind); }
 
 std::string pictureExtension(const std::string& path) {
     std::ifstream f(detail::u8path(path), std::ios::binary);

@@ -366,6 +366,38 @@ bool setSceneName(Library& lib, const ManuscriptNode& n, int number, const std::
     return done && lib.saveNodeContent(n.id, doc.dump());
 }
 
+bool setScene(Library& lib, const ManuscriptNode& n, int number, const SceneSet& set) {
+    if (number <= 1) return !set.name || setSceneName(lib, n, 1, *set.name);
+    json doc = json::parse(lib.nodeContent(n.id), nullptr, false);
+    int k = 1;
+    bool done = false;
+    std::function<void(json&)> walk = [&](json& x) {
+        if (done || !x.is_object()) return;
+        if (x.value("type", "") == "scene_break") {
+            if (++k == number) {
+                json a = x.contains("attrs") && x["attrs"].is_object() ? x["attrs"] : json::object();
+                if (!a.contains("sid") || !a["sid"].is_string() || a["sid"].get<std::string>().empty()) a["sid"] = newBreakId();
+                if (set.name) { if (set.name->empty()) a.erase("name"); else a["name"] = *set.name; }
+                if (set.pov) { if (set.pov->empty()) a.erase("pov"); else a["pov"] = *set.pov; }
+                if (set.setDate) {
+                    a.erase("day"); a.erase("time"); a.erase("part");
+                    if (set.dated) {
+                        a["day"] = set.day;
+                        if (set.time.minutes >= 0) a["time"] = set.time.minutes;
+                        else if (!set.time.part.empty()) a["part"] = set.time.part;
+                    }
+                }
+                x["attrs"] = a;
+                done = true;
+            }
+            return;
+        }
+        if (x.contains("content") && x["content"].is_array()) for (json& ch : x["content"]) walk(ch);
+    };
+    walk(doc);
+    return done && lib.saveNodeContent(n.id, doc.dump());
+}
+
 std::string newBreakId() {
     static const char* digits = "abcdefghijklmnopqrstuvwxyz0123456789";
     static std::uint64_t counter = 0;

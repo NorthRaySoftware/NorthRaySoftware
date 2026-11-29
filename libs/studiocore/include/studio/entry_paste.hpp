@@ -111,6 +111,9 @@ struct Batch {
     std::string name;    // as the page gives it
     std::string text;    // the page, as paste::parse reads it
     bool exact = false;  // from a bible export (0.95): read exactly, see studio/bible_markdown.hpp
+    // 0.110: its "name" is a kind's heading ("Realms and planes", "Characters") with no Kind: line of its own: left out of
+    // the import and listed in the preview, never made into an entry.
+    bool kindHeading = false;
 };
 
 // The pages in text. Pages without a name are left out.
@@ -119,6 +122,10 @@ std::vector<Batch> splitPages(const std::string& text, const std::string& defaul
 // A Word or OpenDocument file's sections (as the importer splits it: title and document JSON) as text for splitPages,
 // headings kept as Markdown. The importer's own title for text before the first heading ("Front matter") is left out.
 std::string documentPagesText(const std::vector<std::pair<std::string, std::string>>& sections);
+
+// Whether text is laid out as a bible export (kind headings "# Characters", entries "## Name", parts "### Summary",
+// "### Relationships"...) though it doesn't start with the export's marker line (0.110): the app asks whether to read it as one.
+bool looksLikeExport(const std::string& text);
 
 // Whether text holds more than one page.
 bool looksLikeManyPages(const std::string& text);
@@ -147,6 +154,10 @@ struct Import {
     // them between them.
     std::vector<std::string> unread;
     int linksKept = 0;
+    // 0.110: every link in the library before the import, so undoing it puts back links on any entry, not only the
+    // pages'; and the pages left out as kind headings.
+    std::vector<EntryLink> allLinksBefore;
+    std::vector<std::string> kindHeadings;
     std::string words() const;                    // "12 new entries, 3 updated, 40 links"
 };
 
@@ -167,6 +178,10 @@ struct Preview {
     int unchanged = 0;
     std::vector<std::string> unread;
     int linksKept = 0;
+    // 0.110: links on entries that aren't pages which the import would take away ("Alex: loses the link Enemy of
+    // Morgan"), and pages left out because they're kind headings.
+    std::vector<std::string> linksElsewhere;
+    std::vector<std::string> kindHeadings;
     std::string error;                            // the copy couldn't be made or the import failed on it
 };
 bool previewImport(Library& lib, const Id& world, const Id& book, const std::vector<Batch>& pages, const std::vector<Id>& booksInOrder,
@@ -186,6 +201,9 @@ bool importPages(Library& lib, const Id& world, const Id& book, const std::vecto
                  Import& out, bool replaceAll = false, const std::string& baseFolder = {});
 // Clears everything written on an entry (0.46): other names, how it's said, summary, details, sections, notes per book,
 // notes, spoilers, and every relationship and family link it has. Its name, kind, picture, gallery and map stay.
+// 0.110: only the links the entry starts go; links other entries make to it stay (its identity is kept).
 bool clearEntryText(Library& lib, const Id& entryId);
+// Puts every link back as it was before an import (removing those it made, adding those it took away), for undoing it.
+void restoreLinks(Library& lib, const std::vector<EntryLink>& before);
 
 }  // namespace studio::paste

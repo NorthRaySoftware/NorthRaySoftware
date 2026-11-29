@@ -1962,6 +1962,7 @@ function receive(msg) {
   else if (msg.type === "theme") setTheme(!!msg.dark);
   else if (msg.type === "head") setHead(msg.head);
   else if (msg.type === "breakDate") setBreakDate(msg);
+  else if (msg.type === "pastePlain" && view && !readOnly && typeof msg.text === "string") { view.focus(); view.pasteText(msg.text); }   // 0.110
   else if (msg.type === "symbols") setSymbolFonts(msg.fonts);
   else if (msg.type === "breakPov") setBreakAttr(msg, "pov", typeof msg.pov === "string" ? msg.pov : "");
   else if (msg.type === "breakName") setBreakAttr(msg, "name", typeof msg.name === "string" ? msg.name.slice(0, 120) : "");

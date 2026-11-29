@@ -517,6 +517,7 @@ public:
     int relationUses(const Id& worldId, const Id& bookId, const std::string& label) const;
     bool undoBibleReset(const BibleReset& reset);
     std::vector<EntryLink> linksOf(const Id& entryId) const;   // both directions, as stored
+    const std::vector<EntryLink>& allLinks() const { return links_; }   // every link in the library (0.110: undoing imports)
     // Tidying the bible. An entry already there by this name (any case, either apostrophe), of `kind` if given.
     const Entry* findEntryNamed(const Id& worldId, const Id& bookId, const std::string& name, const std::string& kind = {}) const;
     // Folds `other` into `keep`: its names become other names, its text and picture are added, its links and

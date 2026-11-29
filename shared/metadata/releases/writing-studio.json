@@ -1,6 +1,17 @@
 {
   "releases": [
     {
+      "version": "0.110.0",
+      "date": "2026-11-29",
+      "notes": [
+        "Fixed: text pasted into the middle of a paragraph (from a chat window or a web page) kept its straight quotes and apostrophes. Every paste now gets curly quotes, dashes and ellipses, as typing does.",
+        "Paste as plain text: Ctrl+Shift+V, or Paste as plain text in the text's right-click menu, leaves the source's bold and italics behind.",
+        "Review › Quotes lists chapters with straight quotes, -- or ... left in the text, with Fix these and Fix all (and Undo).",
+        "Fixed: importing a bible file in the export's layout without its header line could make an entry out of a kind's heading (such as \"Realm or planes\"), read relationships as plain text, and lose links from other entries. Such a file is now recognised, and the import asks whether to read it as an export. Kind headings are never made into entries. Replacing an entry's text keeps the links other entries make to it, the preview lists any link another entry would lose, and one Undo puts every link back. Exports now head those kinds \"Realms and planes\" and \"Magic and powers\".",
+        "A plan can name, date and give a viewpoint to scenes made by scene breaks: its scenes are matched to them by Position:, by name or in order. Plans now export such scenes with their positions. The import's question lists them, any scene the text has no room for (not added), and chapters with writing that would get new scenes."
+      ]
+    },
+    {
       "version": "0.109.0",
       "date": "2026-11-29",
       "notes": [

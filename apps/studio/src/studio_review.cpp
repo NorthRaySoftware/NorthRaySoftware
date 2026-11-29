@@ -226,6 +226,10 @@ void StudioApp::reviewFocus() {
 void StudioApp::showReviewSection(int s) {
     commitFields();
     rv_.section = s;
+    if (s == 5) {   // checked afresh each time it's opened, with the open chapter as it is now
+        rv_.quotesDone = false;
+        if (editor_.ready()) editor_.send(R"({"type":"flush"})");
+    }
     rv_.scroll = 0;
     reviewFocus();
     invalidate();
@@ -282,8 +286,9 @@ void StudioApp::drawReviewSidebar(const Rect& r) {
                           {L"Snapshots", L"The whole book, saved to compare"},
                           {L"Names", L"Spellings and names not in the bible"},
                           {L"Goals", L"Words written each day"},
-                          {L"Comments", L"Notes left on the text"}};
-    for (int i : {0, 1, 2, 4, 3}) {
+                          {L"Comments", L"Notes left on the text"},
+                          {L"Quotes", L"Straight quotes, -- and ... left in"}};
+    for (int i : {0, 1, 2, 5, 4, 3}) {
         const std::string id = "side:rv:s" + std::to_string(i);
         const Rect rr{x, y, wd, 48};
         addHit(id, rr, [this, i] { showReviewSection(i); });
@@ -715,6 +720,50 @@ void StudioApp::drawReviewPage(const Rect& r) {
         }
     } else if (rv_.section == 4) {
         y = drawReviewComments(m, y);
+    } else if (rv_.section == 5) {
+        // ---- Straight quotes (0.110): what typing would have made curly quotes, dashes and ellipses.
+        y += reviewHeader(m, L"Straight quotes and apostrophes, -- and ... left in the text, usually from pasting or importing. Fixing them "
+                             L"makes them what typing makes: curly quotes, an em dash and an ellipsis. Code is left alone.");
+        if (!rv_.quotesDone) {
+            rv_.quotes = rv::straightQuotes(*lib_, rv_.book);
+            rv_.quotesDone = true;
+        }
+        auto fix = [this](std::vector<Id> only) {
+            if (editor_.ready()) editor_.send(R"({"type":"flush"})");
+            const auto before = rv::fixStraightQuotes(*lib_, rv_.book, only);
+            if (before.empty()) return;
+            bool open = false;
+            for (const auto& [id, t] : before) open = open || id == currentNode_;
+            if (open) sendLoad();
+            rv_.quotesDone = false;
+            flashUndo(before.size() == 1 ? L"Fixed the quotes in 1 chapter." : L"Fixed the quotes in " + std::to_wstring(before.size()) + L" chapters.",
+                      [this, before] {
+                          for (const auto& [id, t] : before) lib_->saveNodeContent(id, t);
+                          for (const auto& [id, t] : before) if (id == currentNode_) { sendLoad(); break; }
+                          rv_.quotesDone = false;
+                          invalidate();
+                      });
+            invalidate();
+        };
+        if (rv_.quotes.empty()) {
+            y += gfx_.text(L"None: every quote, dash and ellipsis is as typing makes it.", {m.x, y, cw, 40}, Font::Body, pal_.inkMuted) + 12;
+        } else {
+            int total = 0;
+            for (const auto& q : rv_.quotes) total += q.count;
+            button("rv:q:all", {m.x, y, 160, 32}, L"Fix all (" + std::to_wstring(total) + L")", [fix] { fix({}); }, true);
+            y += 48;
+            for (const auto& q : rv_.quotes) {
+                gfx_.text(w(q.title), {m.x, y, cw - 120, 22}, Font::BodyStrong, pal_.ink, {Align::Left, false, true});
+                gfx_.text(std::to_wstring(q.count), {m.right() - 110, y, 100, 22}, Font::Small, pal_.inkMuted, {Align::Right, false});
+                y += 24;
+                y += gfx_.text(w(q.snippet), {m.x, y, cw, 40}, Font::Small, pal_.inkMuted) + 6;
+                float ax = m.x;
+                ax += linkButton("rv:q:show:" + q.nodeId, ax, y, L"Show it", [this, nid = q.nodeId] { showInWriting(rv_.book, nid, {}); });
+                linkButton("rv:q:fix:" + q.nodeId, ax, y, L"Fix these", [fix, nid = q.nodeId] { fix({nid}); });
+                y += 40;
+                gfx_.line(m.x, y - 6.5f, m.right(), y - 6.5f, pal_.rule.withAlpha(0.5f));
+            }
+        }
     } else {
         // ---- Goals.
         y += reviewHeader(m, L"Words you add while writing, day by day, across every book. Imported text doesn't count.");
@@ -831,6 +880,10 @@ void StudioApp::drawReviewPanel(const Rect& r) {
         panelHeading(c, y, L"NAMES", true);
         y += gfx_.text(L"Likely misspellings of the bible's names come first, then names the bible doesn't have.",
                        {c.x, y, c.w, 300}, Font::Small, pal_.inkMuted) + 14;
+    } else if (rv_.section == 5) {
+        panelHeading(c, y, L"QUOTES", true);
+        y += gfx_.text(L"Pasting and typing already make quotes curly. Paste as plain text (Ctrl+Shift+V, or the text's right-click menu) "
+                       L"leaves the source's bold and italics behind.", {c.x, y, c.w, 300}, Font::Small, pal_.inkMuted) + 14;
     } else if (rv_.section == 4) {
         panelHeading(c, y, L"COMMENTS", true);
         y += gfx_.text(L"Select words in Writing and press Ctrl+Alt+M to comment. Comments never reach what you publish.",

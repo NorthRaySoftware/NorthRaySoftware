@@ -1,6 +1,7 @@
 // Writing Studio: structures, plot threads and outlines as plain text. See studio/planning.hpp.
 #include "studio/planning.hpp"
 #include "studio/calendar.hpp"
+#include "studio/chapter_dates.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -876,6 +877,8 @@ std::vector<OutlineItem> parseOutline(const std::string& text, std::string* stru
             it.time = v;
         }
         else if (field(l, {"place", "where", "setting", "location"}, v)) it.place = v;
+        else if (it.kind == NodeKind::Scene && field(l, {"position", "scene number"}, v) && !v.empty() && std::isdigit((unsigned char)v[0]))
+            it.position = std::atoi(v.c_str());   // its place in the chapter's text (0.110)
         else if (field(l, {"notes", "note"}, v)) {
             // Notes (0.90): a line each paragraph.
             if (!v.empty()) it.notes += (it.notes.empty() ? "" : "\n\n") + v;
@@ -1006,9 +1009,60 @@ std::string outlineText(const Library& lib, const Id& book) {
             for (auto& l : lines(nt->second))
                 if (!trim(l).empty()) out += "Notes: " + trim(l) + "\n";
         if (!n->synopsis.empty()) out += n->synopsis + "\n";
+        // A chapter whose scenes are made by scene breaks (0.110): each scene with its position, so a plan can name,
+        // date and give a viewpoint to scenes already written.
+        if (n->kind == NodeKind::Chapter) {
+            bool pages = false;
+            for (const ManuscriptNode* c : lib.childrenOf(book, n->id)) if (c->kind == NodeKind::Scene && !c->deleted) pages = true;
+            if (!pages)
+                for (const dates::Scene& sc : dates::scenesOf(lib, *n)) {
+                    out += "\nScene: " + (sc.name.empty() ? "Scene " + std::to_string(sc.number) : sc.name) + "\n";
+                    out += "Position: " + std::to_string(sc.number) + "\n";
+                    if (!sc.pov.empty())
+                        if (const Entry* e = lib.entry(sc.pov); e && !e->deleted) out += "Viewpoint: " + e->name + "\n";
+                    if (sc.dated) {
+                        if (inDates) out += "When: " + cal::formatDate(calendar, cal::fromDay(calendar, span.start + (std::int64_t)std::floor(sc.day))) + "\n";
+                        else {
+                            char buf[32];
+                            std::snprintf(buf, sizeof buf, "%g", sc.day);
+                            std::string u = unit;
+                            u[0] = (char)std::toupper((unsigned char)u[0]);
+                            out += "When: " + u + " " + buf + "\n";
+                        }
+                        if (sc.time.minutes >= 0) out += "Time: " + cal::formatTime(calendar, sc.time.minutes) + "\n";
+                        else if (!sc.time.part.empty()) out += "Time: " + lower(sc.time.part) + "\n";
+                    }
+                }
+        }
     }
     return out;
 }
+
+namespace {
+// A plan's scene for a chapter whose scenes are made by scene breaks (0.110): its number in the text, by "Position:",
+// else by name, else by a "Scene 3" title, else the next one not yet taken; 0 when the text has no room for it.
+int sceneInText(const std::vector<dates::Scene>& scenes, const OutlineItem& it, std::set<int>& taken) {
+    auto free = [&](int k) { return k >= 1 && k <= (int)scenes.size() && !taken.count(k); };
+    int k = 0;
+    if (it.position > 0 && free(it.position)) k = it.position;
+    if (!k)
+        for (const auto& sc : scenes)
+            if (!sc.name.empty() && lower(trim(sc.name)) == lower(trim(it.title)) && free(sc.number)) { k = sc.number; break; }
+    if (!k) {
+        const std::string t = lower(trim(it.title));
+        if (t.rfind("scene ", 0) == 0 && t.size() > 6 && t.find_first_not_of("0123456789", 6) == std::string::npos && free(std::atoi(t.c_str() + 6)))
+            k = std::atoi(t.c_str() + 6);
+    }
+    if (!k)
+        for (const auto& sc : scenes) if (free(sc.number)) { k = sc.number; break; }
+    if (k) taken.insert(k);
+    return k;
+}
+bool isDefaultSceneTitle(const std::string& title) {
+    const std::string t = lower(trim(title));
+    return t.rfind("scene ", 0) == 0 && t.size() > 6 && t.find_first_not_of("0123456789", 6) == std::string::npos;
+}
+}  // namespace
 
 namespace {
 // How a plan's parts, chapters and scenes are matched to the book's (0.54, 0.62; shared by the import and its preview
@@ -1172,6 +1226,8 @@ bool importOutline(Library& lib, const Id& book, const std::string& text, Outlin
     bs.beats.clear();
     bsChanged = true;
     std::vector<std::pair<Id, Id>> placed;   // each planned node and its parent, in the plan's order
+    std::map<Id, std::set<int>> inTextTaken;   // scenes in the text already given a plan's scene (0.110)
+    std::map<Id, int> inTextCount, newIntoWritten;
     Id part, chapter;
     for (const OutlineItem& planned : items) {
         OutlineItem it = planned;
@@ -1180,6 +1236,43 @@ bool importOutline(Library& lib, const Id& book, const std::string& text, Outlin
         if (it.kind == NodeKind::Chapter && it.outsidePart) { part.clear(); chapter.clear(); }
         if (it.kind == NodeKind::Chapter) parent = part;
         else if (it.kind == NodeKind::Scene) parent = !chapter.empty() ? chapter : part;
+        // A scene of a chapter whose scenes are made by scene breaks (0.110): it goes onto the scene in the text.
+        if (it.kind == NodeKind::Scene && !chapter.empty() && parent == chapter) {
+            const ManuscriptNode* ch = lib.node(chapter);
+            bool pages = false;
+            for (const ManuscriptNode* c : lib.childrenOf(book, chapter)) if (c->kind == NodeKind::Scene && !c->deleted) pages = true;
+            const auto scenes = ch && !pages ? dates::scenesOf(lib, *ch) : std::vector<dates::Scene>{};
+            if (!scenes.empty()) {
+                auto& taken = inTextTaken[chapter];
+                const int k = sceneInText(scenes, it, taken);
+                if (!k) {
+                    out.scenesNotAdded.push_back(ch->title + ": " + it.title);
+                    continue;
+                }
+                dates::SceneSet set;
+                set.name = isDefaultSceneTitle(it.title) ? std::string() : trim(it.title);
+                if (k > 1) {
+                    set.pov = it.viewpoint.empty() ? std::string() : person(it.viewpoint);
+                    if (!it.viewpoint.empty() && set.pov->empty() &&
+                        std::find(out.unknownViewpoints.begin(), out.unknownViewpoints.end(), it.viewpoint) == out.unknownViewpoints.end())
+                        out.unknownViewpoints.push_back(it.viewpoint);
+                    set.setDate = true;
+                    const cal::StorySpan sp = cal::storySpan(lib, book);
+                    std::string when = trim(it.when);
+                    if (const size_t semi = when.find(';'); semi != std::string::npos) when = trim(when.substr(0, semi));
+                    if (!when.empty() && !calendar.empty() && sp.on)
+                        if (const auto d = cal::parseDate(calendar, when)) { set.dated = true; set.day = (double)(cal::toDay(calendar, *d) - sp.start); ++out.datesRead; }
+                    if (!set.dated && lower(when).rfind("day ", 0) == 0) {
+                        try { set.day = std::stod(when.substr(4)); set.dated = true; } catch (...) {}
+                    }
+                    if (set.dated && !it.time.empty())
+                        if (const auto t = cal::parseTimeOfDay(calendar.empty() ? cal::gregorian() : calendar, it.time)) set.time = *t;
+                }
+                dates::setScene(lib, *ch, k, set);
+                ++inTextCount[chapter];
+                continue;
+            }
+        }
         Id id;
         if (it.kind == NodeKind::Part) id = matchIn(partsHad, it.title, false);
         else if (it.kind == NodeKind::Chapter) id = matchIn(chaptersHad, it.title, true);
@@ -1192,7 +1285,10 @@ bool importOutline(Library& lib, const Id& book, const std::string& text, Outlin
             out.made.push_back(id);
             if (it.kind == NodeKind::Part) ++out.parts;
             else if (it.kind == NodeKind::Chapter) ++out.chapters;
-            else ++out.scenes;
+            else {
+                ++out.scenes;
+                if (!parent.empty() && words[parent] > 0) ++newIntoWritten[parent];   // a new scene page in a chapter with writing (0.110)
+            }
         } else {
             used.insert(id);
             out.updated.push_back(id);
@@ -1330,6 +1426,10 @@ bool importOutline(Library& lib, const Id& book, const std::string& text, Outlin
             if (!v.empty()) tl["nodes"][id] = v;
         }
     }
+    for (auto& [cid, n] : inTextCount)
+        if (const ManuscriptNode* c = lib.node(cid)) out.scenesInText.push_back(c->title + ": " + std::to_string(n) + (n == 1 ? " scene" : " scenes"));
+    for (auto& [cid, n] : newIntoWritten)
+        if (const ManuscriptNode* c = lib.node(cid)) out.scenesIntoWritten.push_back(c->title + ": " + std::to_string(n) + (n == 1 ? " new scene" : " new scenes"));
     // In the plan's order (0.62): each under its part or chapter, one after another.
     std::map<Id, int> next;
     for (auto& [id, parent] : placed) {
@@ -1375,11 +1475,39 @@ PlanFit planFit(const Library& lib, const Id& book, const std::string& text) {
         }
     // What the import will make (0.94): matched the same way, in the same order, so the list is what will happen.
     PlanMatcher matcher(lib, book);
+    Id chapterNow;
+    std::map<Id, std::set<int>> taken;
+    std::map<Id, int> inText, intoWritten;
+    std::vector<Id> order;
     for (const OutlineItem& planned : parseOutline(text)) {
         OutlineItem it = planned;
         if (matcher.isMatterChapter(it)) it.kind = NodeKind::Chapter;
-        if (it.kind == NodeKind::Scene) continue;
+        if (it.kind == NodeKind::Scene) {
+            // Scenes (0.110): onto the scenes in a chapter's text, or new scene pages (said when the chapter has writing).
+            const ManuscriptNode* ch = chapterNow.empty() ? nullptr : lib.node(chapterNow);
+            if (!ch) continue;
+            bool pages = false;
+            for (const ManuscriptNode* c : lib.childrenOf(book, ch->id)) if (c->kind == NodeKind::Scene && !c->deleted) pages = true;
+            if (pages) {
+                if (matcher.match(PlanMatcher::copies(lib.childrenOf(book, ch->id)), it.title, false).empty() && matcher.words[ch->id] > 0) {
+                    if (!intoWritten.count(ch->id)) order.push_back(ch->id);
+                    ++intoWritten[ch->id];
+                }
+                continue;
+            }
+            const auto scenes = dates::scenesOf(lib, *ch);
+            if (!scenes.empty()) {
+                if (sceneInText(scenes, it, taken[ch->id])) { if (!inText.count(ch->id) && !intoWritten.count(ch->id)) order.push_back(ch->id); ++inText[ch->id]; }
+                else f.scenesNotAdded.push_back(ch->title + ": " + it.title);
+            } else if (matcher.words[ch->id] > 0) {
+                if (!intoWritten.count(ch->id) && !inText.count(ch->id)) order.push_back(ch->id);
+                ++intoWritten[ch->id];
+            }
+            continue;
+        }
         const Id id = it.kind == NodeKind::Part ? matcher.match(matcher.partsHad, it.title, false) : matcher.match(matcher.chaptersHad, it.title, true);
+        if (it.kind == NodeKind::Chapter) chapterNow = id;
+        else chapterNow.clear();
         if (id.empty()) (it.kind == NodeKind::Part ? f.newParts : f.newChapters).push_back(it.title);
         else matcher.used.insert(id);
         if (it.kind != NodeKind::Chapter) continue;
@@ -1387,6 +1515,13 @@ PlanFit planFit(const Library& lib, const Id& book, const std::string& text) {
         const std::string k = matchKey(it.title);
         if (titles.count(lower(trim(it.title))) || (!k.empty() && k[0] != '#' && keys.count(k))) ++f.matched;
     }
+    for (const Id& cid : order)
+        if (const ManuscriptNode* c = lib.node(cid)) {
+            if (auto n = inText.find(cid); n != inText.end())
+                f.scenesInText.push_back(c->title + ": " + std::to_string(n->second) + (n->second == 1 ? " scene" : " scenes"));
+            if (auto n = intoWritten.find(cid); n != intoWritten.end())
+                f.scenesIntoWritten.push_back(c->title + ": " + std::to_string(n->second) + (n->second == 1 ? " new scene" : " new scenes"));
+        }
     return f;
 }
 

@@ -304,6 +304,131 @@ const std::set<std::u32string>& notNames() {
 
 }  // namespace
 
+// ------------------------------------------------- straight quotes (0.110)
+
+namespace {
+size_t utf8Len(unsigned char c) { return c < 0x80 ? 1 : (c >> 5) == 6 ? 2 : (c >> 4) == 14 ? 3 : (c >> 3) == 30 ? 4 : 1; }
+// Whether a quote after `prev` (one character, UTF-8) opens: at the start, after a space, an opening bracket or a dash.
+bool opensAfter(const std::string& prev) {
+    if (prev.empty()) return true;
+    if (prev.size() == 1) return std::isspace((unsigned char)prev[0]) || std::string("([{/-").find(prev[0]) != std::string::npos;
+    return prev == "\xE2\x80\x94" || prev == "\xE2\x80\x93" || prev == "\xC2\xA0";   // — – and a no-break space
+}
+int straightCount(const std::string& t) {
+    int n = 0;
+    for (size_t i = 0; i < t.size(); ++i) {
+        if (t[i] == '"' || t[i] == '\'') ++n;
+        else if (t[i] == '-' && (i == 0 || t[i - 1] != '-') && i + 1 < t.size() && t[i + 1] == '-' && (i + 2 >= t.size() || t[i + 2] != '-')) { ++n; ++i; }
+        else if (t[i] == '.' && t.compare(i, 3, "...") == 0 && (i + 3 >= t.size() || t[i + 3] != '.')) { ++n; i += 2; }
+    }
+    return n;
+}
+bool isCode(const nlohmann::json& x) {
+    if (!x.contains("marks") || !x["marks"].is_array()) return false;
+    for (const auto& m : x["marks"]) if (m.value("type", "") == "code") return true;
+    return false;
+}
+// Each textblock's inline content, left to right, carrying the character before each text node.
+void fixBlock(nlohmann::json& n, int& changed) {
+    if (!n.is_object()) return;
+    if (!n.contains("content") || !n["content"].is_array()) return;
+    const std::string t = n.value("type", "");
+    if (t == "paragraph" || t == "heading") {
+        std::string prev;
+        for (auto& x : n["content"]) {
+            const std::string xt = x.value("type", "");
+            if (xt == "text") {
+                std::string s = x.value("text", "");
+                if (!isCode(x)) {
+                    const int k = straightCount(s);
+                    if (k) { s = typographic(s, prev); x["text"] = s; changed += k; }
+                }
+                if (!s.empty()) {
+                    size_t i = s.size() - 1;
+                    while (i > 0 && ((unsigned char)s[i] & 0xC0) == 0x80) --i;
+                    prev = s.substr(i);
+                }
+            } else prev = xt == "hard_break" ? "" : "\xEF\xBF\xBC";
+        }
+        return;
+    }
+    for (auto& c : n["content"]) fixBlock(c, changed);
+}
+}  // namespace
+
+std::string typographic(const std::string& text, const std::string& before) {
+    std::string out;
+    std::string prev = before;
+    for (size_t i = 0; i < text.size();) {
+        const unsigned char c = (unsigned char)text[i];
+        if (c == '"') { out += opensAfter(prev) ? "\xE2\x80\x9C" : "\xE2\x80\x9D"; prev = out.substr(out.size() - 3); ++i; continue; }
+        if (c == '\'') { out += opensAfter(prev) ? "\xE2\x80\x98" : "\xE2\x80\x99"; prev = out.substr(out.size() - 3); ++i; continue; }
+        if (c == '-' && (i == 0 || text[i - 1] != '-') && i + 1 < text.size() && text[i + 1] == '-' && (i + 2 >= text.size() || text[i + 2] != '-')) {
+            out += "\xE2\x80\x94"; prev = "\xE2\x80\x94"; i += 2; continue;
+        }
+        if (c == '.' && text.compare(i, 3, "...") == 0 && (i + 3 >= text.size() || text[i + 3] != '.')) {
+            out += "\xE2\x80\xA6"; prev = "\xE2\x80\xA6"; i += 3; continue;
+        }
+        const size_t n = std::min(utf8Len(c), text.size() - i);
+        prev = text.substr(i, n);
+        out += prev;
+        i += n;
+    }
+    return out;
+}
+
+std::string fixQuotes(const std::string& docJson, int* changed) {
+    nlohmann::json d = nlohmann::json::parse(docJson, nullptr, false);
+    int k = 0;
+    if (d.is_object()) fixBlock(d, k);
+    if (changed) *changed = k;
+    return k ? d.dump() : docJson;
+}
+
+std::vector<QuoteIssue> straightQuotes(const Library& lib, const Id& bookId) {
+    std::vector<QuoteIssue> out;
+    for (const ManuscriptNode* n : lib.manuscriptOf(bookId)) {
+        if (n->deleted) continue;
+        const std::string doc = lib.nodeContent(n->id);
+        if (doc.find('"') == std::string::npos && doc.find('\'') == std::string::npos && doc.find("--") == std::string::npos &&
+            doc.find("...") == std::string::npos)
+            continue;
+        int k = 0;
+        fixQuotes(doc, &k);
+        if (!k) continue;
+        QuoteIssue q;
+        q.nodeId = n->id;
+        q.title = n->title;
+        q.count = k;
+        // The sentence round the first, from the plain text.
+        const std::string plain = doc::plainText(doc);
+        size_t at = std::string::npos;
+        for (size_t i = 0; i < plain.size(); ++i)
+            if (plain[i] == '"' || plain[i] == '\'' || plain.compare(i, 2, "--") == 0 || plain.compare(i, 3, "...") == 0) { at = i; break; }
+        if (at != std::string::npos) {
+            size_t a = at > 60 ? at - 60 : 0, b = std::min(plain.size(), at + 60);
+            while (a > 0 && ((unsigned char)plain[a] & 0xC0) == 0x80) --a;
+            while (b < plain.size() && ((unsigned char)plain[b] & 0xC0) == 0x80) ++b;
+            q.snippet = (a ? "\xE2\x80\xA6" : "") + plain.substr(a, b - a) + (b < plain.size() ? "\xE2\x80\xA6" : "");
+            for (auto& ch : q.snippet) if (ch == '\n') ch = ' ';
+        }
+        out.push_back(q);
+    }
+    return out;
+}
+
+std::vector<std::pair<Id, std::string>> fixStraightQuotes(Library& lib, const Id& bookId, const std::vector<Id>& only) {
+    std::vector<std::pair<Id, std::string>> before;
+    for (const QuoteIssue& q : straightQuotes(lib, bookId)) {
+        if (!only.empty() && std::find(only.begin(), only.end(), q.nodeId) == only.end()) continue;
+        const std::string doc = lib.nodeContent(q.nodeId);
+        int k = 0;
+        const std::string fixed = fixQuotes(doc, &k);
+        if (k && lib.saveNodeContent(q.nodeId, fixed)) before.push_back({q.nodeId, doc});
+    }
+    return before;
+}
+
 std::vector<NameIssue> nameChecks(const Library& lib, const Id& bookId) {
     std::vector<NameIssue> out;
     const Book* b = lib.book(bookId);

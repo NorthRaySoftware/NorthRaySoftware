@@ -115,6 +115,19 @@ void StudioApp::ensureEditor() {
         std::string name = selection.empty() ? contextWord_ : narrow(selection);
         while (!name.empty() && (name.back() == ' ' || name.back() == '\n' || name.back() == '\r')) name.pop_back();
         while (!name.empty() && name.front() == ' ') name.erase(0, 1);
+        // Paste as plain text (0.110, also Ctrl+Shift+V): the words without the source's bold, italics or layout, tidied like
+        // any paste (curly quotes, dashes, ellipses).
+        if (IsClipboardFormatAvailable(CF_UNICODETEXT))
+            items.push_back({L"Paste as plain text (Ctrl+Shift+V)", [this] {
+                std::wstring text;
+                if (OpenClipboard(hwnd())) {
+                    if (HANDLE h = GetClipboardData(CF_UNICODETEXT)) {
+                        if (const wchar_t* p = static_cast<const wchar_t*>(GlobalLock(h))) { text = p; GlobalUnlock(h); }
+                    }
+                    CloseClipboard();
+                }
+                if (!text.empty() && editor_.ready()) editor_.send(json{{"type", "pastePlain"}, {"text", narrow(text)}}.dump());
+            }});
         // Words chosen as a note to yourself (0.94): never printed or exported. Again on a note takes it off.
         if (!selection.empty())
             items.push_back({L"Draft note (not printed)", [this] { editor_.send(R"({"type":"command","name":"draftNote"})"); }});
