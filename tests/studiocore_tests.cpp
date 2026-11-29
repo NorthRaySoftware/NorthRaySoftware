@@ -6788,6 +6788,167 @@ static void testGlyphLink113() {
 
 // NorthRay Conlang 0.1 (the Studio core): sounds, syllables, spelling, pronunciation guides, the generator, inflection and
 // sound changes; the language's new parts kept through Writing Studio's own save.
+// NorthRay Conlang 0.1.1 (the director's feedback on 0.1): pronunciations from spellings, sounds suggested from the
+// words, checking before flagging, making words again keeps hand edits, more stress rules, more inflection patterns,
+// weighted and choosier generation, guide styles, stress-conditioned rules and metathesis.
+static void testConlang011() {
+    using namespace studio;
+    conlang::Language L;
+    for (const char* c : {"p", "t", "k", "m", "n", "s", "l", "r", "tʃ", "ʃ"}) L.consonants.push_back({c, {}});
+    for (const char* v : {"a", "e", "i", "o", "u"}) L.vowels.push_back({v, {}});
+    L.consonants[8].spellings = {"ch"};
+    L.consonants[9].spellings = {"sh"};
+    L.shapes = {"(C)V(N)"};
+    L.classes["N"] = "m n";
+    // 1. Pronunciations read back from spellings, longest letters first; letters it can't read are listed.
+    CHECK(phono::unspell(L, "Chasha").ipa == "tʃaʃa" && phono::unspell(L, "Chasha").unread.empty());
+    const auto u = phono::unspell(L, "kaxa");
+    CHECK(u.ipa == "kaa" && u.unread == "x");
+    // Sounds suggested from a word list.
+    conlang::Language W;
+    W.words = {{"thalor"}, {"aelin"}, {"thira"}, {"ngozi"}};
+    const auto sug = phono::suggestSounds(W);
+    bool th = false, ng = false, a = false;
+    for (auto& x : sug) {
+        th = th || (x.ipa == "θ" && x.spelling == "th" && x.count == 2 && !x.vowel);
+        ng = ng || (x.ipa == "ŋ" && x.spelling == "ng");
+        a = a || (x.ipa == "a" && x.vowel && x.count == 3);
+    }
+    CHECK(th && ng && a);
+    CHECK(sug[0].count >= sug.back().count);
+    // Checking before flagging: words that would break.
+    L.words = {{"kala", "", "", "kala"}, {"sinta", "", "", "sinta"}, {"pi", "", "", "pi"}};
+    CHECK(phono::brokenWords(L).empty());
+    conlang::Language fewer = L;
+    fewer.consonants.erase(fewer.consonants.begin());   // without p
+    CHECK((phono::brokenWords(fewer) == std::vector<std::size_t>{2}));
+    // Banned sequences: checked, and never generated.
+    conlang::Language B = L;
+    B.banned = {"VV", "nt"};
+    CHECK(!phono::check(B, "kaala").empty() && !phono::check(B, "sinta").empty() && phono::check(B, "kala").empty());
+    CHECK(phono::bannedAt(B, phono::segment(B, "sinta")) == 2);
+    // 2. Making words again keeps the writer's changes.
+    conlang::Language parent;
+    parent.id = "old";
+    for (const char* c : {"p", "t", "k", "s"}) parent.consonants.push_back({c, {}});
+    for (const char* v : {"a", "i"}) parent.vowels.push_back({v, {}});
+    parent.words = {{"pata", "foot", "noun", "pata"}, {"kisi", "fire", "noun", "kisi"}, {"tapa", "hand", "noun", "tapa"}};
+    conlang::Language child;
+    child.parent = "old";
+    child.consonants = parent.consonants;
+    child.consonants.push_back({"f", {}});
+    child.vowels = parent.vowels;
+    child.changes = {"p > f / V_V"};
+    child.words = phono::derive(parent, child);
+    child.words.push_back({"own", "mine", "noun", ""});
+    CHECK(child.words[0].word == "pata" && !child.words[0].made.empty() && !phono::editedSinceMade(child.words[0]));
+    CHECK(child.words[2].word == "tafa");
+    child.words[0].meaning = "foot, paw";   // the writer's edit
+    CHECK(phono::editedSinceMade(child.words[0]));
+    child.changes.push_back("s > ʃ / _i");   // a new change: kisi becomes kiʃi
+    parent.words.erase(parent.words.begin() + 2);   // tapa is gone from the older language
+    parent.words.push_back({"sapa", "salt", "noun", "sapa"});
+    auto plan = phono::planDerive(parent, child);
+    CHECK((plan.kept == std::vector<std::string>{"pata"}));
+    CHECK(plan.changed.size() == 1 && plan.changed[0].find("kiʃi") != std::string::npos);
+    CHECK((plan.removed == std::vector<std::string>{"tafa"}));
+    CHECK((plan.added == std::vector<std::string>{"safa"}));
+    bool ownKept = false, editKept = false;
+    for (auto& w : plan.words) {
+        ownKept = ownKept || w.word == "own";
+        editKept = editKept || (w.word == "pata" && w.meaning == "foot, paw");
+    }
+    CHECK(ownKept && editKept && plan.words.size() == 4);
+    // Words made by 0.1.0 (no record): kept when the changes would give something else, updated record when the same.
+    conlang::Language old = child;
+    old.words = phono::derive(parent, old);
+    for (auto& w : old.words) w.made.clear();
+    old.words[0].word = "patta";   // changed by hand before 0.1.1 could tell
+    plan = phono::planDerive(parent, old);
+    CHECK((plan.kept == std::vector<std::string>{"patta"}) && plan.same == 2 && plan.changed.empty());
+    // 3. More stress rules.
+    conlang::Language S = L;
+    S.shapes.clear();
+    S.stress = "antepenult";
+    auto syl = phono::syllables(S, "kalarita");
+    CHECK(syl.size() == 4 && syl[1].stressed);
+    S.stress = "weight";
+    syl = phono::syllables(S, "kalanta");   // ka.lan.ta: the second to last is closed, so heavy
+    CHECK(syl.size() == 3 && syl[1].stressed);
+    syl = phono::syllables(S, "kalata");    // ka.la.ta: light, so the third to last
+    CHECK(syl.size() == 3 && syl[0].stressed);
+    syl = phono::syllables(S, "kalaːta");   // a long vowel is heavy
+    CHECK(syl[1].stressed);
+    CHECK(phono::heavy(S, {{"k", "a", "n"}, false}) && !phono::heavy(S, {{"k", "a"}, false}));
+    // 4. More inflection patterns.
+    CHECK(phono::inflect(L, "sing", "{i>a}") == "sang");
+    CHECK(phono::inflect(L, "sing", "{i>u}~ed") == "sunged");
+    CHECK(phono::inflect(L, "kala", "<um>~") == "kumala");
+    CHECK(phono::inflect(L, "kala", "<um>@1") == "kumala" && phono::inflect(L, "kala", "<in>@2") == "kainla");
+    CHECK(phono::inflect(L, "kala", "@~") == "kakala" && phono::inflect(L, "kala", "~~") == "kalakala" && phono::inflect(L, "kala", "~-~") == "kala-kala");
+    CHECK(phono::inflect(L, "kala", "V: ~n | ~en") == "kalan");   // the 0.1 patterns still work
+    conlang::Language H = L;
+    H.harmony = {"a o u", "e i"};
+    H.harmonyLetters["A"] = "a e";
+    CHECK(phono::inflect(H, "kalo", "~lAr") == "kalolar" && phono::inflect(H, "kesi", "~lAr") == "kesiler");
+    CHECK(phono::inflect(H, "kesa", "~lAr") == "kesalar");   // the last vowel decides
+    // 5. Weighted generation.
+    CHECK((phono::weightedShapes({"CV*3", "CVC"}) == std::vector<std::pair<std::string, int>>{{"CV", 3}, {"CVC", 1}}));
+    conlang::Language G;
+    for (const char* c : {"t", "k"}) G.consonants.push_back({c, {}});
+    for (const char* v : {"a", "e", "i", "o", "u"}) G.vowels.push_back({v, {}});
+    G.consonants[1].weight = 9;
+    G.consonants[0].weight = 1;
+    G.shapes = {"CV"};
+    phono::GenOptions g;
+    g.minSyllables = g.maxSyllables = 3;
+    g.count = 15;
+    g.seed = 3;
+    int ks = 0, ts = 0;
+    for (auto& m : phono::generate(G, g)) for (char c : m.ipa) { ks += c == 'k'; ts += c == 't'; }
+    CHECK(ks > ts * 2);
+    // nor one sound away from an existing word
+    G.words = {{"kaka", "", "", "kaka"}};
+    g.minSyllables = g.maxSyllables = 2;
+    g.avoidSimilar = true;
+    bool far = true;
+    for (auto& m : phono::generate(G, g)) far = far && m.ipa != "kaki" && m.ipa != "kika" && m.ipa != "taka" && m.ipa.find("kaka") == std::string::npos;
+    CHECK(far);
+    // 6. Pronunciation guide styles.
+    conlang::Language P = L;
+    P.guides = {"Standard", "Non-rhotic"};
+    P.consonants[7].guides = {"", "rr"};   // r
+    CHECK(phono::respell(P, "kar") == "kahr" && phono::respell(P, "kar", 1) == "kahrr");
+    P.guide = 1;
+    CHECK(phono::respell(P, "kar") == "kahrr" && phono::guideSpelling(P, "r", 0) == "r");
+    // 7. Stress-conditioned rules, metathesis, one rule on one word.
+    conlang::Language C = L;
+    C.stress = "first";
+    auto ch = phono::applyChanges(C, {"V > Ø / _# unstressed"}, "kala");
+    CHECK(ch.ipa == "kal");
+    ch = phono::applyChanges(C, {"V > Ø / _# unstressed"}, "ka");
+    CHECK(ch.ipa == "ka");   // one syllable: it's the stressed one
+    ch = phono::applyChanges(C, {"a > e stressed"}, "kala");
+    CHECK(ch.ipa == "kela");
+    CHECK(phono::parseRule(C, "a > e stressed").stress == 1 && phono::parseRule(C, "a > e / _# unstressed").stress == -1);
+    ch = phono::applyChanges(C, {"sk > ks"}, "aska");
+    CHECK(ch.ipa == "aksa");
+    ch = phono::applyChanges(C, {"VC > CV / _#"}, "pakat");
+    CHECK(ch.ipa == "pakta" && ch.steps.size() == 1);
+    // Round trip of the new fields.
+    conlang::Language R = H;
+    R.id = "r";
+    R.name = "Round";
+    R.banned = {"VV"};
+    R.guides = {"Standard", "Other"};
+    R.guide = 1;
+    R.consonants[0].weight = 7;
+    R.consonants[0].guides = {"", "ph"};
+    R.words = child.words;
+    const auto back = conlang::fromJson(conlang::toJson({R}));
+    CHECK(back.size() == 1 && back[0] == R);
+}
+
 static void testConlang01() {
     using namespace studio;
     conlang::Language L;
@@ -7220,6 +7381,7 @@ int main() {
     testEbookSymbols111();
     testGlyphLink113();
     testConlang01();
+    testConlang011();
     testHeaderlessBible110();
     testStraightQuotes110();
     testPovBreaks109();

@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.193.0",
+      "date": "2026-11-29",
+      "notes": [
+        "Brings NorthRay Conlang 0.1.1: your feedback on 0.1, all eight points. Word lists without sounds can be brought in, changes that would break words are checked first, making words again keeps your edits, and it adds more stress rules, inflection patterns, generator weights, guide styles and sound-change notation."
+      ]
+    },
+    {
       "version": "0.192.0",
       "date": "2026-11-29",
       "notes": [

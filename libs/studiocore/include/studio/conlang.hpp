@@ -27,6 +27,9 @@ struct Word {
     std::map<std::string, std::string> forms;   // inflected forms set by hand, by table cell ("<table id>|<row>|<column>")
     std::string from;                           // made by sound changes from the parent language's word (its spelling)
     std::vector<std::string> history;           // its pronunciation through those changes, oldest first
+    // NorthRay Conlang (0.1.1): a made word as it was made ("word|pronunciation|meaning|part|notes|forms"), so making the
+    // words again can tell which ones the writer has changed since (and keeps those). Empty for words made by 0.1.0.
+    std::string made;
     bool operator==(const Word&) const = default;
 };
 
@@ -34,6 +37,8 @@ struct Word {
 struct Phoneme {
     std::string ipa;
     std::vector<std::string> spellings;   // one per spelling system; empty or missing: written as its IPA
+    int weight = 0;                       // 0.1.1: how common it is for the generator, 1 (rare) .. 9 (very common); 0 automatic
+    std::vector<std::string> guides;      // 0.1.1: its spelling in each pronunciation-guide style; empty: the chart's
     bool operator==(const Phoneme&) const = default;
 };
 // An inflection table: rows and columns (cases and numbers, persons and tenses), each cell a pattern (see inflect()).
@@ -54,7 +59,14 @@ struct Language {
     std::vector<std::string> systems;            // spelling systems by name; the first is how its words are written
     std::map<std::string, std::string> classes;  // more sound classes: a capital letter -> its sounds ("N" -> "m n ŋ")
     std::vector<std::string> shapes;             // the syllables allowed: "CV", "(C)V(N)"
-    std::string stress;                          // "first", "second", "penult", "last" or "" (none marked)
+    std::string stress;                          // "first", "second", "penult", "antepenult", "last", "weight" or "" (none)
+                                                 // ("weight": the second to last if it's heavy, else the third to last)
+    // NorthRay Conlang (0.1.1):
+    std::vector<std::string> banned;             // sequences words may not have: sounds and class letters ("VV", "ŋk")
+    std::vector<std::string> guides;             // pronunciation-guide styles by name; the first is the chart's own
+    int guide = 0;                               // the style its guides are shown in
+    std::vector<std::string> harmony;            // vowel harmony: groups of vowels as written ("a o u", "e i y")
+    std::map<std::string, std::string> harmonyLetters;   // a capital in an ending -> its vowel in each group ("A" -> "a e")
     std::vector<Paradigm> paradigms;
     std::string parent;                          // the language it descends from (its id)
     std::vector<std::string> changes;            // the sound changes from the parent, in order ("p > f / V_V")

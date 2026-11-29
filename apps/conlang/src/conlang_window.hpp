@@ -55,6 +55,11 @@ private:
     const studio::conlang::Language* lang();
     // A change to the chosen language: read fresh, changed, saved (so Writing Studio's own changes aren't lost).
     void edit(const std::function<void(studio::conlang::Language&)>& change, const std::wstring& what = {});
+    // The same, but first says which words the change would make break the language's rules, and asks (0.1.1).
+    void editChecked(const std::function<void(studio::conlang::Language&)>& change, const std::wstring& what = {});
+    void fillPronunciations();    // pronunciations read back from spellings (0.1.1)
+    void suggestSoundsFromWords();
+    void tryChange(int rule);     // one change (-1: all of them) on one word
     void editAll(const std::function<void(std::vector<studio::conlang::Language>&)>& change, const std::wstring& what = {});
     std::vector<std::pair<std::string, std::string>> undo_;   // (key, text before)
     void undo();
@@ -93,7 +98,8 @@ private:
     // Generator
     int genMin_ = 1, genMax_ = 2;
     std::string genStart_, genEnd_;
-    bool genNames_ = false;
+    bool genNames_ = false, genSimilar_ = false;
+    std::wstring tryWord_;
     std::uint32_t genSeed_ = 1;
     std::vector<studio::phono::Generated> generated_;
     void drawGenerator(const cjui::Rect& r);

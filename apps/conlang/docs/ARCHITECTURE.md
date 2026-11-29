@@ -73,3 +73,35 @@ apps/conlang                 the Windows app (cjui, Win32 + Direct2D)
   - recording and playback through MCI;
   - two apps editing the same library at once;
   - Open in NorthRay Conlang from Writing Studio.
+
+## 0.1.1: the director's feedback on 0.1 (suite 0.193.0, 29 Nov 2026)
+
+The director's eight points from "NorthRay Conlang: feedback on 0.1.0", all in one release, as he chose.
+
+1. **Bringing in word lists.**
+   - `phono::suggestSounds`: the sounds a word list's letters usually stand for, from a table of letters and pairs of letters (th, ng, á...), with how many words use each.
+   - `phono::unspell`: reads a word back into sounds by a spelling system, longest spellings first, and lists the letters it can't read.
+   - `phono::brokenWords` with `ConlangWindow::editChecked`: before taking away a sound, a shape or a class member, or banning a run, the window lists the words the change would newly break and asks.
+2. **Making words again keeps hand edits.**
+   - `Word::made` records each made word as it was made (`madeKey`: spelling, pronunciation, meaning, part, notes, forms). `editedSinceMade` compares it.
+   - `phono::planDerive` keeps edited words and the writer's own, updates the rest, adds new ones, and removes those whose older word has gone. It returns the lists for the question.
+   - Words from 0.1.0 have no record, so they're kept unless the changes give them exactly as they are.
+3. **Stress:** `antepenult`, and `weight` (the penult if `phono::heavy`, else the antepenult).
+4. **Inflection patterns** (`applyOne`, before the 0.1 forms are read):
+   - `{x>y}` changes the last x;
+   - `<um>` and `<um>@n` add an infix;
+   - `@~`, `~~` and `~-~` double;
+   - harmony letters (`Language::harmony` groups, `harmonyLetters`) follow the group of the word's last vowel.
+5. **The generator:**
+   - `Phoneme::weight` (1–9; 0 is the old fall-off, now scaled from 5);
+   - shape weights written `CV*3` (`weightedShapes`; `expandShapes` ignores the `*3`);
+   - `Language::banned` runs (`bannedAt`, also reported by `check`);
+   - `GenOptions::avoidSimilar`: no word one sound away (an edit distance over sounds) from one with a pronunciation.
+6. **Guide styles:** `Language::guides` (names), `guide` (the chosen one) and `Phoneme::guides` (a sound's spelling per style; empty means the chart's). `respell(lang, ipa, style = -1)`.
+7. **Sound changes:**
+   - `stressed` or `unstressed` in a rule sets `Rule::stress`. `applyChanges` carries a stressed flag per sound through each rule, from the older language's syllables; a single syllable counts as stressed.
+   - Class letters in a replacement run stand for the sounds they matched, so `VC > CV` swaps them.
+   - The window's **Try…** runs one change, or all of them, on a word.
+8. **Docs:** this manual covers deleting and undoing, recordings and parts of speech. The Writing Studio user guide mentions Open in NorthRay Conlang.
+
+Tested: `testConlang011` (studiocore 2,949 checks). Not run on Windows.

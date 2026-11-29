@@ -367,9 +367,50 @@ std::vector<Syllable> syllables(const Language& lang, const std::string& ipa) {
         if (lang.stress == "first") at = 0;
         else if (lang.stress == "second") at = 1;
         else if (lang.stress == "penult") at = out.size() - 2;
+        else if (lang.stress == "antepenult") at = out.size() >= 3 ? out.size() - 3 : 0;
         else if (lang.stress == "last") at = out.size() - 1;
+        else if (lang.stress == "weight")   // the second to last when it's heavy, else the third to last (as in Latin)
+            at = heavy(lang, out[out.size() - 2]) || out.size() < 3 ? out.size() - 2 : out.size() - 3;
         if (at < out.size()) out[at].stressed = true;
     }
+    return out;
+}
+
+bool heavy(const Language& lang, const Syllable& s) {
+    if (s.sounds.empty()) return false;
+    if (!isVowel(lang, s.sounds.back())) return true;   // closed
+    int vowels = 0;
+    for (auto& x : s.sounds) {
+        if (isVowel(lang, x)) ++vowels;
+        if (x.find("ː") != std::string::npos) return true;   // long
+    }
+    return vowels >= 2;
+}
+
+int bannedAt(const Language& lang, const std::vector<std::string>& snds, std::string* which) {
+    for (const std::string& b : lang.banned) {
+        std::vector<std::string> seq;
+        for (auto& t : tokens(lang, b)) if (t != "." && t != "ˈ" && t != "ˌ") seq.push_back(t);
+        if (seq.empty() || seq.size() > snds.size()) continue;
+        for (std::size_t i = 0; i + seq.size() <= snds.size(); ++i) {
+            bool ok = true;
+            for (std::size_t k = 0; k < seq.size() && ok; ++k) {
+                const std::string& want = seq[k];
+                ok = want.size() == 1 && std::isupper((unsigned char)want[0]) ? inClass(lang, want[0], snds[i + k]) : want == snds[i + k];
+            }
+            if (ok) {
+                if (which) *which = b;
+                return (int)i;
+            }
+        }
+    }
+    return -1;
+}
+
+std::vector<std::size_t> brokenWords(const Language& lang) {
+    std::vector<std::size_t> out;
+    for (std::size_t i = 0; i < lang.words.size(); ++i)
+        if (!lang.words[i].pronunciation.empty() && !check(lang, lang.words[i].pronunciation).empty()) out.push_back(i);
     return out;
 }
 
@@ -377,6 +418,10 @@ std::vector<Problem> check(const Language& lang, const std::string& ipa) {
     std::vector<Problem> out;
     const auto snds = segment(lang, ipa);
     if (snds.empty()) return out;
+    {
+        std::string which;
+        if (bannedAt(lang, snds, &which) >= 0) out.push_back({"It has " + which + ", which the language doesn't allow."});
+    }
     if (!lang.consonants.empty() || !lang.vowels.empty()) {
         std::set<std::string> have, said;
         for (auto& p : lang.consonants) have.insert(p.ipa);
@@ -431,18 +476,22 @@ std::string spell(const Language& lang, const std::string& ipa, std::size_t syst
     return out;
 }
 
-std::string respell(const Language& lang, const std::string& ipa) {
+std::string guideSpelling(const Language& lang, const std::string& snd, int style) {
+    if (style < 0) style = lang.guide;
+    if (const conlang::Phoneme* p = phonemeOf(lang, snd); p && style >= 0 && (std::size_t)style < p->guides.size() && !p->guides[(std::size_t)style].empty())
+        return p->guides[(std::size_t)style];
+    const Sound* c = find(snd);
+    if (!c) c = find(base(snd));
+    return c ? c->respell : snd;
+}
+
+std::string respell(const Language& lang, const std::string& ipa, int style) {
     const auto syl = syllables(lang, ipa);
     std::string out;
     for (std::size_t i = 0; i < syl.size(); ++i) {
         std::string part;
-        for (const std::string& s : syl[i].sounds) {
-            const Sound* c = find(s);
-            if (!c) c = find(base(s));
-            std::string r = c ? c->respell : s;
-            // A long sound (ː) is shown once: "ah", not "ahah".
-            part += r;
-        }
+        // A long sound (ː) is shown once: "ah", not "ahah".
+        for (const std::string& s : syl[i].sounds) part += guideSpelling(lang, s, style);
         if (syl[i].stressed && syl.size() > 1) {
             std::string up;
             for (char ch : part) up += (char)std::toupper((unsigned char)ch);
@@ -453,11 +502,123 @@ std::string respell(const Language& lang, const std::string& ipa) {
     return out;
 }
 
+Unspelled unspell(const Language& lang, const std::string& wordIn, std::size_t system) {
+    Unspelled u;
+    // Every sound's letters in this system, longest first, so "sh" is read before "s".
+    std::vector<std::pair<std::string, std::string>> letters;   // (letters, sound)
+    for (const auto* list : {&lang.consonants, &lang.vowels})
+        for (const auto& p : *list) {
+            std::string sp = system < p.spellings.size() && !p.spellings[system].empty() ? p.spellings[system]
+                             : !p.spellings.empty() && !p.spellings[0].empty()        ? p.spellings[0]
+                                                                                      : p.ipa;
+            letters.push_back({lowerAscii(sp), p.ipa});
+        }
+    std::stable_sort(letters.begin(), letters.end(), [](const auto& a, const auto& b) { return a.first.size() > b.first.size(); });
+    const std::string word = lowerAscii(wordIn);
+    std::size_t i = 0;
+    while (i < word.size()) {
+        if (word[i] == ' ' || word[i] == '-' || word[i] == '\'') { ++i; continue; }
+        bool found = false;
+        for (const auto& [l, snd] : letters)
+            if (!l.empty() && word.compare(i, l.size(), l) == 0) { u.ipa += snd; i += l.size(); found = true; break; }
+        if (found) continue;
+        const std::size_t n = cpLen(word, i);
+        if (u.unread.find(word.substr(i, n)) == std::string::npos) u.unread += (u.unread.empty() ? "" : " ") + word.substr(i, n);
+        i += n;
+    }
+    return u;
+}
+
+std::vector<SuggestedSound> suggestSounds(const Language& lang) {
+    // Common letters and pairs of letters in invented languages, read as their usual sounds. Pairs first.
+    static const std::vector<std::pair<std::string, std::string>> table = {
+        {"ch", "tʃ"}, {"sh", "ʃ"}, {"zh", "ʒ"}, {"th", "θ"}, {"dh", "ð"}, {"ng", "ŋ"}, {"kh", "x"}, {"gh", "ɣ"}, {"ph", "f"},
+        {"ts", "ts"}, {"dz", "dz"}, {"ny", "ɲ"}, {"aa", "aː"}, {"ee", "eː"}, {"ii", "iː"}, {"oo", "oː"}, {"uu", "uː"},
+        {"á", "aː"}, {"à", "aː"}, {"â", "aː"}, {"ā", "aː"}, {"é", "eː"}, {"è", "ɛ"}, {"ê", "eː"}, {"ē", "eː"}, {"í", "iː"},
+        {"î", "iː"}, {"ī", "iː"}, {"ó", "oː"}, {"ô", "oː"}, {"ō", "oː"}, {"ú", "uː"}, {"û", "uː"}, {"ū", "uː"}, {"ä", "æ"},
+        {"ö", "ø"}, {"ü", "y"}, {"æ", "æ"}, {"ø", "ø"}, {"ð", "ð"}, {"þ", "θ"}, {"ñ", "ɲ"},
+        {"a", "a"}, {"b", "b"}, {"c", "k"}, {"d", "d"}, {"e", "e"}, {"f", "f"}, {"g", "ɡ"}, {"h", "h"}, {"i", "i"}, {"j", "j"},
+        {"k", "k"}, {"l", "l"}, {"m", "m"}, {"n", "n"}, {"o", "o"}, {"p", "p"}, {"q", "q"}, {"r", "r"}, {"s", "s"}, {"t", "t"},
+        {"u", "u"}, {"v", "v"}, {"w", "w"}, {"x", "x"}, {"y", "j"}, {"z", "z"},
+    };
+    std::map<std::string, SuggestedSound> found;   // by letters
+    for (const auto& w : lang.words) {
+        const std::string word = lowerAscii(w.word);
+        std::set<std::string> inWord;
+        std::size_t i = 0;
+        while (i < word.size()) {
+            bool hit = false;
+            for (const auto& [l, snd] : table)
+                if (word.compare(i, l.size(), l) == 0) {
+                    auto& s = found[l];
+                    s.spelling = l;
+                    s.ipa = snd;
+                    if (inWord.insert(l).second) ++s.count;
+                    i += l.size();
+                    hit = true;
+                    break;
+                }
+            if (!hit) i += cpLen(word, i);
+        }
+    }
+    std::vector<SuggestedSound> out;
+    std::set<std::string> have;
+    for (auto& p : lang.consonants) have.insert(p.ipa);
+    for (auto& p : lang.vowels) have.insert(p.ipa);
+    for (auto& [l, s] : found) {
+        if (have.count(s.ipa)) continue;
+        SuggestedSound x = s;
+        x.vowel = isVowel(lang, x.ipa);
+        out.push_back(x);
+    }
+    std::stable_sort(out.begin(), out.end(), [](const SuggestedSound& a, const SuggestedSound& b) { return a.count > b.count; });
+    return out;
+}
+
 // ------------------------------------------------------------------ the generator
+
+std::vector<std::pair<std::string, int>> weightedShapes(const std::vector<std::string>& raw) {
+    std::map<std::string, int> w;
+    for (const std::string& r : raw) {
+        int weight = 1;
+        std::string body = r;
+        if (const std::size_t star = r.find('*'); star != std::string::npos) {
+            body = r.substr(0, star);
+            int n = 0;
+            for (std::size_t i = star + 1; i < r.size() && std::isdigit((unsigned char)r[i]); ++i) n = n * 10 + (r[i] - '0');
+            weight = std::clamp(n, 1, 99);
+        }
+        for (auto& e : expandShapes({body})) w[e] += weight;
+    }
+    return {w.begin(), w.end()};
+}
+
+namespace {
+// Edit distance between two runs of sounds, stopping early past `most`.
+int soundDistance(const std::vector<std::string>& a, const std::vector<std::string>& b, int most) {
+    if ((int)a.size() - (int)b.size() > most || (int)b.size() - (int)a.size() > most) return most + 1;
+    std::vector<int> prev(b.size() + 1), cur(b.size() + 1);
+    for (std::size_t j = 0; j <= b.size(); ++j) prev[j] = (int)j;
+    for (std::size_t i = 1; i <= a.size(); ++i) {
+        cur[0] = (int)i;
+        int best = cur[0];
+        for (std::size_t j = 1; j <= b.size(); ++j) {
+            cur[j] = std::min({prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1)});
+            best = std::min(best, cur[j]);
+        }
+        if (best > most) return most + 1;
+        std::swap(prev, cur);
+    }
+    return prev[b.size()];
+}
+}  // namespace
 
 std::vector<Generated> generate(const Language& lang, const GenOptions& o) {
     std::vector<Generated> out;
-    auto shapes = expandShapes(lang.shapes.empty() ? std::vector<std::string>{"CV", "CVC", "V"} : lang.shapes);
+    const auto wshapes = weightedShapes(lang.shapes.empty() ? std::vector<std::string>{"CV", "CVC", "V"} : lang.shapes);
+    std::vector<std::string> shapes;
+    std::vector<double> shapeW;
+    for (auto& [s, w] : wshapes) { shapes.push_back(s); shapeW.push_back(w); }
     if (shapes.empty()) return out;
     std::mt19937 rng(o.seed);
     std::map<char, std::vector<std::string>> cls;
@@ -466,21 +627,33 @@ std::vector<Generated> generate(const Language& lang, const GenOptions& o) {
             if (!cls.count(c)) cls[c] = classSounds(lang, c);
     for (auto& [c, v] : cls)
         if (v.empty()) return out;   // a shape uses a class with no sounds: nothing can be made
-    // Earlier sounds of a class a little more often (languages favour some sounds).
+    // A sound's own weight (1..9) when it has one; else earlier sounds of a class a little more often (languages favour
+    // some sounds), from 5 for the first down.
+    auto weightOf = [&](const std::string& snd) {
+        for (const auto* list : {&lang.consonants, &lang.vowels})
+            for (auto& p : *list) if (p.ipa == snd) return p.weight;
+        return 0;
+    };
     auto pick = [&](const std::vector<std::string>& v) {
         std::vector<double> w(v.size());
-        for (std::size_t i = 0; i < v.size(); ++i) w[i] = 1.0 / std::sqrt((double)i + 1.0);
+        for (std::size_t i = 0; i < v.size(); ++i) {
+            const int own = weightOf(v[i]);
+            w[i] = own > 0 ? own : 5.0 / std::sqrt((double)i + 1.0);
+        }
         std::discrete_distribution<std::size_t> d(w.begin(), w.end());
         return v[d(rng)];
     };
     std::set<std::string> existing, made;
-    if (o.avoidExisting)
+    std::vector<std::vector<std::string>> existingSounds;   // for "nor one sound away"
+    if (o.avoidExisting || o.avoidSimilar)
         for (auto& w : lang.words) {
             existing.insert(lowerAscii(w.word));
             if (!w.pronunciation.empty()) {
                 std::string flat;
-                for (auto& s : segment(lang, w.pronunciation)) flat += s;
+                auto snds = segment(lang, w.pronunciation);
+                for (auto& s : snds) flat += s;
                 existing.insert(flat);
+                if (o.avoidSimilar && existingSounds.size() < 20000) existingSounds.push_back(std::move(snds));
             }
         }
     auto matchesEdge = [&](const std::string& want, const std::string& snd) {
@@ -491,7 +664,7 @@ std::vector<Generated> generate(const Language& lang, const GenOptions& o) {
     };
     const int lo = std::max(1, o.minSyllables), hi = std::max(lo, o.maxSyllables);
     std::uniform_int_distribution<int> nSyl(lo, hi);
-    std::uniform_int_distribution<std::size_t> nShape(0, shapes.size() - 1);
+    std::discrete_distribution<std::size_t> nShape(shapeW.begin(), shapeW.end());
     for (int tries = 0; tries < o.count * 400 && (int)out.size() < o.count; ++tries) {
         const int n = nSyl(rng);
         std::vector<std::string> snds;
@@ -510,7 +683,13 @@ std::vector<Generated> generate(const Language& lang, const GenOptions& o) {
         bool doubled = false;
         for (std::size_t i = 1; i < snds.size(); ++i) if (snds[i] == snds[i - 1]) doubled = true;
         if (doubled) continue;
+        if (bannedAt(lang, snds) >= 0) continue;
         if (made.count(flat) || existing.count(flat)) continue;
+        if (o.avoidSimilar) {
+            bool near = false;
+            for (const auto& e : existingSounds) if (soundDistance(snds, e, 1) <= 1) { near = true; break; }
+            if (near) continue;
+        }
         // Stress by the language's rule, marked in the pronunciation.
         Language tmp = lang;
         const auto syl = syllables(tmp, ipa);
@@ -544,10 +723,116 @@ bool endsInVowel(const Language& lang, const std::string& word) {
     for (auto& x : v) if (!x.empty() && endsWith(w, lowerAscii(x))) return true;
     return false;
 }
-std::string applyOne(const std::string& word, std::string pat) {
+// The written vowels: the language's vowels' spellings (longest first), else a e i o u y.
+std::vector<std::string> writtenVowels(const Language& lang) {
+    std::vector<std::string> v;
+    for (auto& p : lang.vowels) {
+        if (!p.spellings.empty() && !p.spellings[0].empty()) v.push_back(lowerAscii(p.spellings[0]));
+        v.push_back(lowerAscii(p.ipa));
+    }
+    if (v.empty()) v = {"a", "e", "i", "o", "u", "y"};
+    std::sort(v.begin(), v.end(), [](const std::string& a, const std::string& b) { return a.size() > b.size(); });
+    return v;
+}
+// Where the word's first written vowel starts (or its length).
+std::size_t firstVowel(const Language& lang, const std::string& word) {
+    const auto v = writtenVowels(lang);
+    const std::string w = lowerAscii(word);
+    for (std::size_t i = 0; i < w.size(); i += cpLen(w, i))
+        for (auto& x : v) if (!x.empty() && w.compare(i, x.size(), x) == 0) return i;
+    return word.size();
+}
+// Vowel harmony: each harmony letter in `text` becomes its vowel for the group of the word's last vowel.
+std::string harmonise(const Language& lang, const std::string& word, const std::string& text) {
+    if (lang.harmony.empty() || lang.harmonyLetters.empty()) return text;
+    // The group of the last vowel in the word that's in a group.
+    int group = -1;
+    std::size_t bestAt = 0;
+    const std::string w = lowerAscii(word);
+    for (std::size_t g = 0; g < lang.harmony.size(); ++g) {
+        std::size_t i = 0;
+        const std::string& list = lang.harmony[g];
+        while (i < list.size()) {
+            while (i < list.size() && list[i] == ' ') ++i;
+            std::size_t j = list.find(' ', i);
+            if (j == std::string::npos) j = list.size();
+            const std::string v = lowerAscii(list.substr(i, j - i));
+            if (!v.empty())
+                for (std::size_t at = w.rfind(v); at != std::string::npos;) {
+                    if (group < 0 || at + v.size() > bestAt) { group = (int)g; bestAt = at + v.size(); }
+                    break;
+                }
+            i = j;
+        }
+    }
+    if (group < 0) group = 0;
+    std::string out;
+    for (std::size_t i = 0; i < text.size(); i += cpLen(text, i)) {
+        const std::string ch = text.substr(i, cpLen(text, i));
+        auto it = lang.harmonyLetters.find(ch);
+        if (it == lang.harmonyLetters.end()) { out += ch; continue; }
+        std::vector<std::string> opts;
+        std::size_t a = 0;
+        const std::string& l = it->second;
+        while (a < l.size()) {
+            while (a < l.size() && l[a] == ' ') ++a;
+            std::size_t b = l.find(' ', a);
+            if (b == std::string::npos) b = l.size();
+            if (b > a) opts.push_back(l.substr(a, b - a));
+            a = b;
+        }
+        out += opts.empty() ? ch : opts[std::min<std::size_t>((std::size_t)group, opts.size() - 1)];
+    }
+    return out;
+}
+
+std::string applyOne(const Language& lang, const std::string& word, std::string pat) {
     pat = trim(pat);
     if (pat.empty() || pat == "~" || pat == "-") return word;
     std::string stem = word;
+    pat = harmonise(lang, word, pat);
+    // {i>a}: the word's last i becomes a (several may follow each other).
+    for (std::size_t open; (open = pat.find('{')) != std::string::npos;) {
+        const std::size_t close = pat.find('}', open);
+        if (close == std::string::npos) break;
+        const std::string body = pat.substr(open + 1, close - open - 1);
+        pat.erase(open, close - open + 1);
+        const std::size_t gt = body.find('>');
+        if (gt == std::string::npos) continue;
+        const std::string a = trim(body.substr(0, gt)), b = trim(body.substr(gt + 1));
+        if (a.empty()) continue;
+        if (const std::size_t at = stem.rfind(a); at != std::string::npos) stem.replace(at, a.size(), b);
+    }
+    // <um>: put inside, before the first vowel, or after n letters with <um>@n.
+    if (const std::size_t open = pat.find('<'); open != std::string::npos) {
+        const std::size_t close = pat.find('>', open);
+        if (close != std::string::npos) {
+            const std::string infix = pat.substr(open + 1, close - open - 1);
+            std::size_t end = close + 1, at = firstVowel(lang, stem);
+            if (end < pat.size() && pat[end] == '@') {
+                std::size_t n = 0, k = end + 1;
+                while (k < pat.size() && std::isdigit((unsigned char)pat[k])) n = n * 10 + (std::size_t)(pat[k++] - '0');
+                // n letters (whole characters, not bytes)
+                at = 0;
+                for (std::size_t c = 0; c < n && at < stem.size(); ++c) at += cpLen(stem, at);
+                end = k;
+            }
+            stem.insert(std::min(at, stem.size()), infix);
+            pat.erase(open, end - open);
+            if (trim(pat).empty()) return stem;
+        }
+    }
+    pat = trim(pat);
+    if (pat.empty()) return stem;
+    if (pat == "~~") return stem + stem;
+    if (pat == "~-~") return stem + "-" + stem;
+    if (pat.rfind("@~", 0) == 0) {   // the first syllable doubled: up to and including the first vowel
+        const auto v = writtenVowels(lang);
+        std::size_t at = firstVowel(lang, stem);
+        const std::string w = lowerAscii(stem);
+        for (auto& x : v) if (at < w.size() && w.compare(at, x.size(), x) == 0) { at += x.size(); break; }
+        return stem.substr(0, std::min(at, stem.size())) + stem + pat.substr(2);
+    }
     if (const std::size_t gt = pat.find('>'); gt != std::string::npos) {
         const std::string strip = trim(pat.substr(0, gt));
         pat = trim(pat.substr(gt + 1));
@@ -573,9 +858,9 @@ std::string inflect(const Language& lang, const std::string& word, const std::st
             if (cond == "V") ok = endsInVowel(lang, word);
             else if (cond == "C") ok = !endsInVowel(lang, word);
             else ok = endsWith(lowerAscii(word), lowerAscii(cond));
-            if (ok || bar == std::string::npos) return ok ? applyOne(word, body) : word;
+            if (ok || bar == std::string::npos) return ok ? applyOne(lang, word, body) : word;
         } else {
-            return applyOne(word, alt);   // no condition: this one
+            return applyOne(lang, word, alt);   // no condition: this one
         }
         rest = rest.substr(bar + 1);
     }
@@ -610,6 +895,14 @@ Rule parseRule(const Language& lang, const std::string& text) {
     std::string t = text;
     // "→" as ">".
     for (std::size_t at; (at = t.find("→")) != std::string::npos;) t.replace(at, std::string("→").size(), ">");
+    // "stressed" / "unstressed" (0.1.1): only in, or only out of, the stressed syllable.
+    for (const char* word : {"unstressed", "stressed"}) {
+        const std::size_t at = t.find(word);
+        if (at == std::string::npos) continue;
+        r.stress = std::string(word) == "stressed" ? 1 : -1;
+        t.erase(at, std::string(word).size());
+        break;
+    }
     const std::size_t gt = t.find('>');
     if (gt == std::string::npos) { r.error = "A rule needs > between what changes and what it becomes (p > f)."; return r; }
     const std::size_t slash = t.find('/', gt);
@@ -667,15 +960,20 @@ bool matchOne(const Language& lang, const std::string& want, const std::string& 
     if (isClassLetter(want)) return inClass(lang, want[0], snd);
     return want == snd;
 }
-std::vector<std::string> applyRule(const Language& lang, const Rule& r, const std::vector<std::string>& in) {
+// `stressed` says, for each sound, whether it's in the stressed syllable; it's carried along with the sounds.
+std::vector<std::string> applyRule(const Language& lang, const Rule& r, const std::vector<std::string>& in, std::vector<bool>& stressed) {
     std::vector<std::string> out;
+    std::vector<bool> outStress;
     const std::size_t n = in.size();
+    if (stressed.size() != n) stressed.assign(n, false);
     std::size_t i = 0;
     while (i < n) {
         bool done = false;
         for (std::size_t k = 0; k < r.from.size() && !done; ++k) {
             const auto& f = r.from[k];
             if (f.empty() || i + f.size() > n) continue;
+            if (r.stress == 1 && !stressed[i]) continue;
+            if (r.stress == -1 && stressed[i]) continue;
             bool ok = true;
             for (std::size_t m = 0; m < f.size() && ok; ++m) ok = matchOne(lang, f[m], in[i + m]);
             if (!ok) continue;
@@ -696,13 +994,33 @@ std::vector<std::string> applyRule(const Language& lang, const Rule& r, const st
             }
             if (!ok) continue;
             const auto& to = r.to.size() == 1 ? r.to[0] : r.to[k];
-            if (to.size() == 1 && isClassLetter(to[0])) out.insert(out.end(), in.begin() + i, in.begin() + i + f.size());   // a class: unchanged
-            else out.insert(out.end(), to.begin(), to.end());
+            const bool st = stressed[i];
+            bool letters = false;
+            for (auto& x : to) letters = letters || isClassLetter(x);
+            if (to.size() == 1 && isClassLetter(to[0]) && std::find(f.begin(), f.end(), to[0]) == f.end()) {
+                // A class letter alone: the sounds stay as they are.
+                for (std::size_t m = 0; m < f.size(); ++m) { out.push_back(in[i + m]); outStress.push_back(stressed[i + m]); }
+            } else if (letters) {
+                // Class letters stand for the sounds they matched: "VC > CV" swaps them round.
+                std::map<std::string, int> seen;
+                for (const std::string& x : to) {
+                    if (!isClassLetter(x)) { out.push_back(x); outStress.push_back(st); continue; }
+                    const int want = seen[x]++;
+                    int count = 0;
+                    bool placed = false;
+                    for (std::size_t m = 0; m < f.size(); ++m)
+                        if (f[m] == x && count++ == want) { out.push_back(in[i + m]); outStress.push_back(stressed[i + m]); placed = true; break; }
+                    if (!placed) { out.push_back(x); outStress.push_back(st); }
+                }
+            } else {
+                for (auto& x : to) { out.push_back(x); outStress.push_back(st); }
+            }
             i += f.size();
             done = true;
         }
-        if (!done) out.push_back(in[i++]);
+        if (!done) { out.push_back(in[i]); outStress.push_back(stressed[i]); ++i; }
     }
+    stressed = std::move(outStress);
     return out;
 }
 std::string joined(const std::vector<std::string>& v) { std::string s; for (auto& x : v) s += x; return s; }
@@ -711,10 +1029,14 @@ std::string joined(const std::vector<std::string>& v) { std::string s; for (auto
 Changed applyChanges(const Language& classesFrom, const std::vector<std::string>& rules, const std::string& ipa) {
     Changed c;
     std::vector<std::string> snds = segment(classesFrom, ipa);
+    // Which sounds are in the stressed syllable (by the older language's rule where none is marked).
+    std::vector<bool> stressed;
+    const auto syl = syllables(classesFrom, ipa);
+    for (const auto& one : syl) for (std::size_t k = 0; k < one.sounds.size(); ++k) stressed.push_back(one.stressed || syl.size() == 1);
     for (const std::string& text : rules) {
         const Rule r = parseRule(classesFrom, text);
         if (!r.valid) continue;
-        auto next = applyRule(classesFrom, r, snds);
+        auto next = applyRule(classesFrom, r, snds, stressed);
         if (next != snds) {
             snds = std::move(next);
             c.steps.push_back({text, joined(snds)});
@@ -741,9 +1063,60 @@ std::vector<conlang::Word> derive(const Language& parent, const Language& child)
         d.from = w.word;
         d.history.push_back(joined(segment(classes, src)));
         for (auto& [rule, form] : c.steps) d.history.push_back(form);
+        d.made = madeKey(d);
         out.push_back(std::move(d));
     }
     return out;
+}
+
+std::string madeKey(const conlang::Word& w) {
+    std::string k = w.word + "|" + w.pronunciation + "|" + w.meaning + "|" + w.part + "|" + w.notes + "|";
+    for (auto& [cell, form] : w.forms) k += cell + "=" + form + ";";
+    return k;
+}
+
+bool editedSinceMade(const conlang::Word& w) { return !w.made.empty() && madeKey(w) != w.made; }
+
+DerivePlan planDerive(const Language& parent, const Language& child) {
+    DerivePlan plan;
+    std::vector<conlang::Word> fresh = derive(parent, child);
+    std::vector<bool> used(fresh.size(), false);
+    auto findFresh = [&](const conlang::Word& w) -> int {
+        for (std::size_t i = 0; i < fresh.size(); ++i) if (!used[i] && fresh[i].from == w.from && fresh[i].meaning == w.meaning) return (int)i;
+        for (std::size_t i = 0; i < fresh.size(); ++i) if (!used[i] && fresh[i].from == w.from) return (int)i;
+        return -1;
+    };
+    for (const conlang::Word& w : child.words) {
+        if (w.from.empty()) { plan.words.push_back(w); continue; }   // the writer's own word
+        const int f = findFresh(w);
+        if (f >= 0) used[(std::size_t)f] = true;
+        const bool unchangedResult = f >= 0 && fresh[(std::size_t)f].word == w.word && fresh[(std::size_t)f].pronunciation == w.pronunciation;
+        // Changed by the writer since it was made: kept. A word from before 0.1.1 has no record, so it's kept unless
+        // the changes give it as it is.
+        const bool edited = w.made.empty() ? !unchangedResult : editedSinceMade(w);
+        if (edited) {
+            plan.words.push_back(w);
+            plan.kept.push_back(w.word);
+            continue;
+        }
+        if (f < 0) { plan.removed.push_back(w.word); continue; }
+        const conlang::Word& n = fresh[(std::size_t)f];
+        if (n.word == w.word && n.pronunciation == w.pronunciation && n.history == w.history) {
+            conlang::Word same = w;
+            if (same.made.empty()) same.made = madeKey(same);
+            plan.words.push_back(same);
+            ++plan.same;
+        } else {
+            plan.words.push_back(n);
+            plan.changed.push_back(w.word + " → " + n.word);
+        }
+    }
+    for (std::size_t i = 0; i < fresh.size(); ++i)
+        if (!used[i]) {
+            plan.words.push_back(fresh[i]);
+            plan.added.push_back(fresh[i].word);
+        }
+    return plan;
 }
 
 }  // namespace studio::phono

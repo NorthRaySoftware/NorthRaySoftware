@@ -1,6 +1,21 @@
 {
   "releases": [
     {
+      "version": "0.1.1",
+      "date": "2026-11-29",
+      "notes": [
+        "Bringing in a word list: Suggest sounds from the words (on Sounds) offers the sounds its letters usually stand for, each spelt as in the words, and Fill in pronunciations (on Words) reads each word's pronunciation from its spelling, listing any it can't read.",
+        "Before a change to the sounds, syllable shapes or classes would make words break the language's rules, Conlang lists them and asks.",
+        "Making a language's words from its older one again keeps the words you've changed since, and first lists what's new, what changes, what's removed and what's kept.",
+        "Stress on the third-to-last syllable, and stress by weight (the second-to-last when it's heavy, else the third-to-last).",
+        "More inflection patterns: a vowel change inside the word ({i>a}~), infixes (<um>~), doubling (@~, ~~) and vowel harmony (~lAr).",
+        "The generator: how common each sound is, shapes weighted with *3, runs of sounds a language doesn't allow (also marked on its words), and leaving out words one sound away from one it has.",
+        "Pronunciation-guide styles of your own, each able to spell any sound its own way.",
+        "Sound changes for stressed or unstressed syllables only, sounds swapped round (VC > CV), and Try… to run one change, or all of them, on a word.",
+        "The manual now covers bringing in word lists, deleting and undoing, recordings and parts of speech."
+      ]
+    },
+    {
       "version": "0.1.0",
       "date": "2026-11-29",
       "notes": [

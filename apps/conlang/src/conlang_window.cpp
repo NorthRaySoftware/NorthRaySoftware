@@ -237,6 +237,118 @@ void ConlangWindow::edit(const std::function<void(Language&)>& change, const std
     }, what);
 }
 
+void ConlangWindow::editChecked(const std::function<void(Language&)>& change, const std::wstring& what) {
+    const Language* cur = lang();
+    if (!cur) return;
+    Language after = *cur;
+    change(after);
+    const auto was = ph::brokenWords(*cur), now = ph::brokenWords(after);
+    std::vector<std::string> newly;
+    for (std::size_t i : now)
+        if (std::find(was.begin(), was.end(), i) == was.end() && i < after.words.size()) newly.push_back(after.words[i].word);
+    if (!newly.empty()) {
+        std::wstring list;
+        for (std::size_t i = 0; i < newly.size() && i < 12; ++i) list += (i ? L", " : L"") + widen(newly[i]);
+        if (newly.size() > 12) list += L" and " + std::to_wstring(newly.size() - 12) + L" more";
+        if (cjui::messageBox(hwnd(), L"This change makes " + std::to_wstring(newly.size()) + (newly.size() == 1 ? L" word" : L" words") +
+                                         L" break the language's rules: " + list + L".\n\nThey'll be marked with a red dot on Words. Make the change anyway?",
+                             L"Words that would break", MB_OKCANCEL | MB_ICONQUESTION) != IDOK)
+            return;
+    }
+    edit(change, what);
+}
+
+void ConlangWindow::fillPronunciations() {
+    const Language* l = lang();
+    if (!l) return;
+    if (l->consonants.empty() && l->vowels.empty()) {
+        flash(L"Give the language its sounds first (on Sounds, or Suggest sounds from the words), with how each is spelt.", 8);
+        return;
+    }
+    int can = 0;
+    std::vector<std::string> cannot;
+    for (const auto& w : l->words) {
+        if (!w.pronunciation.empty()) continue;
+        const auto u = ph::unspell(*l, w.word);
+        if (u.unread.empty()) ++can;
+        else cannot.push_back(w.word + " (" + u.unread + ")");
+    }
+    if (!can && cannot.empty()) { flash(L"Every word already has a pronunciation.", 5); return; }
+    std::wstring msg = std::to_wstring(can) + (can == 1 ? L" word gets" : L" words get") + L" a pronunciation read from its spelling.";
+    if (!cannot.empty()) {
+        msg += L"\n\n" + std::to_wstring(cannot.size()) + L" can't be read, as no sound is spelt with these letters: ";
+        for (std::size_t i = 0; i < cannot.size() && i < 12; ++i) msg += (i ? L", " : L"") + widen(cannot[i]);
+        if (cannot.size() > 12) msg += L" and " + std::to_wstring(cannot.size() - 12) + L" more";
+        msg += L". They're left as they are.";
+    }
+    if (!can) { cjui::messageBox(hwnd(), msg, L"Pronunciations from spellings", MB_OK | MB_ICONINFORMATION); return; }
+    if (cjui::messageBox(hwnd(), msg + L"\n\nFill them in?", L"Pronunciations from spellings", MB_OKCANCEL | MB_ICONQUESTION) != IDOK) return;
+    edit([](Language& x) {
+        for (auto& w : x.words)
+            if (w.pronunciation.empty()) {
+                const auto u = ph::unspell(x, w.word);
+                if (u.unread.empty()) w.pronunciation = u.ipa;
+            }
+    }, L"Filled in " + std::to_wstring(can) + L" pronunciations.");
+}
+
+void ConlangWindow::suggestSoundsFromWords() {
+    const Language* l = lang();
+    if (!l) return;
+    const auto sug = ph::suggestSounds(*l);
+    if (sug.empty()) {
+        flash(l->words.empty() ? L"There are no words to suggest sounds from." : L"Its words use no letters that aren't already its sounds.", 6);
+        return;
+    }
+    std::wstring list;
+    for (std::size_t i = 0; i < sug.size(); ++i)
+        list += L"\n  " + widen(sug[i].spelling) + L"  →  [" + widen(sug[i].ipa) + L"]  " + (sug[i].vowel ? L"vowel, " : L"") +
+                std::to_wstring(sug[i].count) + (sug[i].count == 1 ? L" word" : L" words");
+    if (cjui::messageBox(hwnd(), L"These letters in its words usually stand for these sounds:" + list +
+                                     L"\n\nAdd them as its sounds, each spelt as in the words? It's a starting point: change any on the chart "
+                                     L"afterwards, then Fill in pronunciations on Words.",
+                         L"Sounds from the words", MB_OKCANCEL | MB_ICONQUESTION) != IDOK)
+        return;
+    edit([&](Language& x) {
+        for (const auto& s : sug) {
+            bool have = false;
+            for (auto* all : {&x.consonants, &x.vowels})
+                for (auto& p : *all) have = have || p.ipa == s.ipa;
+            if (have) continue;   // two spellings for one sound: the commoner stays
+            studio::conlang::Phoneme p;
+            p.ipa = s.ipa;
+            if (s.spelling != s.ipa) p.spellings = {s.spelling};
+            (s.vowel ? x.vowels : x.consonants).push_back(p);
+        }
+    }, L"Added the sounds.");
+}
+
+void ConlangWindow::tryChange(int rule) {
+    const Language* l = lang();
+    if (!l) return;
+    std::wstring v = tryWord_;
+    if (!cjui::askText(hwnd(), rule < 0 ? L"Try a word through every change" : L"Try this change on a word",
+                       L"A pronunciation in the IPA, or a word of the older language as it's spelt.", v, L"Try it") || v.empty())
+        return;
+    tryWord_ = v;
+    const Language* parent = nullptr;
+    for (const auto& x : langs()) if (x.id == l->parent) parent = &x;
+    std::string ipa = narrow(v);
+    if (parent)
+        for (const auto& w : parent->words) if (w.word == ipa && !w.pronunciation.empty()) ipa = w.pronunciation;
+    Language classes = parent ? *parent : *l;
+    for (auto& [k, cl] : l->classes) classes.classes.emplace(k, cl);
+    std::vector<std::string> rules;
+    if (rule < 0) rules = l->changes;
+    else if (rule < (int)l->changes.size()) rules = {l->changes[(size_t)rule]};
+    const auto r = ph::applyChanges(classes, rules, ipa);
+    std::wstring msg = L"/" + widen(ipa) + L"/";
+    if (r.steps.empty()) msg += L" doesn't change.";
+    for (const auto& [ruleText, form] : r.steps) msg += L"\n→ /" + widen(form) + L"/   by " + widen(ruleText);
+    if (!r.steps.empty()) msg += L"\n\nIt would be written " + widen(ph::spell(*l, r.ipa)) + L".";
+    cjui::messageBox(hwnd(), msg, L"Trying the change", MB_OK | MB_ICONINFORMATION);
+}
+
 void ConlangWindow::undo() {
     if (undo_.empty() || !lib_) return;
     const auto [key, text] = undo_.back();
@@ -299,15 +411,13 @@ void ConlangWindow::onTimer(UINT_PTR id) {
 void ConlangWindow::toggleSound(const std::string& ipa) {
     const ph::Sound* s = ph::find(ipa);
     if (!s) return;
-    bool added = false;
-    edit([&](Language& l) {
+    editChecked([&](Language& l) {
         auto& list = s->kind == ph::Kind::Vowel ? l.vowels : l.consonants;
         auto it = std::find_if(list.begin(), list.end(), [&](const studio::conlang::Phoneme& p) { return p.ipa == ipa; });
         if (it != list.end()) list.erase(it);
-        else { list.push_back({ipa, {}}); added = true; }
+        else { studio::conlang::Phoneme p; p.ipa = ipa; list.push_back(p); }
     });
     selSound_ = ipa;
-    (void)added;
 }
 
 // Plays the sound: the writer's own recording, else the one shipped in sounds\ beside the app, else nothing to play.
@@ -471,6 +581,7 @@ void ConlangWindow::runGenerator() {
     o.endsWith = genEnd_;
     o.count = 24;
     o.seed = genSeed_++;
+    o.avoidSimilar = genSimilar_;
     generated_ = ph::generate(*l, o);
     if (generated_.empty())
         flash(l->consonants.empty() || l->vowels.empty() ? L"Give the language some consonants and vowels on Sounds first." :
@@ -516,23 +627,35 @@ void ConlangWindow::newParadigm() {
     selParadigm_ = id;
 }
 
+// Making the words again keeps any the writer has changed since (0.1.1): the question lists what's added, changed, kept
+// and removed before anything happens.
 void ConlangWindow::makeDescendantWords() {
     const Language* l = lang();
     if (!l || l->parent.empty()) return;
     const Language* parent = nullptr;
     for (const auto& x : langs()) if (x.id == l->parent) parent = &x;
     if (!parent) return;
-    const auto made = ph::derive(*parent, *l);
-    int had = 0;
-    for (const auto& w : l->words) if (!w.from.empty()) ++had;
-    if (cjui::messageBox(hwnd(), L"Make " + std::to_wstring(made.size()) + L" words from “" + widen(parent->name) + L"” by these changes?" +
-                                     (had ? L" The " + std::to_wstring(had) + L" made from it before are replaced; words of its own stay." : std::wstring()),
-                         L"Make the words", MB_OKCANCEL | MB_ICONQUESTION) != IDOK)
+    const auto plan = ph::planDerive(*parent, *l);
+    auto list = [](const std::vector<std::string>& v) {
+        std::wstring t;
+        for (std::size_t i = 0; i < v.size() && i < 10; ++i) t += (i ? L", " : L"") + widen(v[i]);
+        if (v.size() > 10) t += L" and " + std::to_wstring(v.size() - 10) + L" more";
+        return t;
+    };
+    if (plan.added.empty() && plan.changed.empty() && plan.removed.empty()) {
+        flash(plan.kept.empty() ? L"Its words are already up to date with these changes."
+                                : L"Its words are up to date; " + std::to_wstring(plan.kept.size()) + L" you've changed are kept as they are.", 6);
         return;
-    edit([&](Language& x) {
-        x.words.erase(std::remove_if(x.words.begin(), x.words.end(), [](const Word& w) { return !w.from.empty(); }), x.words.end());
-        for (const auto& w : made) x.words.push_back(w);
-    }, L"Made " + std::to_wstring(made.size()) + L" words.");
+    }
+    std::wstring msg = L"Make the words from “" + widen(parent->name) + L"” again?\n";
+    if (!plan.added.empty()) msg += L"\nNew (" + std::to_wstring(plan.added.size()) + L"): " + list(plan.added);
+    if (!plan.changed.empty()) msg += L"\nChanged (" + std::to_wstring(plan.changed.size()) + L"): " + list(plan.changed);
+    if (!plan.removed.empty()) msg += L"\nRemoved, as the older word has gone (" + std::to_wstring(plan.removed.size()) + L"): " + list(plan.removed);
+    if (!plan.kept.empty()) msg += L"\nKept as they are, because you've changed them (" + std::to_wstring(plan.kept.size()) + L"): " + list(plan.kept);
+    msg += L"\n\nWords of its own stay. Ctrl+Z undoes it.";
+    if (cjui::messageBox(hwnd(), msg, L"Make the words", MB_OKCANCEL | MB_ICONQUESTION) != IDOK) return;
+    const auto words = plan.words;
+    edit([&](Language& x) { x.words = words; }, L"Made the words again.");
 }
 
 // ------------------------------------------------------------------ input
@@ -763,7 +886,12 @@ void ConlangWindow::drawSounds(const Rect& r) {
     for (auto& p : L.consonants) have.insert(p.ipa);
     for (auto& p : L.vowels) have.insert(p.ipa);
     y += gfx_.text(L"Click a sound to give the language it, or take it away. Point at one for what it sounds like; its details are on the right.",
-                   {x, y, w, 40}, Font::Small, pal_.inkMuted) + 10;
+                   {x, y, w, 40}, Font::Small, pal_.inkMuted) + 6;
+    if (!L.words.empty()) {
+        linkButton("snd:suggest", x, y, L"Suggest sounds from the words…", [this] { suggestSoundsFromWords(); });
+        tooltip("snd:suggest", L"For a word list with no sounds yet: the sounds its letters usually stand for, each spelt as in the words");
+        y += 38;
+    }
     // Consonants: places across, manners down; a cell holds the voiceless then the voiced.
     y += sectionLabel(x, y, w, L"CONSONANTS");
     const auto& places = ph::places();
@@ -845,7 +973,7 @@ void ConlangWindow::drawSounds(const Rect& r) {
             const std::string ipa = narrow(v);
             edit([&](Language& l) {
                 auto& list = vowel == 1 ? l.vowels : l.consonants;
-                if (std::none_of(list.begin(), list.end(), [&](const auto& p) { return p.ipa == ipa; })) list.push_back({ipa, {}});
+                if (std::none_of(list.begin(), list.end(), [&](const auto& p) { return p.ipa == ipa; })) { studio::conlang::Phoneme p; p.ipa = ipa; list.push_back(p); }
             });
             selSound_ = ipa;
         });
@@ -854,7 +982,8 @@ void ConlangWindow::drawSounds(const Rect& r) {
     // Syllable shapes.
     y += sectionLabel(x, y, w, L"SYLLABLES");
     y += gfx_.text(L"The shapes a syllable can take: C a consonant, V a vowel, other capitals your own classes, brackets for parts that can be "
-                   L"left out. (C)V(C) allows V, CV, VC and CVC. Words are checked against them and the generator follows them.",
+                   L"left out. (C)V(C) allows V, CV, VC and CVC. Words are checked against them and the generator follows them; *3 after a shape "
+                   L"makes it three times as common in new words (CV*3).",
                    {x, y, w, 60}, Font::Small, pal_.inkMuted) + 8;
     {
         float cx = x;
@@ -867,7 +996,7 @@ void ConlangWindow::drawSounds(const Rect& r) {
             gfx_.strokeRounded(b, 7, pal_.rule);
             gfx_.text(s, {b.x + 10, b.y, bw - 30, 26}, Font::Body, pal_.ink, {Align::Left, false, false, true});
             const std::string id = "shape:x" + std::to_string(i);
-            addHit(id, {b.right() - 24, b.y, 22, 26}, [this, i] { edit([i](Language& l) { if (i < l.shapes.size()) l.shapes.erase(l.shapes.begin() + i); }); });
+            addHit(id, {b.right() - 24, b.y, 22, 26}, [this, i] { editChecked([i](Language& l) { if (i < l.shapes.size()) l.shapes.erase(l.shapes.begin() + i); }); });
             tooltip(id, L"Take this shape away");
             gfx_.text(L"×", {b.right() - 24, b.y, 20, 26}, Font::Body, pal_.inkMuted.mix(pal_.ink, hoverAmount(id)), {Align::Center, false, false, true});
             cx += bw + 6;
@@ -889,9 +1018,9 @@ void ConlangWindow::drawSounds(const Rect& r) {
         bx += linkButton("cls:e" + k, bx, y - 22, L"Edit…", [this, k = k, v = v] {
             std::wstring t = widen(v);
             if (!cjui::askText(hwnd(), L"Class " + widen(k), L"Its sounds, with spaces between: m n ŋ.", t, L"Save")) return;
-            edit([&](Language& l) { l.classes[k] = narrow(t); });
+            editChecked([&](Language& l) { l.classes[k] = narrow(t); });
         });
-        linkButton("cls:d" + k, bx, y - 22, L"Remove", [this, k = k] { edit([&](Language& l) { l.classes.erase(k); }); });
+        linkButton("cls:d" + k, bx, y - 22, L"Remove", [this, k = k] { editChecked([&](Language& l) { l.classes.erase(k); }); });
         y += 8;
     }
     linkButton("cls:add", x, y, L"+ Class…", [this] {
@@ -911,12 +1040,16 @@ void ConlangWindow::drawSounds(const Rect& r) {
     y += sectionLabel(x, y, w, L"STRESS");
     {
         float cx = x;
-        const std::pair<const char*, const wchar_t*> st[] = {{"", L"Not marked"}, {"first", L"First syllable"}, {"second", L"Second"}, {"penult", L"Second to last"}, {"last", L"Last syllable"}};
+        const std::pair<const char*, const wchar_t*> st[] = {{"", L"Not marked"},          {"first", L"First syllable"},     {"second", L"Second"},
+                                                             {"penult", L"Second to last"}, {"antepenult", L"Third to last"}, {"last", L"Last syllable"},
+                                                             {"weight", L"By weight"}};
         for (auto& [key, label] : st) {
             const float bw = gfx_.measureWidth(label, Font::Small) + 26;
             if (cx + bw > x + w) { cx = x; y += 32; }
             cx += chip(std::string("stress:") + key, cx, y, label, L.stress == key, [this, k = std::string(key)] { edit([&](Language& l) { l.stress = k; }); },
-                       L"Where words are stressed unless a pronunciation marks it with ˈ");
+                       std::string(key) == "weight" ? L"The second to last syllable when it's heavy (ends in a consonant, or has a long vowel or two vowels), "
+                                                                         L"else the third to last, as in Latin"
+                                                       : L"Where words are stressed unless a pronunciation marks it with ˈ");
         }
         y += 40;
     }
@@ -948,6 +1081,69 @@ void ConlangWindow::drawSounds(const Rect& r) {
             std::wstring v = L"Reader-friendly";
             if (!cjui::askText(hwnd(), L"Another spelling system", L"Its name.", v, L"Add it") || v.empty()) return;
             edit([&](Language& l) { if (l.systems.empty()) l.systems = {"Standard"}; l.systems.push_back(narrow(v)); });
+        });
+        y += 44;
+    }
+    // Pronunciation-guide styles.
+    y += sectionLabel(x, y, w, L"PRONUNCIATION GUIDES");
+    y += gfx_.text(L"How the guides spell sounds for readers (“kah-LAH-ree”). A style of your own changes any sound's guide spelling, on the right: "
+                   L"readers who don't sound an r after a vowel, for example, may need “ar” written differently. The chosen style is used everywhere.",
+                   {x, y, w, 60}, Font::Small, pal_.inkMuted) + 8;
+    {
+        const std::vector<std::string> st = L.guides.empty() ? std::vector<std::string>{"Standard"} : L.guides;
+        float cx = x;
+        for (std::size_t i = 0; i < st.size(); ++i) {
+            const float bw = gfx_.measureWidth(widen(st[i]), Font::Small) + 26;
+            if (cx + bw > x + w) { cx = x; y += 32; }
+            cx += chip("gs:" + std::to_string(i), cx, y, widen(st[i]), (std::size_t)L.guide == i, [this, i] { edit([i](Language& l) { l.guide = (int)i; }); },
+                       L"Show the guides in this style");
+        }
+        cx += linkButton("gs:add", cx, y, L"+ Style…", [this] {
+            std::wstring v = L"Non-rhotic";
+            if (!cjui::askText(hwnd(), L"Another guide style", L"Its name. Then choose a sound and set how this style spells it.", v, L"Add it") || v.empty()) return;
+            edit([&](Language& l) {
+                if (l.guides.empty()) l.guides = {"Standard"};
+                l.guides.push_back(narrow(v));
+                l.guide = (int)l.guides.size() - 1;
+            });
+        });
+        if (L.guide > 0)
+            linkButton("gs:del", cx, y, L"Remove this style", [this] {
+                edit([](Language& l) {
+                    const std::size_t g = (std::size_t)l.guide;
+                    if (g == 0 || g >= l.guides.size()) return;
+                    l.guides.erase(l.guides.begin() + g);
+                    for (auto* list : {&l.consonants, &l.vowels})
+                        for (auto& p : *list) if (g < p.guides.size()) p.guides.erase(p.guides.begin() + g);
+                    l.guide = 0;
+                });
+            });
+        y += 44;
+    }
+    // Sequences it doesn't allow.
+    y += sectionLabel(x, y, w, L"NOT ALLOWED");
+    y += gfx_.text(L"Runs of sounds its words never have, such as VV (two vowels together) or ŋk. Words with one get a red dot, and the generator avoids them.",
+                   {x, y, w, 50}, Font::Small, pal_.inkMuted) + 8;
+    {
+        float cx = x;
+        for (std::size_t i = 0; i < L.banned.size(); ++i) {
+            const std::wstring s = widen(L.banned[i]);
+            const float bw = gfx_.measureWidth(s, Font::Body) + 40;
+            if (cx + bw > x + w) { cx = x; y += 32; }
+            const Rect b{cx, y, bw, 26};
+            gfx_.fillRounded(b, 7, pal_.surface);
+            gfx_.strokeRounded(b, 7, pal_.rule);
+            gfx_.text(s, {b.x + 10, b.y, bw - 30, 26}, Font::Body, pal_.ink, {Align::Left, false, false, true});
+            const std::string id = "ban:x" + std::to_string(i);
+            addHit(id, {b.right() - 24, b.y, 22, 26}, [this, i] { edit([i](Language& l) { if (i < l.banned.size()) l.banned.erase(l.banned.begin() + i); }); });
+            tooltip(id, L"Allow it again");
+            gfx_.text(L"×", {b.right() - 24, b.y, 20, 26}, Font::Body, pal_.inkMuted.mix(pal_.ink, hoverAmount(id)), {Align::Center, false, false, true});
+            cx += bw + 6;
+        }
+        linkButton("ban:add", cx, y, L"+ Not allowed…", [this] {
+            std::wstring v = L"VV";
+            if (!cjui::askText(hwnd(), L"A run of sounds it doesn't allow", L"Sounds and class letters: VV, CCC, ŋk, sʃ.", v, L"Add it") || v.empty()) return;
+            editChecked([&](Language& l) { l.banned.push_back(narrow(v)); });
         });
         y += 44;
     }
@@ -1007,6 +1203,40 @@ void ConlangWindow::drawSoundDetails(const Rect& r) {
         }
         y += 6;
     }
+    // How common it is, for the generator, and its guide spelling in the chosen style.
+    if (have && ph0) {
+        y += sectionLabel(x, y, w, L"HOW COMMON");
+        y += gfx_.text(L"In new words from the Generator. Auto makes the sounds earlier in its list a little commoner.", {x, y, w, 40}, Font::Small, pal_.inkMuted) + 6;
+        float cx = x;
+        for (int wv = 0; wv <= 9; wv += (wv == 0 ? 1 : wv < 3 ? 2 : 3)) {
+            const std::wstring label = wv == 0 ? L"Auto" : wv == 1 ? L"Rare" : wv == 3 ? L"Less" : wv == 6 ? L"More" : L"Very";
+            const float bw = gfx_.measureWidth(label, Font::Small) + 26;
+            if (cx + bw > x + w) { cx = x; y += 32; }
+            cx += chip("sd:w" + std::to_string(wv), cx, y, label, ph0->weight == wv, [this, wv] {
+                const std::string ipa = selSound_;
+                edit([&](Language& l) { for (auto* list : {&l.consonants, &l.vowels}) for (auto& p : *list) if (p.ipa == ipa) p.weight = wv; });
+            });
+        }
+        y += 40;
+        const std::size_t gi = (std::size_t)std::max(0, L.guide);
+        const std::string gname = gi < L.guides.size() ? L.guides[gi] : std::string("Standard");
+        const std::string cur = gi < ph0->guides.size() ? ph0->guides[gi] : std::string();
+        y += field(x, y, w, L"IN THE GUIDES (" + widen(gname) + L")", widen(ph::guideSpelling(L, selSound_)) + (cur.empty() ? L"  (the chart's)" : L""),
+                   "sd:guide", [this, gi, cur] {
+                       std::wstring v = widen(cur);
+                       if (!cjui::askText(hwnd(), L"In the pronunciation guides", L"How this style spells [" + widen(selSound_) + L"] for readers (empty: the chart's).", v, L"Save")) return;
+                       const std::string ipa = selSound_;
+                       edit([&](Language& l) {
+                           for (auto* list : {&l.consonants, &l.vowels})
+                               for (auto& p : *list)
+                                   if (p.ipa == ipa) {
+                                       if (p.guides.size() <= gi) p.guides.resize(gi + 1);
+                                       p.guides[gi] = narrow(v);
+                                   }
+                       });
+                   });
+        y += 6;
+    }
     // Its recording.
     y += sectionLabel(x, y, w, L"RECORDING");
     const bool own = L.recordings.count(selSound_) > 0;
@@ -1032,8 +1262,17 @@ void ConlangWindow::drawWords(const Rect& r) {
     const float x = r.x + 20, w = r.w - 40;
     float y = r.y + 14;
     drawSearch({x, y, std::min(420.0f, w - 150), 32});
-    linkButton("words:new", x + std::min(420.0f, w - 150) + 12, y + 2, L"+ New word", [this] { newWord(); });
-    tooltip("words:new", L"A word, by its pronunciation or spelling   Ctrl+N");
+    {
+        float bx = x + std::min(420.0f, w - 150) + 12;
+        bx += linkButton("words:new", bx, y + 2, L"+ New word", [this] { newWord(); });
+        tooltip("words:new", L"A word, by its pronunciation or spelling   Ctrl+N");
+        bool missing = false;
+        for (const auto& wd : L.words) missing = missing || wd.pronunciation.empty();
+        if (missing && (!L.consonants.empty() || !L.vowels.empty())) {
+            linkButton("words:fill", bx, y + 2, L"Fill in pronunciations…", [this] { fillPronunciations(); });
+            tooltip("words:fill", L"Words with only a spelling get a pronunciation read from it by the first spelling system");
+        }
+    }
     y += 46;
     // Column heads.
     const float c1 = x, c2 = x + w * 0.22f, c3 = x + w * 0.42f, c4 = x + w * 0.62f, c5 = x + w * 0.86f;
@@ -1191,6 +1430,10 @@ void ConlangWindow::drawGenerator(const Rect& r) {
         cx += chip("gen:words", cx, y, L"Words", !genNames_, [this] { genNames_ = false; invalidate(); });
         chip("gen:names", cx, y, L"Names (capitalised)", genNames_, [this] { genNames_ = true; invalidate(); });
     }
+    y += 34;
+    row(L"Not like");
+    chip("gen:similar", x + 130, y, L"Not one sound away from a word it has", genSimilar_, [this] { genSimilar_ = !genSimilar_; runGenerator(); },
+         L"Leave out words that differ from one already in the dictionary by a single sound (kala when there's kara)");
     y += 40;
     linkButton("gen:go", x, y, generated_.empty() ? L"Make some (Ctrl+G)" : L"Make more (Ctrl+G)", [this] { runGenerator(); });
     y += 46;
@@ -1236,8 +1479,50 @@ void ConlangWindow::drawGrammar(const Rect& r) {
     float y = r.y + 16 - scroll_;
     y += gfx_.text(L"Inflection tables: set each form once as a pattern and see every word's forms. Patterns: ~ar adds an ending, ve~ a beginning, "
                    L"a>~e takes a final a off first, V: ~n | ~en chooses by whether the word ends in a vowel, and a word with no ~ is a form of its own. "
+                   L"{i>a}~ changes the word's last i to a (sing, sang), <um>~ puts um inside before the first vowel (<um>@2~ after two letters), "
+                   L"@~ doubles the first syllable and ~~ the whole word, and a harmony letter such as A in ~lAr follows the word's vowels (below). "
                    L"A word's irregular forms are set on Words.",
-                   {x, y, w, 80}, Font::Small, pal_.inkMuted) + 10;
+                   {x, y, w, 110}, Font::Small, pal_.inkMuted) + 10;
+    // Vowel harmony.
+    {
+        y += sectionLabel(x, y, w, L"VOWEL HARMONY");
+        std::wstring groups;
+        for (std::size_t i = 0; i < L.harmony.size(); ++i) groups += (i ? L"  /  " : L"") + widen(L.harmony[i]);
+        std::wstring letters;
+        for (auto& [k, v] : L.harmonyLetters) letters += (letters.empty() ? L"" : L";  ") + widen(k) + L" = " + widen(v);
+        y += field(x, y, w, L"GROUPS OF VOWELS (AS WRITTEN)", groups.empty() ? L"" : groups, "hv:groups", [this, groups] {
+            std::wstring v = groups.empty() ? L"a o u / e i y" : groups;
+            if (!cjui::askText(hwnd(), L"Vowel harmony", L"The groups of vowels, as written, with / between groups: a o u / e i y. Empty: no harmony.", v, L"Save")) return;
+            std::vector<std::string> out;
+            std::wstringstream ss(v);
+            std::wstring item;
+            while (std::getline(ss, item, L'/')) {
+                while (!item.empty() && iswspace(item.front())) item.erase(item.begin());
+                while (!item.empty() && iswspace(item.back())) item.pop_back();
+                if (!item.empty()) out.push_back(narrow(item));
+            }
+            edit([&](Language& l) { l.harmony = out; });
+        });
+        y += field(x, y, w, L"HARMONY LETTERS", letters, "hv:letters", [this, letters] {
+            std::wstring v = letters.empty() ? L"A = a e" : letters;
+            if (!cjui::askText(hwnd(), L"Harmony letters", L"A capital for an ending's vowel, = its vowel in each group in order, ; between: A = a e;  I = ı i.", v, L"Save")) return;
+            std::map<std::string, std::string> out;
+            std::wstringstream ss(v);
+            std::wstring item;
+            while (std::getline(ss, item, L';')) {
+                const std::string t = narrow(item);
+                const std::size_t eq = t.find('=');
+                if (eq == std::string::npos) continue;
+                std::string k = t.substr(0, eq), val = t.substr(eq + 1);
+                k.erase(std::remove(k.begin(), k.end(), ' '), k.end());
+                while (!val.empty() && val.front() == ' ') val.erase(val.begin());
+                while (!val.empty() && val.back() == ' ') val.pop_back();
+                if (k.size() == 1 && std::isupper((unsigned char)k[0]) && !val.empty()) out[k] = val;
+            }
+            edit([&](Language& l) { l.harmonyLetters = out; });
+        });
+        y += 6;
+    }
     {
         float cx = x;
         for (const auto& p : L.paradigms) {
@@ -1352,8 +1637,9 @@ void ConlangWindow::drawHistory(const Rect& r) {
     float y = r.y + 16 - scroll_;
     y += gfx_.text(L"Sound changes over time: choose the older language this one comes from, write how its sounds changed, and its words become this language's, "
                    L"each with its history. Rules, in order: p > f / V_V (p becomes f between vowels), p t k > b d g / V_V, e > Ø / _# (a final e is lost), "
-                   L"s > h / #_ (at the start). C, V and your classes stand for sounds; # is a word's edge.",
-                   {x, y, w, 90}, Font::Small, pal_.inkMuted) + 10;
+                   L"s > h / #_ (at the start). C, V and your classes stand for sounds; # is a word's edge. Add stressed or unstressed at the end for "
+                   L"a change only in (or out of) the stressed syllable (V > Ø / _# unstressed), and use letters to swap sounds round (VC > CV).",
+                   {x, y, w, 110}, Font::Small, pal_.inkMuted) + 10;
     y += sectionLabel(x, y, w, L"COMES FROM");
     {
         float cx = x;
@@ -1374,8 +1660,10 @@ void ConlangWindow::drawHistory(const Rect& r) {
     for (size_t i = 0; i < L.changes.size(); ++i) {
         const auto rule = ph::parseRule(classes, L.changes[i]);
         gfx_.text(std::to_wstring(i + 1) + L".", {x, y, 28, 26}, Font::Small, pal_.inkFaint, {Align::Left, false, false, true});
-        gfx_.text(widen(L.changes[i]), {x + 30, y, w - 330, 26}, Font::Body, rule.valid ? pal_.ink : pal_.live, {Align::Left, false, true, true});
-        float bx = x + w - 290;
+        gfx_.text(widen(L.changes[i]), {x + 30, y, w - 400, 26}, Font::Body, rule.valid ? pal_.ink : pal_.live, {Align::Left, false, true, true});
+        float bx = x + w - 360;
+        bx += linkButton("ch:t" + std::to_string(i), bx, y, L"Try…", [this, i] { tryChange((int)i); });
+        tooltip("ch:t" + std::to_string(i), L"This change alone on a word you type");
         bx += linkButton("ch:e" + std::to_string(i), bx, y, L"Edit…", [this, i, t = L.changes[i]] {
             std::wstring v = widen(t);
             if (!cjui::askText(hwnd(), L"A sound change", L"p > f / V_V; Ø for nothing, # for a word's edge.", v, L"Save")) return;
@@ -1385,6 +1673,9 @@ void ConlangWindow::drawHistory(const Rect& r) {
         bx += linkButton("ch:d" + std::to_string(i), bx, y, L"Remove", [this, i] { edit([i](Language& l) { if (i < l.changes.size()) l.changes.erase(l.changes.begin() + i); }); });
         y += 30;
         if (!rule.valid) y += gfx_.text(widen(rule.error), {x + 30, y, w - 30, 40}, Font::Small, pal_.live) + 4;
+    }
+    if (!L.changes.empty()) {
+        linkButton("ch:tryall", x + 130, y, L"Try a word through them all…", [this] { tryChange(-1); });
     }
     linkButton("ch:add", x, y, L"+ Change…", [this] {
         std::wstring v = L"p > f / V_V";

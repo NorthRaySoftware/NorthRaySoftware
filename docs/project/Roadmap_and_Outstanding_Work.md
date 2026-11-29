@@ -132,6 +132,7 @@ This document consolidates what's planned, as of suite 0.186.0 (29 November 2026
 | Item | Status |
 |---|---|
 | 0.1 (stars first): sound inventory from an IPA chart with examples and audio, syllable rules, romanisation systems, pronunciation guides, word and name generator, inflection tables, sound changes over time, sync with Writing Studio (the same library) | **Released as Conlang 0.1.0 (suite 0.192.0)**, in development; not yet run on Windows. Audio is the writer's own recordings for now |
+| 0.1.1: the director's feedback on 0.1 (word lists brought in, checks before breaking, making words again keeps edits, more stress, infixes and other patterns, generator weights and banned runs, guide styles, stressed rules and metathesis, docs) | **Released (suite 0.193.0)**; not yet run on Windows |
 | IPA recordings: openly licensed (CC BY-SA allowed for audio), credited, each replaceable by the writer's own | Needs `upload.wikimedia.org` and `commons.wikimedia.org` allowed for the session |
 | 0.2: roots and derivation, gaps in the dictionary (searching by word or meaning is already in 0.1), starter lists (Swadesh), grammar notebook, glossed sentences, family trees and borrowing, dialects | Planned |
 | 0.3: scripts from NorthRay Glyph, numbers and dates, translation help in Writing (never inventing words), consistency checks, a printed glossary and pronunciation guide | Planned |

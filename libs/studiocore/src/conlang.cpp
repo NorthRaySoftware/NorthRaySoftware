@@ -132,6 +132,7 @@ Language languageFrom(const json& j) {
                 x.from = clip(str(w, "from"), 120);
                 if (w.contains("history") && w["history"].is_array())
                     for (auto& h : w["history"]) if (h.is_string() && x.history.size() < 60) x.history.push_back(clip(h.get<std::string>(), 120));
+                x.made = clip(str(w, "made"), 2000);
                 addWord(l, std::move(x));
             }
         }
@@ -146,7 +147,14 @@ Language languageFrom(const json& j) {
         std::vector<Phoneme> v;
         if (j.contains(k) && j[k].is_array())
             for (auto& p : j[k])
-                if (p.is_object() && !str(p, "ipa").empty() && v.size() < 200) v.push_back({clip(str(p, "ipa"), 16), strings(p, "spellings", 8)});
+                if (p.is_object() && !str(p, "ipa").empty() && v.size() < 200) {
+                    Phoneme x;
+                    x.ipa = clip(str(p, "ipa"), 16);
+                    x.spellings = strings(p, "spellings", 8);
+                    if (p.contains("weight") && p["weight"].is_number_integer()) x.weight = std::clamp(p["weight"].get<int>(), 0, 9);
+                    x.guides = strings(p, "guides", 8);
+                    v.push_back(std::move(x));
+                }
         return v;
     };
     l.consonants = phonemes("consonants");
@@ -157,6 +165,13 @@ Language languageFrom(const json& j) {
             if (k.size() == 1 && k[0] >= 'A' && k[0] <= 'Z' && v.is_string()) l.classes[k] = clip(v.get<std::string>(), 400);
     l.shapes = strings(j, "shapes", 40);
     l.stress = str(j, "stress");
+    l.banned = strings(j, "banned", 40);
+    l.guides = strings(j, "guides", 8);
+    if (j.contains("guide") && j["guide"].is_number_integer()) l.guide = std::clamp(j["guide"].get<int>(), 0, 7);
+    l.harmony = strings(j, "harmony", 4);
+    if (j.contains("harmonyLetters") && j["harmonyLetters"].is_object())
+        for (auto& [k, v] : j["harmonyLetters"].items())
+            if (k.size() == 1 && k[0] >= 'A' && k[0] <= 'Z' && v.is_string()) l.harmonyLetters[k] = clip(v.get<std::string>(), 80);
     if (j.contains("paradigms") && j["paradigms"].is_array())
         for (auto& p : j["paradigms"]) {
             if (!p.is_object() || l.paradigms.size() >= 40) continue;
@@ -187,6 +202,7 @@ json languageJson(const Language& l, bool withId) {
         if (!w.forms.empty()) o["forms"] = w.forms;
         if (!w.from.empty()) o["from"] = w.from;
         if (!w.history.empty()) o["history"] = w.history;
+        if (!w.made.empty()) o["made"] = w.made;
         words.push_back(std::move(o));
     }
     j["words"] = std::move(words);
@@ -195,6 +211,8 @@ json languageJson(const Language& l, bool withId) {
         for (auto& p : v) {
             json o{{"ipa", p.ipa}};
             if (!p.spellings.empty()) o["spellings"] = p.spellings;
+            if (p.weight) o["weight"] = p.weight;
+            if (!p.guides.empty()) o["guides"] = p.guides;
             a.push_back(std::move(o));
         }
         return a;
@@ -205,6 +223,11 @@ json languageJson(const Language& l, bool withId) {
     if (!l.classes.empty()) j["classes"] = l.classes;
     if (!l.shapes.empty()) j["shapes"] = l.shapes;
     if (!l.stress.empty()) j["stress"] = l.stress;
+    if (!l.banned.empty()) j["banned"] = l.banned;
+    if (!l.guides.empty()) j["guides"] = l.guides;
+    if (l.guide) j["guide"] = l.guide;
+    if (!l.harmony.empty()) j["harmony"] = l.harmony;
+    if (!l.harmonyLetters.empty()) j["harmonyLetters"] = l.harmonyLetters;
     if (!l.paradigms.empty()) {
         json a = json::array();
         for (auto& p : l.paradigms) a.push_back({{"id", p.id}, {"name", p.name}, {"part", p.part}, {"rows", p.rows}, {"cols", p.cols}, {"cells", p.cells}});
