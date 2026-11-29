@@ -1,6 +1,16 @@
 {
   "releases": [
     {
+      "version": "0.111.0",
+      "date": "2026-11-29",
+      "notes": [
+        "Fixed: scene breaks in Writing kept the plain * * * when Typesetting › Scene breaks › Each viewpoint's own mark was on. A viewpoint whose symbol is one of the app's drawn icons, or who has no symbol, had no mark to show, so their breaks fell back without saying why. Their breaks now show the book's own mark, as print does, and the tooltip says whose eyes the scene is seen through and how to give them a mark.",
+        "Writing follows a change to the book's design at once, without reopening the chapter.",
+        "Aa › Show viewpoint marks on scene breaks: see whose scene is whose while you draft, even when the printed book keeps a plain break. It follows the book's Typesetting until you tick or clear it, and Follow Typesetting again puts it back.",
+        "Aa's panel scrolls when the window is too short to show all of it."
+      ]
+    },
+    {
       "version": "0.110.0",
       "date": "2026-11-29",
       "notes": [

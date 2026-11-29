@@ -329,7 +329,9 @@ article { max-width: var(--page-width, 44rem); margin: 36px auto 120px; backgrou
 /* Writing view (the "Aa" panel) */
 #viewmenu { position: fixed; top: 44px; z-index: 10; width: 340px; padding: 12px 14px 8px; background: var(--page);
   border: 1px solid var(--rule); border-radius: 8px; box-shadow: 0 8px 28px rgba(0, 0, 0, .18); font: 13px/1.35 var(--ui);
-  left: var(--vm-left, 320px); animation: vm-in .12s ease-out both; }
+  left: var(--vm-left, 320px); animation: vm-in .12s ease-out both;
+  max-height: calc(100vh - 56px); overflow-y: auto; scrollbar-width: none; overscroll-behavior: contain; }
+#viewmenu::-webkit-scrollbar { display: none; }
 @keyframes vm-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 #viewmenu[hidden] { display: none; }
 .vm-label { color: var(--faint); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; margin: 6px 0 5px; }
@@ -346,6 +348,8 @@ article { max-width: var(--page-width, 44rem); margin: 36px auto 120px; backgrou
 .vm-check { display: block; padding: 6px 0 6px 26px; position: relative; color: var(--ink); }
 .vm-check input { position: absolute; left: 2px; top: 7px; margin: 0; accent-color: var(--accent); }
 .vm-key { float: right; color: var(--faint); font-size: 11px; }
+.vm-link { display: inline-block; font-size: 12px; color: var(--accent); margin-top: 2px; }
+.vm-link[hidden] { display: none; }
 .vm-note { display: block; color: var(--muted); font-size: 12px; margin-top: 1px; }
 
 /* Focus mode: the paragraph you're in stays; the rest fades back. */

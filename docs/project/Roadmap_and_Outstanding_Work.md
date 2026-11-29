@@ -50,7 +50,7 @@ This document consolidates what's planned, as of suite 0.186.0 (29 November 2026
 | Chapter dates as the book prints them, their look, typed date lines converted | Built (0.105–0.107) |
 | Scene dates at their breaks, scenes in the outline, prose-only bible quotes | Built (0.108), not run on Windows |
 | Scenes from in-text breaks on Planning's timeline | Proposed (0.108 keeps a scene's date on its break) |
-| Viewpoint scene-break marks, a scene's own viewpoint, named scenes | Built (0.109), not run on Windows |
+| Viewpoint scene-break marks, a scene's own viewpoint, named scenes | Built (0.109); Writing's display fixed and its Aa option added (0.111). Print and Writing not run on Windows |
 | Symbols from NorthRay Glyph in choosers, text, interface and print | Built (0.109), not run on Windows |
 | Ambience sounds while writing | Not confirmed built |
 | Name generator from the world's sounds (rule-based) | Not confirmed built |
@@ -118,8 +118,11 @@ This document consolidates what's planned, as of suite 0.186.0 (29 November 2026
 |---|---|
 | Symbol designer: pen, shapes, holes, points, undo; sets saved as TrueType fonts; SVG and font export | Built (0.1.0), not run on Windows |
 | Sync: the shared symbols folder, read by Writing Studio and Capture | Built (0.1.0, Studio 0.109, Capture 0.23), not run on Windows |
-| Full alphabets and metrics; kerning; OpenType features | Planned (the director: "symbols first, fonts later") |
-| Importing SVG and pictures to trace; colour symbols | Planned |
+| Glyph 0.2 (the director's points 1–9 and 16, 29 Nov): SVG import; tracing a scan, kept faded as a guide; mirror and radial symmetry; join, cut out and overlap; Line tool and Outline a line; templates (scene-break mark, symbol in text, character icon, chapter ornament); real-size previews (in text, as a break, icons, print size, ebook light and dark); print warnings (thin lines, gaps that fill in, tiny dots, outlines that aren't shapes); names, descriptions and tags with search; the description as the ebook's spoken name; PNG and whole-set export | In progress (Clipper2 vendored, data model drafted) |
+| Glyph 0.3 (points 10–14): where a symbol is used and books keeping their copy (the director chose "books keep a copy, ask on change"); Edit in Glyph from Writing Studio's chooser; Symbols from Glyph in Writing and `:name:` short codes; warnings for missing sets; sets per world plus a shared library | Planned, after 0.2 |
+| Made-up alphabets (point 15): a whole script mapped to keys, built into a font for a world | Planned, after 0.3 (the director: "symbols first, fonts later") |
+| Full alphabets and metrics; kerning; OpenType features | Planned, with made-up alphabets |
+| Colour symbols | Later (the director, 29 Nov: one colour for now) |
 | Capture: symbols in any text (a fallback for its custom font collection), a symbol picker | Proposed |
 | Browser and Files: symbols in their text | Proposed (cjui's setExtraFonts makes it a few lines each) |
 

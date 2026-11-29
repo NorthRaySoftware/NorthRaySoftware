@@ -582,21 +582,23 @@ void StudioApp::askSceneDates() {
 
 // ------------------------------------------------- viewpoint scene breaks (0.109)
 
-// For the editor: whether the book's design uses viewpoint marks, the chapter's viewpoint and each character's mark
-// ({t: text} or {blob}), with their names for the break's tooltip.
+// For the editor (0.111): whether the book's design prints viewpoint marks, the book's own mark (what a break keeps when its
+// viewpoint has none that prints), the chapter's viewpoint and each possible viewpoint's mark ({t} or {blob}) with their
+// name for the break's tooltip, and `drawn` when their symbol is one of the app's drawn icons (screen-only).
 nlohmann::json StudioApp::breakMarksJson(const ManuscriptNode& n) {
-    const studio::typeset::Design d = studio::typeset::designFromJson(lib_->setting("typeset:" + n.bookId));
-    nlohmann::json j = {{"on", d.povBreaks}, {"chapter", studio::icons::viewpointOf(*lib_, n)}, {"marks", nlohmann::json::object()}};
-    const studio::Book* bk = lib_->book(n.bookId);
-    if (!bk) return j;
-    for (const Entry* e : bk->worldId.empty() ? lib_->entriesOf({}, bk->id) : lib_->entriesOf(bk->worldId)) {
-        if (e->kind != "character" && e->kind != "creature") continue;
-        nlohmann::json m = {{"name", e->name}};
-        if (const auto bm = studio::typeset::breakMarkOf(*e)) {
-            if (!bm->blob.empty()) m["blob"] = bm->blob;
-            else m["t"] = bm->text;
+    const studio::typeset::EditorMarks em = studio::typeset::editorBreakMarks(*lib_, n);
+    nlohmann::json book = nlohmann::json::object();
+    if (em.book.blob.size() == 64) book["blob"] = em.book.blob;
+    else book["t"] = em.book.text.empty() ? std::string("* * *") : em.book.text;
+    nlohmann::json j = {{"on", em.print}, {"book", book}, {"chapter", em.chapter}, {"marks", nlohmann::json::object()}};
+    for (const auto& [id, who] : em.people) {
+        nlohmann::json m = {{"name", who.name}};
+        if (who.mark) {
+            if (!who.mark->blob.empty()) m["blob"] = who.mark->blob;
+            else m["t"] = who.mark->text;
         }
-        j["marks"][e->id] = m;
+        if (who.drawn) m["drawn"] = true;
+        j["marks"][id] = m;
     }
     return j;
 }

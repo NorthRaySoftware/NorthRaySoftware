@@ -415,6 +415,16 @@ with small arrows at the edges instead of scroll bars. Every long pop-up list in
   editor on Windows: the right-click menu, and the editor's keys reaching the app.
 
 
+## 0.111.0: viewpoint marks on Writing's scene breaks (suite 0.188.0, 29 Nov 2026)
+
+The director reported (Windows) that breaks in Writing kept `* * *` with Each viewpoint's own mark on, while the scene names under them showed.
+
+- **Cause:** the editor had a mark only for viewpoints with a typed symbol, a symbol picture or their own break mark (`breakMarkOf`). A character whose symbol is one of cjui's drawn icons (`icon:` symbols, screen-only by design, as in `headers::printableSymbol`) or who has none got the placeholder, with nothing saying why. Print fell back to the book's own mark; Writing showed `* * *` whatever the book's mark was. The editor only heard of a design change when the Writing bar was next drawn.
+- **`typeset::editorBreakMarks(lib, node)`** (studiocore, tested by `testEditorMarks111`): `EditorMarks{print, book (the design's sceneBreak / sceneBreakBlob), chapter (icons::viewpointOf), people}`. People are the book's characters and creatures plus any entry the chapter, its scene pages or its breaks name as a viewpoint, each with `breakMarkOf` and `drawn` (an `icon:` symbol with no mark).
+- **App:** `breakMarksJson` builds the head's `breakMarks` from it (`on`, `book: {t | blob}`, `chapter`, `marks: {id: {name, t | blob, drawn}}`). `designChanged()` calls `sendHead()` so Writing follows Typesetting at once.
+- **Editor:** `showPovMarks(bm)`: `viewSettings.povMarks` true or false, else (default `"auto"`) `bm.on`. When shown, `BreakView.render` uses the viewpoint's mark, else the book's own, and its tooltip names whose eyes and, without a mark, why and where to choose one (`drawn` or none). Hidden: `*  *  *` as before. Aa has "Show viewpoint marks on scene breaks" (ticked as it shows now; ticking or clearing sets true or false; "Follow Typesetting again" sets `"auto"`). `setHead` re-syncs the Aa panel. The panel now has `max-height: calc(100vh - 56px)` and scrolls with the wheel, no scroll bar (it was about 1,010 px tall).
+- **Tested:** core 2,821; editor 35; Chromium harness (`markcheck.cjs`): off, on via Typesetting while open, Aa off, Aa on while print is off, Follow again, the fallbacks and tooltips, the saved setting. Not run on Windows.
+
 ## 0.110.0: pasted quotes, bible import without the header, plan scenes in the text (suite 0.187.0, 29 Nov 2026)
 
 These fix the director's outstanding requests of 29 Nov.

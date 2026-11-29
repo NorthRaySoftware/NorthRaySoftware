@@ -256,19 +256,30 @@ class BreakView {
   }
   render() {
     const a = this.node.attrs, line = a.day == null ? null : chapterHead && chapterHead.sceneLines && chapterHead.sceneLines[sceneKey(a)];
-    // The viewpoint's mark (0.109), when the book's design uses them: the break's own viewpoint, else the chapter's.
+    // The viewpoint's mark (0.109; 0.111): shown when Aa says so, or by default when the book's design prints them. The
+    // break's own viewpoint, else the chapter's; one with no mark that prints keeps the book's own mark, as in print.
     const bm = chapterHead && chapterHead.breakMarks;
+    const show = !!bm && showPovMarks(bm);
     const who = bm ? (a.pov || bm.chapter || "") : "";
     const m = bm && bm.marks && who ? bm.marks[who] : null;
+    const own = m && ((typeof m.blob === "string" && m.blob) || m.t) ? m : null;
+    const mark = show ? own || (bm.book && ((typeof bm.book.blob === "string" && bm.book.blob) || bm.book.t) ? bm.book : null) : null;
     this.mark.replaceChildren();
-    if (bm && bm.on && m && typeof m.blob === "string" && /^[0-9a-f]{64}$/.test(m.blob)) {
+    if (mark && typeof mark.blob === "string" && /^[0-9a-f]{64}$/.test(mark.blob)) {
       const img = document.createElement("img");
-      img.src = objectUrl(m.blob);
+      img.src = objectUrl(mark.blob);
       img.alt = "";
       img.className = "smarkpic";
       this.mark.append(img);
-    } else this.mark.textContent = bm && bm.on && m && m.t ? m.t : "*  *  *";
-    this.dom.title = m && m.name ? (a.pov ? "Seen through " + m.name + "'s eyes (set on this break)" : "Seen through " + m.name + "'s eyes (the chapter's)") : "";
+    } else this.mark.textContent = mark && mark.t ? mark.t : "*  *  *";
+    let tip = "";
+    if (show && m && m.name) {
+      tip = "Seen through " + m.name + "'s eyes" + (a.pov ? " (set on this break)" : " (the chapter's)");
+      if (!own)
+        tip += m.drawn ? ". Their symbol is one of the app's drawn icons, which don't print, so the break keeps the book's mark: choose a mark on their page (⋯ › Scene break mark)."
+                       : ". They have no symbol or mark, so the break keeps the book's mark: choose one on their page (⋯ › Scene break mark).";
+    }
+    this.dom.title = tip;
     this.name.textContent = a.name || "";
     this.name.hidden = !a.name;
     this.date.replaceChildren();
@@ -298,6 +309,11 @@ class BreakView {
   ignoreMutation() { return true; }
 }
 function renderBreaks() { for (const b of breakViews) b.render(); }
+// Aa's "Show viewpoint marks on scene breaks" (0.111): on, off, or (the default) following the book's Typesetting.
+function showPovMarks(bm) {
+  if (viewSettings.povMarks === true || viewSettings.povMarks === false) return viewSettings.povMarks;
+  return !!(bm && bm.on);
+}
 // Every break keeps an id of its own: one pasted or copied in a second time gets a new one (its date goes with it).
 const breakIds = new Plugin({
   appendTransaction(trs, _old, state) {
@@ -717,7 +733,7 @@ const rules = inputRules({
 
 // -------------------------------------------------------------- writing view
 
-const VIEW_DEFAULTS = { v: 3, zoom: 1, font: "serif", size: 1, width: "normal", focus: false, typewriter: false, spellcheck: true, hints: "quiet", hintCats: {}, names: true, paper: "usual", spacing: "normal", heads: true, povName: true, dates: true };
+const VIEW_DEFAULTS = { v: 3, zoom: 1, font: "serif", size: 1, width: "normal", focus: false, typewriter: false, spellcheck: true, hints: "quiet", hintCats: {}, names: true, paper: "usual", spacing: "normal", heads: true, povName: true, dates: true, povMarks: "auto" };
 const hintMode = () => (viewSettings.hints === true ? "full" : viewSettings.hints === false ? "off" : ["off", "quiet", "full"].includes(viewSettings.hints) ? viewSettings.hints : "quiet");
 let viewSettings = { ...VIEW_DEFAULTS };
 const FONTS = {
@@ -741,6 +757,7 @@ function applyView() {
   root.classList.toggle("noheads", v.heads === false);   // the chapter's header picture and date (0.92)
   root.classList.toggle("nopovname", v.povName === false);   // the viewpoint's icon alone, without the name (0.102)
   root.classList.toggle("nodates", v.dates === false);       // the chapter's date line, apart from the rest (0.105)
+  renderBreaks();   // viewpoint marks on or off (0.111)
   if (view) {
     // The Studio's own checker once its dictionary is loaded (it knows the bible's names); the browser's until then.
     view.dom.setAttribute("spellcheck", v.spellcheck && !spell.ready() ? "true" : "false");
@@ -1028,7 +1045,7 @@ function setHead(h) {
   meta.replaceChildren();
   dateLine.hidden = true;
   dateLine.replaceChildren();
-  if (!chapterHead) { renderBreaks(); return; }
+  if (!chapterHead) { renderBreaks(); syncViewMenu(); return; }
   const hd = chapterHead.header;
   const pick = (v, list, d) => (list.includes(v) ? v : d);
   if (hd && typeof hd.blob === "string" && /^[0-9a-f]{64}$/.test(hd.blob)) {
@@ -1106,6 +1123,7 @@ function setHead(h) {
   }
   if (chips.length) { meta.append(...chips); meta.hidden = false; }
   renderBreaks();   // the scenes' own dates under their breaks (0.108)
+  syncViewMenu();   // Aa's viewpoint marks follow this book's Typesetting (0.111)
   requestAnimationFrame(() => placeCaret());   // the text moved down or up
   img.onload = () => placeCaret();
 }
@@ -1138,6 +1156,8 @@ function buildViewMenu() {
   menu.querySelectorAll("input[type=checkbox]").forEach((el) => {
     el.addEventListener("change", () => changeView({ [el.name]: el.checked }));
   });
+  const follow = document.getElementById("vm-povfollow");
+  if (follow) follow.addEventListener("click", (e) => { e.preventDefault(); changeView({ povMarks: "auto" }); });
   for (const [id, dir] of [["vm-zoomout", -1], ["vm-zoomin", 1], ["vm-zoomreset", 0]]) {
     const b = document.getElementById(id);
     if (b) b.addEventListener("click", () => zoomPage(dir));
@@ -1171,6 +1191,14 @@ function syncViewMenu() {
     el.setAttribute("aria-pressed", String(v) === el.dataset.value ? "true" : "false");
   });
   menu.querySelectorAll("input[type=checkbox]").forEach((el) => { el.checked = !!viewSettings[el.name]; });
+  // Viewpoint marks (0.111): ticked as they show now; "Follow Typesetting" when set here rather than following the book.
+  const pm = menu.querySelector("input[name=povMarks]");
+  if (pm) pm.checked = showPovMarks(chapterHead && chapterHead.breakMarks);
+  const follow = document.getElementById("vm-povfollow"), pmNote = document.getElementById("vm-povnote");
+  const auto = viewSettings.povMarks !== true && viewSettings.povMarks !== false;
+  if (follow) follow.hidden = auto;
+  if (pmNote) pmNote.textContent = auto ? "Following this book's Typesetting (Scene breaks › Each viewpoint's own mark). Ticking or clearing it here is for writing only; print doesn't change."
+                                        : "Set here for writing only; print follows Typesetting.";
   document.getElementById("viewbtn").setAttribute("aria-pressed", viewSettings.focus || viewSettings.typewriter ? "true" : "false");
 }
 

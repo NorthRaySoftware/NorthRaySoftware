@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.188.0",
+      "date": "2026-11-29",
+      "notes": [
+        "Brings Writing Studio 0.111.0: viewpoint marks on scene breaks in Writing (shown at once, with the book's own mark for viewpoints that have none), and an Aa option to show them while drafting."
+      ]
+    },
+    {
       "version": "0.187.0",
       "date": "2026-11-29",
       "notes": [

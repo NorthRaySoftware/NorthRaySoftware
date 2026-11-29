@@ -1329,6 +1329,43 @@ std::optional<BreakMark> breakMarkOf(const Entry& e) {
     return std::nullopt;
 }
 
+EditorMarks editorBreakMarks(const Library& lib, const ManuscriptNode& n) {
+    EditorMarks m;
+    const Design d = designFromJson(lib.setting("typeset:" + n.bookId));
+    m.print = d.povBreaks;
+    m.book.text = d.sceneBreak;
+    m.book.blob = d.sceneBreakBlob;
+    m.chapter = icons::viewpointOf(lib, n);
+    auto add = [&](const Entry& e) {
+        if (e.deleted || m.people.count(e.id)) return;
+        EditorMarks::Who w;
+        w.name = e.name;
+        w.mark = breakMarkOf(e);
+        w.drawn = !w.mark && e.symbol.rfind("icon:", 0) == 0;
+        m.people[e.id] = std::move(w);
+    };
+    auto addId = [&](const std::string& id) { if (const Entry* e = id.empty() ? nullptr : lib.entry(id)) add(*e); };
+    if (const studio::Book* bk = lib.book(n.bookId))
+        for (const Entry* e : bk->worldId.empty() ? lib.entriesOf({}, bk->id) : lib.entriesOf(bk->worldId))
+            if (e->kind == "character" || e->kind == "creature") add(*e);
+    addId(m.chapter);
+    for (const ManuscriptNode* s : lib.manuscriptOf(n.bookId))
+        if (s->parentId == n.id) addId(s->povId);
+    // The viewpoints its breaks name, whatever kind of entry they are.
+    const json doc = json::parse(lib.nodeContent(n.id), nullptr, false);
+    std::function<void(const json&)> walk = [&](const json& x) {
+        if (!x.is_object()) return;
+        if (x.value("type", "") == "scene_break") {
+            if (x.contains("attrs") && x["attrs"].is_object() && x["attrs"].contains("pov") && x["attrs"]["pov"].is_string())
+                addId(x["attrs"]["pov"].get<std::string>());
+            return;
+        }
+        if (x.contains("content") && x["content"].is_array()) for (const json& c : x["content"]) walk(c);
+    };
+    walk(doc);
+    return m;
+}
+
 // A viewpoint's icon (phase 4c, 0.103), drawn into `into` centred at (cx, cy): x from the text's left, y relative
 // to the line's baseline. Its picture (round), its symbol picture, its symbol or its initials, as the design says;
 // a disc of its colour ("full"), or in its colour or the ink with no disc. False when its symbol is in no font:

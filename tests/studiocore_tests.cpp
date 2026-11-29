@@ -6570,6 +6570,52 @@ static void testSceneDates108() {
 
 // 0.109: viewpoint scene-break marks: a character's symbol or own mark at breaks before their scenes, the break's own
 // viewpoint, off unless the design asks; printed in the book, ebook and Word.
+// Writing's viewpoint marks (0.111): the marks the editor is sent, the book's own mark to fall back on, drawn icons named.
+static void testEditorMarks111() {
+    using namespace studio::typeset;
+    const std::string dir = tempLibrary("editormarks111");
+    auto lib = openOk(dir);
+    if (!lib) return;
+    const Id world = lib->createWorld("Isles");
+    const Id book = lib->createBook("Marks", world);
+    const Id ana = lib->createEntry(world, {}, "character", "Ana");
+    const Id cal = lib->createEntry(world, {}, "character", "Cal");
+    const Id dee = lib->createEntry(world, {}, "creature", "Dee");
+    const Id crew = lib->createEntry(world, {}, "group", "The crew");
+    const Id ship = lib->createEntry(world, {}, "thing", "The ship");
+    {
+        Entry e = *lib->entry(ana); e.symbol = "\xE2\x9C\xA6"; CHECK(lib->updateEntry(e));
+        Entry c = *lib->entry(cal); c.symbol = "icon:sword"; CHECK(lib->updateEntry(c));   // a drawn icon: screen only
+        Entry g = *lib->entry(crew); g.breakMark = "+ + +"; CHECK(lib->updateEntry(g));
+    }
+    const Id c1 = lib->createNode(book, {}, NodeKind::Chapter, "One");
+    { ManuscriptNode n = *lib->node(c1); n.povId = ana; CHECK(lib->updateNode(n)); }
+    auto para = [](const std::string& t) { return nlohmann::json{{"type", "paragraph"}, {"content", {{{"type", "text"}, {"text", t}}}}}; };
+    nlohmann::json content = nlohmann::json::array({para("One."), {{"type", "scene_break"}}, para("Two."),
+                                                    {{"type", "scene_break"}, {"attrs", {{"pov", cal}}}}, para("Three."),
+                                                    {{"type", "scene_break"}, {"attrs", {{"pov", crew}}}}, para("Four.")});
+    lib->saveNodeContent(c1, nlohmann::json{{"type", "doc"}, {"content", content}}.dump());
+    EditorMarks m = editorBreakMarks(*lib, *lib->node(c1));
+    CHECK(!m.print && m.book.text == Design().sceneBreak && m.book.blob.empty());   // the classic design: no marks, the book's stars
+    CHECK(m.chapter == ana);
+    CHECK(m.people.count(ana) && m.people[ana].mark && m.people[ana].mark->text == "\xE2\x9C\xA6" && !m.people[ana].drawn);
+    CHECK(m.people.count(cal) && !m.people[cal].mark && m.people[cal].drawn);
+    CHECK(m.people.count(dee) && !m.people[dee].mark && !m.people[dee].drawn);
+    // A group a break names is included though it's no character; a thing nobody names isn't.
+    CHECK(m.people.count(crew) && m.people[crew].mark && m.people[crew].mark->text == "+ + +");
+    CHECK(!m.people.count(ship));
+    // The design turned on, with its own mark: what the editor follows at once.
+    Design d = preset("classic").design;
+    d.povBreaks = true;
+    d.sceneBreak = "\xE2\x9D\xA6";
+    lib->setSetting("typeset:" + book, designToJson(d));
+    m = editorBreakMarks(*lib, *lib->node(c1));
+    CHECK(m.print && m.book.text == "\xE2\x9D\xA6");
+    // A preset saved by name keeps its own setting (off) rather than an old custom one.
+    lib->setSetting("typeset:" + book, R"({"preset":"classic"})");
+    CHECK(!editorBreakMarks(*lib, *lib->node(c1)).print);
+}
+
 static void testPovBreaks109() {
     using namespace studio::typeset;
     const std::string dir = tempLibrary("povbreaks109");
@@ -6885,6 +6931,7 @@ static void testPlanScenes110() {
 
 int main() {
     testPlanScenes110();
+    testEditorMarks111();
     testHeaderlessBible110();
     testStraightQuotes110();
     testPovBreaks109();

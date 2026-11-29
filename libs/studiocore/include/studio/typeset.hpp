@@ -79,6 +79,20 @@ struct BreakMark {
 // A character's mark: their own break mark, else their symbol (a typed one, or their symbol picture); nullopt: none.
 std::optional<BreakMark> breakMarkOf(const Entry& e);
 
+// What Writing shows on a chapter's scene breaks (0.111). `print`: the book's design gives breaks their viewpoint's mark;
+// `book`: the book's own mark (its text, or its picture), which a break keeps when its viewpoint has no mark that prints;
+// `chapter`: the chapter's viewpoint; `people`: everyone a break could be seen through (the book's characters and
+// creatures, and any viewpoint the chapter or its breaks name), with their mark. `drawn`: their symbol is one of the app's
+// drawn icons, which are screen-only, so their breaks keep the book's mark.
+struct EditorMarks {
+    bool print = false;
+    BreakMark book;
+    std::string chapter;
+    struct Who { std::string name; std::optional<BreakMark> mark; bool drawn = false; };
+    std::map<std::string, Who> people;
+};
+EditorMarks editorBreakMarks(const Library& lib, const ManuscriptNode& n);
+
 struct Preset {
     const char* id;
     const char* label;

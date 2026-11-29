@@ -119,6 +119,7 @@ void StudioApp::designChanged() {
         j = {{"preset", ts_.presetId}, {"trim", ts_.design.trim}};
     }
     lib_->setSetting("typeset:" + ts_.book, j.dump());
+    sendHead();   // Writing's breaks follow the design at once (viewpoint marks, the book's mark: 0.111)
     // Wait for a pause in the changes (dragging a slider), then set the pages again.
     SetTimer(hwnd(), kTypesetTimer, 250, nullptr);
     invalidate();

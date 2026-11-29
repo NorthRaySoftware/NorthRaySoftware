@@ -1,6 +1,6 @@
 # NorthRay Development Handover
 
-**Written:** 26 November 2026. Last updated 29 November 2026 at suite **0.187.0** (Writing Studio 0.110.0, Browser 0.9.6, Files 0.9.5, Capture 0.23.0, Glyph 0.1.0).
+**Written:** 26 November 2026. Last updated 29 November 2026 at suite **0.188.0** (Writing Studio 0.111.0, Browser 0.9.6, Files 0.9.5, Capture 0.23.0, Glyph 0.1.0).
 
 **Purpose:** everything needed to resume NorthRay development in a fresh conversation, with no access to earlier chats.
 
@@ -21,8 +21,8 @@ They are written in C++20 on Win32 and Direct2D, with a shared toolkit (cjui) an
 
 | App | Version | Status | Health |
 |---|---|---|---|
-| NorthRay Launcher | 0.187.0 | Preview, released | Stable. Tray and notifications not checked on real Windows |
-| NorthRay Writing Studio | 0.110.0 | Preview, released | Very active. Core tests 2,807 pass and editor tests 35 pass and editor tests 31 pass. Editor features need checking on Windows |
+| NorthRay Launcher | 0.188.0 | Preview, released | Stable. Tray and notifications not checked on real Windows |
+| NorthRay Writing Studio | 0.111.0 | Preview, released | Very active. Core tests 2,821 pass and editor tests 35 pass. Editor features need checking on Windows |
 | NorthRay Browser | 0.9.6 | Preview, released | Stable. Engine-dependent features need checking on Windows. 315 tests pass |
 | NorthRay Files | 0.9.5 | Preview, released | Stable. 373 tests pass |
 | NorthRay Capture | 0.23.0 | In development | Feature-rich. **Recording and streaming are unverified on real hardware or platforms.** 45,641 tests pass |
@@ -100,6 +100,8 @@ Decisions I made within his picks:
 5. Capture shows a symbol only in a text set in its set's font, as DirectWrite won't fall back to private fonts there. Copy in Glyph is how symbols get pasted.
 
 None of 0.186 has run on Windows. Wine crashes on start in this environment.
+
+**Suite 0.188.0 (29 Nov): Writing Studio 0.111.0, viewpoint marks in Writing.** The director reported breaks in Writing kept `* * *` with Each viewpoint's own mark on. Cause: a viewpoint with a drawn (`icon:`) symbol or none had no mark and Writing showed the placeholder rather than the book's own mark, without saying why; and the editor heard of design changes only when the Writing bar redrew. Now Writing shows the viewpoint's mark or the book's, with a tooltip saying whose eyes and why; it follows the design at once; and Aa › Show viewpoint marks on scene breaks shows them for writing alone (following Typesetting by default). The Aa panel scrolls on short windows. Tested in core and the Chromium harness; **not run on Windows**. Glyph 0.2 (the director's 16 points on making symbols, points 1–9 and 16) is in progress, set aside in a git stash ("glyph 0.2 wip") during this release: Clipper2 2.0.1 vendored, the new data model and `glyph/tools.hpp`.
 
 **Suite 0.187.0 (29 Nov): Writing Studio 0.110.0, the director's outstanding requests.** He confirmed scene dates work on Windows (a typed date line after a break was converted and printed).
 - **Pasted text keeps straight quotes (fixed).** A paste of words only (no paragraph around them) skipped the tidying. Also new: Paste as plain text (Ctrl+Shift+V and the right-click menu), and Review › Quotes with Fix all.
