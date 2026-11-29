@@ -32,6 +32,15 @@ for (const f of fs.readdirSync(path.join(root, 'demo'))) {
   }
 }
 
+// Release notes: each file must parse, with versions and notes (a stray comma here once broke the website build).
+for (const f of fs.readdirSync(path.join(root, 'releases')).filter((f) => f.endsWith('.json'))) {
+  const r = read(`releases/${f}`);
+  if (!r) continue;
+  if (!Array.isArray(r.releases)) { problems.push(`releases/${f}: needs a releases array`); continue; }
+  for (const e of r.releases)
+    if (!e.version || !e.date || !Array.isArray(e.notes)) problems.push(`releases/${f}: ${e.version ?? '?'} needs version, date and notes`);
+}
+
 if (problems.length) {
   console.error(problems.map((p) => '  ' + p).join('\n'));
   console.error(`\n${problems.length} problem(s) found.`);
