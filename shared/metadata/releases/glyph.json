@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.3.1",
+      "date": "2026-11-29",
+      "notes": [
+        "Fixed: NorthRay Glyph started without ever showing its window, so it ran unseen in the background. It now opens as it should. A copy left running unseen from before is shown when you open Glyph again."
+      ]
+    },
+    {
       "version": "0.3.0",
       "date": "2026-11-29",
       "notes": [

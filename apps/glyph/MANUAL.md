@@ -2,7 +2,7 @@
 
 NorthRay Glyph is a symbol designer for Windows, and the first step towards a full font editor. You draw symbols, ornaments, scene-break marks and character symbols. Each set of symbols becomes a font, and the other NorthRay apps pick it up as you draw.
 
-**Status:** in development (0.3). Built and cross-compiled; **not yet run on Windows**. Its core (outlines, joining and cutting, tracing, SVG import, the print check, the font it writes, the shared folder) is tested on Linux, where FreeType reads the fonts back.
+**Status:** in development (0.3.1). 0.3.1 fixes Glyph starting without showing its window. Built and cross-compiled; **not yet run on Windows**. Its core (outlines, joining and cutting, tracing, SVG import, the print check, the font it writes, the shared folder) is tested on Linux, where FreeType reads the fonts back.
 
 ## The window
 

@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.191.0",
+      "date": "2026-11-29",
+      "notes": [
+        "Brings NorthRay Glyph 0.3.1: Glyph's window now opens (it had been starting unseen in the background)."
+      ]
+    },
+    {
       "version": "0.190.0",
       "date": "2026-11-29",
       "notes": [

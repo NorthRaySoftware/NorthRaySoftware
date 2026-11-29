@@ -118,6 +118,10 @@ bool GlyphWindow::create(HINSTANCE inst, int show, const std::wstring& args) {
     loadSets();
     loadUsage(true);
     SetTimer(hwnd(), kUsageTimer, 3000, nullptr);   // Writing Studio's usage list, read again when it changes
+    // Shown (0.3.1): cjui's createWindow leaves that to the app, as every other NorthRay app does. Glyph 0.1 to 0.3 never
+    // did, so it ran with no window.
+    ShowWindow(hwnd(), show);
+    UpdateWindow(hwnd());
     if (!args.empty()) openFromCommand(args);
     return true;
 }

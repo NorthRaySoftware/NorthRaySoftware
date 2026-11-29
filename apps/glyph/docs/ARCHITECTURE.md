@@ -232,3 +232,7 @@ The director's points 10–14. He chose (29 Nov):
 ### Not verified
 
 Everything on Windows: launching from Writing Studio, `WM_COPYDATA`, `SetForegroundWindow` back to Studio, the two apps' timing round the shared files on a real PC, and the chooser's submenus. Tested on Linux: the file formats, the copies, keeping, missing sets, the typesetter and ebook using a kept copy, and the editor's short codes in Chromium.
+
+## 0.3.1: the window shown (suite 0.191.0, 29 Nov 2026)
+
+The director: Glyph "starts as a background process but not the app itself". Cause: cjui's `createWindow` doesn't show the window (each app calls `ShowWindow(hwnd(), show)` after creating it; Writing Studio, Capture, Files, Browser and the Launcher do), and `GlyphWindow::create` never did, from 0.1 on. Now it calls `ShowWindow` and `UpdateWindow` at the end of `create`. A second launch that finds an unseen copy (from 0.3.0 or before) shows it rather than exiting silently. Not caught before because nothing of Glyph has run on Windows (Wine crashes on start here); the other apps' start-up was the pattern to check against.

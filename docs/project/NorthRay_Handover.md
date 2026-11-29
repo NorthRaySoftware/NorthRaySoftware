@@ -1,6 +1,6 @@
 # NorthRay Development Handover
 
-**Written:** 26 November 2026. Last updated 29 November 2026 at suite **0.190.0** (Writing Studio 0.113.0, Browser 0.9.6, Files 0.9.5, Capture 0.23.0, Glyph 0.3.0).
+**Written:** 26 November 2026. Last updated 29 November 2026 at suite **0.191.0** (Writing Studio 0.113.0, Browser 0.9.6, Files 0.9.5, Capture 0.23.0, Glyph 0.3.1).
 
 **Purpose:** everything needed to resume NorthRay development in a fresh conversation, with no access to earlier chats.
 
@@ -21,12 +21,12 @@ They are written in C++20 on Win32 and Direct2D, with a shared toolkit (cjui) an
 
 | App | Version | Status | Health |
 |---|---|---|---|
-| NorthRay Launcher | 0.190.0 | Preview, released | Stable. Tray and notifications not checked on real Windows |
+| NorthRay Launcher | 0.191.0 | Preview, released | Stable. Tray and notifications not checked on real Windows |
 | NorthRay Writing Studio | 0.113.0 | Preview, released | Very active. Core tests 2,866 pass and editor tests 39 pass. Editor features need checking on Windows |
 | NorthRay Browser | 0.9.6 | Preview, released | Stable. Engine-dependent features need checking on Windows. 315 tests pass |
 | NorthRay Files | 0.9.5 | Preview, released | Stable. 373 tests pass |
 | NorthRay Capture | 0.23.0 | In development | Feature-rich. **Recording and streaming are unverified on real hardware or platforms.** 45,641 tests pass |
-| NorthRay Glyph | 0.3.0 | **In development**, released 29 Nov 2026 | A symbol designer whose sets are fonts the other apps pick up by themselves; 0.2 adds SVG import, tracing, symmetry, combining, lines, templates, previews and the print check; 0.3 works with Writing Studio (where used, books keeping their copy, Edit and Done, world sets). Core tests 139 pass. **Not yet run on Windows** |
+| NorthRay Glyph | 0.3.1 | **In development**, released 29 Nov 2026 | A symbol designer whose sets are fonts the other apps pick up by themselves; 0.2 adds SVG import, tracing, symmetry, combining, lines, templates, previews and the print check; 0.3 works with Writing Studio (where used, books keeping their copy, Edit and Done, world sets). Core tests 139 pass. **Not yet run on Windows** |
 | SkillSwap | none | **Abandoned** (26 Nov 2026) | Dormant rules and metadata only; delete when agreed |
 | Community launcher and radio app | none | Removed in 0.131 | History only |
 
@@ -100,6 +100,10 @@ Decisions I made within his picks:
 5. Capture shows a symbol only in a text set in its set's font, as DirectWrite won't fall back to private fonts there. Copy in Glyph is how symbols get pasted.
 
 None of 0.186 has run on Windows. Wine crashes on start in this environment.
+
+**Suite 0.191.0 (29 Nov): Glyph 0.3.1.** The director found Glyph ran as a background process with no window: `GlyphWindow::create` never called `ShowWindow` (cjui's `createWindow` leaves that to the app). Fixed, and a second launch shows an unseen earlier copy. First real Windows report on Glyph; nothing else of it is confirmed yet.
+
+**In progress: NorthRay Conlang** (the director's 20 points, 29 Nov). He chose: stars first (0.1: sounds, syllable rules, spellings, pronunciation guides, word generator, inflection tables, sound changes, sync with Writing Studio); languages stay in the Writing Studio library and Conlang opens the same library; audio from openly licensed recordings (CC BY-SA allowed for audio only, credited), replaceable by the writer's own. Fetching recordings needs `upload.wikimedia.org` and `commons.wikimedia.org` allowed for the session.
 
 **Suite 0.190.0 (29 Nov): Glyph 0.3.0 and Writing Studio 0.113.0, working together** (the director's points 10–14). He chose: ask once when a symbol books use changes, published books ticked to keep the old version; short codes both as a list and as a whole `:name:`; a set's world chosen in Glyph.
 - **Books' own copies:** each book keeps a copy of every Glyph set it uses, in the library's file store. A copy follows Glyph unless it's kept; a missing set is said once and the book still prints. Typesetting › Symbols from NorthRay Glyph switches keeping.

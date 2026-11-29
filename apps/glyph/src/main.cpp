@@ -14,7 +14,9 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmdLine, int show) {
     // One copy at a time: two would both write the shared symbols folder.
     HANDLE once = CreateMutexW(nullptr, TRUE, L"NorthRay.Glyph.Running");
     if (once && GetLastError() == ERROR_ALREADY_EXISTS) {
-        if (HWND other = FindWindowW(L"NorthRayGlyph", nullptr)) {
+        HWND other = FindWindowW(L"NorthRayGlyph", nullptr);
+        if (other && !IsWindowVisible(other)) ShowWindow(other, SW_SHOWNORMAL);   // a copy from before 0.3.1, running unseen
+        if (other) {
             if (IsIconic(other)) ShowWindow(other, SW_RESTORE);
             SetForegroundWindow(other);
             // What it was asked to open (Writing Studio's Edit in NorthRay Glyph), handed to the copy already running.
