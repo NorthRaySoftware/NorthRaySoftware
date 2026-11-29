@@ -12,6 +12,7 @@
 #include "cjui/icons.hpp"
 #include "studio/goals.hpp"
 #include "studio/plants.hpp"
+#include "studio/findreplace.hpp"
 #include "studio/chapter_dates.hpp"
 #include "glyph/glyph.hpp"
 #include "studio/glyphlink.hpp"
@@ -1055,7 +1056,7 @@ private:
     struct DiffWord { float x, y, w; std::wstring text; int kind; };
     struct ReviewState {
         Id book;
-        int section = 0;           // 0 changes, 1 snapshots, 2 names, 3 goals, 4 comments, 5 quotes, 6 revision (0.116), 7 set-ups (0.117)
+        int section = 0;           // 0 changes, 1 snapshots, 2 names, 3 goals, 4 comments, 5 quotes, 6 revision (0.116), 7 set-ups (0.117), 8 find and replace, 9 charts (0.118)
         Id node;                   // the chapter compared
         std::string against;       // "v:<version id>" or "s:<snapshot id>"
         std::vector<studio::review::DiffPart> diff;
@@ -1073,6 +1074,23 @@ private:
         bool allComments = false;  // comments: resolved ones too
         bool dateError = false;    // goals (0.116): the deadline typed couldn't be read as a date
         Id revItem;                // revision (0.116): the checklist item selected in the details card
+        // Find and replace (0.118, section 8): what, how, where; the matches found (worked out again when any of those or the
+        // library change); chapters left out; and the last replace, for one Undo.
+        std::string frFind, frWith;
+        bool frCase = false, frWhole = true, frSeries = false;
+        std::vector<studio::findreplace::Hit> frHits;
+        std::string frKey;
+        std::set<Id> frOff;
+        std::map<Id, std::string> frUndo;
+        std::wstring frUndoWhat;
+        // Charts (0.118, section 9), worked out again when the library changes.
+        struct PovRow { std::wstring name; int parts = 0; std::int64_t words = 0; Color colour; };
+        std::vector<PovRow> chPov;
+        std::vector<int> chHist;
+        double chAvg = 0;
+        int chSentences = 0, chLongest = 0;
+        std::vector<std::pair<std::wstring, int>> chNames;
+        std::string chKey;
         float scroll = 0, content = 0, sideScroll = 0, sideContent = 0;
     } rv_;
     // Planning

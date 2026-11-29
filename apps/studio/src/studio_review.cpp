@@ -239,6 +239,9 @@ void StudioApp::reviewFocus() {
 void StudioApp::showReviewSection(int s) {
     commitFields();
     rv_.section = s;
+    if (s == 8 || s == 9) {   // (0.118) the open chapter's latest text
+        if (editor_.ready()) editor_.send(R"({"type":"flush"})");
+    }
     if (s == 5) {   // checked afresh each time it's opened, with the open chapter as it is now
         rv_.quotesDone = false;
         if (editor_.ready()) editor_.send(R"({"type":"flush"})");
@@ -302,8 +305,10 @@ void StudioApp::drawReviewSidebar(const Rect& r) {
                           {L"Comments", L"Notes left on the text"},
                           {L"Quotes", L"Straight quotes, -- and ... left in"},
                           {L"Revision", L"Your checklist, chapter by chapter"},
-                          {L"Set-ups", L"What's planted, and where it pays off"}};
-    for (int i : {0, 1, 2, 5, 6, 7, 4, 3}) {
+                          {L"Set-ups", L"What's planted, and where it pays off"},
+                          {L"Find and replace", L"In this book, or the whole series"},
+                          {L"Charts", L"Viewpoints, sentences, names"}};
+    for (int i : {0, 1, 2, 5, 8, 6, 7, 9, 4, 3}) {
         const std::string id = "side:rv:s" + std::to_string(i);
         const Rect rr{x, y, wd, 48};
         addHit(id, rr, [this, i] { showReviewSection(i); });
@@ -779,6 +784,247 @@ void StudioApp::drawReviewPage(const Rect& r) {
                 gfx_.line(m.x, y - 6.5f, m.right(), y - 6.5f, pal_.rule.withAlpha(0.5f));
             }
         }
+    } else if (rv_.section == 8) {
+        // ---- Find and replace (0.118): in this book, or every book of its series.
+        namespace fr = studio::findreplace;
+        y += reviewHeader(m, L"Find words in every chapter and scene, see each place, then replace them where you choose. Each chapter changed keeps "
+                             L"its text before as a version, and Undo the replace puts all of them back at once.");
+        std::vector<Id> books = {b->id};
+        std::wstring seriesName;
+        const auto series = lib_->seriesOfBook(b->id);
+        if (!series.empty()) {
+            seriesName = w(series[0]->name);
+            if (rv_.frSeries) {
+                books.clear();
+                for (const studio::Book* x : lib_->booksInSeries(series[0]->id)) books.push_back(x->id);
+            }
+        } else {
+            rv_.frSeries = false;
+        }
+        // What and how.
+        float bx = m.x;
+        auto pill = [&](const std::string& id, const std::wstring& label, std::function<void()> act, bool primary = false) {
+            const float bw = std::min(cw - (bx - m.x), gfx_.measureWidth(label, Font::Body) + 34);
+            button(id, {bx, y, bw, 34}, label, std::move(act), primary);
+            bx += bw + 10;
+        };
+        pill("rv:fr:find", rv_.frFind.empty() ? L"Find…" : L"Find: " + w(rv_.frFind), [this] {
+            std::wstring v = w(rv_.frFind);
+            if (cjui::askText(hwnd(), L"Find", L"The words to find.", v, L"Find")) { rv_.frFind = narrow(v); rv_.frOff.clear(); invalidate(); }
+        }, rv_.frFind.empty());
+        pill("rv:fr:with", rv_.frWith.empty() ? L"Replace with…" : L"Replace with: " + w(rv_.frWith), [this] {
+            std::wstring v = w(rv_.frWith);
+            if (cjui::askText(hwnd(), L"Replace with", L"What the words found become (blank: take them out).", v, L"OK")) { rv_.frWith = narrow(v); invalidate(); }
+        });
+        y += 44;
+        auto tick = [&](const std::string& id, float x, const std::wstring& label, bool on, std::function<void()> act) {
+            const Rect bxr{x, y + 2, 20, 20};
+            const float lw = gfx_.measureWidth(label, Font::Body);
+            addHit(id, {x, y, 28 + lw, 24}, std::move(act));
+            gfx_.fillRounded(bxr, 5, on ? pal_.ribbon : pal_.surface);
+            gfx_.strokeRounded(bxr, 5, on ? pal_.ribbon : pal_.rule, 1);
+            if (on) {
+                gfx_.line(bxr.x + 4.5f, bxr.y + 10.5f, bxr.x + 8.5f, bxr.y + 14.5f, pal_.paper, 2);
+                gfx_.line(bxr.x + 8.5f, bxr.y + 14.5f, bxr.x + 15.5f, bxr.y + 5.5f, pal_.paper, 2);
+            }
+            gfx_.text(label, {x + 28, y + 2, lw + 4, 22}, Font::Body, pal_.ink, {Align::Left, false});
+            if (focused(id)) focusRing(bxr);
+            return 28 + lw + 24;
+        };
+        float tx = m.x;
+        tx += tick("rv:fr:case", tx, L"Match case", rv_.frCase, [this] { rv_.frCase = !rv_.frCase; invalidate(); });
+        tx += tick("rv:fr:whole", tx, L"Whole words only", rv_.frWhole, [this] { rv_.frWhole = !rv_.frWhole; invalidate(); });
+        if (!seriesName.empty())
+            tick("rv:fr:series", tx, L"Every book in " + seriesName, rv_.frSeries, [this] { rv_.frSeries = !rv_.frSeries; rv_.frOff.clear(); invalidate(); });
+        y += 40;
+        // The matches, found again when anything they depend on changes.
+        const fr::Options opt{rv_.frCase, rv_.frWhole};
+        std::string key = rv_.frFind + "\x1f" + std::to_string(opt.matchCase) + std::to_string(opt.wholeWords) + "\x1f" + std::to_string(lib_->changesMade());
+        for (auto& x : books) key += "|" + x;
+        if (key != rv_.frKey) {
+            rv_.frKey = key;
+            rv_.frHits = rv_.frFind.empty() ? std::vector<fr::Hit>{} : fr::find(*lib_, books, rv_.frFind, opt);
+        }
+        if (!rv_.frUndo.empty()) {
+            button("rv:fr:undo", {m.x, y, 200, 32}, L"Undo the replace", [this] {
+                int n = 0;
+                for (auto& [id, before] : rv_.frUndo) n += lib_->restoreNodeText(id, before) ? 1 : 0;
+                if (rv_.frUndo.count(currentNode_)) sendLoad();
+                rv_.frUndo.clear();
+                flash(L"Put back the text of " + std::to_wstring(n) + (n == 1 ? L" chapter." : L" chapters."), 5);
+                invalidate();
+            });
+            gfx_.text(rv_.frUndoWhat, {m.x + 214, y + 7, cw - 214, 20}, Font::Small, pal_.inkMuted, {Align::Left, false, true});
+            y += 46;
+        }
+        if (rv_.frFind.empty()) {
+            y += gfx_.text(L"Choose Find… to start.", {m.x, y, cw, 24}, Font::Body, pal_.inkFaint) + 10;
+        } else if (rv_.frHits.empty()) {
+            y += gfx_.text(L"“" + w(rv_.frFind) + L"” isn't in " + (books.size() > 1 ? L"any of the series' books." : L"this book."), {m.x, y, cw, 24}, Font::Body,
+                           pal_.inkFaint) + 10;
+        } else {
+            int total = 0, chosen = 0, chosenParts = 0;
+            for (auto& h : rv_.frHits) {
+                total += h.count;
+                if (!rv_.frOff.count(h.nodeId)) chosen += h.count, ++chosenParts;
+            }
+            gfx_.text(std::to_wstring(total) + (total == 1 ? L" match in " : L" matches in ") + std::to_wstring(rv_.frHits.size()) +
+                          (rv_.frHits.size() == 1 ? L" chapter or scene" : L" chapters and scenes"),
+                      {m.x, y + 6, cw - 330, 22}, Font::BodyStrong, pal_.ink, {Align::Left, false, true});
+            const std::wstring go = L"Replace " + std::to_wstring(chosen) + (chosen == 1 ? L" match" : L" matches");
+            if (chosen > 0)
+                button("rv:fr:go", {m.right() - 320, y, 320, 34}, go + L" with “" + w(rv_.frWith.substr(0, 20)) + L"”", [this, chosen, chosenParts] {
+                    const std::wstring ask = L"Replace " + std::to_wstring(chosen) + (chosen == 1 ? L" match" : L" matches") + L" of “" + w(rv_.frFind) + L"” with “" +
+                                             w(rv_.frWith) + L"” in " + std::to_wstring(chosenParts) + (chosenParts == 1 ? L" chapter or scene?" : L" chapters and scenes?") +
+                                             L"\n\nUndo the replace (here) puts them all back; each chapter's text before is also kept in its versions.";
+                    if (cjui::messageBox(hwnd(), ask.c_str(), L"Find and replace", MB_OKCANCEL | MB_ICONQUESTION) != IDOK) return;
+                    std::vector<Id> nodes;
+                    for (auto& h : rv_.frHits) if (!rv_.frOff.count(h.nodeId)) nodes.push_back(h.nodeId);
+                    std::map<Id, std::string> before;
+                    const int n = studio::findreplace::replace(*lib_, nodes, rv_.frFind, rv_.frWith, {rv_.frCase, rv_.frWhole}, &before);
+                    if (before.count(currentNode_)) sendLoad();   // the open chapter shows it
+                    rv_.frUndo = std::move(before);
+                    rv_.frUndoWhat = L"Replaced " + std::to_wstring(n) + L" “" + w(rv_.frFind) + L"” with “" + w(rv_.frWith) + L"”.";
+                    rv_.frOff.clear();
+                    rv_.namesDone = false;
+                    flash(rv_.frUndoWhat, 6);
+                    invalidate();
+                }, true);
+            y += 50;
+            Id lastBook;
+            for (const auto& h : rv_.frHits) {
+                if (books.size() > 1 && h.bookId != lastBook) {   // the book's name over its chapters
+                    lastBook = h.bookId;
+                    if (const studio::Book* hb = lib_->book(h.bookId)) {
+                        y += 6;
+                        gfx_.text(w(hb->title), {m.x, y, cw, 22}, Font::Heading, pal_.ink, {Align::Left, false, true, true});
+                        y += 30;
+                    }
+                }
+                const ManuscriptNode* n = lib_->node(h.nodeId);
+                if (!n) continue;
+                const bool on = !rv_.frOff.count(h.nodeId);
+                tick("rv:fr:t:" + h.nodeId, m.x, nodeLabel(*n), on, [this, id = h.nodeId] {
+                    if (!rv_.frOff.erase(id)) rv_.frOff.insert(id);
+                    invalidate();
+                });
+                gfx_.text(std::to_wstring(h.count) + (h.count == 1 ? L" match" : L" matches"), {m.right() - 180, y + 2, 100, 20}, Font::Small, pal_.inkMuted,
+                          {Align::Right, false});
+                linkButton("rv:fr:show:" + h.nodeId, m.right() - 70, y, L"Show it", [this, bid = h.bookId, nid = h.nodeId] {
+                    showInWriting(bid, nid, {rv_.frFind});
+                });
+                y += 28;
+                y += gfx_.text(w(h.snippet), {m.x + 28, y, cw - 28, 60}, Font::Small, on ? pal_.ink : pal_.inkFaint) + 12;
+            }
+        }
+    } else if (rv_.section == 9) {
+        // ---- Charts (0.118): viewpoints, sentence length, names; worked out again when the library changes.
+        namespace ch = studio::charts;
+        y += reviewHeader(m, L"How the book is put together, worked out from its text: whose eyes it's seen through, how long its sentences run, and "
+                             L"which names come up most.");
+        const std::string key = b->id + "|" + std::to_string(lib_->changesMade());
+        if (key != rv_.chKey) {
+            rv_.chKey = key;
+            rv_.chPov.clear();
+            rv_.chNames.clear();
+            std::vector<int> lengths;
+            std::map<Id, ReviewState::PovRow> pov;
+            std::string all;
+            for (const ManuscriptNode* n : lib_->manuscriptOf(b->id)) {
+                if (!n || n->deleted || n->kind == NodeKind::Part) continue;
+                const std::string text = studio::doc::plainText(lib_->nodeContent(n->id));
+                const auto ls = ch::sentenceLengths(text);
+                lengths.insert(lengths.end(), ls.begin(), ls.end());
+                auto& row = pov[n->povId];
+                ++row.parts;
+                row.words += n->wordCount;
+                all += text + "\n\n";
+            }
+            for (auto& [id, row] : pov) {
+                if (const Entry* e = id.empty() ? nullptr : lib_->entry(id)) row.name = w(e->name), row.colour = povColour(id);
+                else row.name = L"No viewpoint set", row.colour = pal_.inkFaint;
+                if (row.parts) rv_.chPov.push_back(row);
+            }
+            std::sort(rv_.chPov.begin(), rv_.chPov.end(), [](auto& a, auto& b2) { return a.words > b2.words; });
+            rv_.chHist = ch::histogram(lengths, 5, 8);
+            rv_.chSentences = (int)lengths.size();
+            rv_.chLongest = lengths.empty() ? 0 : *std::max_element(lengths.begin(), lengths.end());
+            double sum = 0;
+            for (int l : lengths) sum += l;
+            rv_.chAvg = lengths.empty() ? 0 : sum / lengths.size();
+            // Names: every bible entry of the book's world (other names counted with it), most named first.
+            for (const Entry* e : lib_->entriesOf(b->worldId, b->worldId.empty() ? b->id : Id{})) {
+                if (e->deleted) continue;
+                int c = ch::countWholeWord(all, e->name);
+                for (auto& a : e->aliases) c += ch::countWholeWord(all, a);
+                if (c > 0) rv_.chNames.push_back({w(e->name), c});
+            }
+            std::sort(rv_.chNames.begin(), rv_.chNames.end(), [](auto& a, auto& b2) { return a.second > b2.second; });
+            if (rv_.chNames.size() > 15) rv_.chNames.resize(15);
+        }
+        auto bars = [&](const std::vector<std::pair<std::wstring, double>>& rows, const std::vector<std::wstring>& notes, const std::vector<Color>& colours) {
+            double top = 1;
+            for (auto& r2 : rows) top = std::max(top, r2.second);
+            const float labelW = std::min(220.0f, cw * 0.3f), barW = cw - labelW - 170;
+            for (std::size_t i = 0; i < rows.size(); ++i) {
+                gfx_.text(rows[i].first, {m.x, y + 2, labelW - 10, 20}, Font::Body, pal_.ink, {Align::Left, false, true, true});
+                const float bw = std::max(3.0f, barW * (float)(rows[i].second / top));
+                gfx_.fillRounded({m.x + labelW, y + 4, bw, 16}, 3, i < colours.size() ? colours[i] : pal_.ribbon);
+                gfx_.text(notes[i], {m.x + labelW + bw + 8, y + 2, cw - labelW - bw - 8, 20}, Font::Small, pal_.inkMuted, {Align::Left, false, true});
+                y += 26;
+            }
+        };
+        auto heading = [&](const wchar_t* t) {
+            y += 12;
+            gfx_.text(t, {m.x, y, cw, 18}, Font::Label, pal_.inkFaint, {Align::Left, false});
+            y += 26;
+        };
+        heading(L"WHOSE EYES");
+        if (rv_.chPov.empty()) y += gfx_.text(L"No chapters yet.", {m.x, y, cw, 22}, Font::Small, pal_.inkFaint) + 6;
+        else {
+            std::vector<std::pair<std::wstring, double>> rows;
+            std::vector<std::wstring> notes;
+            std::vector<Color> cols;
+            for (auto& r2 : rv_.chPov) {
+                rows.push_back({r2.name, (double)r2.words});
+                notes.push_back(num(r2.words) + L" words · " + std::to_wstring(r2.parts) + (r2.parts == 1 ? L" chapter or scene" : L" chapters and scenes"));
+                cols.push_back(r2.colour);
+            }
+            bars(rows, notes, cols);
+        }
+        heading(L"SENTENCE LENGTH");
+        if (!rv_.chSentences) y += gfx_.text(L"No sentences yet.", {m.x, y, cw, 22}, Font::Small, pal_.inkFaint) + 6;
+        else {
+            wchar_t avg[32];
+            swprintf(avg, 32, L"%.1f", rv_.chAvg);
+            gfx_.text(std::wstring(avg) + L" words on average, across " + num(rv_.chSentences) + L" sentences; the longest has " + std::to_wstring(rv_.chLongest) + L".",
+                      {m.x, y, cw, 22}, Font::Small, pal_.inkMuted, {Align::Left, false, true});
+            y += 30;
+            const float chh = 120, colw = cw / 8;
+            int top = 1;
+            for (int v : rv_.chHist) top = std::max(top, v);
+            for (int i = 0; i < 8; ++i) {
+                const float hh = chh * rv_.chHist[(size_t)i] / top, x0 = m.x + i * colw;
+                if (hh > 0) gfx_.fillRounded({x0 + 6, y + chh - hh, colw - 12, hh}, 3, i >= 6 ? pal_.live.withAlpha(0.7f) : pal_.ribbon);
+                gfx_.text(std::to_wstring(rv_.chHist[(size_t)i]), {x0, y + chh - hh - 18, colw, 16}, Font::Small, pal_.inkFaint, {Align::Center, false});
+                gfx_.text(i == 7 ? L"36+" : std::to_wstring(i * 5 + 1) + L"–" + std::to_wstring(i * 5 + 5), {x0, y + chh + 6, colw, 16}, Font::Small,
+                          pal_.inkMuted, {Align::Center, false});
+            }
+            gfx_.line(m.x, y + chh + 0.5f, m.right(), y + chh + 0.5f, pal_.rule);
+            y += chh + 30;
+            gfx_.text(L"Words in a sentence. Long ones (over 30 words) are shaded.", {m.x, y, cw, 18}, Font::Small, pal_.inkFaint, {Align::Left, false});
+            y += 24;
+        }
+        heading(L"NAMES MOST USED");
+        if (rv_.chNames.empty()) y += gfx_.text(L"No bible names in the text yet.", {m.x, y, cw, 22}, Font::Small, pal_.inkFaint) + 6;
+        else {
+            std::vector<std::pair<std::wstring, double>> rows;
+            std::vector<std::wstring> notes;
+            for (auto& [n, c] : rv_.chNames) rows.push_back({n, (double)c}), notes.push_back(num(c));
+            bars(rows, notes, {});
+            gfx_.text(L"Each bible entry's name and other names, as whole words in this book.", {m.x, y, cw, 18}, Font::Small, pal_.inkFaint, {Align::Left, false});
+            y += 24;
+        }
     } else if (rv_.section == 7) {
         // ---- Set-ups and pay-offs (0.117).
         namespace pl = studio::plants;
@@ -1091,6 +1337,14 @@ void StudioApp::drawReviewPanel(const Rect& r) {
         panelHeading(c, y, L"QUOTES", true);
         y += gfx_.text(L"Pasting and typing already make quotes curly. Paste as plain text (Ctrl+Shift+V, or the text's right-click menu) "
                        L"leaves the source's bold and italics behind.", {c.x, y, c.w, 300}, Font::Small, pal_.inkMuted) + 14;
+    } else if (rv_.section == 8) {
+        panelHeading(c, y, L"FIND AND REPLACE", true);
+        y += gfx_.text(L"Untick a chapter to leave it as it is. Words are found within text that has the same look: a word half in italics isn't "
+                       L"found. Names are safer changed from Names, which also updates the bible.", {c.x, y, c.w, 300}, Font::Small, pal_.inkMuted) + 14;
+    } else if (rv_.section == 9) {
+        panelHeading(c, y, L"CHARTS", true);
+        y += gfx_.text(L"Worked out again whenever the book changes. A viewpoint is set on each chapter or scene in Planning or from its scene break.",
+                       {c.x, y, c.w, 300}, Font::Small, pal_.inkMuted) + 14;
     } else if (rv_.section == 7) {
         panelHeading(c, y, L"SET-UPS AND PAY-OFFS", true);
         y += gfx_.text(L"A set-up is something planted early (an object, a skill, a promise) and its pay-off is where it matters. Each is a comment "

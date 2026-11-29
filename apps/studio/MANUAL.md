@@ -94,7 +94,7 @@ Status labels used in this manual:
 - Display only, never part of the text.
 
 ### Comments and review
-- Comments pinned to words. Review: Changes (word-level comparison with versions and snapshots), Snapshots, Names (likely misspellings, names missing from the bible), Quotes (straight quotes and apostrophes, "--" and "..." left in the text, with Fix these per chapter and Fix all, and Undo; code left alone), Comments, Goals, Set-ups (0.117: set-ups and pay-offs made from Writing's right-click menu as labelled comments; each set-up with its pay-offs, never paid off first, paid off early flagged, pay-offs whose set-up was removed last), Revision (0.116: your own checklist, suggested to start, ticked per chapter with progress per chapter and for the book; the list is reworded, added to or removed from in the details card, per book).
+- Comments pinned to words. Review: Changes (word-level comparison with versions and snapshots), Snapshots, Names (likely misspellings, names missing from the bible), Quotes (straight quotes and apostrophes, "--" and "..." left in the text, with Fix these per chapter and Fix all, and Undo; code left alone), Comments, Goals, Set-ups (0.117: set-ups and pay-offs made from Writing's right-click menu as labelled comments; each set-up with its pay-offs, never paid off first, paid off early flagged, pay-offs whose set-up was removed last), Find and replace (0.118: words found in this book or every book of its series, Match case and Whole words, listed per chapter with a line around each and a tick box per chapter, replaced in the ticked chapters with one Undo; each changed chapter keeps its text before as a version; a word split by formatting isn't found), Charts (0.118: words and chapters per viewpoint, a sentence-length chart with the average and longest, and the 15 bible names used most, counting other names), Revision (0.116: your own checklist, suggested to start, ticked per chapter with progress per chapter and for the book; the list is reworded, added to or removed from in the details card, per book).
 - Review copies for beta readers: a single HTML file. Readers' comments come back as `.nrcomments` files.
 
 ### World bible (Worldbuilding)
@@ -210,12 +210,6 @@ From 26 Nov 2026 (the combined request; phase 1 shipped in 0.94, the Markdown ex
 From 15 and 18 Nov 2026:
 - Ambience sounds while writing.
 - A name generator from the world's sounds.
-- A goal with a deadline.
-- A writing heatmap.
-- Set-ups and pay-offs.
-- A revision checklist.
-- Compare two characters.
-- Charts: scenes per viewpoint, sentence length, name frequency.
 - Standard manuscript format export.
 - Query letter and synopsis templates.
 - USB export and import for a laptop.

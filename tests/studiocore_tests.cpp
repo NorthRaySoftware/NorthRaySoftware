@@ -27,6 +27,7 @@
 #include "studio/goals.hpp"
 #include "studio/plants.hpp"
 #include "studio/compare.hpp"
+#include "studio/findreplace.hpp"
 #include "studio/phono.hpp"
 #include "importutil.hpp"
 #include "sqlite3.h"
@@ -7491,7 +7492,47 @@ static void testCompare117() {
     CHECK(cm::details("Gender:\n", "Gender:\n").empty() && cm::details("Gender:\n", "Gender:\n", false).size() == 1);
 }
 
+// 0.118: find and replace across books; charts.
+static void testFindReplace118() {
+    namespace fr = studio::findreplace;
+    namespace ch = studio::charts;
+    fr::Options o;   // any case, whole words
+    CHECK(fr::findIn("The drawer, the Drawers and drawer.", "drawer", o) == (std::vector<std::size_t>{4, 28}));
+    o.wholeWords = false;
+    CHECK(fr::findIn("The drawer, the Drawers and drawer.", "drawer", o).size() == 3);
+    o.matchCase = true;
+    CHECK(fr::findIn("The drawer, the Drawers and drawer.", "drawer", o).size() == 2);
+    fr::Options w;
+    int n = 0;
+    CHECK(fr::replaceIn("Mara met mara at Maraton.", "mara", "Ada", w, n) == "Ada met Ada at Maraton." && n == 2);
+    n = 0;
+    CHECK(fr::replaceIn("caf\xC3\xA9s and caf\xC3\xA9", "caf\xC3\xA9", "tea", w, n) == "caf\xC3\xA9s and tea" && n == 1);   // é is a letter
+    n = 0;
+    CHECK(fr::replaceIn("a--b--c", "--", "\xE2\x80\x94", w, n) == "a\xE2\x80\x94" "b\xE2\x80\x94" "c" && n == 2);   // punctuation needs no word edges
+    // Across a library: two books, one with two chapters.
+    auto libp = openOk(tempLibrary("fr118"));
+    Library& lib = *libp;
+    const Id wd = lib.createWorld("World");
+    const Id b1 = lib.createBook("One", wd), b2 = lib.createBook("Two", wd);
+    const Id c1 = lib.createNode(b1, {}, NodeKind::Chapter, "First"), c2 = lib.createNode(b1, {}, NodeKind::Chapter, "Second");
+    const Id c3 = lib.createNode(b2, {}, NodeKind::Chapter, "Third");
+    auto doc = [](const std::string& t) { return R"({"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":")" + t + R"("}]}]})"; };
+    CHECK(lib.saveNodeContent(c1, doc("Mara opened the drawer. Mara smiled.")) && lib.saveNodeContent(c2, doc("Nothing here.")) && lib.saveNodeContent(c3, doc("mara again")));
+    const auto hits = fr::find(lib, {b1, b2}, "mara", fr::Options{});
+    CHECK(hits.size() == 2 && hits[0].nodeId == c1 && hits[0].count == 2 && hits[1].nodeId == c3 && hits[0].snippet.substr(hits[0].at, hits[0].len) == "Mara");
+    std::map<Id, std::string> before;
+    CHECK(fr::replace(lib, {c1, c3}, "mara", "Ada", fr::Options{}, &before) == 3 && before.size() == 2);
+    CHECK(lib.nodeContent(c1).find("Ada opened") != std::string::npos && lib.nodeContent(c3).find("Ada again") != std::string::npos);
+    CHECK(lib.restoreNodeText(c1, before[c1]) && lib.nodeContent(c1).find("Mara opened") != std::string::npos);   // undone
+    // Sentences.
+    const auto s = ch::sentenceLengths("Mr. Grey opened the door. \xE2\x80\x9CWho?\xE2\x80\x9D she asked. It was late\xE2\x80\xA6 Very late!\n\nA new paragraph without a stop\n\nEnd.");
+    CHECK(s == (std::vector<int>{5, 1, 2, 3, 2, 6, 1}));
+    CHECK(ch::histogram({1, 5, 6, 12, 40, 99}, 5, 8) == (std::vector<int>{2, 1, 1, 0, 0, 0, 0, 2}));
+    CHECK(ch::countWholeWord("Ada, Adam and Ada's", "Ada") == 2);
+}
+
 int main() {
+    testFindReplace118();
     testCompare117();
     testPlants117();
     testGoals116();

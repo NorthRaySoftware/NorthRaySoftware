@@ -1,6 +1,14 @@
 {
   "releases": [
     {
+      "version": "0.118.0",
+      "date": "2026-11-29",
+      "notes": [
+        "Find and replace across a book or its whole series (Review › Find and replace): every match listed by chapter with a line of text around it, Match case and Whole words, untick any chapter to leave it alone, and Undo the replace to put them all back. Each chapter changed also keeps its text before as a version.",
+        "Charts (Review › Charts): words and chapters per viewpoint, how long the sentences run (with the average and the longest), and the bible names used most in the book."
+      ]
+    },
+    {
       "version": "0.117.0",
       "date": "2026-11-29",
       "notes": [

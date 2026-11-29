@@ -415,6 +415,14 @@ with small arrows at the edges instead of scroll bars. Every long pop-up list in
   editor on Windows: the right-click menu, and the editor's keys reaching the app.
 
 
+## 0.118.0: find and replace across a series, charts (suite 0.205.0, 29 Nov 2026)
+
+- **`studio/findreplace.hpp`** (studiocore): `findreplace::Options{matchCase, wholeWords}`, `findIn` / `replaceIn` over one ProseMirror JSON document (text nodes only, so marks and comments stay; a word split across two differently formatted runs is not matched), `find(lib, books, what, o)` giving a `Hit{bookId, nodeId, count, snippet, at, len}` per chapter or scene, and `replace(lib, nodes, what, with, o, before*)`, which saves through `restoreNodeText` (so the text before is kept as a version) and fills `before` for one Undo. `charts::sentenceLengths(plain)` (abbreviations, closing quotes, ellipses, blank-line paragraph ends), `histogram(lengths, 5, 8)` and `countWholeWord` (case-sensitive). Test `testFindReplace118`.
+- **Review section 8, Find and replace** (`studio_review.cpp`): `ReviewState::frFind/frWith/frCase/frWhole/frSeries`; the hits are found again when `frKey` (text, options, books, `changesMade()`) changes; `frOff` holds the unticked chapters; `frUndo` maps node to its JSON before, restored by Undo the replace. The series scope uses `seriesOfBook` / `booksInSeries`. The open chapter is reloaded with `sendLoad()` when it changed, and the editor is flushed when the section opens.
+- **Review section 9, Charts:** cached by `chKey` (book and `changesMade()`): `chPov` rows by each node's `povId` with `povColour`, `chHist` (buckets 1–5 … 36+), `chAvg`, `chSentences`, `chLongest`, and `chNames` (top 15 bible entries of the book's world, name plus aliases, whole-word and case-sensitive).
+- **Sidebar order:** Changes, Snapshots, Names, Quotes, Find and replace, Revision, Set-ups, Charts, Comments, Goals.
+- **Testing:** studiocore unit tests and ctest pass; the Windows build compiles. The two pages haven't been seen on Windows yet (Wine is unavailable here).
+
 ## 0.117.0: set-ups and pay-offs, two characters side by side (suite 0.204.0, 29 Nov 2026)
 
 The second of the five releases (see 0.116.0).

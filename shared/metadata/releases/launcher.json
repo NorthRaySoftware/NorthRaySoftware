@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.205.0",
+      "date": "2026-11-29",
+      "notes": [
+        "Brings NorthRay Writing Studio 0.118.0: series-wide find and replace, and charts."
+      ]
+    },
+    {
       "version": "0.204.0",
       "date": "2026-11-29",
       "notes": [
