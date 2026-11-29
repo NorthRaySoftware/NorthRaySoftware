@@ -21,8 +21,8 @@ They are written in C++20 on Win32 and Direct2D, with a shared toolkit (cjui) an
 
 | App | Version | Status | Health |
 |---|---|---|---|
-| NorthRay Launcher | 0.202.0 | Preview, released | Stable. Tray and notifications not checked on real Windows |
-| NorthRay Writing Studio | 0.115.0 | Preview, released | Very active. Core tests 2,956 pass and editor tests 39 pass. Editor features need checking on Windows |
+| NorthRay Launcher | 0.203.0 | Preview, released | Stable. Tray and notifications not checked on real Windows |
+| NorthRay Writing Studio | 0.116.0 | Preview, released | Very active. Core tests 2,956 pass and editor tests 39 pass. Editor features need checking on Windows |
 | NorthRay Browser | 0.9.6 | Preview, released | Stable. Engine-dependent features need checking on Windows. 315 tests pass |
 | NorthRay Files | 0.9.5 | Preview, released | Stable. 373 tests pass |
 | NorthRay Capture | 0.28.1 | In development | Feature-rich. **Recording and streaming are unverified on real hardware or platforms.** 0.24 speeds up the Writing card and has 40 scene layouts; 0.25.1 scrolls its cast row on the graphics card (the director said 0.24 was still slow); 0.25 adds free music for streams (30 tracks, CC0 and CC BY 4.0, downloaded inside Capture). capturecore tests pass |
@@ -198,6 +198,7 @@ See `Environment_and_Setup.md`.
 
 ## 9. Recommended next steps
 
+000000000. **Writing Studio's 18 Nov features (chosen 29 Nov), in five releases:** (1) deadline, heatmap, revision checklist: **0.116.0, suite 0.203.0, released**; (2) set-ups and pay-offs, compare two characters; (3) series-wide find and replace, charts; (4) manuscript format, query letter and synopsis; (5) Word round trip. Not chosen: ambience sounds, split view, scratchpad, USB export. User guide (Claude Doc) updated per release.
 00000000. **Suite 0.202.0 (Capture 0.28.1, 29 Nov):** the free music moved to the repository's `music` branch (read via raw.githubusercontent.com), off the Pages site. New music: `tools/make-music.py`, then `tools/publish-music.sh <clone> --push`; the website publish no longer carries music. ARCHITECTURE §80.
 0000000. **Suite 0.201.0 (Capture 0.28.0, 29 Nov):** chat and camera on the streamer's own screen while live (click-through, excluded from capture), media keys for the music, 181 free tracks. ARCHITECTURE §79. Ask the director to check on Windows: that the overlays don't appear in the stream or a recording of the whole display, Arrange and Done, the camera picture, and the media keys (with and without another player open). Music hosting: done in 0.28.1 (the `music` branch, tools/publish-music.sh).
 000000. **Suite 0.200.0 (Capture 0.27.0, 29 Nov):** a gallery for new scenes, 80 layouts (each with what's playing, checked for overlaps), music by genre (ticks, a genre as its own source; free music updates its source in place). ARCHITECTURE §78. Ask the director to look at the gallery on Windows (pictures, filters, preview, double-click) and the Genres menu on the free music after choosing it again.
