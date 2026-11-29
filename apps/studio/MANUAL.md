@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Application | NorthRay Writing Studio (`WritingStudio.exe`) |
-| Version at the time of writing | 0.113.0 (last checked against it on 29 November 2026). The latest entry in `shared/metadata/releases/writing-studio.json`; the installer carries the suite version, 0.190.0 |
+| Version at the time of writing | 0.114.0 (last checked against it on 29 November 2026). The latest entry in `shared/metadata/releases/writing-studio.json`; the installer carries the suite version, 0.192.0 |
 | Status | **Preview**, released. The suite's most developed app |
 | Source | `apps/studio/` (the Windows app), `apps/studio/editor/` (the ProseMirror editor, bundled to `apps/studio/web/editor.js`), `libs/studiocore/` (the portable core) |
 | Architecture notes | `docs/studio/ARCHITECTURE.md`: decisions, then a section per release, newest near the top |
@@ -78,7 +78,7 @@ Status labels used in this manual:
 
 **Checks while writing**
 - Spell checker (nspell with SCOWL en-GB and en-US) with per-world dictionaries.
-- Constructed-language words are known to the checker.
+- Constructed-language words are known to the checker, including words added in NorthRay Conlang while the book is open (they arrive within a couple of seconds).
 - Thesaurus (WordNet 3.1).
 - Style hints with fixes (Off, Quiet, Full), plus your own rules (`.nrstyle.json`).
 
@@ -117,7 +117,7 @@ Status labels used in this manual:
 
 **Words and time**
 - Glossary with pronunciation.
-- Constructed languages, imported and exported (CSV, SFM, lists, `.nrlang`).
+- Constructed languages, imported and exported (CSV, SFM, lists, `.nrlang`). They live in the library, which NorthRay Conlang opens too: a language's panel has **Open in NorthRay Conlang** for its sounds, pronunciation guides, word generator, grammar tables and sound changes. Each app sees the other's changes as they're made.
 - A calendar maker: months, month 0, weeks, leap rules, eras (counting up or down), moons with anchors, pauses and eclipses, seasons, holidays, times of day. It feeds dates in the bible, ages per book and Planning's timeline.
 
 **Checks**

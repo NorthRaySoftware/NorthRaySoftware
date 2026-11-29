@@ -462,6 +462,7 @@ void StudioApp::sendView() {
                 langs.push_back({{"name", l.name}, {"words", words}, {"prefixes", sd.prefixes}, {"suffixes", sd.suffixes}});
             }
         msg["style"]["languages"] = langs;
+        if (const Book* b = lib_->book(writingBook_)) sentConlangs_ = lib_->setting(conlangKey(b->worldId, b->worldId.empty() ? b->id : Id{}));
     }
     msg["fonts"] = editorFonts(writingBook_);   // the world's typefaces, for words set in them (0.41)
     // The book's own typeface by name, for the typeface box (0.42).

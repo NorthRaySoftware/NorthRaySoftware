@@ -324,7 +324,7 @@ void Library::rollback() {
 
 // ---------------------------------------------------------------- opening
 
-std::unique_ptr<Library> Library::open(const std::string& folder, OpenResult& r) {
+std::unique_ptr<Library> Library::open(const std::string& folder, OpenResult& r, bool backup) {
     r = {};
     std::error_code ec;
     const fs::path dir = u8(folder);
@@ -405,7 +405,7 @@ std::unique_ptr<Library> Library::open(const std::string& folder, OpenResult& r)
         r.notes.push_back("Some pictures couldn't be added to the artwork library: " + lib->error_);
 
     r.created = !existed;
-    if (existed) {
+    if (existed && backup) {
         std::string berr;
         if (lib->backup(berr)) r.notes.push_back("Made a backup copy of the library.");
         else r.notes.push_back("Couldn't make a backup copy: " + berr);

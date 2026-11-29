@@ -1,6 +1,6 @@
 # NorthRay Development Handover
 
-**Written:** 26 November 2026. Last updated 29 November 2026 at suite **0.191.0** (Writing Studio 0.113.0, Browser 0.9.6, Files 0.9.5, Capture 0.23.0, Glyph 0.3.1).
+**Written:** 26 November 2026. Last updated 29 November 2026 at suite **0.192.0** (Writing Studio 0.114.0, Browser 0.9.6, Files 0.9.5, Capture 0.23.0, Glyph 0.3.1, Conlang 0.1.0).
 
 **Purpose:** everything needed to resume NorthRay development in a fresh conversation, with no access to earlier chats.
 
@@ -21,12 +21,13 @@ They are written in C++20 on Win32 and Direct2D, with a shared toolkit (cjui) an
 
 | App | Version | Status | Health |
 |---|---|---|---|
-| NorthRay Launcher | 0.191.0 | Preview, released | Stable. Tray and notifications not checked on real Windows |
-| NorthRay Writing Studio | 0.113.0 | Preview, released | Very active. Core tests 2,866 pass and editor tests 39 pass. Editor features need checking on Windows |
+| NorthRay Launcher | 0.192.0 | Preview, released | Stable. Tray and notifications not checked on real Windows |
+| NorthRay Writing Studio | 0.114.0 | Preview, released | Very active. Core tests 2,907 pass and editor tests 39 pass. Editor features need checking on Windows |
 | NorthRay Browser | 0.9.6 | Preview, released | Stable. Engine-dependent features need checking on Windows. 315 tests pass |
 | NorthRay Files | 0.9.5 | Preview, released | Stable. 373 tests pass |
 | NorthRay Capture | 0.23.0 | In development | Feature-rich. **Recording and streaming are unverified on real hardware or platforms.** 45,641 tests pass |
 | NorthRay Glyph | 0.3.1 | **In development**, released 29 Nov 2026 | A symbol designer whose sets are fonts the other apps pick up by themselves; 0.2 adds SVG import, tracing, symmetry, combining, lines, templates, previews and the print check; 0.3 works with Writing Studio (where used, books keeping their copy, Edit and Done, world sets). Core tests 139 pass. **Not yet run on Windows** |
+| NorthRay Conlang | 0.1.0 | **In development**, released 29 Nov 2026 | Constructed languages kept in the Writing Studio library: sounds on an IPA chart, syllables, spelling systems, pronunciation guides, a generator, inflection tables, sound changes; recordings are the writer's own for now. Logic tested in studiocore (`testConlang01`). **Not yet run on Windows** |
 | SkillSwap | none | **Abandoned** (26 Nov 2026) | Dormant rules and metadata only; delete when agreed |
 | Community launcher and radio app | none | Removed in 0.131 | History only |
 
@@ -36,7 +37,7 @@ They are written in C++20 on Win32 and Direct2D, with a shared toolkit (cjui) an
 |---|---|
 | Project instructions (for Claw) | `docs/project/CLAUDE_PROJECT_INSTRUCTIONS.md` |
 | Suite manual | `docs/project/NorthRay_Suite_Manual.md` |
-| App manuals | `launcher/MANUAL.md`, `apps/studio/MANUAL.md`, `apps/browser/MANUAL.md`, `apps/files/MANUAL.md`, `apps/capture/MANUAL.md` |
+| App manuals | `launcher/MANUAL.md`, `apps/studio/MANUAL.md`, `apps/browser/MANUAL.md`, `apps/files/MANUAL.md`, `apps/capture/MANUAL.md`, `apps/glyph/MANUAL.md`, `apps/conlang/MANUAL.md` |
 | Architecture (suite, Launcher) | `docs/ARCHITECTURE.md` |
 | Architecture (per app) | `docs/studio/ARCHITECTURE.md`, `apps/browser/docs/ARCHITECTURE.md`, `apps/files/docs/ARCHITECTURE.md`, `apps/capture/docs/ARCHITECTURE.md` |
 | Writing Studio library format | `docs/studio/FORMAT.md` (needs a refresh; see the issues list) |
@@ -103,7 +104,9 @@ None of 0.186 has run on Windows. Wine crashes on start in this environment.
 
 **Suite 0.191.0 (29 Nov): Glyph 0.3.1.** The director found Glyph ran as a background process with no window: `GlyphWindow::create` never called `ShowWindow` (cjui's `createWindow` leaves that to the app). Fixed, and a second launch shows an unseen earlier copy. First real Windows report on Glyph; nothing else of it is confirmed yet.
 
-**In progress: NorthRay Conlang** (the director's 20 points, 29 Nov). He chose: stars first (0.1: sounds, syllable rules, spellings, pronunciation guides, word generator, inflection tables, sound changes, sync with Writing Studio); languages stay in the Writing Studio library and Conlang opens the same library; audio from openly licensed recordings (CC BY-SA allowed for audio only, credited), replaceable by the writer's own. Fetching recordings needs `upload.wikimedia.org` and `commons.wikimedia.org` allowed for the session.
+**Suite 0.192.0 (29 Nov): NorthRay Conlang 0.1.0 (new, `apps/conlang`) and Writing Studio 0.114.0.** Conlang 0.1 is the starred points of the director's 20 (below). Its logic is `studio/phono` plus extended `studio/conlang` in studiocore, so Writing Studio keeps every new field. Conlang edits the same library setting (`conlangs:world:<id>` or `conlangs:book:<id>`), reading it fresh before each change. Writing Studio's 2-second tick refreshes the spell checker when that text changes, and a language's panel has Open in NorthRay Conlang (`--library … --open <key> <id>`). No recordings are bundled: Wikimedia is still blocked here, so a sound plays only the writer's own recording (microphone or file, kept as a library blob). See `apps/conlang/docs/ARCHITECTURE.md`. **Nothing run on Windows.**
+
+**The plan for NorthRay Conlang** (the director's 20 points, 29 Nov). He chose: stars first (0.1: sounds, syllable rules, spellings, pronunciation guides, word generator, inflection tables, sound changes, sync with Writing Studio); languages stay in the Writing Studio library and Conlang opens the same library; audio from openly licensed recordings (CC BY-SA allowed for audio only, credited), replaceable by the writer's own. Fetching recordings needs `upload.wikimedia.org` and `commons.wikimedia.org` allowed for the session.
 
 **Suite 0.190.0 (29 Nov): Glyph 0.3.0 and Writing Studio 0.113.0, working together** (the director's points 10–14). He chose: ask once when a symbol books use changes, published books ticked to keep the old version; short codes both as a list and as a whole `:name:`; a set's world chosen in Glyph.
 - **Books' own copies:** each book keeps a copy of every Glyph set it uses, in the library's file store. A copy follows Glyph unless it's kept; a missing set is said once and the book still prints. Typesetting › Symbols from NorthRay Glyph switches keeping.
@@ -174,7 +177,8 @@ See `Environment_and_Setup.md`.
 
 ## 9. Recommended next steps
 
-0. Ask the director to try NorthRay Glyph 0.2 on Windows: drawing, the new tools (Line, Join/Cut out/Overlap, symmetry), importing an SVG, tracing a real scan, the previews and print check, and the symbols turning up in Writing Studio (choosers, marks, the text, print, an ebook) and Capture. Then 0.3 with Writing Studio: Edit in NorthRay Glyph from a chooser and Done back, changing a symbol a published book uses (the question), Typesetting's Keep this version, Insert symbol and `:short-codes:`, and a set's World. Next for Glyph: made-up alphabets (point 15). Also ask him to check 0.185.0 on Windows (scene dates end to end, and Interface size with the new option on and off in each app) and to confirm or change the seven decisions under section 5.
+0. Ask the director to try NorthRay Conlang 0.1 on Windows: opening his Writing Studio library, building a language's sounds, adding and generating words, a table, sound changes from a parent, recording a sound, and Open in NorthRay Conlang from Writing Studio with both apps open. Next: NorthRay Drawing 0.1 (core plus map mode), then Conlang 0.2. Bundle the IPA recordings once Wikimedia is allowed.
+0a. Ask the director to try NorthRay Glyph 0.2 on Windows: drawing, the new tools (Line, Join/Cut out/Overlap, symmetry), importing an SVG, tracing a real scan, the previews and print check, and the symbols turning up in Writing Studio (choosers, marks, the text, print, an ebook) and Capture. Then 0.3 with Writing Studio: Edit in NorthRay Glyph from a chooser and Done back, changing a symbol a published book uses (the question), Typesetting's Keep this version, Insert symbol and `:short-codes:`, and a set's World. Next for Glyph: made-up alphabets (point 15). Also ask him to check 0.185.0 on Windows (scene dates end to end, and Interface size with the new option on and off in each app) and to confirm or change the seven decisions under section 5.
 
 1. Start a fresh conversation in the Claude project, with `CLAUDE_PROJECT_INSTRUCTIONS.md` as the instructions and this archive attached or extracted.
 2. Choose: a Windows verification pass (Capture and the Studio editor), housekeeping, or the next feature round.

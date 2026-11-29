@@ -1466,6 +1466,7 @@ void StudioApp::onTimer(UINT_PTR id) {
     if (id == kTickTimer) {   // the summary for NorthRay Launcher and Capture (every 2 s, written only when it changed)
         writeSummary();
         refreshSymbols();   // NorthRay Glyph saved new symbols (0.109)
+        refreshConlangs();  // NorthRay Conlang changed a language (0.114)
         static int ticks = 0;
         if (++ticks % 15) return;   // the page itself as before, every 30 s
     }

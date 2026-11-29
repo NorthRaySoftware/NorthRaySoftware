@@ -1,0 +1,17 @@
+{
+  "releases": [
+    {
+      "version": "0.1.0",
+      "date": "2026-11-29",
+      "notes": [
+        "NorthRay Conlang is new: a workshop for the languages your stories speak. Its languages are the ones in your Writing Studio library, kept with their worlds and books, and every change reaches Writing Studio as you make it.",
+        "Sounds: choose a language's sounds on an IPA chart, each with a plain description and an English example. Set its syllable shapes such as (C)V(C), classes of sounds of your own, stress, and spelling systems for writing it in the Latin alphabet. Give any sound a recording: record it with your microphone or choose a file.",
+        "Words: a dictionary searched by word or by meaning. Type a pronunciation and the spelling is made from it. Each word has a pronunciation guide (kah-LAH-ree), and a note wherever it breaks the language's rules.",
+        "Generator: words and names that follow the language's sounds and syllables, ready to add to the dictionary.",
+        "Grammar: inflection tables set once as patterns, with every word's forms worked out and irregular forms set by hand.",
+        "History: sound changes from an older language (p > f / V_V), its words carried across with each one's history.",
+        "In development: not yet run on Windows. No recordings of the sounds come with it yet; openly licensed ones are planned."
+      ]
+    },
+  ]
+}

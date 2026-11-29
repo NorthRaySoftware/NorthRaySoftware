@@ -15,14 +15,33 @@
 // Export writes .nrlang or CSV (UTF-8 with a header row, which spreadsheets and most conlang tools read).
 #pragma once
 
+#include <map>
 #include <string>
 #include <vector>
 
 namespace studio::conlang {
 
 struct Word {
-    std::string word, meaning, part, pronunciation, notes;
+    std::string word, meaning, part, pronunciation, notes;   // pronunciation: IPA ("kaˈlari") in NorthRay Conlang
+    // NorthRay Conlang (0.1):
+    std::map<std::string, std::string> forms;   // inflected forms set by hand, by table cell ("<table id>|<row>|<column>")
+    std::string from;                           // made by sound changes from the parent language's word (its spelling)
+    std::vector<std::string> history;           // its pronunciation through those changes, oldest first
     bool operator==(const Word&) const = default;
+};
+
+// NorthRay Conlang (0.1): a sound of the language, and how each spelling system writes it.
+struct Phoneme {
+    std::string ipa;
+    std::vector<std::string> spellings;   // one per spelling system; empty or missing: written as its IPA
+    bool operator==(const Phoneme&) const = default;
+};
+// An inflection table: rows and columns (cases and numbers, persons and tenses), each cell a pattern (see inflect()).
+struct Paradigm {
+    std::string id, name, part;           // part: the part of speech it's for ("noun")
+    std::vector<std::string> rows, cols;
+    std::map<std::string, std::string> cells;   // "<row>|<column>" -> pattern
+    bool operator==(const Paradigm&) const = default;
 };
 
 struct Language {
@@ -30,6 +49,16 @@ struct Language {
     std::string name;        // "Telvani"
     std::string notes;
     std::vector<Word> words;
+    // NorthRay Conlang (0.1), kept by Writing Studio as it is:
+    std::vector<Phoneme> consonants, vowels;
+    std::vector<std::string> systems;            // spelling systems by name; the first is how its words are written
+    std::map<std::string, std::string> classes;  // more sound classes: a capital letter -> its sounds ("N" -> "m n ŋ")
+    std::vector<std::string> shapes;             // the syllables allowed: "CV", "(C)V(N)"
+    std::string stress;                          // "first", "second", "penult", "last" or "" (none marked)
+    std::vector<Paradigm> paradigms;
+    std::string parent;                          // the language it descends from (its id)
+    std::vector<std::string> changes;            // the sound changes from the parent, in order ("p > f / V_V")
+    std::map<std::string, std::string> recordings;   // a sound's own recording: IPA -> "<blob>.<ext>" in the library
     bool operator==(const Language&) const = default;
 };
 

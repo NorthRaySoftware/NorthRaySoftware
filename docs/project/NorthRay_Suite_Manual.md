@@ -61,7 +61,8 @@ Principles, drawn from `docs/DESIGN.md`, `docs/ARCHITECTURE.md`, `README.md` and
 | **NorthRay Browser** | `NorthRayBrowser.exe` | 0.9.2 | Preview, released | A WebView2 browser with reference boards, a colour picker and a video pop-out |
 | **NorthRay Files** | `NorthRayFiles.exe` | 0.9.2 | Preview, released | A file manager with labels, tags, collections and art-file previews |
 | **NorthRay Capture** | `NorthRayCapture.exe` | 0.21.2 | **In development**; released early | Streaming and recording: per-program audio, multistreaming, overlays. Recording and streaming are **not yet verified on real hardware** |
-| **NorthRay Glyph** | `NorthRayGlyph.exe` | 0.3.0 | **In development** (29 Nov 2026) | A symbol designer: symbols and ornaments drawn, traced or imported, checked for print, each set saved as a font the other apps pick up by themselves |
+| **NorthRay Glyph** | `NorthRayGlyph.exe` | 0.3.1 | **In development** (29 Nov 2026) | A symbol designer: symbols and ornaments drawn, traced or imported, checked for print, each set saved as a font the other apps pick up by themselves |
+| **NorthRay Conlang** | `NorthRayConlang.exe` | 0.1.0 | **In development** (29 Nov 2026) | Constructed languages for your stories: sounds, words with pronunciation guides, a generator, grammar tables and sound changes, kept in the Writing Studio library |
 | SkillSwap | none | none | **Abandoned** (26 Nov 2026) | Not coming back. Dormant rules (`libs/cjcore`) and metadata remain |
 | Community launcher and radio app | none | none | **Removed** (suite 0.131, 22 Nov 2026) | Removed at the director's request; only in git history |
 
@@ -144,6 +145,18 @@ Principles, drawn from `docs/DESIGN.md`, `docs/ARCHITECTURE.md`, `README.md` and
   - With Writing Studio (0.3): where each symbol is used, books keeping their own copy (asked once when a used symbol changes), a set for one world or every world, and Edit in NorthRay Glyph from Writing Studio with Done back.
 - **Sync:** every set lives in `%LOCALAPPDATA%\NorthRay\Symbols`. Writing Studio uses the symbols in choosers, the text, the interface, print and ebooks (with their spoken names); Capture uses them as fonts for its text. Both pick them up within two seconds of a save, with no import.
 - **Manual:** `apps/glyph/MANUAL.md`; architecture: `apps/glyph/docs/ARCHITECTURE.md`.
+
+### NorthRay Conlang
+- **Purpose:** build the languages your stories speak.
+- **What it does (0.1):**
+  - Sounds chosen on an IPA chart, each with a plain description and an English example; syllable shapes, classes of sounds, stress, and spelling systems.
+  - A dictionary searched by word or meaning, with a pronunciation guide for every word and a note where a word breaks the language's rules.
+  - A word and name generator that follows the language's sounds and syllables.
+  - Inflection tables set once as patterns, with irregular forms by hand.
+  - Sound changes from an older language, with each word's history.
+  - A recording for any sound: the writer's own, from the microphone or a file. Openly licensed recordings are planned.
+- **Sync:** there are no files of its own. Languages live in the Writing Studio library with their world or book, and each app sees the other's changes within seconds. Writing Studio's spell checker learns new words while a chapter is open, and its Languages page has Open in NorthRay Conlang.
+- **Manual:** `apps/conlang/MANUAL.md`; architecture: `apps/conlang/docs/ARCHITECTURE.md`.
 
 ## 4. How the applications relate
 

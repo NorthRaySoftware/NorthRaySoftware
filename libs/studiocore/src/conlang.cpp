@@ -125,8 +125,50 @@ Language languageFrom(const json& j) {
     if (j.contains("words") && j["words"].is_array())
         for (auto& w : j["words"]) {
             if (w.is_string()) addWord(l, {w.get<std::string>()});
-            else if (w.is_object()) addWord(l, {str(w, "word"), str(w, "meaning"), str(w, "part"), str(w, "pronunciation"), str(w, "notes")});
+            else if (w.is_object()) {
+                Word x{str(w, "word"), str(w, "meaning"), str(w, "part"), str(w, "pronunciation"), str(w, "notes")};
+                if (w.contains("forms") && w["forms"].is_object())
+                    for (auto& [k, v] : w["forms"].items()) if (v.is_string() && x.forms.size() < 400) x.forms[clip(k, 120)] = clip(v.get<std::string>(), 120);
+                x.from = clip(str(w, "from"), 120);
+                if (w.contains("history") && w["history"].is_array())
+                    for (auto& h : w["history"]) if (h.is_string() && x.history.size() < 60) x.history.push_back(clip(h.get<std::string>(), 120));
+                addWord(l, std::move(x));
+            }
         }
+    // NorthRay Conlang's parts (0.1).
+    auto strings = [](const json& o, const char* k, std::size_t most) {
+        std::vector<std::string> v;
+        if (o.contains(k) && o[k].is_array())
+            for (auto& x : o[k]) if (x.is_string() && v.size() < most) v.push_back(clip(x.get<std::string>(), 200));
+        return v;
+    };
+    auto phonemes = [&](const char* k) {
+        std::vector<Phoneme> v;
+        if (j.contains(k) && j[k].is_array())
+            for (auto& p : j[k])
+                if (p.is_object() && !str(p, "ipa").empty() && v.size() < 200) v.push_back({clip(str(p, "ipa"), 16), strings(p, "spellings", 8)});
+        return v;
+    };
+    l.consonants = phonemes("consonants");
+    l.vowels = phonemes("vowels");
+    l.systems = strings(j, "systems", 8);
+    if (j.contains("classes") && j["classes"].is_object())
+        for (auto& [k, v] : j["classes"].items())
+            if (k.size() == 1 && k[0] >= 'A' && k[0] <= 'Z' && v.is_string()) l.classes[k] = clip(v.get<std::string>(), 400);
+    l.shapes = strings(j, "shapes", 40);
+    l.stress = str(j, "stress");
+    if (j.contains("paradigms") && j["paradigms"].is_array())
+        for (auto& p : j["paradigms"]) {
+            if (!p.is_object() || l.paradigms.size() >= 40) continue;
+            Paradigm x{clip(str(p, "id"), 40), clip(str(p, "name"), 80), clip(str(p, "part"), 40), strings(p, "rows", 30), strings(p, "cols", 30), {}};
+            if (p.contains("cells") && p["cells"].is_object())
+                for (auto& [k, v] : p["cells"].items()) if (v.is_string()) x.cells[clip(k, 120)] = clip(v.get<std::string>(), 200);
+            if (!x.id.empty()) l.paradigms.push_back(std::move(x));
+        }
+    l.parent = clip(str(j, "parent"), 40);
+    l.changes = strings(j, "changes", 200);
+    if (j.contains("recordings") && j["recordings"].is_object())
+        for (auto& [k, v] : j["recordings"].items()) if (v.is_string()) l.recordings[clip(k, 16)] = clip(v.get<std::string>(), 80);
     return l;
 }
 
@@ -142,9 +184,35 @@ json languageJson(const Language& l, bool withId) {
         if (!w.part.empty()) o["part"] = w.part;
         if (!w.pronunciation.empty()) o["pronunciation"] = w.pronunciation;
         if (!w.notes.empty()) o["notes"] = w.notes;
+        if (!w.forms.empty()) o["forms"] = w.forms;
+        if (!w.from.empty()) o["from"] = w.from;
+        if (!w.history.empty()) o["history"] = w.history;
         words.push_back(std::move(o));
     }
     j["words"] = std::move(words);
+    auto phonemes = [](const std::vector<Phoneme>& v) {
+        json a = json::array();
+        for (auto& p : v) {
+            json o{{"ipa", p.ipa}};
+            if (!p.spellings.empty()) o["spellings"] = p.spellings;
+            a.push_back(std::move(o));
+        }
+        return a;
+    };
+    if (!l.consonants.empty()) j["consonants"] = phonemes(l.consonants);
+    if (!l.vowels.empty()) j["vowels"] = phonemes(l.vowels);
+    if (!l.systems.empty()) j["systems"] = l.systems;
+    if (!l.classes.empty()) j["classes"] = l.classes;
+    if (!l.shapes.empty()) j["shapes"] = l.shapes;
+    if (!l.stress.empty()) j["stress"] = l.stress;
+    if (!l.paradigms.empty()) {
+        json a = json::array();
+        for (auto& p : l.paradigms) a.push_back({{"id", p.id}, {"name", p.name}, {"part", p.part}, {"rows", p.rows}, {"cols", p.cols}, {"cells", p.cells}});
+        j["paradigms"] = std::move(a);
+    }
+    if (!l.parent.empty()) j["parent"] = l.parent;
+    if (!l.changes.empty()) j["changes"] = l.changes;
+    if (!l.recordings.empty()) j["recordings"] = l.recordings;
     return j;
 }
 

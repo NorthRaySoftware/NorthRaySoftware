@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.192.0",
+      "date": "2026-11-29",
+      "notes": [
+        "Brings NorthRay Conlang 0.1.0 (new, in development), for building the languages your stories speak: sounds on an IPA chart, a dictionary with pronunciation guides, a word and name generator, grammar tables and sound changes, all kept in the Writing Studio library. And Writing Studio 0.114.0, which works with it."
+      ]
+    },
+    {
       "version": "0.191.0",
       "date": "2026-11-29",
       "notes": [

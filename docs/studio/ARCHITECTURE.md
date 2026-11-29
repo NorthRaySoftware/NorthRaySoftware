@@ -415,6 +415,12 @@ with small arrows at the edges instead of scroll bars. Every long pop-up list in
   editor on Windows: the right-click menu, and the editor's keys reaching the app.
 
 
+## 0.114.0: working with NorthRay Conlang (suite 0.192.0, 29 Nov 2026)
+
+- `studio/conlang` gains the fields NorthRay Conlang edits: consonants and vowels (`Phoneme`), spelling systems, classes, syllable shapes, stress, paradigms, parent, sound changes and recordings, and on `Word`: forms, from and history. They're round-tripped by `fromJson` / `toJson`, so Writing Studio's own edits keep them. The new `studio/phono` holds the IPA chart and the rules (see `apps/conlang/docs/ARCHITECTURE.md`). Test: `testConlang01`.
+- `refreshConlangs()` runs on the 2-second tick. When the stored languages of the writing book's world (or book) differ from what `sendView` last sent (`sentConlangs_`), the view is sent again, so the spell checker has the new words, and the window redraws.
+- `openInConlang(id)`: the language panel's **Open in NorthRay Conlang** runs `NorthRayConlang.exe --library "<folder>" --open <setting key> <language id>`. Conlang is found through the Launcher's install record, as Glyph is.
+
 ## 0.113.0: books' copies of Glyph's sets, short codes, the chooser by world (suite 0.190.0, 29 Nov 2026)
 
 With NorthRay Glyph 0.3 (the director's points 10–14). The design and the shared files are in `apps/glyph/docs/ARCHITECTURE.md` (0.3.0). Here:

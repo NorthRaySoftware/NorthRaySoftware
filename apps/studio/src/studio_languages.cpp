@@ -6,6 +6,7 @@
 // Pro, plain word lists, NorthRay's .nrlang) and go out as .nrlang or CSV. The page lists the words; the panel edits the
 // language or the word picked.
 #include "studio_app.hpp"
+#include "cjui/packages.hpp"
 #include "cjui/dialog.hpp"
 #include "cjui/menu.hpp"
 
@@ -447,6 +448,11 @@ void StudioApp::drawLanguagePanel(const Rect& r) {
         panelHeading(c, y, L"LANGUAGE", true);
         y = panelField(c, y, L"Name", FName);
         y = panelField(c, y, L"Notes (grammar, sounds, where it's spoken)", FNotes, 220);
+        y += 4;
+        linkText("lang:conlang", c.x, y, L"Open in NorthRay Conlang", [this, id = focus_.id] { openInConlang(id); });
+        y += 24;
+        y += gfx_.text(L"Its sounds, pronunciation guides, word generator, tables and sound changes. Changes there arrive here as they're made.",
+                       {c.x, y, c.w, 60}, Font::Small, pal_.inkMuted) + 12;
     } else {
         panelHeading(c, y, L"LANGUAGES", true);
         y += gfx_.text(L"Pick a language or a word to edit it here. Changes save as you type.", {c.x, y, c.w, 60}, Font::Small, pal_.inkMuted) + 12;
@@ -454,6 +460,44 @@ void StudioApp::drawLanguagePanel(const Rect& r) {
     wb_.panelContent = y + wb_.panelScroll - r.y + 20;
     clearHitClip();
     gfx_.popClip();
+}
+
+// Opens NorthRay Conlang on one of this world's (or book's) languages, in this library.
+void StudioApp::openInConlang(const std::string& languageId) {
+    const cjui::InstalledInfo inst = cjui::findInstalledApp("conlang", "NorthRayConlang.exe");
+    if (!inst.found || inst.exe.empty()) {
+        flash(L"NorthRay Conlang isn't installed. Get it from NorthRay Launcher, then try again.", 7);
+        return;
+    }
+    const std::string key = conlangKey(wb_.world, wb_.world.empty() ? wb_.book : Id{});
+    std::wstring folder = w(lib_->folder());
+    while (!folder.empty() && (folder.back() == L'\\' || folder.back() == L'/')) folder.pop_back();   // a closing \" would be read as a quote
+    std::wstring line = L"\"" + inst.exe + L"\" --library \"" + folder + L"\" --open " + w(key) + L" " + w(languageId);
+    STARTUPINFOW si{};
+    si.cb = sizeof si;
+    PROCESS_INFORMATION pi{};
+    if (!CreateProcessW(nullptr, line.data(), nullptr, nullptr, FALSE, 0, nullptr, inst.dir.c_str(), &si, &pi)) {
+        flash(L"NorthRay Conlang couldn't be started.", 6);
+        return;
+    }
+    AllowSetForegroundWindow(pi.dwProcessId);
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    flash(L"Opening NorthRay Conlang.", 4);
+}
+
+// NorthRay Conlang edits the same library setting while Writing Studio is open (0.114): when the writing book's languages
+// change underneath, the editor's spell checker is sent them again (and the Languages page is drawn again).
+void StudioApp::refreshConlangs() {
+    if (!lib_) return;
+    const Book* b = lib_->book(writingBook_);
+    std::string raw = b ? lib_->setting(conlangKey(b->worldId, b->worldId.empty() ? b->id : Id{})) : std::string();
+    if (raw == sentConlangs_) return;
+    const bool first = sentConlangs_.empty() && raw.empty();
+    sentConlangs_ = std::move(raw);
+    if (first) return;
+    if (ws_ == Workspace::Writing && b) sendView();
+    invalidate();
 }
 
 }  // namespace nrs

@@ -24,6 +24,7 @@
 #include "studio/typeset.hpp"
 #include "glyph/glyph.hpp"
 #include "studio/glyphlink.hpp"
+#include "studio/phono.hpp"
 #include "importutil.hpp"
 #include "sqlite3.h"
 
@@ -6785,6 +6786,121 @@ static void testGlyphLink113() {
     CHECK(gl::shortName("Crossed Swords!") == "crossed-swords" && gl::shortName("  Wave 2 ") == "wave-2");
 }
 
+// NorthRay Conlang 0.1 (the Studio core): sounds, syllables, spelling, pronunciation guides, the generator, inflection and
+// sound changes; the language's new parts kept through Writing Studio's own save.
+static void testConlang01() {
+    using namespace studio;
+    conlang::Language L;
+    L.id = "lang1";
+    L.name = "Sample";
+    for (const char* c : {"p", "t", "k", "m", "n", "s", "l", "r", "tʃ"}) L.consonants.push_back({c, {}});
+    for (const char* v : {"a", "e", "i", "o", "u"}) L.vowels.push_back({v, {}});
+    L.consonants[8].spellings = {"ch", "c"};   // tʃ: "ch" in the first system, "c" in the second
+    L.vowels[2].spellings = {"i", "ee"};
+    L.systems = {"Standard", "Reader"};
+    L.classes["N"] = "m n";
+    L.shapes = {"(C)V(N)"};
+    L.stress = "penult";
+    // Sounds and syllables.
+    CHECK((phono::segment(L, "tʃaˈlari") == std::vector<std::string>{"tʃ", "a", "l", "a", "r", "i"}));
+    CHECK((phono::segment(L, "kʰaːn") == std::vector<std::string>{"kʰ", "aː", "n"}));   // marks go with their sound
+    CHECK((phono::expandShapes({"(C)V(N)"}) == std::vector<std::string>{"CV", "CVN", "V", "VN"}));
+    auto syl = phono::syllables(L, "kalari");
+    CHECK(syl.size() == 3 && syl[0].sounds.size() == 2 && syl[1].stressed && !syl[0].stressed);   // penult
+    syl = phono::syllables(L, "ˈkalari");
+    CHECK(syl.size() == 3 && syl[0].stressed && !syl[1].stressed);   // marked stress wins
+    CHECK(phono::syllables(L, "kan.ta").size() == 2);
+    // The check: a sound it doesn't have, a cluster no shape allows.
+    CHECK(phono::check(L, "kalari").empty());
+    auto pr = phono::check(L, "kaʒa");
+    CHECK(pr.size() >= 1 && pr[0].text.find("ʒ") != std::string::npos);
+    pr = phono::check(L, "kastra");
+    CHECK(pr.size() == 1 && pr[0].text.find("No syllable shape") != std::string::npos);
+    CHECK(phono::check(L, "kanta").empty());   // kan.ta: CVN then CV
+    // Spelling and the guide.
+    CHECK(phono::spell(L, "tʃiˈla") == "chila" && phono::spell(L, "tʃiˈla", 1) == "ceela");
+    CHECK(phono::respell(L, "kaˈlari") == "kah-LAH-ree");
+    CHECK(phono::respell(L, "tʃi") == "chee");
+    CHECK(phono::find("θ") && std::string(phono::find("θ")->example) == "the th in thin" && phono::chart().size() > 90);
+    // The generator: the shapes and sounds, the filters, nothing already in the dictionary, repeatable.
+    phono::GenOptions g;
+    g.minSyllables = 2;
+    g.maxSyllables = 2;
+    g.startsWith = "vowel";
+    g.count = 30;
+    g.seed = 7;
+    const auto made = phono::generate(L, g);
+    CHECK(made.size() == 30);
+    bool allGood = true;
+    for (const auto& m : made) {
+        allGood = allGood && phono::check(L, m.ipa).empty() && phono::syllables(L, m.ipa).size() == 2 && phono::isVowel(L, phono::segment(L, m.ipa)[0]);
+        allGood = allGood && !m.respelling.empty() && m.respelling.find('-') != std::string::npos;
+    }
+    CHECK(allGood);
+    const auto again = phono::generate(L, g);
+    CHECK(again.size() == made.size() && again[0].ipa == made[0].ipa);
+    L.words.push_back({made[0].spelling, "sea", "noun", made[0].ipa});
+    bool avoided = true;
+    for (const auto& m : phono::generate(L, g)) avoided = avoided && m.spelling != made[0].spelling;
+    CHECK(avoided);
+    g.contains = "tʃ";
+    g.count = 5;
+    for (const auto& m : phono::generate(L, g)) CHECK(m.ipa.find("tʃ") != std::string::npos);
+    conlang::Language empty;
+    CHECK(phono::generate(empty, g).empty());   // no sounds: nothing
+    // Inflection patterns.
+    CHECK(phono::inflect(L, "kala", "~r") == "kalar" && phono::inflect(L, "kala", "-r") == "kalar");
+    CHECK(phono::inflect(L, "kala", "ve~") == "vekala" && phono::inflect(L, "kala", "ve-") == "vekala");
+    CHECK(phono::inflect(L, "kala", "a>~e") == "kale" && phono::inflect(L, "kalo", "a>~e") == "kaloe");
+    CHECK(phono::inflect(L, "kala", "V: ~n | ~en") == "kalan" && phono::inflect(L, "kalat", "V: ~n | ~en") == "kalaten");
+    CHECK(phono::inflect(L, "kala", "") == "kala" && phono::inflect(L, "go", "went") == "went");
+    CHECK(phono::inflect(L, "kalis", "is: ~a | ~o") == "kalisa");
+    conlang::Paradigm par{"p1", "Noun cases", "noun", {"nominative", "genitive"}, {"singular", "plural"}, {}};
+    par.cells["nominative|plural"] = "V: ~n | ~en";
+    par.cells["genitive|singular"] = "~s";
+    par.cells["genitive|plural"] = "V: ~nis | ~enis";
+    conlang::Word kala{"kala", "house", "noun", "ˈkala"};
+    auto t = phono::table(L, par, kala);
+    CHECK(t.size() == 2 && t[0][0] == "kala" && t[0][1] == "kalan" && t[1][0] == "kalas" && t[1][1] == "kalanis");
+    kala.forms["p1|genitive|plural"] = "kalmis";   // irregular, set by hand
+    CHECK(phono::table(L, par, kala)[1][1] == "kalmis");
+    // Sound changes.
+    auto r = phono::parseRule(L, "p t k > b d g / V_V");
+    CHECK(r.valid && r.from.size() == 3 && r.to.size() == 3);
+    CHECK(!phono::parseRule(L, "p t > b d g / V_V").valid && !phono::parseRule(L, "p / V_V").valid && !phono::parseRule(L, "p > f / VV").valid);
+    const std::vector<std::string> rules{"p t k > b d g / V_V", "e > Ø / _#", "s > h / #_", "a → o / _N"};
+    auto ch = phono::applyChanges(L, rules, "sapate");
+    CHECK(ch.ipa == "habad" && ch.steps.size() == 3);
+    CHECK(phono::applyChanges(L, rules, "kampa").ipa == "kompa");   // a before m (N) -> o; p after m isn't between vowels
+    // A daughter language: its words from the parent's, spelled its own way, with where they came from.
+    conlang::Language parent = L;
+    parent.words = {{"sapate", "stone", "noun", "ˈsapate"}, {"tʃiko", "small", "adjective", ""}};
+    conlang::Language child;
+    child.id = "lang2";
+    child.name = "Daughter";
+    child.parent = "lang1";
+    child.changes = rules;
+    child.consonants = {{"h", {"h"}}, {"b", {"bh"}}, {"d", {}}, {"g", {}}, {"tʃ", {"ç"}}};
+    const auto words = phono::derive(parent, child);
+    CHECK(words.size() == 2 && words[0].pronunciation == "habad" && words[0].word == "habhad" && words[0].from == "sapate" && words[0].meaning == "stone");
+    CHECK(words[0].history.size() == 4 && words[0].history[0] == "sapate");
+    CHECK(words[1].pronunciation == "tʃigo" && words[1].word == "çigo");   // read from its spelling: k between vowels -> g
+    // Kept through Writing Studio's own save (its languages page reads and writes the same JSON).
+    conlang::Language full = L;
+    full.paradigms.push_back(par);
+    full.words.push_back(kala);
+    full.words.back().history = {"kala", "kalo"};
+    full.words.back().from = "kala";
+    full.parent = "lang0";
+    full.changes = rules;
+    full.recordings["tʃ"] = std::string(64, 'a') + ".wav";
+    const auto back = conlang::fromJson(conlang::toJson({full}));
+    CHECK(back.size() == 1 && back[0] == full);
+    // A list from before Conlang still reads the same.
+    const auto old = conlang::fromJson(R"({"version":1,"languages":[{"id":"lang1","name":"Old","words":[{"word":"ka","meaning":"I"}]}]})");
+    CHECK(old.size() == 1 && old[0].words.size() == 1 && old[0].consonants.empty() && old[0].shapes.empty());
+}
+
 static void testPovBreaks109() {
     using namespace studio::typeset;
     const std::string dir = tempLibrary("povbreaks109");
@@ -7103,6 +7219,7 @@ int main() {
     testEditorMarks111();
     testEbookSymbols111();
     testGlyphLink113();
+    testConlang01();
     testHeaderlessBible110();
     testStraightQuotes110();
     testPovBreaks109();

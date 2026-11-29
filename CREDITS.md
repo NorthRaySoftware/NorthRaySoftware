@@ -34,3 +34,9 @@ NorthRay Software is a project identity, not a company or a team: credits never 
 - **stb_image** 2.32 and **stb_image_write** 1.18 by Sean Barrett (public domain / MIT): decoding pictures for typeset pages and PDFs, and writing the cropped pictures in EPUBs; in NorthRay Glyph (0.2), reading scans to trace and writing PNG exports. `libs/third_party/stb/LICENSE`.
 - **Hyphenation patterns** from hyph-utf8: British English (Dominik Wujastyk, Graham Toal; MIT) and US English (Gerard D.C. Kuiken; free to copy with notice). `apps/studio/hyphenation/*.LICENCE.txt`. The hyphenation algorithm (Liang's) is our own code.
 - **Fonts** (SIL Open Font License 1.1): Crimson Text (The Crimson Text Project Authors) and Gentium Book Plus (SIL International; reserved font names "Gentium" and "SIL"). Licences in `apps/studio/fonts/*/OFL.txt`. The Open Font License allows embedding these fonts in the PDFs the Studio exports.
+
+## NorthRay Conlang (0.1.0)
+
+- Uses the same components as Writing Studio's core (studiocore): SQLite, JSON for Modern C++, FreeType, HarfBuzz, stb and miniz. Their licences ship in `licenses/` beside the app.
+- The IPA chart's descriptions, examples and pronunciation-guide spellings were written for NorthRay.
+- No sound recordings are bundled yet. When the openly licensed set is added, each recording will be credited here with its author and licence.

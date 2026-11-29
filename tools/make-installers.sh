@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds the NorthRay installers with NSIS:
-#   NorthRayLauncher-Setup, WritingStudio-Setup, NorthRayBrowser-Setup, NorthRayFiles-Setup, NorthRayCapture-Setup, NorthRayGlyph-Setup
+#   NorthRayLauncher-Setup, WritingStudio-Setup, NorthRayBrowser-Setup, NorthRayFiles-Setup, NorthRayCapture-Setup, NorthRayGlyph-Setup,
+#   NorthRayConlang-Setup
 # then writes catalogue.json (version, size and SHA-256 of each; what NorthRay
 # Launcher reads to install and update) and copies everything into the website.
 #   tools/build-windows.sh && tools/make-installers.sh
@@ -13,6 +14,7 @@ BROWSER_VERSION=$(tr -d '[:space:]' < apps/browser/VERSION)
 FILES_VERSION=$(tr -d '[:space:]' < apps/files/VERSION)
 CAPTURE_VERSION=$(tr -d '[:space:]' < apps/capture/VERSION)
 GLYPH_VERSION=$(tr -d '[:space:]' < apps/glyph/VERSION)
+CONLANG_VERSION=$(tr -d '[:space:]' < apps/conlang/VERSION)
 DEVELOPER=$(node -e "process.stdout.write(require('./shared/metadata/brand/identity.json').developer)")
 BUILD=build/windows/launcher
 OUT=build/installers
@@ -37,11 +39,12 @@ APP_VER=$BROWSER_VERSION app browser "NorthRay Browser" NorthRayBrowser.exe apps
 APP_VER=$FILES_VERSION app files "NorthRay Files" NorthRayFiles.exe apps/files/resources/northray-files.ico NorthRayFiles
 APP_VER=$CAPTURE_VERSION app capture "NorthRay Capture" NorthRayCapture.exe apps/capture/resources/northray-capture.ico NorthRayCapture
 APP_VER=$GLYPH_VERSION app glyph "NorthRay Glyph" NorthRayGlyph.exe apps/glyph/resources/northray-glyph.ico NorthRayGlyph
+APP_VER=$CONLANG_VERSION app conlang "NorthRay Conlang" NorthRayConlang.exe apps/conlang/resources/northray-conlang.ico NorthRayConlang
 rm -rf "$OUT/stage"
 
-node - "$OUT" "$VERSION" "$BROWSER_VERSION" "$FILES_VERSION" "$CAPTURE_VERSION" "$GLYPH_VERSION" <<'JS'
+node - "$OUT" "$VERSION" "$BROWSER_VERSION" "$FILES_VERSION" "$CAPTURE_VERSION" "$GLYPH_VERSION" "$CONLANG_VERSION" <<'JS'
 const fs = require('fs'), crypto = require('crypto'), path = require('path');
-const [dir, suiteVersion, browserVersion, filesVersion, captureVersion, glyphVersion] = process.argv.slice(2);
+const [dir, suiteVersion, browserVersion, filesVersion, captureVersion, glyphVersion, conlangVersion] = process.argv.slice(2);
 const items = [
   ['launcher', 'NorthRay Launcher', 'NorthRayLauncher', suiteVersion],
   ['writing-studio', 'NorthRay Writing Studio', 'WritingStudio', suiteVersion],
@@ -49,6 +52,7 @@ const items = [
   ['files', 'NorthRay Files', 'NorthRayFiles', filesVersion],
   ['capture', 'NorthRay Capture', 'NorthRayCapture', captureVersion],
   ['glyph', 'NorthRay Glyph', 'NorthRayGlyph', glyphVersion],
+  ['conlang', 'NorthRay Conlang', 'NorthRayConlang', conlangVersion],
 ].map(([id, name, stem, version]) => {
   const file = `${stem}-Setup-${version}.exe`;
   const buf = fs.readFileSync(path.join(dir, file));

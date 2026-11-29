@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "conlang",
+  "name": "NorthRay Conlang",
+  "tagline": "Build the languages your stories speak: their sounds, words, grammar and history.",
+  "description": "NorthRay Conlang is a constructed-language workshop for Windows. You choose a language's sounds on an IPA chart, set the shapes its syllables can take and how its sounds are written, and build its dictionary, with a reader's pronunciation guide for every word and a note wherever a word breaks the language's own rules. It makes new words and names that follow those rules, works out every form of a word from inflection tables you set once, and evolves a daughter language from an older one by sound changes, keeping each word's history. Its languages live in your Writing Studio library, with the worlds and books they belong to, so Writing Studio's spell checker and Languages page know every word you add. In development: it has not yet been run on Windows.",
+  "features": [
+    "Choose a language's sounds on an IPA chart of consonants and vowels, each with a plain description and an example",
+    "Give any sound a recording to listen to: record it with your microphone or choose a file (a set of openly licensed recordings is planned)",
+    "Syllable shapes such as (C)V(C), classes of sounds of your own, stress, and spelling systems for writing its sounds in the Latin alphabet",
+    "A dictionary searched by word or meaning, with each word's pronunciation guide (“kah-LAH-ree”) and anything that breaks the language's rules",
+    "A word and name generator that follows the language's sounds and syllables",
+    "Inflection tables set once as patterns (~ar, ve~, a>~e, V: ~n | ~en), every word's forms worked out, irregular forms set by hand",
+    "Sound changes from an older language (p > f / V_V), its words carried across with each one's history",
+    "Kept in the Writing Studio library, so Writing Studio's spell checker and Languages page have every change at once"
+  ],
+  "category": "Writing tools",
+  "status": "in-development",
+  "version": "0.1.0",
+  "accent": "#2FC6A0",
+  "artwork": {
+    "fallbackStyle": "sketchbook",
+    "banner": "",
+    "icon": "icons/conlang.png",
+    "screenshots": []
+  },
+  "credits": {
+    "developer": "",
+    "publisher": "",
+    "associatedCreator": "",
+    "comment": "Empty developer and publisher mean the central identity in brand/identity.json."
+  },
+  "launch": {
+    "executable": "NorthRayConlang.exe",
+    "canOpenInsideLauncher": false,
+    "keepsRunningWithoutLauncher": true
+  },
+  "website": {
+    "slug": "conlang"
+  },
+  "installer": {
+    "file": "NorthRayConlang-Setup",
+    "name": "NorthRay Conlang"
+  }
+}

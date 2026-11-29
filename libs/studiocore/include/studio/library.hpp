@@ -350,7 +350,9 @@ class Library {
 public:
     // Opens the library folder, creating it (and an empty library) if needed.
     // Makes a rotating backup and checks the database's integrity.
-    static std::unique_ptr<Library> open(const std::string& folder, OpenResult& result);
+    // `backup`: false for another NorthRay app opening it alongside Writing Studio (NorthRay Conlang), so its opening
+    // doesn't push Writing Studio's own backups out of the rotation.
+    static std::unique_ptr<Library> open(const std::string& folder, OpenResult& result, bool backup = true);
     ~Library();
     Library(const Library&) = delete;
     Library& operator=(const Library&) = delete;
