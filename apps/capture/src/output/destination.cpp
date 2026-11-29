@@ -101,6 +101,7 @@ void Destination::run() {
     int attempt = 0;
     ULONGLONG retryAt = 0;
     bool needKeyframe = true;
+    bool everLive = false;
     std::int64_t baseUs = -1;
     double liveBefore = 0;
     ULONGLONG liveSince = 0, rateAt = GetTickCount64();
@@ -168,9 +169,13 @@ void Destination::run() {
             if (ok)
                 ok = client->metadata(s_.width, s_.height, s_.fps, s_.videoKbps, s_.audioKbps) && client->videoConfig(avcC) &&
                      client->audioConfig(aac);
+            const bool hungUpOnKey = !ok && client && client->closedAfterKey();
             if (!ok) {
                 disconnect(false);
-                const bool badKey = err.find("Publishing failed") != std::string::npos || err.find("refused") != std::string::npos;
+                // A wrong key or a closed channel: retrying won't help. A server that hangs up once it has the key is
+                // taken the same way on the first try (0.25.2), but not when reconnecting after being live.
+                const bool badKey = err.find("Publishing failed") != std::string::npos || err.find("refused") != std::string::npos ||
+                                    (hungUpOnKey && !everLive);
                 if (badKey && attempt == 0) {   // a wrong key or a closed channel: retrying won't help
                     setState(DestinationStatus::Failed, wide(err));
                     break;
@@ -197,6 +202,7 @@ void Destination::run() {
             needKeyframe = true;
             baseUs = -1;
             liveSince = GetTickCount64();
+            everLive = true;
             setState(DestinationStatus::Live, L"Live on " + name);
         }
 

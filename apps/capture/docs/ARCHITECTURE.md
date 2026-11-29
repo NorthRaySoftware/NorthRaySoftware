@@ -1926,3 +1926,14 @@ Settings › Interface size gains cjui's "Also scale the bars along the top and 
 
 Also: the designer's Series example and the render check's sample details use generic names (NorthRay independence).
 
+## 76. 0.25.2: a platform hanging up on the stream key (suite 0.198.0, 29 Nov 2026)
+
+**The director's report:** "Start stream isn't working." His log (read through the device bridge; keys are redacted and never logged) showed every attempt to Twitch and YouTube going "Connecting…" then "The server closed the connection. Trying again soon." about a second later, retrying until he stopped it. The TLS and RTMP handshakes had succeeded (their errors differ), so the close came during `connect`/`createStream`/`publish`. The RTMP client and destination code are unchanged since 17 Nov, when his log shows "Live on Twitch". **Most likely cause: keys the platforms don't accept** (Twitch and YouTube hang up silently on one). Not confirmed: he's re-pasting the keys.
+
+**Changes:**
+- `rtmp::Client::publish`: a close while waiting for `connect`'s result says the address is likely wrong (the key isn't sent yet). A close after `releaseStream`/`FCPublish`/`publish` (the key sent) sets `closedAfterKey()` and says the platform doesn't accept the key.
+- `Destination`: such a close on the first try, before ever being live in this run, fails at once like a refused publish, so the window shows the message in a box. After being live, it still reconnects as before.
+- Keys are cleaned (`cleanKey`: only printable ASCII without spaces) when saved and again when used, logging only that something was removed. A Twitch key not starting with `live_` gets a warning when saved and a log line.
+
+**Tested:** native `capture_rtmp_check` against a small fake server that hangs up after the handshake (before the key) and after `connect`'s result (after the key): both messages as written; `tools/check-rtmp.sh` against ffmpeg's RTMP server still publishes 240 of 240 frames; capturecore tests. Real Twitch and YouTube can't be reached from the build environment.
+

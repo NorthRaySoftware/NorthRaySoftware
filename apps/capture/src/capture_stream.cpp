@@ -55,6 +55,17 @@ const Service& serviceOf(const std::string& id) {
 
 std::string keyName(const std::string& id) { return "stream/" + id; }
 
+// A stream key as servers expect it (0.25.2): no spaces, line breaks, tabs or invisible characters (a key copied from a
+// web page can carry a zero-width space or a non-breaking one). Keys are plain ASCII; anything else is taken out.
+// `removed` says whether anything was.
+std::string cleanKey(const std::string& key, bool& removed) {
+    std::string out;
+    for (unsigned char ch : key)
+        if (ch > 0x20 && ch < 0x7F) out += (char)ch;
+    removed = out.size() != key.size();
+    return out;
+}
+
 const Color kLive = cjui::hexColor("#3FCF8E"), kWait = cjui::hexColor("#E8C547"), kBad = cjui::hexColor("#E0566A");
 
 std::wstring clock(double seconds) {
@@ -104,6 +115,19 @@ bool CaptureWindow::startDestination(const std::string& id, bool quiet) {
     ds.url = d.url;
     ds.key = secrets::load(keyName(d.id));
     if (!ds.key.empty()) log::addSecret(ds.key);   // never written to a log, whatever happens
+    {
+        bool removed = false;
+        std::string clean = cleanKey(ds.key, removed);
+        if (removed) {
+            log::warn("The stream key for " + narrow(destName(settings_, i)) + " had spaces or invisible characters; they were left out");
+            if (!clean.empty()) log::addSecret(clean);
+            SecureZeroMemory(ds.key.data(), ds.key.size());
+            ds.key = std::move(clean);
+        }
+        // Only what the key looks like, never the key: Twitch's always start with "live_".
+        if (d.service == "twitch" && !ds.key.empty() && ds.key.rfind("live_", 0) != 0)
+            log::warn("The Twitch stream key doesn't start with live_, as Twitch's keys do");
+    }
     ds.videoKbps = d.kbps;
     ds.bus = d.bus;
     std::wstring error;
@@ -459,12 +483,18 @@ float CaptureWindow::drawDestinationSettings(int index, float x, float y0, float
             askText(
                 L"Paste the stream key", L"",
                 [this, id](const std::wstring& v) {
-                    std::string key = narrow(v);
-                    while (!key.empty() && (key.back() == ' ' || key.back() == '\r' || key.back() == '\n')) key.pop_back();
-                    while (!key.empty() && key.front() == ' ') key.erase(0, 1);
+                    std::string raw = narrow(v);
+                    bool removed = false;
+                    std::string key = cleanKey(raw, removed);
+                    SecureZeroMemory(raw.data(), raw.size());
                     if (key.empty()) return;
+                    const Settings::StreamDestination* dd = nullptr;
+                    for (auto& x : settings_.destinations)
+                        if (x.id == id) dd = &x;
                     if (!secrets::save(keyName(id), key)) flash(L"Windows Credential Manager didn't save the key.", 6);
-                    else flash(L"Saved the stream key.", 4);
+                    else if (dd && dd->service == "twitch" && key.rfind("live_", 0) != 0)
+                        flash(L"Saved, but that doesn't look like a Twitch stream key: Twitch's start with live_. Copy it from Creator Dashboard › Settings › Stream.", 10);
+                    else flash(removed ? L"Saved the stream key (without the spaces or hidden characters that came with it)." : L"Saved the stream key.", 5);
                     SecureZeroMemory(key.data(), key.size());
                 },
                 true);

@@ -327,6 +327,9 @@ After milestone 10:
 - Black window capture: try a display source with Desktop Duplication.
 - An encoder isn't offered: only encoders Windows reports are listed.
 - A stream doesn't start: check the key (stored in Credential Manager) and that the server's certificate is valid.
+  - "The server hung up when it was given the stream key": the platform doesn't accept the key. Paste it again from the platform's dashboard (Twitch's start with `live_`). On YouTube, check live streaming is turned on for the channel; YouTube makes a new channel wait 24 hours. This stops on the first try instead of retrying, but a stream that was live and drops still reconnects.
+  - "…before the stream key was sent": the server address is wrong.
+  - Keys are cleaned of spaces and invisible characters when saved and when used; the log notes when that happened, never the key.
 
 **Implementation notes**
 - Never log a stream key or token. All logging goes through `redact()`.

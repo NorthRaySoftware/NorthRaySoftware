@@ -75,6 +75,8 @@ public:
     // Handshake, connect, publish `key`. False with `error` in plain words (the server's own
     // words where it gave any: "Publishing failed: NetStream.Publish.BadName").
     bool publish(const Url& url, const std::string& key, std::string& error, int timeoutMs = 10000);
+    // After a failed publish: the server hung up once it had the stream key (most often a key it doesn't accept).
+    bool closedAfterKey() const { return closedAfterKey_; }
     // @setDataFrame onMetaData: what the stream is.
     bool metadata(int width, int height, double fps, int videoKbps, int audioKbps);
     // The decoder configuration: before the first frame, and again after reconnecting.
@@ -91,6 +93,7 @@ public:
     std::uint64_t bytesSent() const { return sent_; }
 
 private:
+    bool closedAfterKey_ = false;
     bool handshake(int timeoutMs, std::string& error);
     bool sendMessage(int csid, std::uint8_t type, std::uint32_t ts, std::uint32_t streamId, const Bytes& body);
     bool command(int csid, std::uint32_t streamId, const std::vector<Amf>& args);

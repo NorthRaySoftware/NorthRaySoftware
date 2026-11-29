@@ -463,10 +463,24 @@ bool Client::publish(const Url& url, const std::string& key, std::string& error,
         return false;
     }
     std::vector<Amf> reply;
-    if (!waitFor("_result", 1, reply, timeoutMs, error)) return false;
+    if (!waitFor("_result", 1, reply, timeoutMs, error)) {
+        if (error == "The server closed the connection.")
+            error = "The server closed the connection before going live, before the stream key was sent: check the server address.";
+        return false;
+    }
+    // From here the server has the key. Platforms hang up without a word on a key they don't accept (0.25.2: Twitch and
+    // YouTube both do), so a close from here on says so.
+    auto hungUp = [&] {
+        if (error == "The server closed the connection.") {
+            closedAfterKey_ = true;
+            error = "The server hung up when it was given the stream key. That usually means it doesn't accept the key: copy it again from the "
+                    "platform's dashboard. It can also mean the channel can't go live just now.";
+        }
+    };
     command(3, 0, {Amf::str("releaseStream"), Amf::num(2), Amf::null(), Amf::str(key)});
     command(3, 0, {Amf::str("FCPublish"), Amf::num(3), Amf::null(), Amf::str(key)});
     if (!command(3, 0, {Amf::str("createStream"), Amf::num(4), Amf::null()}) || !waitFor("_result", 4, reply, timeoutMs, error)) {
+        hungUp();
         if (error.empty()) error = "The server didn't create a stream.";
         return false;
     }
@@ -475,7 +489,10 @@ bool Client::publish(const Url& url, const std::string& key, std::string& error,
         error = "The connection to the server failed.";
         return false;
     }
-    if (!waitFor("onStatus", 0, reply, timeoutMs, error)) return false;
+    if (!waitFor("onStatus", 0, reply, timeoutMs, error)) {
+        hungUp();
+        return false;
+    }
     for (auto& a : reply)
         if (const Amf* code = a.get("code")) {
             if (code->string == "NetStream.Publish.Start") return true;

@@ -1,6 +1,14 @@
 {
   "releases": [
     {
+      "version": "0.25.2",
+      "date": "2026-11-29",
+      "notes": [
+        "When Twitch, YouTube or another platform hangs up as soon as it's given the stream key (what they do with a key they don't accept), Capture now stops and says so, instead of saying \"The server closed the connection. Trying again soon.\" over and over. A close before the key is sent points to the server address instead.",
+        "Stream keys lose any spaces, line breaks or invisible characters that came with them when copied from a web page, and a Twitch key that doesn't start with live_ gets a warning when it's saved."
+      ]
+    },
+    {
       "version": "0.25.1",
       "date": "2026-11-29",
       "notes": [
