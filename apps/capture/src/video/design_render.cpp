@@ -98,19 +98,7 @@ ComPtr<ID2D1Brush> brushFor(ID2D1RenderTarget* rt, const Fill& f, const D2D1_REC
     return out;
 }
 
-ComPtr<ID2D1Bitmap> loadPicture(Ctx& c, ID2D1RenderTarget* rt, const std::string& file) {
-    ComPtr<ID2D1Bitmap> bmp;
-    if (file.empty()) return bmp;
-    ComPtr<IWICBitmapDecoder> dec;
-    ComPtr<IWICBitmapFrameDecode> fr;
-    ComPtr<IWICFormatConverter> conv;
-    if (FAILED(c.wic->CreateDecoderFromFilename(widen(file).c_str(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnDemand, &dec)) ||
-        FAILED(dec->GetFrame(0, &fr)) || FAILED(c.wic->CreateFormatConverter(&conv)) ||
-        FAILED(conv->Initialize(fr.Get(), GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, nullptr, 0, WICBitmapPaletteTypeMedianCut)))
-        return bmp;
-    rt->CreateBitmapFromWicBitmap(conv.Get(), nullptr, &bmp);
-    return bmp;
-}
+ComPtr<ID2D1Bitmap> loadPicture(Ctx& c, ID2D1RenderTarget* rt, const std::string& file, int maxSide);   // below
 
 bool hasFamily(IDWriteFontCollection* coll, const std::wstring& name) {
     UINT32 idx = 0;
@@ -199,6 +187,83 @@ std::shared_ptr<const Pixels> decodePicture(Ctx& c, const std::string& file, con
     keep(gDecoded, key, p);
     return p;
 }
+// Pictures ready to draw (0.24, the Writing card's frame rate): premultiplied BGRA at no more than the size they're
+// shown at, kept by file, its modification time and that size. Before this, a picture without filters was read from
+// its file and decoded on every frame drawn: a Writing card's cast row, drawn 30 times a second while it scrolls, read
+// every portrait from disk each time.
+struct Ready {
+    std::vector<std::uint8_t> bgra;
+    int w = 0, h = 0;
+};
+std::mutex gReadyM;
+std::vector<std::pair<std::string, std::shared_ptr<const Ready>>> gReady;   // newest last
+std::size_t gReadyBytes = 0;
+
+ComPtr<ID2D1Bitmap> loadPicture(Ctx& c, ID2D1RenderTarget* rt, const std::string& file, int maxSide) {
+    ComPtr<ID2D1Bitmap> bmp;
+    if (file.empty()) return bmp;
+    const std::string stamp = fileStamp(file);
+    // Sizes in steps (a power of two at least 256), so a picture growing as it comes in isn't scaled afresh each frame.
+    int cap = 256;
+    while (cap < maxSide && cap < 8192) cap *= 2;
+    const std::string key = file + "|" + stamp + "|" + std::to_string(cap);
+    std::shared_ptr<const Ready> ready;
+    {
+        std::lock_guard<std::mutex> l(gReadyM);
+        for (auto it = gReady.begin(); it != gReady.end(); ++it)
+            if (it->first == key) {
+                ready = it->second;
+                auto keepIt = *it;   // the most recently used goes last
+                gReady.erase(it);
+                gReady.push_back(std::move(keepIt));
+                break;
+            }
+    }
+    if (!ready) {
+        auto src = decodePicture(c, file, stamp);
+        if (!src) return bmp;
+        auto r = std::make_shared<Ready>();
+        const float k = std::min(1.0f, (float)cap / (float)std::max(src->w, src->h));
+        r->w = std::max(1, (int)std::lround(src->w * k));
+        r->h = std::max(1, (int)std::lround(src->h * k));
+        r->bgra.resize((size_t)r->w * r->h * 4);
+        for (int y = 0; y < r->h; ++y)
+            for (int x = 0; x < r->w; ++x) {
+                // A box average over the source pixels this one covers (alpha-weighted).
+                const int sx0 = x * src->w / r->w, sx1 = std::max(sx0 + 1, (x + 1) * src->w / r->w);
+                const int sy0 = y * src->h / r->h, sy1 = std::max(sy0 + 1, (y + 1) * src->h / r->h);
+                std::uint64_t acc[4] = {0, 0, 0, 0}, n = 0;
+                for (int yy = sy0; yy < sy1; ++yy)
+                    for (int xx = sx0; xx < sx1; ++xx) {
+                        const std::uint8_t* s = &src->rgba[((size_t)yy * src->w + xx) * 4];
+                        acc[0] += (std::uint64_t)s[0] * s[3];
+                        acc[1] += (std::uint64_t)s[1] * s[3];
+                        acc[2] += (std::uint64_t)s[2] * s[3];
+                        acc[3] += s[3];
+                        ++n;
+                    }
+                std::uint8_t* d = &r->bgra[((size_t)y * r->w + x) * 4];
+                const std::uint64_t a = acc[3] / n;   // average alpha; colours premultiplied by it
+                d[0] = (std::uint8_t)(acc[2] / 255 / n);
+                d[1] = (std::uint8_t)(acc[1] / 255 / n);
+                d[2] = (std::uint8_t)(acc[0] / 255 / n);
+                d[3] = (std::uint8_t)a;
+            }
+        ready = r;
+        std::lock_guard<std::mutex> l(gReadyM);
+        gReady.push_back({key, ready});
+        gReadyBytes += ready->bgra.size();
+        // At most 64 pictures and 256 MB: the least recently used go first.
+        while (!gReady.empty() && (gReady.size() > 64 || gReadyBytes > 256u * 1024 * 1024)) {
+            gReadyBytes -= gReady.front().second->bgra.size();
+            gReady.erase(gReady.begin());
+        }
+    }
+    rt->CreateBitmap(D2D1::SizeU((UINT)ready->w, (UINT)ready->h), ready->bgra.data(), (UINT)ready->w * 4,
+                     D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED)), &bmp);
+    return bmp;
+}
+
 // The filtered picture as a bitmap; `shown` is how many page pixels one picture pixel covers (for the blur's size).
 ComPtr<ID2D1Bitmap> filteredPicture(Ctx& c, ID2D1RenderTarget* rt, const std::string& file, const Element& e) {
     ComPtr<ID2D1Bitmap> bmp;
@@ -537,7 +602,17 @@ void drawShape(Ctx& c, ID2D1RenderTarget* rt, const Element& e, const Placeholde
             // A value can name the file ("{cover}": the book Writing Studio says is being written).
             const std::string file = e.file.find('{') == std::string::npos ? e.file : fillPlaceholders(e.file, values, false);
             ComPtr<ID2D1Bitmap> bmp;
-            if (!file.empty()) bmp = e.filters.any() ? filteredPicture(c, rt, file, e) : loadPicture(c, rt, file);
+            if (!file.empty()) {
+                if (e.filters.any()) bmp = filteredPicture(c, rt, file, e);
+                else {
+                    // As large as it shows on the page (more when zoomed in or cropped to fill its box), at most.
+                    D2D1_MATRIX_3X2_F m;
+                    rt->GetTransform(&m);
+                    const float k = std::sqrt(m._11 * m._11 + m._12 * m._12);
+                    const float need = std::max(e.w, e.h) * k * std::max(1.0f, e.picZoom) * (e.cover ? 2.0f : 1.25f);
+                    bmp = loadPicture(c, rt, file, (int)std::ceil(need));
+                }
+            }
             if (!bmp && file.empty() && !showMissing) break;   // e.g. no brand logo or cover yet: nothing on stream
             if (!bmp) {
                 ComPtr<ID2D1Geometry> shape = pictureShape(c, e, box, r);
@@ -902,10 +977,58 @@ Clock clockNow(std::int64_t elapsedMs) {
     return c;
 }
 
+namespace {
+// Shadows, glows and outlines already worked out (0.24), by the element's look (not where it is), the scale and the
+// values: premultiplied BGRA and where each sits from the element's whole-pixel corner.
+struct EffectPic {
+    std::vector<std::uint8_t> px;
+    int w = 0, h = 0;
+    float dx = 0, dy = 0;
+};
+struct EffectSet { EffectPic shadow, glow, outline, over; bool bare = false; };
+std::mutex gEffectsM;
+std::vector<std::pair<std::string, std::shared_ptr<const EffectSet>>> gEffects;   // newest last
+thread_local std::shared_ptr<const EffectSet> tLastHit;                          // kept alive while it's drawn
+const EffectSet* findEffects(const std::string& key) {
+    std::lock_guard<std::mutex> l(gEffectsM);
+    for (auto it = gEffects.begin(); it != gEffects.end(); ++it)
+        if (it->first == key) {
+            auto keepIt = *it;
+            gEffects.erase(it);
+            gEffects.push_back(keepIt);
+            tLastHit = keepIt.second;
+            return tLastHit.get();
+        }
+    return nullptr;
+}
+void keepEffects(const std::string& key, EffectSet&& set) {
+    std::lock_guard<std::mutex> l(gEffectsM);
+    gEffects.push_back({key, std::make_shared<const EffectSet>(std::move(set))});
+    std::size_t bytes = 0;
+    for (auto& e : gEffects) bytes += e.second->shadow.px.size() + e.second->glow.px.size() + e.second->outline.px.size() + e.second->over.px.size();
+    while (gEffects.size() > 1 && (gEffects.size() > 160 || bytes > 192u * 1024 * 1024)) {
+        const auto& f = *gEffects.front().second;
+        bytes -= f.shadow.px.size() + f.glow.px.size() + f.outline.px.size() + f.over.px.size();
+        gEffects.erase(gEffects.begin());
+    }
+}
+// Direct2D, DirectWrite and WIC once per drawing thread (0.24), not on every frame.
+bool threadCtx(Ctx& c) {
+    thread_local Ctx kept;
+    thread_local bool ok = false;
+    if (!ok) ok = makeCtx(kept);
+    if (!ok) return false;
+    c.d2 = kept.d2;
+    c.dw = kept.dw;
+    c.wic = kept.wic;
+    return true;
+}
+}  // namespace
+
 bool renderDesign(const Document& linked, float tMs, float scale, const Placeholders& profileValues, DesignPicture& out, std::wstring& error, bool showMissing,
                   const Clock& clock) {
     Ctx c;
-    if (!makeCtx(c)) {
+    if (!threadCtx(c)) {
         error = L"Direct2D isn't available";
         return false;
     }
@@ -1016,8 +1139,45 @@ bool renderDesign(const Document& linked, float tMs, float scale, const Placehol
     // over its outline picture (its outline taken off).
     std::vector<ShadowPic> shadows(d.elements.size()), glows(d.elements.size()), outlines(d.elements.size()), overs(d.elements.size());
     std::vector<Element> bare(d.elements.begin(), d.elements.end());
+    // The values in one string, for the effects' cache: an element's look depends on them through its placeholders.
+    std::string valuesKey;
+    for (auto& [k, v] : values) valuesKey += k + "=" + v + "\x1f";
     for (std::size_t i = 0; i < d.elements.size(); ++i) {
         const Element& e = d.elements[i];
+        // The effects' pictures are kept (0.24): an element that only moved (the Writing card's scrolling cast) or
+        // didn't change at all reuses them, instead of being drawn, grown and blurred again on every frame.
+        std::string effectKey;
+        if (e.visible && (e.shadow.on || e.glow.on || e.strokeWidth > 0)) {
+            Document one;
+            Element at = e;
+            const float fx = e.x * scale - std::floor(e.x * scale), fy = e.y * scale - std::floor(e.y * scale);
+            at.x = fx / scale;   // where it falls within a pixel still matters to its edges
+            at.y = fy / scale;
+            at.x = std::round(at.x * 4) / 4, at.y = std::round(at.y * 4) / 4;
+            one.elements.push_back(at);
+            effectKey = toJson(one) + "|" + std::to_string(scale) + "|" + valuesKey;
+            if (e.kind == Kind::Timer) effectKey += "|" + timerText(e, clk).text;
+            if (e.kind == Kind::Image) effectKey += "|" + fileStamp(e.file.find('{') == std::string::npos ? e.file : fillPlaceholders(e.file, values, false));
+            if (const EffectSet* hit = findEffects(effectKey)) {
+                const float ox = std::floor(e.x * scale), oy = std::floor(e.y * scale);
+                auto use = [&](const EffectPic& ep, ShadowPic& out) {
+                    if (ep.px.empty()) return;
+                    rt->CreateBitmap(D2D1::SizeU((UINT)ep.w, (UINT)ep.h), ep.px.data(), (UINT)ep.w * 4,
+                                     D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED)), &out.bmp);
+                    out.x = ox + ep.dx, out.y = oy + ep.dy, out.w = (float)ep.w, out.h = (float)ep.h;
+                };
+                use(hit->shadow, shadows[i]);
+                use(hit->glow, glows[i]);
+                use(hit->outline, outlines[i]);
+                use(hit->over, overs[i]);
+                if (hit->bare) {
+                    bare[i].strokeWidth = 0;
+                    bare[i].stroke.a = 0;
+                }
+                continue;
+            }
+        }
+        EffectSet made;
         const bool sh = e.visible && e.shadow.on && e.shadow.colour.a > 0, gl = e.visible && e.glow.on && e.glow.colour.a > 0;
         const bool ol = e.visible && (e.kind == Kind::Text || e.kind == Kind::Timer) && e.strokeWidth > 0 && e.stroke.a > 0;
         // A picture cut to a shape (0.16): its outline is a band just inside the shape, from the shape's own pixels.
@@ -1049,7 +1209,7 @@ bool renderDesign(const Document& linked, float tMs, float scale, const Placehol
             grown = grow(shape, bw, bh, e.strokeWidth * scale);
             shape = grown;   // shadows and glows go round the outline too
         }
-        auto make = [&](int blur, Rgba colour, float strength, ShadowPic& out) {   // strength < 0: a shadow (as blurred)
+        auto make = [&](int blur, Rgba colour, float strength, ShadowPic& out, EffectPic* keepAs = nullptr) {   // strength < 0: a shadow
             std::vector<std::uint8_t> a = shape;
             blurAlpha(a, bw, bh, blur);
             std::vector<std::uint8_t> q((size_t)bw * bh * 4);
@@ -1064,12 +1224,17 @@ bool renderDesign(const Document& linked, float tMs, float scale, const Placehol
             rt->CreateBitmap(D2D1::SizeU((UINT)bw, (UINT)bh), q.data(), (UINT)bw * 4,
                              D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED)), &out.bmp);
             out.x = (float)bx, out.y = (float)by, out.w = (float)bw, out.h = (float)bh;
+            if (keepAs && out.bmp) {
+                keepAs->px = std::move(q);
+                keepAs->w = bw, keepAs->h = bh;
+                keepAs->dx = (float)bx - std::floor(e.x * scale), keepAs->dy = (float)by - std::floor(e.y * scale);
+            }
         };
-        if (sh) make(shBlur, e.shadow.colour, -1, shadows[i]);
-        if (gl) make(glBlur, e.glow.colour, e.glow.strength, glows[i]);
+        if (sh) make(shBlur, e.shadow.colour, -1, shadows[i], &made.shadow);
+        if (gl) make(glBlur, e.glow.colour, e.glow.strength, glows[i], &made.glow);
         if (ol) {
-            make(0, e.stroke, -1, outlines[i]);
-            if (outlines[i].bmp) bare[i] = letters;
+            make(0, e.stroke, -1, outlines[i], &made.outline);
+            if (outlines[i].bmp) bare[i] = letters, made.bare = true;
         }
         if (band) {
             std::vector<std::uint8_t> outside(shape.size());
@@ -1077,10 +1242,11 @@ bool renderDesign(const Document& linked, float tMs, float scale, const Placehol
             const auto reach = grow(outside, bw, bh, e.strokeWidth * scale);   // within the thickness of the outside
             const std::vector<std::uint8_t> keepShape = shape;
             for (size_t k = 0; k < shape.size(); ++k) shape[k] = std::min(keepShape[k], reach[k]);
-            make(0, e.stroke, -1, overs[i]);
+            make(0, e.stroke, -1, overs[i], &made.over);
             shape = keepShape;
-            if (overs[i].bmp) bare[i] = letters;
+            if (overs[i].bmp) bare[i] = letters, made.bare = true;
         }
+        if (!effectKey.empty()) keepEffects(effectKey, std::move(made));
     }
 
     rt->BeginDraw();

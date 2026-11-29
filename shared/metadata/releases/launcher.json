@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.195.0",
+      "date": "2026-11-29",
+      "notes": [
+        "Brings NorthRay Capture 0.24.0: the Writing card should scroll far more smoothly (it no longer reads portraits from disk on every frame), and 40 scene layouts, 20 with chat and 20 without."
+      ]
+    },
+    {
       "version": "0.194.0",
       "date": "2026-11-29",
       "notes": [

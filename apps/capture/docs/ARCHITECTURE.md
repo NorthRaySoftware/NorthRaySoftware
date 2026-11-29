@@ -1856,3 +1856,30 @@ Settings › Interface size gains cjui's "Also scale the bars along the top and 
 - **Not done here:** DirectWrite doesn't fall back to a custom collection by itself, so a symbol only shows in a text set in its set's font. Links `glyphcore`.
 - **Tested:** cross-compiled only; not run on Windows.
 
+
+## 73. 0.24.0: the Writing card's frame rate, and 40 scene layouts (suite 0.195.0, 29 Nov 2026)
+
+**The director's report:** the Writing card in Capture has a really bad frame rate.
+
+**Causes, read from the code.** While its cast row scrolls, the card is drawn on its worker thread every 33 ms (`DesignSource::run`, `renderDesign`). Each of those drawings:
+
+- **decoded every cast portrait from its file.** `loadPicture` had no cache; only filtered pictures did, and that cache held 6. A card with eight portraits read and decoded eight photos 30 times a second, at their full size, however small they showed.
+- **made every shadow, glow and outline again.** Each one is a CPU pass: the shape drawn alone, grown, blurred. The cast's portraits and names have them in most themes.
+- **made Direct2D's, DirectWrite's and WIC's factories again.**
+- **slept a full 33 ms after drawing**, so a frame that took 25 ms to draw came 58 ms after the last.
+
+**Fixes:**
+
+- **Pictures:** `loadPicture(c, rt, file, maxSide)` keeps pictures ready to draw: premultiplied BGRA, box-scaled to no more than they show (from the render target's scale, ×2 when cropped to fill, ×1.25 otherwise; in power-of-two steps from 256). They're kept by file, modification time and size; at most 64 pictures and 256 MB, least recently used first.
+- **Effects:** shadows, glows and outlines are kept by the element's look (its JSON with its position reduced to where it falls within a pixel, in quarters), the scale, the values, a timer's text and a picture's file stamp. At most 160 sets and 192 MB. An element that only moved (the scrolling cast) or didn't change reuses them.
+- **Factories:** made once per drawing thread (`threadCtx`).
+- **Pacing:** the worker sleeps what's left of 33 ms after drawing.
+
+**Not measured.** There's no Windows PC here, and Wine doesn't start Capture. The director's check on Windows is the measure.
+
+**Scene layouts** (`core/scene_templates`):
+
+- 40 templates: 20 with a chat box and 20 without. Each has a `type` (Gaming, Just chatting, Art, Writing, Music and radio, Talk and watch-alongs, Breaks) and a `chat` flag, with 2–4 of each for every type.
+- New scene shows **A layout with chat** and **A layout without chat**, each grouped by type.
+- The five earlier ids are kept.
+- Tested: every part lies on a 1920×1080 canvas; a chat box is there exactly when `chat` says; ids are unique; 2–4 per type each way.

@@ -3,13 +3,13 @@
 | | |
 |---|---|
 | Application | NorthRay Capture (`NorthRayCapture.exe`) |
-| Version at the time of writing | 0.22.0 (`apps/capture/VERSION`) |
+| Version at the time of writing | 0.24.0 (`apps/capture/VERSION`) |
 | Status | **In development**. Released as an early version. Recording and streaming are built but **not yet tried on real hardware or a real platform** |
 | Source | `apps/capture/` (C++20; Direct3D 11, Media Foundation, WASAPI; UI in `libs/cjui`) |
 | Architecture notes | `apps/capture/docs/ARCHITECTURE.md`: decisions (§0), systems, and one section per milestone or release (§8 to §69) |
 | Release notes | `shared/metadata/releases/capture.json` |
 | Plug-in SDK | `apps/capture/sdk/` (`northray_audio_plugin.h`, README, examples) |
-| Manual last checked against code | 26 November 2026 |
+| Manual last checked against code | 29 November 2026 |
 
 Status labels used in this manual:
 - **Implemented**: in the code and released.
@@ -64,7 +64,7 @@ The full list is in `shared/metadata/apps/capture.json` (features) and the relea
 **Scenes**
 - Folders, export and import, Ctrl+1 to Ctrl+9.
 - Profiles and scene collections.
-- Scene templates: gaming, just chatting, art, reading and writing, radio show.
+- Scene layouts: 40 to start a scene from (New scene › A layout with chat, or A layout without chat), 2–4 of each for gaming, just chatting, art, writing, music and radio, talk shows and watch-alongs, and breaks (Starting soon, Be right back, Ending).
 
 **Audio**
 - Microphones and inputs; desktop audio (loopback).

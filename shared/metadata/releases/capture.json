@@ -1,6 +1,14 @@
 {
   "releases": [
     {
+      "version": "0.24.0",
+      "date": "2026-11-29",
+      "notes": [
+        "The Writing card should move far more smoothly. While its cast row scrolled, every frame read each portrait from disk and remade every shadow, glow and outline. Pictures are now kept ready at the size they show, effects are reused when an element only moves, and frames come every 33 ms however long one takes to draw. Not yet measured on Windows.",
+        "New scene offers 40 layouts: 20 with chat and 20 without, with 2 to 4 of each for gaming, just chatting, art, writing, music and radio, talk shows and watch-alongs, and breaks."
+      ]
+    },
+    {
       "version": "0.23.0",
       "date": "2026-11-29",
       "notes": [

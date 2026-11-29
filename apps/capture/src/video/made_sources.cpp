@@ -26,6 +26,7 @@
 #include <wincodec.h>
 
 #include <algorithm>
+#include <chrono>
 #include <mutex>
 #include <cmath>
 #include <cstring>
@@ -657,6 +658,7 @@ private:
         std::uint64_t done = 0;
         unsigned valuesSeen = 0;
         while (!quit) {
+            const auto frameStart = std::chrono::steady_clock::now();
             unsigned vv = 0;
             const Placeholders values = designValues(&vv);
             design::Document doc;
@@ -717,7 +719,10 @@ private:
                 std::lock_guard<std::mutex> l(m_);
                 --done;   // try again when it's shown
             }
-            sleepUnless(quit, 33);
+            // A frame every 33 ms, counting the drawing in it (0.24): sleeping a full 33 ms after drawing made a card
+            // that takes 20 ms to draw move at under 20 frames a second.
+            const int spent = (int)std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - frameStart).count();
+            sleepUnless(quit, std::max(1, 33 - spent));
         }
     }
 

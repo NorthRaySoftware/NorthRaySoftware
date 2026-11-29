@@ -1867,7 +1867,32 @@ static void testBrandVideos() {
 static void testSceneTemplates() {
     std::printf("scene templates\n");
     namespace st = ncap::scene_templates;
-    CHECK(st::all().size() == 5);
+    // 20 layouts with chat and 20 without (0.24), 2 to 4 of each for every kind of stream, each with a chat box exactly
+    // when it says so, and every id different.
+    CHECK(st::all().size() == 40);
+    {
+        int withChat = 0;
+        std::set<std::string> ids;
+        bool chatMatches = true, typesKnown = true;
+        for (auto& t : st::all()) {
+            withChat += t.chat;
+            ids.insert(t.id);
+            bool hasChat = false;
+            for (auto& p : t.parts) hasChat |= p.kind == st::PartKind::Design && std::string(p.design) == "chat-box";
+            chatMatches &= hasChat == t.chat;
+            bool known = false;
+            for (auto* ty : st::types()) known |= std::string(ty) == t.type;
+            typesKnown &= known;
+            if (hasChat != t.chat) std::printf("  %s: chat %d but has a chat box %d\n", t.id, (int)t.chat, (int)hasChat);
+        }
+        CHECK(withChat == 20 && ids.size() == 40 && chatMatches && typesKnown);
+        for (auto* ty : st::types()) {
+            int with = 0, without = 0;
+            for (auto& t : st::all())
+                if (std::string(t.type) == ty) (t.chat ? with : without)++;
+            CHECK(with >= 2 && with <= 4 && without >= 2 && without <= 4);
+        }
+    }
     auto doc = [](const std::string& id) -> const design::Document* {
         for (auto& t : design::templates())
             if (id == t.id) return &t.doc;

@@ -23,8 +23,13 @@ struct SceneTemplate {
     const char* name;          // the scene's name
     const char* description;   // shown beside it in the menu
     std::vector<Part> parts;   // bottom to top
+    const char* type = "";     // the kind of stream (0.24): "Gaming", "Just chatting", "Art", "Writing", "Music and radio",
+                               // "Talk and watch-alongs", "Breaks"
+    bool chat = false;         // it has a chat box (0.24: each kind has 2 to 4 layouts with chat and 2 to 4 without)
 };
+// Every template: 20 with chat and 20 without (0.24), grouped by type in the order of types().
 const std::vector<SceneTemplate>& all();
+const std::vector<const char*>& types();
 
 struct Rect {
     float x, y, w, h;
