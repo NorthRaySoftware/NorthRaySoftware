@@ -206,6 +206,14 @@ Source snapshot(const Library& lib, const Id& bookId);
 // NorthRay Glyph's symbol fonts (0.109): offered to the typesetter after the book's symbol fonts, so a symbol drawn in
 // Glyph prints. `stamp` changes when any of them does (glyph::stamp); the same files and stamp change nothing.
 void setSharedSymbols(const std::vector<std::string>& fontFiles, const std::string& stamp);
+// Glyph's characters (0.111): the shared font file that draws each, and its name and description (what a screen reader
+// says for it in an ebook). From Glyph's catalogue; the ebook puts the fonts it uses inside it and names each symbol.
+struct SharedSymbol {
+    std::string font, name, description;
+    bool operator==(const SharedSymbol& o) const { return font == o.font && name == o.name && description == o.description; }
+};
+void setSharedSymbolChars(const std::map<std::uint32_t, SharedSymbol>& chars);
+std::map<std::uint32_t, SharedSymbol> sharedSymbolChars();
 
 // A chapter title split into its label and the rest: "Chapter 3: The Storm" -> {3, "", "The Storm"};
 // "Chapter Three" -> {3, "Three", ""}. Prologues, acknowledgements and the like are `special` (never numbered).

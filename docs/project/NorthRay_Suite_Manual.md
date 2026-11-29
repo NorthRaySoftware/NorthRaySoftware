@@ -61,7 +61,7 @@ Principles, drawn from `docs/DESIGN.md`, `docs/ARCHITECTURE.md`, `README.md` and
 | **NorthRay Browser** | `NorthRayBrowser.exe` | 0.9.2 | Preview, released | A WebView2 browser with reference boards, a colour picker and a video pop-out |
 | **NorthRay Files** | `NorthRayFiles.exe` | 0.9.2 | Preview, released | A file manager with labels, tags, collections and art-file previews |
 | **NorthRay Capture** | `NorthRayCapture.exe` | 0.21.2 | **In development**; released early | Streaming and recording: per-program audio, multistreaming, overlays. Recording and streaming are **not yet verified on real hardware** |
-| **NorthRay Glyph** | `NorthRayGlyph.exe` | 0.1.0 | **In development** (29 Nov 2026) | A symbol designer: symbols and ornaments drawn as outlines, each set saved as a font the other apps pick up by themselves |
+| **NorthRay Glyph** | `NorthRayGlyph.exe` | 0.2.0 | **In development** (29 Nov 2026) | A symbol designer: symbols and ornaments drawn, traced or imported, checked for print, each set saved as a font the other apps pick up by themselves |
 | SkillSwap | none | none | **Abandoned** (26 Nov 2026) | Not coming back. Dormant rules (`libs/cjcore`) and metadata remain |
 | Community launcher and radio app | none | none | **Removed** (suite 0.131, 22 Nov 2026) | Removed at the director's request; only in git history |
 
@@ -134,11 +134,14 @@ Principles, drawn from `docs/DESIGN.md`, `docs/ARCHITECTURE.md`, `README.md` and
 
 ### NorthRay Glyph
 - **Purpose:** draw your own symbols, ornaments and scene-break marks, the first step towards a full font editor.
-- **What it does (0.1):**
-  - A pen for corners and curves; rectangle, ellipse, hexagon and star shapes; holes.
-  - Each set saved as a TrueType font as you draw.
-  - Export as SVG and as a font.
-- **Sync:** every set lives in `%LOCALAPPDATA%\NorthRay\Symbols`. Writing Studio uses the symbols in choosers, the text, the interface and print; Capture uses them as fonts for its text. Both pick them up within two seconds of a save, with no import.
+- **What it does (0.2):**
+  - A pen for corners and curves, lines of any width, rectangle, ellipse, hexagon and star shapes, and holes; join, cut out and overlap shapes; mirror and radial symmetry.
+  - Start from an SVG, or trace a scan of a drawing (kept faded behind as a guide).
+  - Templates for a scene-break mark, a symbol in text, a character icon and a chapter ornament.
+  - Previews at real size (in text, as a break, as icons, on paper, on ebook pages) and a print check (thin lines, gaps that fill in, tiny dots, unfinished outlines, symbols beyond the line).
+  - Names, descriptions (said aloud in ebooks) and tags, with a search across every set.
+  - Each set saved as a TrueType font as you draw; export as SVG, PNG and a font.
+- **Sync:** every set lives in `%LOCALAPPDATA%\NorthRay\Symbols`. Writing Studio uses the symbols in choosers, the text, the interface, print and ebooks (with their spoken names); Capture uses them as fonts for its text. Both pick them up within two seconds of a save, with no import.
 - **Manual:** `apps/glyph/MANUAL.md`; architecture: `apps/glyph/docs/ARCHITECTURE.md`.
 
 ## 4. How the applications relate

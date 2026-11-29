@@ -1,6 +1,22 @@
 {
   "releases": [
     {
+      "version": "0.2.0",
+      "date": "2026-11-29",
+      "notes": [
+        "Start from what you have: Import › An SVG picture brings in its shapes (paths, rectangles, circles, strokes; white shapes cut out what's under them), and Import › Trace a scan or picture turns a drawing on paper into smooth outlines. Change how dark counts as ink, how smooth the curves are and what's dirt, then keep it. The picture stays faded behind the symbol as a guide.",
+        "Symmetry: mirror across, upside down or both, and repeat round a centre (2 to 24 times). Draw one half or one petal and Glyph draws the rest; drag the centre to move it.",
+        "Join, Cut out and Overlap combine the shapes you pick (click inside one, Shift+click others). The Line tool draws lines of any width with round or square ends; Outline lines turns them into solid shapes (the font always gets them outlined).",
+        "New symbols from templates: a scene-break mark, a symbol in a line of text, a character icon or a chapter ornament, each with its frame drawn on the canvas.",
+        "How it looks: in a line of text, as a scene break, as icons, on paper at true size, and on an ebook's light, sepia and night pages. Symbols are one colour and take the text's.",
+        "The print check, as you draw: lines too thin to print at the size it's used (0.25 pt unless you change it), gaps that ink would fill, dots too small to print, and symbols set in text that reach beyond the line. Point at one to see it boxed on the symbol.",
+        "Describe a symbol (\"a crossed-swords divider\") and Writing Studio's ebooks say it to readers who listen. Tags and a search across every set (Ctrl+F) find symbols as sets grow.",
+        "Export a symbol as PNG, or every symbol in a set as SVG or PNG pictures, for covers, websites and maps.",
+        "New symbols get a character no other set uses, so two sets' symbols no longer clash in your text; a clash from before is pointed out.",
+        "In development: not yet run on Windows."
+      ]
+    },
+    {
       "version": "0.1.0",
       "date": "2026-11-29",
       "notes": [

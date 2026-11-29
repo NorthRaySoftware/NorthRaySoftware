@@ -6616,6 +6616,69 @@ static void testEditorMarks111() {
     CHECK(!editorBreakMarks(*lib, *lib->node(c1)).print);
 }
 
+// NorthRay Glyph's symbols in ebooks (0.111): named for screen readers, their fonts inside the EPUB.
+static void testEbookSymbols111() {
+    using namespace studio;
+    // A real Glyph font, written to a temporary folder.
+    glyph::Set gs;
+    gs.name = "Isle Marks";
+    glyph::Glyph swords;
+    swords.name = "Swords";
+    swords.code = 0xE000;
+    swords.description = "a crossed-swords divider";
+    swords.contours.push_back(glyph::star(500, 300, 300, 120, 4));
+    gs.glyphs.push_back(swords);
+    glyph::Glyph moon;
+    moon.name = "Moon";
+    moon.code = 0xE001;
+    moon.contours.push_back(glyph::ellipse(500, 300, 250, 250));
+    gs.glyphs.push_back(moon);
+    const std::string dir = tempLibrary("ebooksym111");
+    std::filesystem::create_directories(dir);
+    const std::string fontPath = dir + "/isle-marks.ttf";
+    { std::ofstream out(fontPath, std::ios::binary); out << glyph::ttf(gs); }
+    std::map<std::uint32_t, typeset::SharedSymbol> chars{{0xE000, {fontPath, "Swords", "a crossed-swords divider"}}, {0xE001, {fontPath, "Moon", ""}}};
+    // Wrapping: text only, never inside a tag; each character its own name.
+    std::vector<std::string> fonts;
+    const std::string html = "<p title=\"\xEE\x80\x80\">The \xEE\x80\x80 and \xEE\x80\x81 &amp; \xE2\x9C\xA6.</p>";
+    const std::string out = ebook::withSymbolNames(html, chars, &fonts);
+    CHECK(out.find("<p title=\"\xEE\x80\x80\">") == 0);
+    CHECK(out.find("<span class=\"sym\" role=\"img\" aria-label=\"a crossed-swords divider\">\xEE\x80\x80</span>") != std::string::npos);
+    CHECK(out.find("aria-label=\"Moon\">\xEE\x80\x81</span>") != std::string::npos);   // no description: its name
+    CHECK(out.find("\xE2\x9C\xA6.</p>") != std::string::npos);                       // not a Glyph symbol: left alone
+    CHECK(fonts.size() == 1 && fonts[0] == fontPath);
+    CHECK(ebook::withSymbolNames(html, {}, &fonts) == html);
+    const std::string css = ebook::symbolFontCss(fonts, [](const std::string&) { return std::string("fonts/symbols/s1.ttf"); });
+    CHECK(css.find("@font-face { font-family: \"NR Symbols 1\"; src: url(\"fonts/symbols/s1.ttf\"); }") != std::string::npos &&
+          css.find("span.sym { font-family: \"NR Symbols 1\", serif;") != std::string::npos);
+    // A whole EPUB: the font inside it, listed, styled, and the symbol named.
+    typeset::setSharedSymbolChars(chars);
+    typeset::Source src;
+    src.title = "Marks";
+    src.author = "A. Writer";
+    typeset::Source::Section ch;
+    ch.title = "One";
+    ch.words = 4;
+    ch.content = R"J({"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Steel  at dawn."}]}]})J";
+    src.sections.push_back(ch);
+    publish::EpubOptions o;
+    o.modified = "2026-11-29T09:30:00Z";
+    const auto r = publish::buildEpub(src, o);
+    CHECK(r.ok);
+    const std::string opf = unzipped(r.bytes, "OEBPS/content.opf");
+    CHECK(opf.find("href=\"fonts/symbols/s1.ttf\" media-type=\"font/ttf\"") != std::string::npos);
+    CHECK(unzipped(r.bytes, "OEBPS/fonts/symbols/s1.ttf") == glyph::ttf(gs));
+    CHECK(unzipped(r.bytes, "OEBPS/style.css").find("span.sym") != std::string::npos);
+    CHECK(unzipped(r.bytes, "OEBPS/chapter-001.xhtml").find("<span class=\"sym\" role=\"img\" aria-label=\"a crossed-swords divider\">\xEE\x80\x80</span>") != std::string::npos);
+    // The book's own scene-break mark drawn in Glyph: named, and its font inside too.
+    src.sections[0].content = R"J({"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Steel."}]},{"type":"scene_break"},{"type":"paragraph","content":[{"type":"text","text":"Dawn."}]}]})J";
+    o.style.sceneBreak = "\xEE\x80\x81";
+    const auto r2 = publish::buildEpub(src, o);
+    CHECK(r2.ok && unzipped(r2.bytes, "OEBPS/chapter-001.xhtml").find("aria-label=\"Moon\">\xEE\x80\x81</span>") != std::string::npos);
+    CHECK(unzipped(r2.bytes, "OEBPS/content.opf").find("fonts/symbols/s1.ttf") != std::string::npos);
+    typeset::setSharedSymbolChars({});
+}
+
 static void testPovBreaks109() {
     using namespace studio::typeset;
     const std::string dir = tempLibrary("povbreaks109");
@@ -6932,6 +6995,7 @@ static void testPlanScenes110() {
 int main() {
     testPlanScenes110();
     testEditorMarks111();
+    testEbookSymbols111();
     testHeaderlessBible110();
     testStraightQuotes110();
     testPovBreaks109();

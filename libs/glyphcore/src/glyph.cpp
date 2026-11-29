@@ -1,4 +1,5 @@
 #include "glyph/glyph.hpp"
+#include "glyph/tools.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -85,16 +86,30 @@ std::vector<std::string> problems(const Set& s) {
 // ------------------------------------------------------------------ storage
 
 std::string toJson(const Set& s) {
-    json j = {{"format", "nrglyph"}, {"version", 1}, {"name", s.name}, {"unitsPerEm", s.unitsPerEm}, {"ascent", s.ascent},
+    json j = {{"format", "nrglyph"}, {"version", 2}, {"name", s.name}, {"unitsPerEm", s.unitsPerEm}, {"ascent", s.ascent},
               {"descent", s.descent}, {"glyphs", json::array()}};
+    auto pts = [](const std::vector<Point>& v) {
+        json ps = json::array();
+        for (const Point& p : v) ps.push_back(json::array({std::round(p.x * 100) / 100, std::round(p.y * 100) / 100, p.on ? 1 : 0}));
+        return ps;
+    };
     for (const Glyph& g : s.glyphs) {
         json cs = json::array();
-        for (const Contour& c : g.contours) {
-            json ps = json::array();
-            for (const Point& p : c.points) ps.push_back(json::array({std::round(p.x * 100) / 100, std::round(p.y * 100) / 100, p.on ? 1 : 0}));
-            cs.push_back(ps);
+        for (const Contour& c : g.contours) cs.push_back(pts(c.points));
+        json o = {{"name", g.name}, {"code", g.code}, {"advance", g.advance}, {"contours", cs}};
+        if (!g.lines.empty()) {
+            json ls = json::array();
+            for (const Line& l : g.lines) ls.push_back({{"points", pts(l.points)}, {"width", l.width}, {"round", l.round}});
+            o["lines"] = ls;
         }
-        j["glyphs"].push_back({{"name", g.name}, {"code", g.code}, {"advance", g.advance}, {"contours", cs}});
+        if (!g.description.empty()) o["description"] = g.description;
+        if (!g.tags.empty()) o["tags"] = g.tags;
+        if (g.kind != Kind::Any) o["kind"] = kindKey(g.kind);
+        if (g.symmetry.active() || g.kind != Kind::Any)
+            o["symmetry"] = {{"mirror", g.symmetry.mirror}, {"radial", g.symmetry.radial}, {"cx", g.symmetry.cx}, {"cy", g.symmetry.cy}};
+        if (!g.guide.file.empty())
+            o["guide"] = {{"file", g.guide.file}, {"x", g.guide.x}, {"y", g.guide.y}, {"width", g.guide.width}, {"opacity", g.guide.opacity}, {"shown", g.guide.shown}};
+        j["glyphs"].push_back(o);
     }
     return j.dump(1);
 }
@@ -103,7 +118,7 @@ std::optional<Set> fromJson(const std::string& text, std::string* error) {
     const json j = json::parse(text, nullptr, false);
     auto fail = [&](const std::string& why) -> std::optional<Set> { if (error) *error = why; return std::nullopt; };
     if (!j.is_object() || j.value("format", "") != "nrglyph") return fail("It isn't a NorthRay Glyph set.");
-    if (j.value("version", 0) > 1) return fail("It was saved by a newer NorthRay Glyph.");
+    if (j.value("version", 0) > 2) return fail("It was saved by a newer NorthRay Glyph.");
     Set s;
     s.name = j.value("name", std::string("My symbols"));
     s.unitsPerEm = std::clamp(j.value("unitsPerEm", 1000), 16, 16384);
@@ -129,6 +144,52 @@ std::optional<Set> fromJson(const std::string& text, std::string* error) {
                         }
                     if (k.points.size() >= 2) x.contours.push_back(std::move(k));
                 }
+            auto readPts = [](const json& arr) {
+                std::vector<Point> v;
+                if (!arr.is_array()) return v;
+                for (const json& p : arr)
+                    if (p.is_array() && p.size() >= 2 && p[0].is_number() && p[1].is_number()) {
+                        const double px = p[0].get<double>(), py = p[1].get<double>();
+                        if (std::isfinite(px) && std::isfinite(py)) v.push_back({px, py, p.size() < 3 || p[2] != 0});
+                    }
+                return v;
+            };
+            if (g.contains("lines") && g["lines"].is_array())
+                for (const json& l : g["lines"]) {
+                    if (!l.is_object()) continue;
+                    Line ln;
+                    ln.points = readPts(l.value("points", json::array()));
+                    ln.width = std::clamp(l.value("width", 40.0), 0.5, 4000.0);
+                    ln.round = l.value("round", true);
+                    if (ln.points.size() >= 2) x.lines.push_back(std::move(ln));
+                }
+            x.description = g.value("description", std::string());
+            if (g.contains("tags") && g["tags"].is_array())
+                for (const json& t : g["tags"]) if (t.is_string() && !t.get<std::string>().empty()) x.tags.push_back(t.get<std::string>());
+            x.kind = kindFromKey(g.value("kind", std::string("any")));
+            if (g.contains("symmetry") && g["symmetry"].is_object()) {
+                const json& m = g["symmetry"];
+                x.symmetry.mirror = std::clamp(m.value("mirror", 0), 0, 3);
+                x.symmetry.radial = std::clamp(m.value("radial", 1), 1, 24);
+                x.symmetry.cx = m.value("cx", x.advance / 2);
+                x.symmetry.cy = m.value("cy", (s.ascent - s.descent) / 2.0);
+                if (!std::isfinite(x.symmetry.cx) || !std::isfinite(x.symmetry.cy)) { x.symmetry.cx = x.advance / 2; x.symmetry.cy = 300; }
+            } else {
+                x.symmetry.cx = x.advance / 2;
+                x.symmetry.cy = (s.ascent - s.descent) / 2.0;
+            }
+            if (g.contains("guide") && g["guide"].is_object()) {
+                const json& m = g["guide"];
+                const std::string f = m.value("file", std::string());
+                if (!f.empty() && f.find_first_of("/\\:") == std::string::npos && f.find("..") == std::string::npos) {   // a name in guides\ only
+                    x.guide.file = f;
+                    x.guide.x = m.value("x", 0.0);
+                    x.guide.y = m.value("y", (double)s.ascent);
+                    x.guide.width = std::max(1.0, m.value("width", (double)s.unitsPerEm));
+                    x.guide.opacity = std::clamp(m.value("opacity", 0.35), 0.05, 1.0);
+                    x.guide.shown = m.value("shown", true);
+                }
+            }
             s.glyphs.push_back(std::move(x));
         }
     return s;
@@ -195,6 +256,11 @@ bool clockwise(const Contour& c) {
 
 void translate(Glyph& g, double dx, double dy) {
     for (Contour& c : g.contours) for (Point& p : c.points) { p.x += dx; p.y += dy; }
+    for (Line& l : g.lines) for (Point& p : l.points) { p.x += dx; p.y += dy; }
+    g.symmetry.cx += dx;
+    g.symmetry.cy += dy;
+    g.guide.x += dx;
+    g.guide.y += dy;
 }
 
 void scale(Glyph& g, double sx, double sy, double cx, double cy) {
@@ -202,11 +268,14 @@ void scale(Glyph& g, double sx, double sy, double cx, double cy) {
         for (Point& p : c.points) { p.x = cx + (p.x - cx) * sx; p.y = cy + (p.y - cy) * sy; }
         if ((sx < 0) != (sy < 0)) c = reverse(c);   // a flip turns the contour the other way: keep fills filled
     }
+    for (Line& l : g.lines) for (Point& p : l.points) { p.x = cx + (p.x - cx) * sx; p.y = cy + (p.y - cy) * sy; }
+    g.symmetry.cx = cx + (g.symmetry.cx - cx) * sx;
+    g.symmetry.cy = cy + (g.symmetry.cy - cy) * sy;
 }
 
 Bounds bounds(const Glyph& g) {
     Bounds b;
-    for (const Contour& c : g.contours)
+    for (const Contour& c : outlines(g))
         for (const Point& p : c.points) {
             if (b.empty) { b = {p.x, p.y, p.x, p.y, false}; continue; }
             b.xMin = std::min(b.xMin, p.x); b.yMin = std::min(b.yMin, p.y);
@@ -266,7 +335,7 @@ void walkContour(const Contour& c, F emit) {
 std::string svgPathData(const Glyph& g, const Set& s) {
     std::string d;
     auto Y = [&](double y) { return num(s.ascent - y); };
-    for (const Contour& c : g.contours)
+    for (const Contour& c : outlines(g))
         walkContour(c, [&](char op, const Point& a, const Point& b) {
             if (op == 'M') d += "M" + num(a.x) + " " + Y(a.y);
             else if (op == 'L') d += "L" + num(a.x) + " " + Y(a.y);
@@ -326,7 +395,7 @@ struct TtGlyph {
 TtGlyph ttGlyph(const Glyph& g) {
     TtGlyph t;
     t.advance = (int)std::lround(std::clamp(g.advance, 0.0, 65535.0));
-    for (const Contour& c : g.contours) {
+    for (const Contour& c : outlines(g)) {
         if (c.points.size() < 2) continue;
         std::vector<Point> pts;
         for (const Point& p : c.points) pts.push_back({std::round(std::clamp(p.x, -16000.0, 16000.0)), std::round(std::clamp(p.y, -16000.0, 16000.0)), p.on});
@@ -635,7 +704,12 @@ bool publish(const Set& s, const std::string& folder, std::string* error) {
     }
     json cat = readCatalogue(dir);
     json entry = {{"name", s.name}, {"family", familyName(s)}, {"font", base + ".ttf"}, {"source", base + ".nrglyph"}, {"glyphs", json::array()}};
-    for (const Glyph& g : s.glyphs) entry["glyphs"].push_back({{"name", g.name}, {"code", g.code}});
+    for (const Glyph& g : s.glyphs) {
+        json it = {{"name", g.name}, {"code", g.code}};
+        if (!g.description.empty()) it["description"] = g.description;   // an ebook's alt text (0.2)
+        if (!g.tags.empty()) it["tags"] = g.tags;
+        entry["glyphs"].push_back(it);
+    }
     json sets = json::array();
     for (const json& e : cat["sets"]) if (e.is_object() && e.value("font", "") != base + ".ttf") sets.push_back(e);
     sets.push_back(entry);
@@ -686,7 +760,12 @@ std::vector<Published> catalogue(const std::string& folder) {
         if (!fs::exists(dir / u8path(p.font), ec)) continue;
         if (e.contains("glyphs") && e["glyphs"].is_array())
             for (const json& g : e["glyphs"])
-                if (g.is_object()) p.glyphs.push_back({g.value("name", ""), g.value("code", 0u)});
+                if (g.is_object()) {
+                    Published::Item it{g.value("name", ""), g.value("code", 0u), g.value("description", ""), {}};
+                    if (g.contains("tags") && g["tags"].is_array())
+                        for (const json& t : g["tags"]) if (t.is_string()) it.tags.push_back(t.get<std::string>());
+                    p.glyphs.push_back(std::move(it));
+                }
         out.push_back(std::move(p));
     }
     return out;

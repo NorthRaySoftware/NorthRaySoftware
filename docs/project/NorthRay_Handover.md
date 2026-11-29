@@ -1,6 +1,6 @@
 # NorthRay Development Handover
 
-**Written:** 26 November 2026. Last updated 29 November 2026 at suite **0.188.0** (Writing Studio 0.111.0, Browser 0.9.6, Files 0.9.5, Capture 0.23.0, Glyph 0.1.0).
+**Written:** 26 November 2026. Last updated 29 November 2026 at suite **0.189.0** (Writing Studio 0.112.0, Browser 0.9.6, Files 0.9.5, Capture 0.23.0, Glyph 0.2.0).
 
 **Purpose:** everything needed to resume NorthRay development in a fresh conversation, with no access to earlier chats.
 
@@ -21,12 +21,12 @@ They are written in C++20 on Win32 and Direct2D, with a shared toolkit (cjui) an
 
 | App | Version | Status | Health |
 |---|---|---|---|
-| NorthRay Launcher | 0.188.0 | Preview, released | Stable. Tray and notifications not checked on real Windows |
-| NorthRay Writing Studio | 0.111.0 | Preview, released | Very active. Core tests 2,821 pass and editor tests 35 pass. Editor features need checking on Windows |
+| NorthRay Launcher | 0.189.0 | Preview, released | Stable. Tray and notifications not checked on real Windows |
+| NorthRay Writing Studio | 0.112.0 | Preview, released | Very active. Core tests 2,835 pass and editor tests 35 pass. Editor features need checking on Windows |
 | NorthRay Browser | 0.9.6 | Preview, released | Stable. Engine-dependent features need checking on Windows. 315 tests pass |
 | NorthRay Files | 0.9.5 | Preview, released | Stable. 373 tests pass |
 | NorthRay Capture | 0.23.0 | In development | Feature-rich. **Recording and streaming are unverified on real hardware or platforms.** 45,641 tests pass |
-| NorthRay Glyph | 0.1.0 | **In development**, released 29 Nov 2026 | New: a symbol designer whose sets are fonts the other apps pick up by themselves. Core tests 64 pass. **Not yet run on Windows** |
+| NorthRay Glyph | 0.2.0 | **In development**, released 29 Nov 2026 | A symbol designer whose sets are fonts the other apps pick up by themselves; 0.2 adds SVG import, tracing, symmetry, combining, lines, templates, previews and the print check. Core tests 124 pass. **Not yet run on Windows** |
 | SkillSwap | none | **Abandoned** (26 Nov 2026) | Dormant rules and metadata only; delete when agreed |
 | Community launcher and radio app | none | Removed in 0.131 | History only |
 
@@ -101,7 +101,12 @@ Decisions I made within his picks:
 
 None of 0.186 has run on Windows. Wine crashes on start in this environment.
 
-**Suite 0.188.0 (29 Nov): Writing Studio 0.111.0, viewpoint marks in Writing.** The director reported breaks in Writing kept `* * *` with Each viewpoint's own mark on. Cause: a viewpoint with a drawn (`icon:`) symbol or none had no mark and Writing showed the placeholder rather than the book's own mark, without saying why; and the editor heard of design changes only when the Writing bar redrew. Now Writing shows the viewpoint's mark or the book's, with a tooltip saying whose eyes and why; it follows the design at once; and Aa › Show viewpoint marks on scene breaks shows them for writing alone (following Typesetting by default). The Aa panel scrolls on short windows. Tested in core and the Chromium harness; **not run on Windows**. Glyph 0.2 (the director's 16 points on making symbols, points 1–9 and 16) is in progress, set aside in a git stash ("glyph 0.2 wip") during this release: Clipper2 2.0.1 vendored, the new data model and `glyph/tools.hpp`.
+**Suite 0.189.0 (29 Nov): NorthRay Glyph 0.2.0 and Writing Studio 0.112.0.** The director's "Making symbols" list (16 points); he chose three releases (0.2 = points 1–9 and 16; 0.3 = 10–14; made-up alphabets after), scans traced and kept as guides, books keeping their own copy (0.3), and colour later.
+- **Glyph 0.2:** SVG import; tracing a scan (kept as a guide); mirror and radial symmetry; Join, Cut out and Overlap (Clipper2 2.0.1, Boost licence, vendored); a Line tool and Outline lines; templates; real-size previews; the print check (0.25 pt rule of thumb, a setting); descriptions, tags and search; PNG and whole-set export. New symbols get a character no other set uses: before this every set started at U+E000, so two sets' symbols clashed, and a clash is now pointed out.
+- **Writing Studio 0.112:** the EPUB never carried Glyph's fonts (symbols showed as boxes). It now embeds the ones used, and names each symbol for screen readers by its Glyph description.
+- **Tested:** glyphcore 124 checks, studiocore 2,835, ctest 6/6. **Nothing run on Windows** (Wine crashes on start, Glyph included). See `apps/glyph/docs/ARCHITECTURE.md`.
+
+**Suite 0.188.0 (29 Nov): Writing Studio 0.111.0, viewpoint marks in Writing.** The director reported breaks in Writing kept `* * *` with Each viewpoint's own mark on. Cause: a viewpoint with a drawn (`icon:`) symbol or none had no mark and Writing showed the placeholder rather than the book's own mark, without saying why; and the editor heard of design changes only when the Writing bar redrew. Now Writing shows the viewpoint's mark or the book's, with a tooltip saying whose eyes and why; it follows the design at once; and Aa › Show viewpoint marks on scene breaks shows them for writing alone (following Typesetting by default). The Aa panel scrolls on short windows. Tested in core and the Chromium harness; **not run on Windows**.
 
 **Suite 0.187.0 (29 Nov): Writing Studio 0.110.0, the director's outstanding requests.** He confirmed scene dates work on Windows (a typed date line after a break was converted and printed).
 - **Pasted text keeps straight quotes (fixed).** A paste of words only (no paragraph around them) skipped the tidying. Also new: Paste as plain text (Ctrl+Shift+V and the right-click menu), and Review › Quotes with Fix all.
@@ -157,7 +162,7 @@ See `Environment_and_Setup.md`.
 
 ## 9. Recommended next steps
 
-0. Ask the director to try NorthRay Glyph and 0.186.0 on Windows: drawing, saving, and the symbols turning up in Writing Studio (symbol choosers, marks, the text, print) and Capture. Next for Glyph: alphabets and metrics, kerning, importing SVG to trace. Also ask him to check 0.185.0 on Windows (scene dates end to end, and Interface size with the new option on and off in each app) and to confirm or change the seven decisions under section 5.
+0. Ask the director to try NorthRay Glyph 0.2 on Windows: drawing, the new tools (Line, Join/Cut out/Overlap, symmetry), importing an SVG, tracing a real scan, the previews and print check, and the symbols turning up in Writing Studio (choosers, marks, the text, print, an ebook) and Capture. Next for Glyph: 0.3 (points 10–14: where a symbol is used and books keeping their copy, Edit in Glyph from the chooser, Symbols from Glyph and `:name:` short codes in Writing, missing-set warnings, sets per world), then made-up alphabets. Also ask him to check 0.185.0 on Windows (scene dates end to end, and Interface size with the new option on and off in each app) and to confirm or change the seven decisions under section 5.
 
 1. Start a fresh conversation in the Claude project, with `CLAUDE_PROJECT_INSTRUCTIONS.md` as the instructions and this archive attached or extracted.
 2. Choose: a Windows verification pass (Capture and the Studio editor), housekeeping, or the next feature round.

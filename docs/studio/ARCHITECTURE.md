@@ -415,6 +415,15 @@ with small arrows at the edges instead of scroll bars. Every long pop-up list in
   editor on Windows: the right-click menu, and the editor's keys reaching the app.
 
 
+## 0.112.0: Glyph's symbols in ebooks, with their spoken names (suite 0.189.0, 29 Nov 2026)
+
+With NorthRay Glyph 0.2 (the director's point 9: a symbol's description as the ebook's alt text). While doing it: the EPUB had never carried Glyph's fonts, so Glyph symbols in ebooks showed as boxes.
+
+- `typeset::SharedSymbol{font, name, description}`, `setSharedSymbolChars`/`sharedSymbolChars` (mutex-guarded), filled by `StudioApp::refreshSymbols` from Glyph's catalogue (first set wins a shared code, as in print).
+- `ebook::withSymbolNames(html, chars, &fonts)`: outside tags, each Glyph character becomes `<span class="sym" role="img" aria-label="…">` (description, else name, else "symbol"); used at the end of `buildWith` (`Content::symbolFonts`). `ebook::symbolFontCss(fonts, url)`: an @font-face per font ("NR Symbols N") and `span.sym`.
+- `publish::buildEpub`: the book's own scene-break mark is wrapped too; the fonts go in as `fonts/symbols/sN.ttf` when `fontMayBeEmbedded` (Glyph's are fsType 0); a note when they can't. Preview gets the same CSS from the symbols host.
+- Tested: `testEbookSymbols111`. Not opened in an ebook reader yet.
+
 ## 0.111.0: viewpoint marks on Writing's scene breaks (suite 0.188.0, 29 Nov 2026)
 
 The director reported (Windows) that breaks in Writing kept `* * *` with Each viewpoint's own mark on, while the scene names under them showed.

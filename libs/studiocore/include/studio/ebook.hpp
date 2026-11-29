@@ -21,6 +21,7 @@ struct Chapter {
 struct Content {
     std::string title, subtitle, author, language;
     std::vector<Chapter> chapters;
+    std::vector<std::string> symbolFonts;   // NorthRay Glyph's font files its symbols need (0.111), full paths
 };
 
 // How the ebook looks, from the book's Typesetting design (`styleFrom`). The default is the plain
@@ -83,5 +84,11 @@ std::string chapterHeading(const std::string& title, int number, const std::stri
 std::string markOpening(const std::string& bodyHtml, const Style& style);
 
 std::string escape(const std::string& text);   // &, <, >, " as entities
+// NorthRay Glyph's symbols in finished HTML (0.111): each wrapped in <span class="sym" role="img" aria-label="...">, its
+// description (else its name) as what a screen reader says; tags and attributes left alone. The fonts drawing them are
+// added to `fonts` (once each).
+std::string withSymbolNames(const std::string& html, const std::map<std::uint32_t, typeset::SharedSymbol>& chars, std::vector<std::string>* fonts);
+// The CSS for those fonts: an @font-face for each (src from `url`) and the span.sym rule.
+std::string symbolFontCss(const std::vector<std::string>& fonts, const std::function<std::string(const std::string& path)>& url);
 
 }  // namespace studio::ebook

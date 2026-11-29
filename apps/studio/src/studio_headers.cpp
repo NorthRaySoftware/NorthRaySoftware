@@ -674,6 +674,14 @@ void StudioApp::refreshSymbols() {
     symbols_ = glyph::catalogue(symbolsFolder_);
     const std::vector<std::string> files = glyph::fontFiles(symbolsFolder_);
     studio::typeset::setSharedSymbols(files, st);
+    // Each symbol's font and description, for the ebook (its spoken names, 0.111).
+    {
+        std::map<std::uint32_t, studio::typeset::SharedSymbol> chars;
+        for (const auto& p : symbols_)
+            for (const auto& g : p.glyphs)
+                if (g.code) chars.emplace(g.code, studio::typeset::SharedSymbol{symbolsFolder_ + "\\" + p.font, g.name, g.description});   // the first set has it, as in print
+        studio::typeset::setSharedSymbolChars(chars);
+    }
     // The interface's own text (bible icons, choosers): these fonts first for their characters.
     std::vector<std::wstring> wfiles;
     for (const auto& f : files) wfiles.push_back(w(f));

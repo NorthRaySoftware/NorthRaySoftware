@@ -1137,6 +1137,19 @@ std::string withOpening(const std::string& docJson) {
 
 void setSharedSymbols(const std::vector<std::string>& fontFiles, const std::string& stamp) { Fonts::get().setShared(fontFiles, stamp); }
 
+namespace {
+std::mutex& symbolCharsMutex() { static std::mutex m; return m; }
+std::map<std::uint32_t, SharedSymbol>& symbolCharsStore() { static std::map<std::uint32_t, SharedSymbol> m; return m; }
+}  // namespace
+void setSharedSymbolChars(const std::map<std::uint32_t, SharedSymbol>& chars) {
+    std::lock_guard<std::mutex> g(symbolCharsMutex());
+    symbolCharsStore() = chars;
+}
+std::map<std::uint32_t, SharedSymbol> sharedSymbolChars() {
+    std::lock_guard<std::mutex> g(symbolCharsMutex());
+    return symbolCharsStore();
+}
+
 Source snapshot(const Library& lib, const Id& bookId) {
     Source s;
     const studio::Book* b = lib.book(bookId);

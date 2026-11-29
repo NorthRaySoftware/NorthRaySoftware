@@ -55,3 +55,100 @@ libs/cjui          Gfx::path (filled or stroked outlines of lines and quadratic 
   - the catalogue: publish, update, a second set, entries pointing outside the folder or at missing files ignored, unpublish, the stamp changing.
 - `studiocore_tests`: a Glyph set published, given to the typesetter, and its private-use symbol printed as a viewpoint's scene-break mark, with its font embedded in the book.
 - The app, Writing Studio's and Capture's wiring, and cjui's `path` and `setExtraFonts` are cross-compiled. **None has run on Windows.** Wine crashes on start in this environment.
+
+## 0.2.0: making symbols (suite 0.189.0, 29 Nov 2026)
+
+The director's "Making symbols" list (16 points). He chose (AskUserQuestion, 29 Nov): three releases (0.2 = points 1–9 and 16; 0.3 = 10–14, the Writing Studio link-up; made-up alphabets after); scans traced and kept as a guide; books keep their own copy of symbols (0.3); colour later.
+
+### Core (`glyph/tools.hpp`; `src/shape.cpp`, `svgin.cpp`, `raster.cpp`; tested on Linux)
+
+- **Data (`.nrglyph` version 2, still reads 1):**
+  - `Glyph` gains `lines` (`Line{points, width, round}`), `description`, `tags`, `kind` (`Kind::Any/Break/Inline/Icon/Ornament`), `symmetry` (`Symmetry{mirror 0–3, radial 1–24, cx, cy}`) and `guide` (`Guide{file, x, y, width, opacity, shown}`).
+  - A guide's file is a bare name in `<Symbols>\guides\`; one with a path or `..` is dropped on reading.
+  - The catalogue's items carry `description` and `tags`.
+- **`outlines(g)`** is what every output uses (font, SVG, PNG, previews, the check, `bounds`):
+  - the contours exactly as drawn;
+  - each line outlined (`outlineLine`: Clipper2 `InflatePaths`, round or mitred joins, round or butt ends, a loop joined);
+  - with symmetry, `symmetryCopies` of all of it. Mirrors reverse the point order so fills stay fills; turns are clockwise about (cx, cy).
+  - The copies overlap rather than being merged (non-zero fill), so the drawn curves are kept exactly. `bake` merges them (Make it plain shapes).
+- **Curves:**
+  - `flatten` (quadratics split by their deviation).
+  - `fitCurves`: corners where the edge turns more than 35°, judged over a span of 2.5× the tolerance (noise and chords don't count); a sharp single-point turn is always a corner. Straight runs become lines; the rest are Schneider cubics, split into quadratics within half the tolerance. Implied on-curve points are dropped.
+- **Combining (`combine`, `merged`):**
+  - Clipper2 2.0.1 (`libs/third_party/clipper2`, Boost licence; `-w`), `ClipperD` at 2 decimals, non-zero fill, a `PolyTreeD` so outer edges are made clockwise and holes anticlockwise, refitted.
+  - A contour whose box meets nothing on the other side is kept exactly (Join, Cut out) or dropped (Overlap, and Cut out's cutters).
+- **SVG import (`importSvg`):**
+  - A small tag reader; `defs`, `clipPath`, `mask`, `symbol`, gradients, `style` and `title` are skipped; `image`, `text` and `use` are counted as notes.
+  - Inherited fill, stroke, stroke-width, fill-rule, display and transform.
+  - Path commands M L H V C S Q T A Z (arcs to cubics, cubics to quadratics within 0.4 font units); rect (with rx/ry), circle, ellipse, polygon, polyline and line.
+  - Even-odd: orientation by nesting depth. Non-zero: the largest outline made clockwise.
+  - A white fill cuts out (`combine` CutOut); strokes are outlined.
+  - The viewBox maps to the em square (its top at the ascent), so `svg()` output round-trips.
+- **Tracing (`loadGray`, `autoThreshold`, `trace`):**
+  - stb_image (static, PNG/JPEG/BMP/GIF/TGA) over white, so clear parts are paper; shrunk by a box filter to 1,200 px.
+  - Otsu's threshold.
+  - Marching squares with interpolated crossings; saddles settled by the cell's centre; a one-pixel paper border so every edge closes.
+  - Loops smaller than the speck size are dropped; each is smoothed three times ([1 2 1]/4), placed (left, top, width), oriented by nesting depth and fitted at the smoothness tolerance.
+- **Rendering (`render`):** a scanline non-zero fill, 4 sub-rows with exact horizontal coverage. `png()` writes RGBA with stb_image_write, the ink in one colour on clear.
+- **The print check (`checkPrint`):**
+  - T = minLine / size × em; pixels of min(max(T/6, em/700), em/120) units (at most 700 a side, so it's quick).
+  - Exact distance transforms (Felzenszwalb).
+  - **Thin ink:** ink a disc of radius T/2 can't reach (opening), grouped. Groups smaller than about a corner's sliver (area under 3.2r², or shorter than 3r) are let go, so sharp corners and star points aren't flagged.
+  - **Gaps:** the same on the paper.
+  - **Tiny dots:** pieces under 2T across.
+  - **Unclosed:** contours with fewer than 3 points or no area.
+  - **Outside:** Inline and Break symbols beyond the ascent or descent.
+  - Each finding has a box in font units and a measured size in points (thickness about 2 × the deepest distance − ½ pixel).
+  - Timing (−O2, a star and a circle): 16 ms at 8 pt, 23 at 10, 66 at 18, 180 at 36. The app runs it 350 ms after a change, and again when the size or line changes.
+- **Templates:** `frameOf(kind)` and `fromTemplate(kind)`:
+  - Break: 2 em wide, mirrored.
+  - Inline: 0.8 em, baseline to 0.875 of the ascent.
+  - Icon: the em.
+  - Ornament: 3 em, mirrored.
+  - `printSizeOf`: 10 pt (8 pt icons, 18 pt ornaments).
+- `fileNames(set, ext)`: slugs made unique for exports.
+
+### The app
+
+- **Top bar:** Import ▾ and Export ▾ (`cjui::showMenu` at the pointer).
+- **Side:**
+  - A search field drawn by Glyph: WM_CHAR in `onMessage` while it has focus, Ctrl+F to focus it, letters kept from the tools. It matches every word against the name, description, tags, kind and set name, and lists results by set.
+  - Tiles draw `outlines(g)`.
+- **Canvas:**
+  - The toolbar wraps into rows (`toolbarH_`). Its tools are Select, Pen, Line, Rectangle, Ellipse, Hexagon and Star; Cut a hole and Snap; Join, Cut out and Overlap; Outline lines.
+  - **Select:** a point (contour or line); else a line within half its width; else the topmost contour containing the pointer (even-odd ray test). `selShapes_` is kept in picking order; drag moves what's picked; Delete deletes it.
+  - **Cut out:** the highest-index picked contour cuts the rest. **Join:** `merged`. **Overlap:** an intersection folded over the picked.
+  - The symmetry centre is a draggable cross; the guide is drawn with `Gfx::drawImage` (fit, at its opacity); a template's frame and the check's findings are dashed boxes (the one pointed at is stronger).
+- **Details** scroll (`detailsScroll_`). Trace mode replaces them with its controls; the trace reruns on each change (`trace_` keeps the Gray).
+- **Previews:**
+  - Text in `Font::Serif` 15 with the symbol at 15 DIPs on an estimated baseline.
+  - A break between bars.
+  - Icons at 16, 24 and 48.
+  - Paper at pt × 96/72 ÷ `contentZoom()`.
+  - Three ebook pages.
+- **Settings:** `%LOCALAPPDATA%\NorthRay\Glyph\settings.txt` (`minLine`, `lineWidth`).
+- **Codes:** `freeCode()` takes a private code no set uses (new, duplicate and imported symbols); `clashOf` warns under the name when another set uses this symbol's code. Before 0.2, every set started at U+E000.
+
+### Writing Studio 0.112 (point 9, and a fix)
+
+- The EPUB carried no Glyph font, so Glyph symbols in ebooks showed as boxes. Now:
+  - `typeset::setSharedSymbolChars` (code → font file, name, description) is filled by `refreshSymbols` from the catalogue; for a code two sets share, the first set has it, as in print.
+  - `ebook::buildWith` ends with `withSymbolNames`, which wraps each such character, outside tags, in `<span class="sym" role="img" aria-label="description or name">` and collects the fonts.
+  - `publish::buildEpub` wraps the book's own scene-break mark too, then embeds the fonts as `fonts/symbols/sN.ttf` (`fontMayBeEmbedded`), with `symbolFontCss` (`span.sym` in those families).
+  - Preview uses the same CSS from the symbols host.
+- Tested by `testEbookSymbols111`: wrapping, attributes left alone, a name when there's no description, other characters untouched, the font in the EPUB and its manifest, the CSS, the chapter's span, and the book's mark.
+
+### Tested
+
+- `glyphcore_tests` 124 (was 64):
+  - Fitting: a circle within 2 units in 24 points or fewer; a square stays 4 corners; a D shape's area.
+  - Combining: Join, Overlap, Cut out areas; a hole cut; untouched kept exactly.
+  - Lines: area of round and square ends, a curve.
+  - Symmetry: mirror orientation, 3 copies for Both, 5 for 6-way, 11 for mirror and 6-way; outlines in the font read by FreeType (4 contours); bake to one.
+  - Templates.
+  - Trace: a ring with dirt, 2 outlines, area within 3%, under 80 points; invert; PNG written and read back.
+  - SVG: every element, transform, white cut, even-odd, stroke, notes, a round trip.
+  - The print check: a solid square and a star clean; a 0.1 pt line found, with its place and size; clean at 40 pt; a gap; a dot; outside; unclosed.
+  - Storage v2 round trip; a bad guide path dropped; v1 read; v3 refused; catalogue descriptions; export names.
+- `studiocore_tests` 2,835.
+- The app is cross-compiled; Wine crashes on start, so **nothing has run on Windows.**

@@ -21,6 +21,7 @@ NorthRay Software is a project identity, not a company or a team: credits never 
 - **Courier Prime** (SIL Open Font License 1.1, Quote-Unquote Apps): the Writing Studio's comic script typeface. `apps/studio/fonts/courier-prime/` (licence: `OFL.txt` there).
 - **Noto Sans Symbols 2, Noto Sans Symbols and Noto Emoji** (SIL Open Font License 1.1, Google): fallback fonts the Writing Studio's typesetter uses for symbols the book font doesn't have. `apps/studio/fonts/symbols/` (licence: `OFL.txt` there).
 - **WordNet 3.1** (Princeton University, WordNet licence; files from wordnet-db 3.1.14, MIT packaging): the Writing Studio's thesaurus, boiled down by `tools/build-thesaurus.mjs` into `apps/studio/web/dict/thesaurus.json`. WordNet 3.0 Copyright 2006 by Princeton University. All rights reserved. Licence: `apps/studio/licenses/WordNet.txt`.
+- **Clipper2** 2.0.1 by Angus Johnson (Boost Software License 1.0): joining, cutting and outlining shapes in NorthRay Glyph (glyphcore, also linked by Writing Studio and Capture). `libs/third_party/clipper2/LICENSE`, shipped as `licenses/Clipper2-LICENSE.txt`.
 - **miniz** (MIT): reading EPUB (ZIP) files. `libs/third_party/miniz/LICENSE`.
 - **QR Code generator library** by Project Nayuki (MIT): QR codes in NorthRay Capture's overlay designs. `libs/third_party/qrcodegen/LICENSE`.
 - **PDFium** (BSD-3-Clause / Apache-2.0) and the libraries it bundles: PDF import. Windows build from bblanchon/pdfium-binaries. `apps/studio/licenses/PDFium/`.
@@ -30,6 +31,6 @@ NorthRay Software is a project identity, not a company or a team: credits never 
 
 - **HarfBuzz** 10.1.0 (Old MIT licence): text shaping. `libs/third_party/harfbuzz/COPYING`, shipped as `licenses/HarfBuzz/`.
 - **FreeType** 2.13.3 (FreeType Licence, BSD-style with credit): font outlines and the preview's rasteriser. Portions of this software are copyright © The FreeType Project (www.freetype.org). All rights reserved. `libs/third_party/freetype/FTL.TXT`, shipped as `licenses/FreeType/`.
-- **stb_image** 2.32 and **stb_image_write** 1.18 by Sean Barrett (public domain / MIT): decoding pictures for typeset pages and PDFs, and writing the cropped pictures in EPUBs. `libs/third_party/stb/LICENSE`.
+- **stb_image** 2.32 and **stb_image_write** 1.18 by Sean Barrett (public domain / MIT): decoding pictures for typeset pages and PDFs, and writing the cropped pictures in EPUBs; in NorthRay Glyph (0.2), reading scans to trace and writing PNG exports. `libs/third_party/stb/LICENSE`.
 - **Hyphenation patterns** from hyph-utf8: British English (Dominik Wujastyk, Graham Toal; MIT) and US English (Gerard D.C. Kuiken; free to copy with notice). `apps/studio/hyphenation/*.LICENCE.txt`. The hyphenation algorithm (Liang's) is our own code.
 - **Fonts** (SIL Open Font License 1.1): Crimson Text (The Crimson Text Project Authors) and Gentium Book Plus (SIL International; reserved font names "Gentium" and "SIL"). Licences in `apps/studio/fonts/*/OFL.txt`. The Open Font License allows embedding these fonts in the PDFs the Studio exports.

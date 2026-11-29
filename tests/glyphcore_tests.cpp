@@ -1,5 +1,6 @@
 // NorthRay Glyph's core: shapes, storage, SVG, the TrueType font (read back with FreeType) and the shared catalogue.
 #include "glyph/glyph.hpp"
+#include "glyph/tools.hpp"
 
 #include <ft2build.h>
 #include FT_FREETYPE_H
@@ -218,12 +219,295 @@ static void testCatalogue() {
     fs::remove_all(dir);
 }
 
+// ---------------------------------------------------------------- 0.2
+static double areaOf(const std::vector<glyph::Contour>& cs) {   // filled area, holes taken out (signed: clockwise filled)
+    double a = 0;
+    for (const auto& c : cs) {
+        const glyph::Poly p = glyph::flatten(c, 0.2);
+        double s = 0;
+        for (size_t i = 0; i < p.size(); ++i) { const auto& u = p[i]; const auto& v = p[(i + 1) % p.size()]; s += u.x * v.y - v.x * u.y; }
+        a += -s / 2;   // clockwise (y up) is negative in the usual sum
+    }
+    return a;
+}
+static glyph::Bounds boundsOne(const glyph::Contour& c) { glyph::Glyph g; g.contours.push_back(c); return glyph::bounds(g); }
+static int countClockwise(const std::vector<glyph::Contour>& cs) { int n = 0; for (const auto& c : cs) n += glyph::clockwise(c); return n; }
+
+static void testFitting() {
+    // A circle flattened finely comes back as a few curves, within the tolerance.
+    const glyph::Poly p = glyph::flatten(glyph::ellipse(500, 300, 200, 200), 0.05);
+    const glyph::Contour c = glyph::fitCurves(p, 1.0);
+    CHECK(c.points.size() >= 4 && c.points.size() <= 24);
+    double worst = 0;
+    for (const auto& q : glyph::flatten(c, 0.1)) worst = std::max(worst, std::fabs(std::hypot(q.x - 500, q.y - 300) - 200));
+    CHECK(worst < 2.0);
+    // A square's corners stay corners, its sides lines: four points.
+    const glyph::Contour sq = glyph::fitCurves(glyph::flatten(glyph::rect(0, 0, 300, 300)), 1.0);
+    CHECK(sq.points.size() == 4);
+    bool allOn = true;
+    for (const auto& q : sq.points) allOn = allOn && q.on;
+    CHECK(allOn);
+    // A D shape: two corners, a straight side and a curve.
+    glyph::Contour d;
+    d.points = {{0, 0}, {0, 400}, {300, 400, false}, {300, 0, false}};
+    const glyph::Contour df = glyph::fitCurves(glyph::flatten(d, 0.1), 1.0);
+    CHECK(std::fabs(areaOf({df}) - areaOf({d})) < areaOf({d}) * 0.01);
+}
+
+static void testCombine() {
+    using glyph::Combine;
+    const auto a = glyph::rect(0, 0, 200, 200), b = glyph::rect(100, 100, 200, 200), far = glyph::rect(1000, 0, 50, 50);
+    auto j = glyph::combine({a}, {b}, Combine::Join);
+    CHECK(j.size() == 1 && std::fabs(areaOf(j) - 70000) < 50 && countClockwise(j) == 1);
+    auto o = glyph::combine({a}, {b}, Combine::Overlap);
+    CHECK(o.size() == 1 && std::fabs(areaOf(o) - 10000) < 20);
+    auto cut = glyph::combine({a}, {b}, Combine::CutOut);
+    CHECK(cut.size() == 1 && std::fabs(areaOf(cut) - 30000) < 30);
+    // A hole cut in the middle: an outline and a hole turning the other way.
+    auto ring = glyph::combine({glyph::rect(0, 0, 300, 300)}, {glyph::ellipse(150, 150, 80, 80)}, Combine::CutOut);
+    CHECK(ring.size() == 2 && countClockwise(ring) == 1 && std::fabs(areaOf(ring) - (90000 - 3.14159265 * 6400)) < 150);
+    // Something touching nothing is kept exactly as drawn (Join) or dropped (Overlap).
+    auto kept = glyph::combine({a, far}, {b}, Combine::Join);
+    CHECK(kept.size() == 2 && std::find(kept.begin(), kept.end(), far) != kept.end());
+    CHECK(glyph::combine({a, far}, {b}, Combine::Overlap).size() == 1);
+    // Overlapping circles merged into one outline.
+    auto m = glyph::merged({glyph::ellipse(0, 0, 100, 100), glyph::ellipse(120, 0, 100, 100), glyph::rect(900, 900, 10, 10)});
+    CHECK(m.size() == 2);
+}
+
+static void testLinesAndSymmetry() {
+    glyph::Line l;
+    l.points = {{0, 0}, {400, 0}};
+    l.width = 40;
+    auto o = glyph::outlineLine(l);
+    CHECK(o.size() == 1 && std::fabs(areaOf(o) - (400 * 40 + 3.14159265 * 400)) < 120);
+    l.round = false;
+    o = glyph::outlineLine(l);
+    CHECK(o.size() == 1 && std::fabs(areaOf(o) - 16000) < 30);
+    // A curved line outlines too.
+    glyph::Line arc;
+    arc.points = {{0, 0}, {200, 300, false}, {400, 0}};
+    arc.width = 30;
+    CHECK(glyph::outlineLine(arc).size() == 1);
+    // Mirror: the copy flipped and turned the other way round, so it stays filled.
+    glyph::Symmetry s;
+    s.mirror = 1;
+    s.cx = 500;
+    const auto half = glyph::rect(300, 100, 200, 300);
+    auto copies = glyph::symmetryCopies(half, s);
+    CHECK(copies.size() == 1 && glyph::clockwise(copies[0]) == glyph::clockwise(half));
+    CHECK(boundsOne(copies[0]).xMin == 500);
+    s.mirror = 3;
+    CHECK(glyph::symmetryCopies(half, s).size() == 3);
+    s.mirror = 0;
+    s.radial = 6;
+    s.cy = 300;
+    CHECK(glyph::symmetryCopies(half, s).size() == 5);
+    s.mirror = 1;
+    CHECK(glyph::symmetryCopies(half, s).size() == 11);   // the drawing and its mirror image, each turned five times
+    // A glyph: its outlines are what the font gets; baking joins them into one shape.
+    glyph::Glyph g;
+    g.contours.push_back(half);
+    g.symmetry.mirror = 1;
+    g.symmetry.cx = 500;
+    g.symmetry.cy = 300;
+    g.lines.push_back(l);
+    CHECK(glyph::outlines(g).size() == 4);
+    glyph::Set set;
+    set.name = "Sym";
+    g.code = glyph::nextCode(set);
+    set.glyphs.push_back(g);
+    const std::string font = glyph::ttf(set);
+    FT_Library ft = nullptr;
+    FT_Init_FreeType(&ft);
+    FT_Face face = nullptr;
+    CHECK(FT_New_Memory_Face(ft, (const FT_Byte*)font.data(), (FT_Long)font.size(), 0, &face) == 0);
+    if (face) {
+        FT_Select_Charmap(face, FT_ENCODING_UNICODE);
+        CHECK(FT_Load_Glyph(face, FT_Get_Char_Index(face, 0xE000), FT_LOAD_NO_SCALE | FT_LOAD_NO_HINTING) == 0);
+        CHECK(face->glyph->outline.n_contours == 4);
+        FT_Done_Face(face);
+    }
+    FT_Done_FreeType(ft);
+    glyph::Glyph b = g;
+    b.lines.clear();
+    glyph::bake(b);
+    CHECK(b.contours.size() == 1 && !b.symmetry.active() && std::fabs(areaOf(b.contours) - 400 * 300) < 50);
+    // Templates.
+    const glyph::Glyph br = glyph::fromTemplate(glyph::Kind::Break);
+    CHECK(br.kind == glyph::Kind::Break && br.advance == 2000 && br.symmetry.mirror == 1 && br.symmetry.cx == 1000);
+    CHECK(glyph::fromTemplate(glyph::Kind::Icon).symmetry.mirror == 0 && glyph::printSizeOf(glyph::Kind::Ornament) == 18);
+    CHECK(glyph::kindFromKey(glyph::kindKey(glyph::Kind::Inline)) == glyph::Kind::Inline && glyph::kindFromKey("nonsense") == glyph::Kind::Any);
+}
+
+static void testTrace() {
+    // A black ring with a speck of dirt, on a grey-white page.
+    glyph::Gray img;
+    img.w = img.h = 200;
+    img.px.assign(200 * 200, 235);
+    for (int y = 0; y < 200; ++y)
+        for (int x = 0; x < 200; ++x) {
+            const double r = std::hypot(x - 100, y - 100);
+            if (r < 80 && r > 40) img.px[y * 200 + x] = 20;
+        }
+    img.px[5 * 200 + 5] = 0;   // dirt
+    const int t = glyph::autoThreshold(img);
+    CHECK(t > 20 && t < 235);
+    glyph::TraceOptions o;
+    o.threshold = t;
+    o.x = 0;
+    o.y = 800;
+    o.width = 1000;   // 5 units a pixel
+    const auto cs = glyph::trace(img, o);
+    CHECK(cs.size() == 2 && countClockwise(cs) == 1);
+    const double want = 3.14159265 * (400.0 * 400 - 200.0 * 200);   // radii 80 and 40 pixels at 5 units
+    CHECK(std::fabs(areaOf(cs) - want) < want * 0.03);
+    size_t pts = 0;
+    for (const auto& c : cs) pts += c.points.size();
+    CHECK(pts < 80);   // smooth curves, not a staircase of pixels
+    glyph::TraceOptions inv = o;
+    inv.invert = true;   // light ink on dark: the page becomes the shape
+    CHECK(!glyph::trace(img, inv).empty());
+    // Pictures from files (a PNG written here and read back, transparent parts as paper).
+    glyph::Glyph sq;
+    sq.advance = 800;
+    sq.contours.push_back(glyph::rect(100, 0, 600, 600));
+    glyph::Set s;
+    const std::string png = glyph::png(sq, s, 100);
+    CHECK(png.size() > 8 && png.compare(1, 3, "PNG") == 0);
+    glyph::Gray back;
+    std::string err;
+    CHECK(glyph::loadGrayFromMemory(png, back, 1200, &err) && back.w == 80 && back.h == 100);
+    if (back.w == 80) CHECK(back.px[50 * 80 + 40] < 30 && back.px[5 * 80 + 40] > 220);
+    CHECK(!glyph::loadGrayFromMemory("not a picture", back));
+}
+
+static void testSvgImport() {
+    glyph::Set s;   // ascent 800, descent 200: a 100-high box is 10 units a unit
+    const std::string svg = R"SVG(<?xml version="1.0"?><!-- a test --><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+      <defs><path id="x" d="M0 0H100V100Z"/></defs>
+      <rect x="10" y="10" width="30" height="30"/>
+      <rect x="60" y="10" width="30" height="30" rx="5" fill="#000"/>
+      <g transform="translate(50 70)"><circle r="20" fill="black"/><circle r="8" fill="#fff"/></g>
+      <path fill-rule="evenodd" d="m5 50h20v20h-20zM10 55h10v10H10z"/>
+      <path d="M70 50 C80 40 90 60 95 50 Q97 60 95 70 A5 5 0 0 1 85 70 Z"/>
+      <line x1="0" y1="98" x2="100" y2="98" stroke="black" stroke-width="2"/>
+      <image href="a.png"/><text>Hi</text>
+    </svg>)SVG";
+    const glyph::SvgImport r = glyph::importSvg(svg, s);
+    CHECK(r.ok && r.width == 1000 && r.notes.size() == 2);
+    // The plain square: 300 units each way, its top at 800 - 100.
+    bool square = false;
+    for (const auto& c : r.contours) {
+        const glyph::Bounds b = boundsOne(c);
+        if (std::fabs(b.xMin - 100) < 0.5 && std::fabs(b.xMax - 400) < 0.5 && std::fabs(b.yMax - 700) < 0.5 && std::fabs(b.yMin - 400) < 0.5) square = true;
+    }
+    CHECK(square);
+    // Area: squares 90000 + rounded 90000 - corners, a disc with a white hole, an even-odd frame, the curved shape, a line.
+    const double disc = 3.14159265 * (200.0 * 200 - 80.0 * 80), frame = 200.0 * 200 - 100.0 * 100;
+    const double area = areaOf(r.contours);
+    CHECK(area > 90000 + 85000 + disc + frame + 50000 && area < 90000 + 90000 + disc + frame + 70000);   // + the curved shape and the stroked line
+    CHECK(countClockwise(r.contours) + 2 == (int)r.contours.size());   // two holes: the white circle and the frame's middle
+    // Glyph's own SVG comes back as it went out.
+    const glyph::Set sample0 = sample();
+    const glyph::Glyph& star = sample0.glyphs[0];
+    const glyph::SvgImport back = glyph::importSvg(glyph::svg(star, sample0), sample0);
+    CHECK(back.ok && back.contours.size() == 1 && std::fabs(areaOf(back.contours) - areaOf(star.contours)) < 5);
+    CHECK(!glyph::importSvg("<html></html>", s).ok);
+    CHECK(!glyph::importSvg("<svg viewBox='0 0 10 10'></svg>", s).ok);
+}
+
+static void testPrintCheck() {
+    glyph::Set s;
+    auto issuesOf = [&](glyph::Glyph g, double pt) { return glyph::checkPrint(g, s, pt); };
+    auto has = [](const std::vector<glyph::PrintIssue>& v, glyph::PrintIssue::Type t) { for (const auto& i : v) if (i.type == t) return true; return false; };
+    glyph::Glyph solid;
+    solid.contours.push_back(glyph::rect(100, 0, 600, 600));
+    CHECK(issuesOf(solid, 10).empty());   // corners are meant to be sharp
+    glyph::Glyph star;
+    star.contours.push_back(glyph::star(500, 300, 350, 170, 5));
+    CHECK(!has(issuesOf(star, 10), glyph::PrintIssue::ThinLine));
+    glyph::Glyph hair;   // a line 10 units thick: 0.1 pt at 10 pt
+    hair.contours.push_back(glyph::rect(100, 300, 700, 10));
+    hair.contours.push_back(glyph::rect(100, 0, 300, 250));
+    auto hi = issuesOf(hair, 10);
+    CHECK(has(hi, glyph::PrintIssue::ThinLine));
+    for (const auto& i : hi) if (i.type == glyph::PrintIssue::ThinLine) CHECK(i.yMin < 310 && i.yMax > 300 && i.text.find("0.1") != std::string::npos);
+    CHECK(issuesOf(hair, 40).empty());   // 0.4 pt at 40 pt: fine
+    glyph::Glyph gap;   // two blocks 8 units apart
+    gap.contours.push_back(glyph::rect(100, 0, 300, 600));
+    gap.contours.push_back(glyph::rect(408, 0, 300, 600));
+    CHECK(has(issuesOf(gap, 10), glyph::PrintIssue::Gap));
+    glyph::Glyph dot;
+    dot.contours.push_back(glyph::rect(100, 0, 600, 600));
+    dot.contours.push_back(glyph::ellipse(800, 700, 6, 6));
+    CHECK(has(issuesOf(dot, 10), glyph::PrintIssue::TinyDot));
+    glyph::Glyph tall = solid;
+    tall.kind = glyph::Kind::Inline;
+    tall.contours.push_back(glyph::rect(100, 0, 100, 900));
+    CHECK(has(issuesOf(tall, 10), glyph::PrintIssue::Outside));
+    glyph::Glyph broken = solid;
+    glyph::Contour two;
+    two.points = {{0, 0}, {10, 10}};
+    broken.contours.push_back(two);
+    CHECK(has(issuesOf(broken, 10), glyph::PrintIssue::Unclosed));
+}
+
+static void testStorage02() {
+    glyph::Set s;
+    s.name = "Marks";
+    glyph::Glyph g = glyph::fromTemplate(glyph::Kind::Break);
+    g.code = glyph::nextCode(s);
+    g.contours.push_back(glyph::rect(100, 100, 300, 300));
+    glyph::Line l;
+    l.points = {{0, 0}, {100, 50, false}, {200, 0}};
+    l.width = 25;
+    l.round = false;
+    g.lines.push_back(l);
+    g.description = "a crossed-swords divider";
+    g.tags = {"divider", "swords"};
+    g.symmetry.radial = 4;
+    g.guide.file = "marks-e000.png";
+    g.guide.width = 750;
+    s.glyphs.push_back(g);
+    const auto back = glyph::fromJson(glyph::toJson(s));
+    CHECK(back && back->glyphs.size() == 1 && back->glyphs[0] == g);
+    // A guide naming a path outside the folder is dropped.
+    std::string j = glyph::toJson(s);
+    const size_t at = j.find("marks-e000.png");
+    j.replace(at, 14, "../../evil.png");
+    CHECK(glyph::fromJson(j)->glyphs[0].guide.file.empty());
+    // A 0.1 file still opens, with its symmetry centred.
+    const auto old = glyph::fromJson(R"({"format":"nrglyph","version":1,"name":"Old","glyphs":[{"name":"A","code":57344,"advance":800,"contours":[[[0,0],[0,100],[100,100]]]}]})");
+    CHECK(old && old->glyphs[0].symmetry.cx == 400 && !old->glyphs[0].symmetry.active() && old->glyphs[0].kind == glyph::Kind::Any);
+    CHECK(!glyph::fromJson(R"({"format":"nrglyph","version":3})"));
+    // The catalogue carries descriptions (an ebook's spoken name) and tags.
+    const fs::path dir = fs::temp_directory_path() / "glyph-cat-02";
+    fs::remove_all(dir);
+    CHECK(glyph::publish(s, dir.string()));
+    const auto cat = glyph::catalogue(dir.string());
+    CHECK(cat.size() == 1 && cat[0].glyphs.size() == 1 && cat[0].glyphs[0].description == "a crossed-swords divider" && cat[0].glyphs[0].tags.size() == 2);
+    fs::remove_all(dir);
+    // Export names.
+    glyph::Set n;
+    for (const char* nm : {"Star", "Star", "", "Moon & Sun"}) { glyph::Glyph x; x.name = nm; n.glyphs.push_back(x); }
+    const auto names = glyph::fileNames(n, "svg");
+    CHECK(names.size() == 4 && names[0] == "star.svg" && names[1] == "star-2.svg" && names[2] == "symbol.svg" && names[3] != names[0]);
+}
+
 int main() {
     testShapes();
     testStorage();
     testSvg();
     testTtf();
     testCatalogue();
+    testFitting();
+    testCombine();
+    testLinesAndSymmetry();
+    testTrace();
+    testSvgImport();
+    testPrintCheck();
+    testStorage02();
     std::printf("%d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }

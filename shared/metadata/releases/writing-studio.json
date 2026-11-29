@@ -1,6 +1,14 @@
 {
   "releases": [
     {
+      "version": "0.112.0",
+      "date": "2026-11-29",
+      "notes": [
+        "Fixed: symbols drawn in NorthRay Glyph showed as empty boxes in ebooks, because the ebook didn't include their fonts. It now carries the ones the book uses, so they show in the reader's text colour.",
+        "Each Glyph symbol in an ebook is named for screen readers by the description given it in Glyph (\"a crossed-swords divider\"), or its name."
+      ]
+    },
+    {
       "version": "0.111.0",
       "date": "2026-11-29",
       "notes": [

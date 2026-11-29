@@ -369,8 +369,60 @@ Content buildWith(const typeset::Source& src, const Pictures& url, const Style& 
             else c.chapters.push_back(std::move(key));
         }
     }
+    // Glyph's symbols, named for screen readers, and the fonts they need (0.111).
+    const auto chars = typeset::sharedSymbolChars();
+    if (!chars.empty())
+        for (Chapter& ch : c.chapters) ch.html = withSymbolNames(ch.html, chars, &c.symbolFonts);
     return c;
 }
+
+}  // namespace
+
+std::string withSymbolNames(const std::string& html, const std::map<std::uint32_t, typeset::SharedSymbol>& chars, std::vector<std::string>* fonts) {
+    if (chars.empty()) return html;
+    std::string out;
+    out.reserve(html.size() + 64);
+    bool inTag = false;
+    for (size_t i = 0; i < html.size();) {
+        const unsigned char b = (unsigned char)html[i];
+        if (b == '<') inTag = true;
+        else if (b == '>') inTag = false;
+        // One UTF-8 character.
+        size_t n = b < 0x80 ? 1 : (b >> 5) == 6 ? 2 : (b >> 4) == 14 ? 3 : (b >> 3) == 30 ? 4 : 1;
+        if (i + n > html.size()) n = 1;
+        std::uint32_t cp = b;
+        if (n == 2) cp = ((b & 0x1F) << 6) | (html[i + 1] & 0x3F);
+        else if (n == 3) cp = ((b & 0x0F) << 12) | ((html[i + 1] & 0x3F) << 6) | (html[i + 2] & 0x3F);
+        else if (n == 4) cp = ((b & 0x07) << 18) | ((html[i + 1] & 0x3F) << 12) | ((html[i + 2] & 0x3F) << 6) | (html[i + 3] & 0x3F);
+        const auto it = !inTag && n > 1 ? chars.find(cp) : chars.end();
+        if (it == chars.end()) { out.append(html, i, n); i += n; continue; }
+        // A run of the same symbol set's characters: one span per character, so each has its own spoken name.
+        const std::string said = it->second.description.empty() ? it->second.name : it->second.description;
+        out += "<span class=\"sym\" role=\"img\" aria-label=\"" + escape(said.empty() ? std::string("symbol") : said) + "\">";
+        out.append(html, i, n);
+        out += "</span>";
+        if (fonts && !it->second.font.empty() && std::find(fonts->begin(), fonts->end(), it->second.font) == fonts->end()) fonts->push_back(it->second.font);
+        i += n;
+    }
+    return out;
+}
+
+std::string symbolFontCss(const std::vector<std::string>& fonts, const std::function<std::string(const std::string& path)>& url) {
+    std::string css, families;
+    int k = 0;
+    for (const std::string& f : fonts) {
+        const std::string src = url(f);
+        if (src.empty()) continue;
+        const std::string fam = "NR Symbols " + std::to_string(++k);
+        css += "@font-face { font-family: \"" + fam + "\"; src: url(\"" + src + "\"); }\n";
+        families += "\"" + fam + "\", ";
+    }
+    if (css.empty()) return {};
+    css += "span.sym { font-family: " + families + "serif; font-style: normal; font-weight: normal; }\n";
+    return css;
+}
+
+namespace {
 
 Pictures plain(const PictureUrl& url) {
     Pictures p;

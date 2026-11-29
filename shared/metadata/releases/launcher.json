@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.189.0",
+      "date": "2026-11-29",
+      "notes": [
+        "Brings NorthRay Glyph 0.2.0: SVG import and tracing scans, symmetry, joining and cutting shapes, lines, templates, real-size previews, a print check, descriptions, tags and search, and PNG export. And Writing Studio 0.112.0: Glyph symbols in ebooks, with their spoken names."
+      ]
+    },
+    {
       "version": "0.188.0",
       "date": "2026-11-29",
       "notes": [

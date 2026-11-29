@@ -64,6 +64,11 @@ void StudioApp::sendPreview() {
     const auto content = ebook::build(src, [](const std::string& h) {
         return "https://objects.nrstudio.localhost/" + h.substr(0, 2) + "/" + h.substr(2);
     }, pvStyle);
+    // NorthRay Glyph's symbols, from the symbols host (0.111), as the EPUB carries them.
+    pvCss += ebook::symbolFontCss(content.symbolFonts, [](const std::string& path) {
+        const size_t slash = path.find_last_of("/\\");
+        return "https://symbols.nrstudio.localhost/" + (slash == std::string::npos ? path : path.substr(slash + 1));
+    });
     pv_.chapters.clear();
     pv_.words = 0;
     json chapters = json::array();

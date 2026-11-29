@@ -23,13 +23,67 @@ struct Contour {
     bool operator==(const Contour& o) const { return points == o.points; }
 };
 
+// An open line drawn with the Line tool: a stroke of a width, outlined into a solid shape when the font is made (or when
+// the person chooses Outline the line). Points as in a contour; `round`: round ends and joins, else square ends, mitred.
+struct Line {
+    std::vector<Point> points;
+    double width = 40;
+    bool round = true;
+    bool operator==(const Line& o) const { return points == o.points && width == o.width && round == o.round; }
+};
+
+// Symmetry (0.2): the person draws part of a symbol and Glyph completes the rest. `mirror`: 1 across (left and right
+// halves), 2 upside down (top and bottom), 3 both. `radial`: copies round the centre (1 none, 2 to 24). The finished
+// outlines are the drawing, its mirror images and turns, joined into one.
+struct Symmetry {
+    int mirror = 0;
+    int radial = 1;
+    double cx = 500, cy = 300;
+    bool active() const { return mirror != 0 || radial > 1; }
+    bool operator==(const Symmetry& o) const { return mirror == o.mirror && radial == o.radial && cx == o.cx && cy == o.cy; }
+};
+
+// A scan or picture kept faded behind the drawing (0.2): a file in the shared folder's guides\ folder, placed in font
+// units (its left, top and width; the height follows the picture).
+struct Guide {
+    std::string file;
+    double x = 0, y = 800, width = 1000;
+    double opacity = 0.35;
+    bool shown = true;
+    bool operator==(const Guide& o) const { return file == o.file && x == o.x && y == o.y && width == o.width && opacity == o.opacity && shown == o.shown; }
+};
+
+// What a symbol is for, from the templates (0.2): it sets the frame drawn on the canvas, the previews and the size the
+// print check uses.
+enum class Kind { Any, Break, Inline, Icon, Ornament };
+const char* kindKey(Kind k);            // "any", "break", "inline", "icon", "ornament"
+Kind kindFromKey(const std::string& k);
+const char* kindLabel(Kind k);          // "Symbol", "Scene-break mark", "Symbol in a line of text", ...
+
 struct Glyph {
     std::string name;                   // "Star", "Scene break"
     std::uint32_t code = 0;             // its character: a private-use one (U+E000 on) unless chosen
     double advance = 1000;              // how wide it sets
     std::vector<Contour> contours;
-    bool operator==(const Glyph& o) const { return name == o.name && code == o.code && advance == o.advance && contours == o.contours; }
+    std::vector<Line> lines;            // open lines, outlined when the font is made
+    std::string description;            // what it is, said aloud: an ebook's alt text ("a crossed-swords divider")
+    std::vector<std::string> tags;      // for searching
+    Kind kind = Kind::Any;
+    Symmetry symmetry;
+    Guide guide;
+    bool operator==(const Glyph& o) const {
+        return name == o.name && code == o.code && advance == o.advance && contours == o.contours && lines == o.lines &&
+               description == o.description && tags == o.tags && kind == o.kind && symmetry == o.symmetry && guide == o.guide;
+    }
 };
+
+// A template's frame: the box a symbol of that kind is drawn in, in font units, and its width (advance).
+struct Frame { double x = 0, y = 0, w = 0, h = 0, advance = 1000; };
+Frame frameOf(Kind k, int ascent = 800, int descent = 200);
+// A new symbol from a template: its kind, width, name and symmetry centre (and mirror across for breaks and ornaments).
+Glyph fromTemplate(Kind k, int ascent = 800, int descent = 200);
+// The usual smallest size it prints at, in points (the print check's default): 10 for text and breaks, 8 icons, 18 ornaments.
+double printSizeOf(Kind k);
 
 // A set of symbols: one font. Metrics in font units.
 struct Set {
@@ -75,7 +129,7 @@ std::string slug(const std::string& name);                          // a file na
 // in their choosers, typeset books and text without any import step.
 struct Published {
     std::string name, family, font, source;   // font and source: file names in the folder
-    struct Item { std::string name; std::uint32_t code = 0; };
+    struct Item { std::string name; std::uint32_t code = 0; std::string description; std::vector<std::string> tags; };
     std::vector<Item> glyphs;
 };
 // The shared folder under a user's local application data (Windows: %LOCALAPPDATA%): <it>\NorthRay\Symbols.

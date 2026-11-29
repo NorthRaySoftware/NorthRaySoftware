@@ -1,10 +1,12 @@
-// NorthRay Glyph (0.1): the window. Symbol sets down the side, the chosen symbol on a canvas in the middle with the
-// select, pen and shape tools, and its details and previews on the right. Every change is saved into the shared symbols
-// folder at once, so Writing Studio and Capture pick it up without an import.
+// NorthRay Glyph (0.2): the window. Symbol sets down the side (with a search), the chosen symbol on a canvas in the
+// middle with the select, pen, line and shape tools, joining and cutting shapes, symmetry, a traced scan as a guide, and
+// its details on the right: what it's called and said aloud as, how it looks at real size, and the print check. Every
+// change is saved into the shared symbols folder at once, so Writing Studio and Capture pick it up without an import.
 #pragma once
 
 #include "cjui/window.hpp"
 #include "glyph/glyph.hpp"
+#include "glyph/tools.hpp"
 
 #include <cmath>
 #include <string>
@@ -26,10 +28,15 @@ protected:
     void onTimer(UINT_PTR id) override;
     void onSystemThemeChanged() override;
     bool ownZoomAt(float x, float y) override;
+    LRESULT onMessage(UINT msg, WPARAM wp, LPARAM lp, bool& handled) override;
 
 private:
-    enum class Tool { Select, Pen, Rect, Ellipse, Polygon, Star };
-    struct PointRef { int contour = -1, point = -1; bool valid() const { return contour >= 0 && point >= 0; } };
+    enum class Tool { Select, Pen, Line, Rect, Ellipse, Polygon, Star };
+    struct PointRef {
+        int contour = -1, point = -1;
+        bool line = false;   // a point of one of the open lines (contour is then the line's index)
+        bool valid() const { return contour >= 0 && point >= 0; }
+    };
 
     // ---- the library (the shared symbols folder)
     std::string folder_;
@@ -41,22 +48,86 @@ private:
     void renameSet();
     void deleteSet();
     void importSet();
+    void selectSymbol(int set, int index);
     glyph::Set* set();
+    std::uint32_t freeCode() const;   // a private character no set uses (0.2: sets no longer share them)
+    std::wstring clashOf(const glyph::Glyph& g) const;   // another set using the same character
     glyph::Glyph* current();
 
     // ---- editing
     std::vector<glyph::Set> undo_, redo_;
     void remember();              // before a change: an undo step
-    void changed();               // after one: saved and shared a moment later
+    void changed();               // after one: saved and shared a moment later, and checked again
     void undo();
     void redo();
-    void newSymbol();
+    void newSymbol(glyph::Kind kind);
+    void chooseTemplate(bool atCursor);
     void duplicateSymbol();
     void deleteSymbol();
     void renameSymbol();
+    void describeSymbol();
+    void tagSymbol();
     void changeCharacter();
     void fitWidth();
     void flip(bool horizontal);
+    void clearSelection();
+
+    // ---- shapes: selecting, moving, joining
+    std::vector<int> selShapes_;  // whole outlines picked with the Select tool (in the order picked)
+    int selLine_ = -1;            // an open line picked
+    bool movingShapes_ = false;
+    int shapeAt(float x, float y) const;
+    int lineAt(float x, float y) const;
+    void combineSelected(glyph::Combine op);
+    void outlineLines(bool all);
+    void deleteSelectedShapes();
+
+    // ---- lines
+    double lineWidth_ = 40;
+    bool lineRound_ = true;
+    glyph::Line lineDraft_;       // the line being drawn
+    void finishLine(bool closed);
+
+    // ---- symmetry
+    bool draggingCentre_ = false;
+    void setMirror(int m);
+    void setRadial(int n);
+    void centreSymmetry();
+    void finishSymmetry();
+
+    // ---- importing: SVG, and a traced scan kept as a guide
+    struct Trace {
+        bool active = false;
+        glyph::Gray gray;
+        glyph::TraceOptions opt;
+        std::vector<glyph::Contour> result;
+        int points = 0;
+    } trace_;
+    std::string guidesFolder() const;
+    void importSvgFile();
+    void traceScan();
+    void retraceGuide();
+    bool startTrace(const std::string& bytes, const std::string& extension, bool keepPlacement);
+    void runTrace();
+    void applyTrace(bool replace);
+    void cancelTrace();
+
+    // ---- the print check (worked out a moment after each change)
+    std::vector<glyph::PrintIssue> issues_;
+    glyph::Glyph checked_;
+    double checkedAt_ = -1, checkedMin_ = -1;
+    double checkSize_ = 0;        // 0: the symbol's kind's usual smallest size
+    double minLine_ = 0.25;       // the thinnest line that prints, in points
+    double checkSizeOf(const glyph::Glyph& g) const { return checkSize_ > 0 ? checkSize_ : glyph::printSizeOf(g.kind); }
+    void runCheck();
+    std::wstring settingsPath() const;
+    void loadSettings();
+    void saveSettings();
+
+    // ---- searching every set
+    std::wstring search_;
+    bool searchFocused_ = false;
+    bool matches(const glyph::Set& s, const glyph::Glyph& g) const;
 
     // ---- the canvas
     Tool tool_ = Tool::Pen;
@@ -65,10 +136,12 @@ private:
     float view_ = 1.0f;           // the canvas's own zoom
     float panX_ = 0, panY_ = 0;
     cjui::Rect canvas_{};
+    float toolbarH_ = 76;
     float scale_ = 1, originX_ = 0, originY_ = 0;   // font units to DIPs: x = originX + u * scale, y = originY - v * scale
     PointRef selPoint_;
     bool dragging_ = false, dragPushed_ = false, panning_ = false;
     float downX_ = 0, downY_ = 0, lastX_ = 0, lastY_ = 0;
+    double moveU_ = 0, moveV_ = 0;   // where a move of shapes started, in font units
     DWORD lastClick_ = 0;
     glyph::Contour pen_;          // the outline being drawn with the pen
     bool shaping_ = false;
@@ -87,15 +160,31 @@ private:
     // ---- drawing
     void drawTop(const cjui::Rect& r);
     void drawSide(const cjui::Rect& r);
+    void drawSearch(const cjui::Rect& r);
     void drawCanvas(const cjui::Rect& r);
     void drawDetails(const cjui::Rect& r);
+    float drawTraceDetails(float x, float y, float w);
+    float drawPreviews(float x, float y, float w, const glyph::Glyph& g, const glyph::Set& s);
+    float drawCheck(float x, float y, float w, const glyph::Glyph& g);
     void drawGlyph(const glyph::Glyph& g, const glyph::Set& s, const cjui::Rect& box, cjui::Color c);
+    // The symbol with its em `em` DIPs tall, its baseline at `baseline` and its left at `x`; returns its width.
+    float drawGlyphAt(const glyph::Glyph& g, const glyph::Set& s, float x, float baseline, float em, cjui::Color c);
+    void drawContours(const std::vector<glyph::Contour>& cs, cjui::Color c, bool fill, float width = 1.0f);
+    void dashedRect(const cjui::Rect& r, cjui::Color c, float width = 1.0f);
+    float chip(const std::string& id, float x, float y, const std::wstring& label, bool on, std::function<void()> act, const std::wstring& tip = {});
     float sideScroll_ = 0, sideContent_ = 0;
+    float detailsScroll_ = 0, detailsContent_ = 0;
+    cjui::Rect details_{};
+    int hoverIssue_ = -1;
     std::wstring status_;         // "Saved: in Writing Studio and Capture"
 
     // ---- export
     void exportSvg();
+    void exportPng();
     void exportFont();
+    void exportAll(bool png);
+    void importMenu(float x, float y);
+    void exportMenu(float x, float y);
     void applyTheme();
     void useOwnFonts();
 };

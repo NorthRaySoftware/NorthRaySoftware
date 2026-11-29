@@ -525,6 +525,22 @@ EpubResult buildEpub(const typeset::Source& src, const EpubOptions& options) {
     int play = 1;
     std::string sceneText = escape(style.sceneBreak.empty() ? std::string("* * *") : style.sceneBreak);
     replaceAll(sceneText, " ", "&#160;&#160;");
+    // NorthRay Glyph's symbols in the text (0.111): their fonts inside the ebook, so they show in the reader's text colour
+    // (light, sepia or night pages), each named for screen readers by its description.
+    std::vector<std::string> symbolFonts = content.symbolFonts;
+    sceneText = ebook::withSymbolNames(sceneText, typeset::sharedSymbolChars(), &symbolFonts);   // the book's own mark may be one
+    if (!symbolFonts.empty()) {
+        int k = 0;
+        const std::string css = ebook::symbolFontCss(symbolFonts, [&](const std::string& path) {
+            const std::string bytes = readAll(path);
+            if (bytes.empty() || !fontMayBeEmbedded(bytes)) return std::string();
+            const std::string href = "fonts/symbols/s" + std::to_string(++k) + ".ttf";
+            fontFiles.push_back({href, bytes});
+            return href;
+        });
+        if (css.empty()) r.notes.push_back("NorthRay Glyph's symbols in the text couldn't be put inside the ebook (their fonts are missing), so they may show as boxes.");
+        fontCss += css;
+    }
     const std::string sceneDiv = "<div class=\"scene\" role=\"separator\" aria-label=\"Scene break\">" + sceneText + "</div>";
     bool inPart = false;
     std::string firstChapter;
