@@ -58,6 +58,7 @@ struct Settings {
     std::string streamTheme = "northray";
     std::string ownThemesJson;                       // your own themes (design::themesToJson)
     std::map<std::string, bool> themeWorldAccent;    // theme id -> the book's world colour as its main colour while writing
+    std::map<std::string, float> themeWorldStrength;   // theme id -> how strongly it takes the world colour, 0..1 (0.26)
     std::map<std::string, std::string> themeApplied; // scene collection -> the theme its designs are in (caught up when it loads)
     std::vector<std::string> checklistItems; // your own list on it (core/checklist; empty: the starting suggestions)
     std::vector<automation::Rule> automationRules;   // Settings › Automation (core/automation)

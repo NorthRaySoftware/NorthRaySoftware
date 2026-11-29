@@ -268,16 +268,52 @@ std::vector<Theme> themesFromJson(const std::string& text) {
     return out;
 }
 
-Theme withWorldAccent(const Theme& t, Rgba w) {
-    Theme o = t;
+Rgba readableWorld(Rgba w, bool darkPanels) {
     w.a = 255;
-    const bool darkPanels = lum(t.panel) < 0.5f;
-    for (int i = 0; i < 10; ++i) {   // light enough to read on dark panels, dark enough on light ones
-        const float l = lum(w);
-        if (darkPanels ? l >= 0.42f : l <= 0.45f) break;
-        w = darkPanels ? mixc(w, Rgba{255, 255, 255, 255}, 0.22f) : mixc(w, Rgba{0, 0, 0, 255}, 0.22f);
+    // Hue, saturation and lightness; the lightness found by halving to the readable luminance.
+    const float r = w.r / 255.0f, g = w.g / 255.0f, b = w.b / 255.0f;
+    const float mx = std::max({r, g, b}), mn = std::min({r, g, b}), l0 = (mx + mn) / 2, dl = mx - mn;
+    float h = 0, sat = 0;
+    if (dl > 1e-6f) {
+        sat = dl / (1 - std::fabs(2 * l0 - 1));
+        if (mx == r) h = std::fmod((g - b) / dl, 6.0f);
+        else if (mx == g) h = (b - r) / dl + 2;
+        else h = (r - g) / dl + 4;
+        h *= 60;
+        if (h < 0) h += 360;
     }
-    o.accent = w;
+    auto fromHsl = [&](float l) {
+        const float c = (1 - std::fabs(2 * l - 1)) * std::min(sat, 1.0f), x = c * (1 - std::fabs(std::fmod(h / 60, 2.0f) - 1)), m = l - c / 2;
+        float rr = 0, gg = 0, bb = 0;
+        if (h < 60) rr = c, gg = x;
+        else if (h < 120) rr = x, gg = c;
+        else if (h < 180) gg = c, bb = x;
+        else if (h < 240) gg = x, bb = c;
+        else if (h < 300) rr = x, bb = c;
+        else rr = c, bb = x;
+        auto q = [](float v) { return (std::uint8_t)std::lround(std::clamp(v, 0.0f, 1.0f) * 255); };
+        return Rgba{q(rr + m), q(gg + m), q(bb + m), 255};
+    };
+    if (darkPanels ? lum(w) >= 0.42f : lum(w) <= 0.45f) return w;
+    float lo = darkPanels ? l0 : 0.0f, hi = darkPanels ? 1.0f : l0;
+    for (int i = 0; i < 20; ++i) {
+        const float mid = (lo + hi) / 2;
+        const bool ok = darkPanels ? lum(fromHsl(mid)) >= 0.42f : lum(fromHsl(mid)) <= 0.45f;
+        if (darkPanels == ok) hi = mid;
+        else lo = mid;
+    }
+    return fromHsl(darkPanels ? hi : lo);
+}
+
+Theme withWorldAccent(const Theme& t, Rgba w, float strength) {
+    Theme o = t;
+    strength = std::clamp(strength, 0.0f, 1.0f);
+    const Rgba rw = readableWorld(w, lum(t.panel) < 0.5f);
+    const float accentBy = std::min(1.0f, 0.35f + strength), edgeBy = 0.8f * strength;
+    o.accent = mixc(Rgba{t.accent.r, t.accent.g, t.accent.b, 255}, rw, accentBy);
+    o.accent.a = t.accent.a;
+    o.edge = mixc(Rgba{t.edge.r, t.edge.g, t.edge.b, 255}, Rgba{rw.r, rw.g, rw.b, 255}, edgeBy);
+    o.edge.a = t.edge.a;
     return o;
 }
 
@@ -290,11 +326,15 @@ SkyLook skyLook(const Theme& t) {
     return k;
 }
 
-void recolourAccent(Document& d, const Theme& t, Rgba w) {
-    const Theme wt = withWorldAccent(t, w);
-    const Rgba from = t.accent, to = wt.accent;
+void recolourAccent(Document& d, const Theme& t, Rgba w, float strength) {
+    const Theme wt = withWorldAccent(t, w, strength);
+    const std::pair<Rgba, Rgba> swaps[] = {{t.accent, wt.accent}, {t.edge, wt.edge}};
     auto fix = [&](Rgba& c) {
-        if (c.r == from.r && c.g == from.g && c.b == from.b) c = {to.r, to.g, to.b, c.a};
+        for (auto& [from, to] : swaps)
+            if (c.r == from.r && c.g == from.g && c.b == from.b) {
+                c = {to.r, to.g, to.b, c.a};
+                return;
+            }
     };
     auto fill = [&](Fill& f) {
         fix(f.colour);

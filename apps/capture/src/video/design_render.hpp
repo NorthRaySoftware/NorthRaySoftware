@@ -63,7 +63,11 @@ void setWorldColour(const std::string& hex);
 // The stream's theme and your own themes (0.21), set by the window (any thread): Writing cards are drawn in their theme,
 // and while a book is written in Writing Studio with the theme's world colour switched on, designs in the stream's
 // theme take the world colour as the theme's main colour.
-void setDesignThemes(const std::vector<design::Theme>& own, const std::string& current, bool worldAccent);
+void setDesignThemes(const std::vector<design::Theme>& own, const std::string& current, bool worldAccent,
+                     float worldStrength = design::kWorldStrength);
+// The main colour a sky, pulse or wave that follows the theme takes from the book's world colour while it's written
+// (0.26): false when the stream's theme has the world colour off, or no book is being written.
+bool worldSkyColour(sourceutil::Rgba& out);
 
 // Writing card parts switched off live (0.20), from the main window's Writing panel and hotkeys (any thread).
 void setWritingHidden(const std::vector<std::string>& parts);

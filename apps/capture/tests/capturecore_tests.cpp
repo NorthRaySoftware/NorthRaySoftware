@@ -3628,6 +3628,25 @@ static void testThemes() {
             cyan = cyan || (e.fill.type == Fill::Solid && e.fill.colour.r == 0x22 && e.fill.colour.g == 0xE5);
         }
         CHECK(red && !cyan);
+        // Stronger in 0.26: a deep colour keeps its richness (lightened, not mixed with white), edges and frames take it
+        // too, and the strength blends from the theme's own towards it.
+        auto chroma = [](Rgba c) { return (std::max({c.r, c.g, c.b}) - std::min({c.r, c.g, c.b})) / 255.0f; };
+        const Rgba deep{90, 20, 120, 255};
+        const Rgba rw = readableWorld(deep, true);
+        CHECK(lum(rw) >= 0.42f && lum(rw) < 0.5f && chroma(rw) > 0.45f && rw.b > rw.g && rw.r > rw.g);
+        const Rgba lightOnly = readableWorld(Rgba{250, 240, 200, 255}, false);
+        CHECK(lum(lightOnly) <= 0.45f && lightOnly.r > lightOnly.b);
+        const Theme bk = themeById({}, "bookish");
+        const Theme full = withWorldAccent(bk, deep, 1), none = withWorldAccent(bk, deep, 0), mid = withWorldAccent(bk, deep);
+        CHECK(full.accent.r == mid.accent.r && full.accent.g == mid.accent.g && full.accent.a == bk.accent.a);
+        CHECK(!(none.accent == bk.accent) && none.edge == bk.edge && !(full.edge == bk.edge) && full.edge.a == bk.edge.a);
+        Document framed = themedTemplate("starting-soon", bk);
+        int edges = 0;
+        for (auto& e : framed.elements) edges += e.stroke.r == bk.edge.r && e.stroke.g == bk.edge.g && e.stroke.b == bk.edge.b && e.strokeWidth > 0;
+        recolourAccent(framed, bk, deep, 1);
+        int moved = 0;
+        for (auto& e : framed.elements) moved += e.stroke.r == full.edge.r && e.stroke.g == full.edge.g && e.stroke.b == full.edge.b && e.strokeWidth > 0;
+        CHECK(edges > 0 && moved == edges);
     }
     // Every template in every theme: made, on its page, showing at least what NorthRay's shows, in the theme's fonts.
     auto shown = [](const Document& d) {

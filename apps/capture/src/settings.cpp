@@ -94,6 +94,10 @@ bool Settings::load(const std::wstring& path) {
     if (auto it = j.find("themeWorldAccent"); it != j.end() && it->is_object())
         for (auto& [k, v] : it->items())
             if (v.is_boolean() && k.size() <= 40 && themeWorldAccent.size() < 64) themeWorldAccent[k] = v.get<bool>();
+    themeWorldStrength.clear();
+    if (auto it = j.find("themeWorldStrength"); it != j.end() && it->is_object())
+        for (auto& [k, v] : it->items())
+            if (v.is_number() && k.size() <= 40 && themeWorldStrength.size() < 64) themeWorldStrength[k] = std::clamp(v.get<float>(), 0.0f, 1.0f);
     themeApplied.clear();
     if (auto it = j.find("themeApplied"); it != j.end() && it->is_object())
         for (auto& [k, v] : it->items())
@@ -177,7 +181,7 @@ bool Settings::save(const std::wstring& path) const {
                               {"savedLayouts", layouts},    {"sceneCollection", sceneCollection}, {"profile", profile},
                               {"recordingsFolder", narrow(recordingsFolder)}, {"welcomed", welcomed},
                               {"monitorDevice", narrow(monitorDevice)}, {"monitorHeadphones", monitorHeadphones}, {"secondDevice", narrow(secondDevice)}, {"secondBus", secondBus},
-                              {"recordEncoder", narrow(recordEncoder)}, {"recordKbps", recordKbps}, {"recordTracks", recordTracks}, {"recordMp4", recordMp4}, {"timelapse", timelapse}, {"notesSpeed", notesSpeed}, {"dndReminder", dndReminder}, {"notesSize", notesSize}, {"recordWhileStreaming", recordWhileStreaming}, {"sceneChapters", sceneChapters}, {"brbScene", brbScene}, {"goLiveAt", goLiveAt}, {"goLiveStarts", goLiveStarts}, {"goLiveScene", goLiveScene}, {"goLiveDone", goLiveDone}, {"plannedMinutes", plannedMinutes}, {"nextStreamAt", nextStreamAt}, {"preLiveChecklist", preLiveChecklist}, {"checklistItems", checklistItems}, {"streamTheme", streamTheme}, {"ownThemes", ownThemesJson.empty() ? nlohmann::json::object() : nlohmann::json::parse(ownThemesJson, nullptr, false)}, {"themeWorldAccent", themeWorldAccent}, {"themeApplied", themeApplied},
+                              {"recordEncoder", narrow(recordEncoder)}, {"recordKbps", recordKbps}, {"recordTracks", recordTracks}, {"recordMp4", recordMp4}, {"timelapse", timelapse}, {"notesSpeed", notesSpeed}, {"dndReminder", dndReminder}, {"notesSize", notesSize}, {"recordWhileStreaming", recordWhileStreaming}, {"sceneChapters", sceneChapters}, {"brbScene", brbScene}, {"goLiveAt", goLiveAt}, {"goLiveStarts", goLiveStarts}, {"goLiveScene", goLiveScene}, {"goLiveDone", goLiveDone}, {"plannedMinutes", plannedMinutes}, {"nextStreamAt", nextStreamAt}, {"preLiveChecklist", preLiveChecklist}, {"checklistItems", checklistItems}, {"streamTheme", streamTheme}, {"ownThemes", ownThemesJson.empty() ? nlohmann::json::object() : nlohmann::json::parse(ownThemesJson, nullptr, false)}, {"themeWorldAccent", themeWorldAccent}, {"themeWorldStrength", themeWorldStrength}, {"themeApplied", themeApplied},
                               {"writingStudio", {{"spoilerSafe", writing.spoilerSafe}, {"worldColour", writing.worldColour}, {"celebrate", writing.celebrate},
                                                  {"markers", writing.markers}, {"scenes", writing.scenes}, {"sceneFor", writing.sceneFor}, {"hiddenParts", writing.hiddenParts}}}, {"automation", nlohmann::json::parse(automation::toJson(automationRules))}, {"hotkeys", nlohmann::json::parse(hotkeys::toJson(hotkeys))}, {"audioKbps", audioKbps},
                               {"streamDestinations", dests}, {"streamRetryMax", streamRetryMax},

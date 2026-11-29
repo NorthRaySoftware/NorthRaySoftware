@@ -904,9 +904,24 @@ public:
             w_ = cfg_.width;
             h_ = cfg_.height;
         }
+        // While a book is written, a sky that follows the theme takes the world colour as its main colour, when the
+        // theme has it on (0.26). Checked twice a second; the shader is made again only when the colour changes.
+        if (cfg_.followBrand && GetTickCount64() - worldCheckedAt_ > 500) {
+            worldCheckedAt_ = GetTickCount64();
+            su::Rgba wc;
+            const bool on = worldSkyColour(wc);
+            if (on != worldOn_ || (on && (wc.r != world_.r || wc.g != world_.g || wc.b != world_.b))) {
+                worldOn_ = on;
+                world_ = wc;
+                ps_.Reset();
+                failed_ = false;
+            }
+        }
         if (!ps_ && !failed_) {
             std::string err;
-            ps_ = gpu.compilePixelShader(aurora_sky::shader(cfg_, pulse_), err);
+            aurora_sky::Settings shown = cfg_;
+            if (cfg_.followBrand && worldOn_) shown.colour1 = {world_.r, world_.g, world_.b, 255};
+            ps_ = gpu.compilePixelShader(aurora_sky::shader(shown, pulse_), err);
             if (!ps_) {
                 failed_ = true;
                 setStatus(L"The aurora couldn't be drawn: " + widen(err.substr(0, 200)), true);
@@ -977,6 +992,9 @@ private:
     ComPtr<ID3D11ShaderResourceView> bandsSrv_;
     int bandsW_ = 0;
     aurora_sky::Settings cfg_;
+    ULONGLONG worldCheckedAt_ = 0;
+    bool worldOn_ = false;
+    su::Rgba world_{};
     ComPtr<ID3D11PixelShader> ps_;
     bool failed_ = false;
     double freq_ = 1;

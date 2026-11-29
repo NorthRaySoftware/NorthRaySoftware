@@ -410,12 +410,18 @@ bool validThemeId(const std::string& id);    // 1-40 of a-z, 0-9 and -
 Theme copyTheme(const Theme& from, const std::vector<Theme>& own);
 std::string themesToJson(const std::vector<Theme>& own);
 std::vector<Theme> themesFromJson(const std::string& json);   // up to 40; bad entries skipped, built-in ids refused
-// The theme with the book's world colour (from Writing Studio) as its main colour, made light enough to read on dark
-// panels or dark enough on light ones.
-Theme withWorldAccent(const Theme& t, Rgba world);
-// Every colour in the design matching the theme's main colour (red, green and blue) made the world colour, keeping
-// how see-through it is (the theme's own designs, while writing).
-void recolourAccent(Document& d, const Theme& t, Rgba world);
+// The book's world colour (from Writing Studio) in a theme (0.21; stronger and with a strength in 0.26).
+// `strength` 0..1 (kWorldStrength by default): how far the theme goes towards the world colour.
+constexpr float kWorldStrength = 0.7f;
+// The world colour made readable: light enough on dark panels, dark enough on light ones, by changing its lightness
+// only (its hue and richness stay; before 0.26 it was mixed with white or black and came out washed out).
+Rgba readableWorld(Rgba world, bool darkPanels);
+// The theme with the world colour as its main colour (fully from strength 0.65; blended below that) and in its edges
+// and frames (up to 80% at full strength).
+Theme withWorldAccent(const Theme& t, Rgba world, float strength = kWorldStrength);
+// Every colour in the design matching the theme's main colour or its edge colour (red, green and blue) made the world's,
+// keeping how see-through it is (the theme's own designs, while writing).
+void recolourAccent(Document& d, const Theme& t, Rgba world, float strength = kWorldStrength);
 
 // The colours a theme gives its skies (aurora sky, pulse and wave): its style and three colours over its sky colour.
 struct SkyLook {

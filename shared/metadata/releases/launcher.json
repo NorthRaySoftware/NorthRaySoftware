@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.199.0",
+      "date": "2026-11-29",
+      "notes": [
+        "Brings NorthRay Capture 0.26.0: 93 free tracks for streams in nine moods, and a stronger world colour in themes with a strength slider."
+      ]
+    },
+    {
       "version": "0.198.0",
       "date": "2026-11-29",
       "notes": [

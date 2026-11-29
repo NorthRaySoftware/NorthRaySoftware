@@ -921,17 +921,44 @@ std::mutex gThemeM;
 std::vector<Theme> gOwnThemes;
 std::string gThemeId = "northray";
 bool gWorldAccent = true;
+float gWorldStrength = kWorldStrength;
 }  // namespace
 
-void setDesignThemes(const std::vector<Theme>& own, const std::string& current, bool worldAccent) {
+void setDesignThemes(const std::vector<Theme>& own, const std::string& current, bool worldAccent, float worldStrength) {
     {
         std::lock_guard<std::mutex> l(gThemeM);
         gOwnThemes = own;
         gThemeId = current;
         gWorldAccent = worldAccent;
+        gWorldStrength = std::clamp(worldStrength, 0.0f, 1.0f);
     }
     std::lock_guard<std::mutex> l(gValuesM);
     ++gValuesVersion;
+}
+
+bool worldSkyColour(sourceutil::Rgba& out) {
+    std::string hex;
+    {
+        std::lock_guard<std::mutex> l(gWritingM);
+        hex = gWorldColour;
+    }
+    std::vector<Theme> own;
+    std::string id;
+    float strength;
+    {
+        std::lock_guard<std::mutex> l(gThemeM);
+        if (!gWorldAccent) return false;
+        own = gOwnThemes, id = gThemeId, strength = gWorldStrength;
+    }
+    sourceutil::Rgba wc;
+    if (hex.empty() || !sourceutil::parseColour(hex, wc)) return false;
+    const Theme t = themeById(own, id);
+    // Over the sky's night, which is dark in every theme: made readable as on dark panels.
+    Theme dark = t;
+    dark.panel = Rgba{0, 0, 0, 255};
+    const Rgba a = withWorldAccent(dark, Rgba{wc.r, wc.g, wc.b, 255}, strength).accent;
+    out = {a.r, a.g, a.b, 255};
+    return true;
 }
 
 void setWorldColour(const std::string& hex) {
@@ -1041,11 +1068,13 @@ void prepareDesign(const Document& linked, const Placeholders& profileValues, bo
     std::vector<Theme> ownThemes;
     std::string themeId;
     bool worldAccent = false;
+    float worldStrength = kWorldStrength;
     {
         std::lock_guard<std::mutex> l(gThemeM);
         ownThemes = gOwnThemes;
         themeId = gThemeId;
         worldAccent = gWorldAccent;
+        worldStrength = gWorldStrength;
     }
     const Theme streamTheme = themeById(ownThemes, themeId);
     sourceutil::Rgba world{0, 0, 0, 0};
@@ -1055,18 +1084,16 @@ void prepareDesign(const Document& linked, const Placeholders& profileValues, bo
         std::lock_guard<std::mutex> l(gWritingM);
         sourceutil::Rgba wc;
         if (worldAccent && !gWorldColour.empty() && sourceutil::parseColour(gWorldColour, wc)) world = {wc.r, wc.g, wc.b, 255};
-        if (worldAccent && streamTheme.id == "northray" && !gWorldColour.empty() && sourceutil::parseColour(gWorldColour, wc)) {
-            // Lightened until it reads on the designs' dark panels (a world's accent is often deep).
-            for (int i = 0; i < 8; ++i) {
-                const float lum = (0.2126f * wc.r + 0.7152f * wc.g + 0.0722f * wc.b) / 255.0f;
-                if (lum >= 0.42f) break;
-                wc.r = (std::uint8_t)(wc.r + (255 - wc.r) * 0.22f);
-                wc.g = (std::uint8_t)(wc.g + (255 - wc.g) * 0.22f);
-                wc.b = (std::uint8_t)(wc.b + (255 - wc.b) * 0.22f);
-            }
-            wc.a = 255;
+        if (worldAccent && streamTheme.id == "northray" && world.a) {
+            // The kit's main colour, towards the world's as far as the strength says (0.26: made readable on the designs'
+            // dark panels by its lightness only, so a deep colour keeps its richness).
             for (auto& bc : brand.colours)
-                if (bc.key == "primary") bc.colour = wc;
+                if (bc.key == "primary") {
+                    Theme kit = streamTheme;
+                    kit.accent = bc.colour;
+                    const Rgba to = withWorldAccent(kit, world, worldStrength).accent;
+                    bc.colour = {to.r, to.g, to.b, bc.colour.a};
+                }
         }
         celebration = gCelebration;
     }
@@ -1102,7 +1129,8 @@ void prepareDesign(const Document& linked, const Placeholders& profileValues, bo
         d = applyBrand(buildWritingCard(d, values, clk, hidden, &cardTheme), brand);
     }
     // The theme's main colour as the book's world colour (themes other than NorthRay, whose colours are the kit's).
-    if (world.a && streamTheme.id != "northray" && d.theme == streamTheme.id) recolourAccent(d, streamTheme, world);
+    // (0.26: its edges and frames too, and for NorthRay's own designs, whose brand-linked colours were done above.)
+    if (world.a && d.theme == streamTheme.id) recolourAccent(d, streamTheme, world, worldStrength);
     // "Only while music plays": an empty, see-through page when nothing is (the designer still shows it).
     if (!showMissing && ((d.onlyWhilePlaying && nowPlaying().title.empty()) || !shownNow(d, clk))) {
         d.elements.clear();

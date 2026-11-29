@@ -112,6 +112,7 @@ The full list is in `shared/metadata/apps/capture.json` (features) and the relea
   - Nine built in: NorthRay aurora, Bookish, Dark fantasy, Sci-fi, Cosy, Minimal (charcoal and white), Radio, Steampunk.
   - Your own themes, made by copying a built-in one.
   - One switch restyles the whole stream.
+  - **The book's world colour** (a switch per theme in Themes): while you write a book in Writing Studio, its world's colour becomes the theme's main colour, colours its edges and frames, and leads the skies, pulses and waves that follow the theme. A deep colour is lightened (or a pale one darkened) only as far as it needs to read, keeping its richness. The **Subtle to Strong** slider under the switch sets how far the theme goes towards it (main colour first, then edges and frames). Built and tested in the core; not yet seen on Windows.
 - Export as PNG, or an animated GIF of the entrance.
 - Camera border maker; green screen.
 
@@ -119,12 +120,12 @@ The full list is in `shared/metadata/apps/capture.json` (features) and the relea
 - Read-only Twitch chat (no sign-in) in designs and in a Chat panel.
 - Now playing.
 - A music folder with auto-duck.
-- Free music for streams (0.25): **Sources › Free music for streams…** downloads 30 tracks made for streaming into your NorthRay library (Music › NorthRay free music, in folders by mood: Lo-fi and chill, Funk and jazz, Upbeat, Game and retro) and adds them as a music source with auto-duck.
-  - Every track is free to use on streams and in videos. Twelve are CC0 by Holizna: no credit needed. Eighteen are CC BY 4.0 by Kevin MacLeod (incompetech.com): you must credit him.
+- Free music for streams: **Sources › Free music for streams…** downloads 93 tracks made for streaming (about 5 hours) into your NorthRay library (Music › NorthRay free music, in folders by mood: Lo-fi and chill, Calm and ambient, Upbeat, Funk and jazz, Game and retro, Classical, Fantasy and medieval, Cinematic and epic, Mysterious) and adds them as a music source with auto-duck.
+  - Every track is free to use on streams and in videos. 30 are CC0 by Holizna: no credit needed. 63 are CC BY 4.0 by Kevin MacLeod (incompetech.com): you must credit him. The classical pieces are his own recordings of public-domain works (Satie, Bach, Pachelbel, Grieg, Saint-Saëns).
   - Capture writes **NorthRay free music - credits.txt** to the library with every credit, CC BY tracks first. Paste it into your stream's or video's description.
   - In the library, the tags *cc by (credit)* and *no credit needed* tell the two apart.
-  - Each file is checked (size and checksum) before it's kept. Choosing the item again only downloads what's missing, so tracks added to the collection later arrive the same way.
-  - Downloaded from NorthRay's website; nothing is sent but the request for the files. Built and cross-compiled; the download was checked against the published collection, not yet run on Windows.
+  - Each file is checked (size and checksum) before it's kept. Choosing the item again only downloads what's missing, so tracks added to the collection later arrive the same way. Capture says how many tracks and megabytes before it starts.
+  - Downloaded from NorthRay's website; nothing is sent but the request for the files. The first 30 were downloaded on Windows by the director (29 Nov); the larger collection was checked against the published catalogue, not yet downloaded on Windows.
 - A soundboard with 12 starter sounds made by NorthRay.
 - Animated GPU backgrounds: Aurora sky, pulse and wave, with a design per theme.
 

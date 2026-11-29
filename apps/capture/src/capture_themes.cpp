@@ -24,6 +24,11 @@ using cjui::widen;
 namespace dz = ncap::design;
 namespace su = ncap::sourceutil;
 
+float CaptureWindow::worldStrengthFor(const std::string& id) const {
+    auto it = settings_.themeWorldStrength.find(id);
+    return it != settings_.themeWorldStrength.end() ? it->second : dz::kWorldStrength;
+}
+
 dz::Theme CaptureWindow::currentTheme() const { return dz::themeById(ownThemes_, settings_.streamTheme); }
 
 bool CaptureWindow::worldAccentFor(const std::string& id) const {
@@ -38,7 +43,7 @@ void CaptureWindow::loadOwnThemes() {
 }
 
 void CaptureWindow::pushThemes() {
-    video::setDesignThemes(ownThemes_, settings_.streamTheme, worldAccentFor(settings_.streamTheme));
+    video::setDesignThemes(ownThemes_, settings_.streamTheme, worldAccentFor(settings_.streamTheme), worldStrengthFor(settings_.streamTheme));
     designRendered_.clear();
 }
 
@@ -222,8 +227,22 @@ void CaptureWindow::drawThemes(const Rect& area) {
     });
     gfx_.text(L"The book's world colour", {px + 60, py, pw - 60, 22}, Font::Body, pal_.ink, {Align::Left, false, true});
     py += 24;
-    py += gfx_.text(L"While you write a book in Writing Studio, its world's colour is this theme's main colour.", {px + 60, py, pw - 60, 60}, Font::Small,
-                    pal_.inkMuted) + 16;
+    py += gfx_.text(L"While you write a book in Writing Studio, its world's colour is this theme's main colour, in its edges and frames "
+                    L"too, and in the skies that follow the theme.", {px + 60, py, pw - 60, 60}, Font::Small, pal_.inkMuted) + 12;
+    if (worldAccentFor(cur.id)) {   // how strongly (0.26)
+        const float k = worldStrengthFor(cur.id);
+        gfx_.text(L"Subtle", {px + 60, py, 60, 20}, Font::Small, pal_.inkMuted, {Align::Left, false, true});
+        gfx_.text(L"Strong", {px + pw - 54, py, 54, 20}, Font::Small, pal_.inkMuted, {Align::Right, false, true});
+        slider("th:worldk", {px + 120, py + 2, pw - 180, 16}, k, [this, id = cur.id](float v) {
+            settings_.themeWorldStrength[id] = std::clamp(v, 0.0f, 1.0f);
+            settings_.save(settingsPath_);
+            pushThemes();
+            invalidate();
+        });
+        tooltip("th:worldk", L"How strongly this theme takes the world colour: its main colour, then its edges and frames.");
+        py += 30;
+    }
+    py += 4;
     button("th:copy", {px, py, pw, 34}, L"Make my own from this theme…", [this, cur] {
         if (ownThemes_.size() >= 40) {
             flash(L"You have 40 themes of your own; remove one first.", 5);

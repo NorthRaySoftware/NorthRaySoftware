@@ -1,6 +1,14 @@
 {
   "releases": [
     {
+      "version": "0.26.0",
+      "date": "2026-11-29",
+      "notes": [
+        "Free music for streams grows from 30 to 93 tracks (about 5 hours), with new moods: Calm and ambient, Classical, Fantasy and medieval, Cinematic and epic, and Mysterious. Choose Sources › Free music for streams… again to fetch the new ones (about 220 MB); what you have isn't downloaded again.",
+        "The book's world colour is more prominent in themes that have it switched on: a deep colour keeps its richness instead of being washed out, edges and frames take it too, and so do the skies, pulses and waves that follow the theme. A Subtle to Strong slider under the switch in Themes sets how strongly, per theme."
+      ]
+    },
+    {
       "version": "0.25.2",
       "date": "2026-11-29",
       "notes": [

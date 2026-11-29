@@ -379,6 +379,7 @@ private:
     // The stream's theme (0.21; capture_themes.cpp).
     design::Theme currentTheme() const;
     bool worldAccentFor(const std::string& id) const;
+    float worldStrengthFor(const std::string& id) const;
     void loadOwnThemes();
     void saveOwnThemes();
     void pushThemes();

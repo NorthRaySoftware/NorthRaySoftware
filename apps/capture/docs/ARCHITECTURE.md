@@ -1937,3 +1937,31 @@ Also: the designer's Series example and the render check's sample details use ge
 
 **Tested:** native `capture_rtmp_check` against a small fake server that hangs up after the handshake (before the key) and after `connect`'s result (after the key): both messages as written; `tools/check-rtmp.sh` against ffmpeg's RTMP server still publishes 240 of 240 frames; capturecore tests. Real Twitch and YouTube can't be reached from the build environment.
 
+## 77. 0.26.0: more free music, and a stronger world colour (suite 0.199.0, 29 Nov 2026)
+
+**The director's requests:** "more music please", and "make the main colour of world more prominent in themes when the option is enabled", as one update. His choices (asked): the main colour stronger, and edges and frames; skies too; a strength slider per theme.
+
+**Music.** `tools/music/tracks.json` version 2: 93 tracks.
+- **Holizna, 30 CC0** from eight OpenGameArt collections. CC0 was checked on each collection's page, and each was submitted by holizna.
+- **Kevin MacLeod, 63 CC BY 4.0** from incompetech.com's catalogue (`pieces.json`), downloaded from its `mp3-royaltyfree/` folder.
+- **New moods:** Calm and ambient, Classical, Fantasy and medieval, Cinematic and epic, Mysterious.
+- **Classical** is Kevin MacLeod's recordings of public-domain works, which replaces the Wikimedia Commons recordings (still refused with 429). The ten Commons entries were taken out of `tracks.json`.
+- **FreePD:** some of his pieces are also on his public-domain site, FreePD. They're credited as CC BY like the rest, which asks more of the user than the licence needs, never less.
+- **Totals:** 302.8 MB, 315 minutes. Capture fetches only the missing tracks.
+
+**World colour** (`core/themes`):
+- **`readableWorld`** makes the colour readable by changing its HSL lightness only, found by halving to the luminance bound (≥ 0.42 on dark panels, ≤ 0.45 on light). Before, it was mixed with white or black, which washed deep colours out.
+- **`withWorldAccent(t, w, strength)`:** the main colour goes `min(1, 0.35 + strength)` of the way to the readable world colour; `edge` goes `0.8 × strength`; alpha is kept. `kWorldStrength` is 0.7.
+- **`recolourAccent`** swaps the edge colour as well as the main colour (exact red, green and blue, keeping alpha).
+- **The renderer** applies it to the stream theme's designs, now NorthRay's too. NorthRay's brand-linked primary goes through the same sums.
+- **Skies:** `worldSkyColour` gives the main colour for skies, readable over their dark night. `AuroraSkySource` checks it twice a second and remakes its shader only when it changes, for skies that follow the theme.
+- **The setting:** `themeWorldStrength` (per theme, 0..1), with a Subtle to Strong slider under the switch in Themes.
+
+**Tested:** capturecore, which checks:
+- a deep purple stays rich (chroma > 0.45) and readable;
+- a pale colour is darkened on light panels;
+- strength 0, 0.7 and 1 blend as described;
+- every edge-coloured frame in the bookish Starting soon template takes the world's edge colour.
+
+Also: the catalogue was rebuilt and checked by the parser (see below), and the app cross-compiled. Not seen on Windows: the colours on screen, the slider, the skies.
+
