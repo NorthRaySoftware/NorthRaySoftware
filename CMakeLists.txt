@@ -20,6 +20,7 @@ add_compile_definitions("CJ_DEVELOPER_WSTR=L\"${CJ_DEVELOPER}\"" "CJ_DEVELOPER_S
 add_subdirectory(libs/cjcore)
 add_subdirectory(libs/studiocore)
 add_subdirectory(libs/glyphcore)
+add_subdirectory(libs/drawcore)
 
 if(WIN32)
   add_subdirectory(libs/cjui)
@@ -60,6 +61,14 @@ if(CJ_BUILD_TESTS)
     target_link_options(glyphcore_tests PRIVATE -static)
   endif()
   add_test(NAME glyphcore COMMAND glyphcore_tests)
+  # NorthRay Drawing's core (0.193).
+  add_executable(drawcore_tests tests/drawcore_tests.cpp)
+  target_link_libraries(drawcore_tests PRIVATE drawcore)
+  target_compile_definitions(drawcore_tests PRIVATE CJ_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+  if(MINGW)
+    target_link_options(drawcore_tests PRIVATE -static)
+  endif()
+  add_test(NAME drawcore COMMAND drawcore_tests)
 endif()
 
 # Developer tool: shows what the Studio's importer finds in a file.
