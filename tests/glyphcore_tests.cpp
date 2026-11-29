@@ -495,6 +495,56 @@ static void testStorage02() {
     CHECK(names.size() == 4 && names[0] == "star.svg" && names[1] == "star-2.svg" && names[2] == "symbol.svg" && names[3] != names[0]);
 }
 
+static void testStudioLink03() {
+    // A set's world, kept and published.
+    glyph::Set s;
+    s.name = "Isle Marks";
+    s.world = "w1";
+    s.worldName = "The Isles";
+    glyph::Glyph g;
+    g.name = "Wave";
+    g.code = 0xE010;
+    g.contours.push_back(glyph::rect(100, 0, 300, 300));
+    s.glyphs.push_back(g);
+    const auto back = glyph::fromJson(glyph::toJson(s));
+    CHECK(back && back->world == "w1" && back->worldName == "The Isles");
+    const fs::path dir = fs::temp_directory_path() / "glyph-link-03";
+    fs::remove_all(dir);
+    CHECK(glyph::publish(s, dir.string()));
+    const auto cat = glyph::catalogue(dir.string());
+    CHECK(cat.size() == 1 && cat[0].world == "w1" && cat[0].worldName == "The Isles");
+    // The usage list: round trip, unchanged writes leave the file alone, who uses what.
+    glyph::Usage u;
+    u.books.push_back({"b1", "First Light", "w1", true, {{"isle-marks.ttf", 0xE010}, {"other.ttf", 0xE001}}, {"isle-marks.ttf"}});
+    u.books.push_back({"b2", "Second Tide", "w1", false, {{"isle-marks.ttf", 0xE010}}, {}});
+    u.worlds.push_back({"w1", "The Isles"});
+    const glyph::Usage r = glyph::usageFromJson(glyph::usageJson(u));
+    CHECK(r.books.size() == 2 && r.books[0].published && r.books[0].keeps("isle-marks.ttf") && !r.books[1].keeps("isle-marks.ttf") &&
+          r.books[0].uses.size() == 2 && r.books[0].uses[0].code == 0xE010 && r.worlds.size() == 1 && r.worlds[0].name == "The Isles");
+    CHECK(glyph::writeUsage(u, dir.string()));
+    const auto t1 = fs::last_write_time(dir / "usage.json");
+    fs::last_write_time(dir / "usage.json", t1 - std::chrono::seconds(10));
+    const auto t2 = fs::last_write_time(dir / "usage.json");
+    CHECK(glyph::writeUsage(u, dir.string()) && fs::last_write_time(dir / "usage.json") == t2);
+    CHECK(glyph::readUsage(dir.string()).books.size() == 2);
+    CHECK(glyph::booksUsing(r, "isle-marks.ttf", 0xE010).size() == 2 && glyph::booksUsing(r, "other.ttf", 0xE001).size() == 1 &&
+          glyph::booksUsing(r, "isle-marks.ttf", 0xE011).empty());
+    CHECK(glyph::usageFromJson("{}").books.empty() && glyph::readUsage((dir / "none").string()).books.empty());
+    // Requests: written, read back in order, cleared.
+    CHECK(glyph::sendRequests({{"b1", "isle-marks.ttf", true}}, dir.string()));
+    CHECK(glyph::sendRequests({{"b2", "isle-marks.ttf", false}, {"b1", "other.ttf", true}}, dir.string()));
+    auto pend = glyph::pendingRequests(dir.string());
+    CHECK(pend.size() == 3 && pend[0].second.book == "b1" && pend[0].second.keep && pend[1].second.book == "b2" && !pend[1].second.keep);
+    for (const auto& [file, req] : pend) glyph::doneWith(file);
+    CHECK(glyph::pendingRequests(dir.string()).empty());
+    { std::ofstream bad((dir / "requests" / "x.json").string()); bad << "nonsense"; }
+    pend = glyph::pendingRequests(dir.string());
+    CHECK(pend.size() == 1 && pend[0].second.book.empty());   // unreadable: listed so it can be cleared
+    glyph::doneWith(pend[0].first);
+    CHECK(glyph::pendingRequests(dir.string()).empty());
+    fs::remove_all(dir);
+}
+
 int main() {
     testShapes();
     testStorage();
@@ -508,6 +558,7 @@ int main() {
     testSvgImport();
     testPrintCheck();
     testStorage02();
+    testStudioLink03();
     std::printf("%d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }

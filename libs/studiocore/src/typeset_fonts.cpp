@@ -35,6 +35,13 @@ void Fonts::setShared(const std::vector<std::string>& files, const std::string& 
     fallbackFolder_ = "\x01";   // read again on the next use
 }
 
+void Fonts::setBookSymbols(const std::vector<std::string>& files) {
+    std::lock_guard<std::recursive_mutex> g(mutex_);
+    if (files == bookFiles_) return;
+    bookFiles_ = files;
+    fallbackFolder_ = "\x01";   // read again on the next use
+}
+
 int Fonts::openKeyed(const std::string& path, const std::string& key) {
     std::lock_guard<std::recursive_mutex> g(mutex_);
     if (auto it = byPath_.find(key); it != byPath_.end()) return it->second;
@@ -95,7 +102,9 @@ void Fonts::useFallbacks(const std::string& folder) {
     }
     std::sort(files.begin(), files.end());
     for (auto& p : files) if (const int i = open(p); i >= 0) fallbacks_.push_back(i);
-    // Then NorthRay Glyph's (keyed by the stamp, so a symbol redrawn in Glyph is read afresh).
+    // Then the book's own copies of Glyph's sets (named by their contents, so never stale), then Glyph's own (keyed by the
+    // stamp, so a symbol redrawn in Glyph is read afresh).
+    for (auto& p : bookFiles_) if (const int i = open(p); i >= 0) fallbacks_.push_back(i);
     for (auto& p : sharedFiles_) if (const int i = openKeyed(p, p + "@" + sharedStamp_); i >= 0) fallbacks_.push_back(i);
 }
 

@@ -273,7 +273,7 @@ void StudioApp::chooseEntrySymbol(const Id& entryId) {
             if (v.size() > 8) v.resize(8);   // a few characters (an emoji can take several)
             sym = narrow(v);
         } else if (c == 4) {   // drawn in NorthRay Glyph (0.109)
-            sym = pickGlyphSymbol(L"Its symbol");
+            sym = pickGlyphSymbol(L"Its symbol", e->worldId);
             if (sym.empty()) return;
         }
         if (c == 1 || c == 2 || c == 4) {

@@ -6,6 +6,7 @@
 #include "studio/document.hpp"
 #include "studio/planning.hpp"
 #include "studio/chapter_dates.hpp"
+#include "studio/glyphlink.hpp"
 
 #include <algorithm>
 #include <set>
@@ -1156,6 +1157,11 @@ Source snapshot(const Library& lib, const Id& bookId) {
     if (!b) return s;
     s.id = b->id;
     s.title = b->title;
+    {   // its copies of Glyph's sets (0.113)
+        const glyphlink::BookSymbols bs = glyphlink::symbolsFor(lib, bookId, {});
+        s.symbolFonts = bs.fonts;
+        for (const auto& [code, info] : bs.chars) s.symbolChars[code] = {info.font, info.name, info.description};
+    }
     s.synopsis = b->synopsis;
     s.genre = b->genre;
     if (b->coverBlob.size() == 64) s.coverPath = lib.blobPath(b->coverBlob);
@@ -1460,6 +1466,7 @@ Bitmap renderViewpointIcon(const Source& src, const Source::Section& sec, const 
     Book book;
     Family fam;
     if (!openFamily(res.fontsFolder, d.font, fam) && !openFamily(res.fontsFolder, presets()[0].design.font, fam)) return {};
+    Fonts::get().setBookSymbols(src.symbolFonts);
     if (const auto fl = studio::fonts::folders(res.fontsFolder); !fl.empty())
         Fonts::get().useFallbacks(studio::detail::fromPath(studio::detail::u8path(fl[0]) / "symbols"));
     Shaper shaper(fam, src.language.empty() ? "en-GB" : src.language, res.fontsFolder);
@@ -1577,6 +1584,7 @@ Book typesetBook(const Source& src, const Design& design, const Resources& res) 
     // Symbols the book font doesn't have (✧, 🗡, ★: often a chapter's point-of-view mark) come from these.
     {
         const auto fl = studio::fonts::folders(res.fontsFolder);   // the symbols are the app's (the first folder)
+        Fonts::get().setBookSymbols(src.symbolFonts);               // the book's own copies of Glyph's sets first (0.113)
         if (!fl.empty()) Fonts::get().useFallbacks(studio::detail::fromPath(studio::detail::u8path(fl[0]) / "symbols"));
     }
     const std::string lang = src.language.empty() ? "en-GB" : src.language;

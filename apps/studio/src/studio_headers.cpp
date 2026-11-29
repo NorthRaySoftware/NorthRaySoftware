@@ -669,7 +669,11 @@ void StudioApp::refreshSymbols() {
         if (symbolsFolder_.empty()) return;
     }
     const std::string st = glyph::stamp(symbolsFolder_);
-    if (st == symbolsStamp_) return;
+    if (st == symbolsStamp_) {
+        // Glyph's requests (a book keeping its copy), and every 30 s the books' use of symbols (0.113).
+        if (++glyphTicks_ >= 15 || !glyph::pendingRequests(symbolsFolder_).empty()) syncGlyph();
+        return;
+    }
     symbolsStamp_ = st;
     symbols_ = glyph::catalogue(symbolsFolder_);
     const std::vector<std::string> files = glyph::fontFiles(symbolsFolder_);
@@ -688,7 +692,8 @@ void StudioApp::refreshSymbols() {
     std::vector<std::pair<std::uint32_t, std::uint32_t>> ranges;
     for (const auto& p : symbols_) for (const auto& g : p.glyphs) if (g.code) ranges.push_back({g.code, g.code});
     gfx_.setExtraFonts(wfiles, ranges);
-    if (editor_.ready()) editor_.send(nlohmann::json{{"type", "symbols"}, {"fonts", symbolsJson()}}.dump());
+    syncGlyph();
+    sendSymbols();
     if (ws_ == Workspace::Typesetting && !ts_.book.empty()) SetTimer(hwnd(), 4 /* kTypesetTimer */, 400, nullptr);
     invalidate();
 }
@@ -701,30 +706,6 @@ nlohmann::json StudioApp::symbolsJson() const {
                      {"url", "https://symbols.nrstudio.localhost/" + p.font + "?v=" + std::to_string(std::hash<std::string>{}(symbolsStamp_))}});
     }
     return a;
-}
-
-std::string StudioApp::pickGlyphSymbol(const std::wstring& title) {
-    (void)title;
-    refreshSymbols();
-    std::vector<cjui::MenuItem> items;
-    std::vector<std::uint32_t> codes;
-    for (const auto& p : symbols_) {
-        std::vector<cjui::MenuItem> sub;
-        for (const auto& g : p.glyphs) {
-            codes.push_back(g.code);
-            sub.push_back(cjui::MenuItem::item(w(glyph::utf8(g.code)) + L"   " + w(g.name), (UINT)codes.size()));
-        }
-        if (!sub.empty()) items.push_back(cjui::MenuItem::sub(w(p.name), sub));
-    }
-    if (items.empty()) {
-        flash(L"No symbols yet: draw some in NorthRay Glyph and they appear here as you save.", 6);
-        return {};
-    }
-    POINT pt;
-    GetCursorPos(&pt);
-    const UINT c = cjui::showMenu(hwnd(), items, pt, pal_);
-    if (!c || c > codes.size()) return {};
-    return glyph::utf8(codes[c - 1]);
 }
 
 }  // namespace nrs

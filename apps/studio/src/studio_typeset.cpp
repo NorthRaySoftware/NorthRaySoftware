@@ -551,7 +551,7 @@ void StudioApp::drawTypesetSidebar(const Rect& r) {
             changed();
         });
         small("side:ts:sbglyph", L"From NorthRay Glyph…", [this, changed] {   // 0.109
-            const std::string s = pickGlyphSymbol(L"The scene break");
+            const std::string s = pickGlyphSymbol(L"The scene break", bookWorld(ts_.book));
             if (s.empty()) return;
             ts_.design.sceneBreak = s;
             ts_.design.sceneBreakBlob.clear();
@@ -586,6 +586,32 @@ void StudioApp::drawTypesetSidebar(const Rect& r) {
             y += th + 8;
             y += gfx_.text(L"A scene's viewpoint is the chapter's unless you right-click its break in Writing and choose another. "
                            L"Anyone without a symbol or mark keeps the book's.", {tx0, y, cw, 60}, Font::Small, pal_.inkFaint) + 16;
+        }
+    }
+    // Symbols from NorthRay Glyph (0.113): the book's own copies of the sets it uses, following Glyph or kept as they are.
+    {
+        const studio::glyphlink::BookCopies cp = studio::glyphlink::copiesOf(*lib_, ts_.book);
+        if (!cp.sets.empty()) {
+            label(L"Symbols from NorthRay Glyph");
+            y += gfx_.text(L"The book keeps its own copy of each set it uses, so it prints the same even if a set changes or goes.",
+                           {tx0, y, cw, 60}, Font::Small, pal_.inkFaint) + 8;
+            for (const auto& [font, k] : cp.sets) {
+                const std::wstring state = k.missing ? L"Gone from NorthRay Glyph: printed from the book's copy"
+                                         : k.kept    ? L"Kept as it was: changes in Glyph don't reach this book"
+                                                     : L"Follows NorthRay Glyph";
+                y += gfx_.text(w(k.name), {tx0, y, cw, 20}, Font::SmallStrong, pal_.ink) + 2;
+                y += gfx_.text(state, {tx0, y, cw, 40}, Font::Small, k.missing ? pal_.live : pal_.inkMuted) + 4;
+                if (!k.missing) {
+                    const std::string id = "side:ts:glyph:" + font;
+                    linkButton(id, tx0, y, k.kept ? L"Follow NorthRay Glyph" : L"Keep this version", [this, f = font, keep = !k.kept] {
+                        syncGlyph({{ts_.book, f, keep}});
+                        flash(keep ? L"This book keeps its symbols as they are now." : L"This book follows NorthRay Glyph again.", 5);
+                    });
+                    y += 36;
+                }
+                y += 4;
+            }
+            y += 8;
         }
     }
     // Text block.

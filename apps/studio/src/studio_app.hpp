@@ -12,6 +12,7 @@
 #include "cjui/icons.hpp"
 #include "studio/chapter_dates.hpp"
 #include "glyph/glyph.hpp"
+#include "studio/glyphlink.hpp"
 #include "studio/conlang.hpp"
 #include "studio/cover.hpp"
 #include "studio/ebook.hpp"
@@ -604,7 +605,18 @@ private:
     std::vector<glyph::Published> symbols_;
     void refreshSymbols();
     nlohmann::json symbolsJson() const;
-    std::string pickGlyphSymbol(const std::wstring& title);   // the chosen symbol as text ("" none)
+    // The chosen symbol as text ("" none): `world`'s sets first, then every world's; Edit in NorthRay Glyph from here (0.113).
+    std::string pickGlyphSymbol(const std::wstring& title, const std::string& world = {});
+    // Glyph 0.3 (Studio 0.113): books' copies of the sets they use, kept or following Glyph; the usage list Glyph reads;
+    // Glyph's requests; sets gone from Glyph said once.
+    int glyphTicks_ = 0;
+    std::set<std::string> glyphMissingSaid_;
+    std::vector<studio::glyphlink::Set> glyphSets() const;
+    void syncGlyph(const std::vector<studio::glyphlink::Request>& own = {});
+    void sendSymbols();                                      // the fonts and short codes, to the editor
+    void openInGlyph(const std::string& font, std::uint32_t code, bool newSymbol = false);
+    void insertGlyphSymbol();
+    std::string bookWorld(const Id& book) const;
     // A scene's name (0.109): asked for, then on its break (sent to the editor when its chapter is open) or kept with
     // the book for scene 1. `current`: its name now, when the caller knows it.
     void nameSceneUi(const Id& chapter, int number, const std::string& sid = {}, const std::optional<std::string>& current = std::nullopt);

@@ -415,6 +415,16 @@ with small arrows at the edges instead of scroll bars. Every long pop-up list in
   editor on Windows: the right-click menu, and the editor's keys reaching the app.
 
 
+## 0.113.0: books' copies of Glyph's sets, short codes, the chooser by world (suite 0.190.0, 29 Nov 2026)
+
+With NorthRay Glyph 0.3 (the director's points 10–14). The design and the shared files are in `apps/glyph/docs/ARCHITECTURE.md` (0.3.0). Here:
+
+- **`studio/glyphlink`** (core, tested by `testGlyphLink113`): `usedIn`, the `glyph:<book>` copies with their fonts in the file store, `sync` (requests, copies following or kept, missing sets, unused copies let go, usage rows), `symbolsFor`, `setsFor`, `shortName`.
+- **Typesetting and ebooks:** `snapshot` fills `Source::symbolFonts` and `symbolChars` from the book's copies; `Fonts::setBookSymbols` puts them before the other fallbacks; `ebook::buildWith` and `buildEpub` lay `symbolChars` over the shared map.
+- **App (`studio_glyph.cpp`):** `syncGlyph` (stamp, requests or every 30 s; writes `usage.json`; one flash per missing set), `pickGlyphSymbol(title, world)` with Edit in NorthRay Glyph, `openInGlyph`, `insertGlyphSymbol`, `sendSymbols` (fonts and short codes). Typesetting › Symbols from NorthRay Glyph.
+- **Editor:** `shortcodes.js` (`codeBefore`, `wholeCode`, `matching`), the `codes` plugin ahead of the input rules, `#codelist`, and the `insertText` message.
+- **Tested:** core 2,866; editor 39 (`shortcodes.test.mjs`); Chromium `codecheck.cjs` (the list, choosing, a whole code, times and prose colons left alone, Esc, Enter still a new paragraph, `insertText`). Not run on Windows.
+
 ## 0.112.0: Glyph's symbols in ebooks, with their spoken names (suite 0.189.0, 29 Nov 2026)
 
 With NorthRay Glyph 0.2 (the director's point 9: a symbol's description as the ebook's alt text). While doing it: the EPUB had never carried Glyph's fonts, so Glyph symbols in ebooks showed as boxes.

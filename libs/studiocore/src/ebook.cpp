@@ -370,7 +370,8 @@ Content buildWith(const typeset::Source& src, const Pictures& url, const Style& 
         }
     }
     // Glyph's symbols, named for screen readers, and the fonts they need (0.111).
-    const auto chars = typeset::sharedSymbolChars();
+    auto chars = typeset::sharedSymbolChars();
+    for (const auto& [code, sym] : src.symbolChars) chars[code] = sym;   // the book's own copies first (0.113)
     if (!chars.empty())
         for (Chapter& ch : c.chapters) ch.html = withSymbolNames(ch.html, chars, &c.symbolFonts);
     return c;

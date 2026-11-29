@@ -9,6 +9,7 @@
 #include "glyph/tools.hpp"
 
 #include <cmath>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -16,7 +17,8 @@ namespace nrg {
 
 class GlyphWindow : public cjui::AppWindow {
 public:
-    bool create(HINSTANCE inst, int show);
+    bool create(HINSTANCE inst, int show, const std::wstring& args = {});
+    void openFromCommand(const std::wstring& args);   // --edit <font> <code>, --new <font>, --back <window> (0.3)
 
 protected:
     void drawFrame(float W, float H) override;
@@ -29,6 +31,7 @@ protected:
     void onSystemThemeChanged() override;
     bool ownZoomAt(float x, float y) override;
     LRESULT onMessage(UINT msg, WPARAM wp, LPARAM lp, bool& handled) override;
+    void onDestroy() override;
 
 private:
     enum class Tool { Select, Pen, Line, Rect, Ellipse, Polygon, Star };
@@ -123,6 +126,28 @@ private:
     std::wstring settingsPath() const;
     void loadSettings();
     void saveSettings();
+
+    // ---- Writing Studio (0.3): where symbols are used, books keeping their copy, a change waiting for an answer,
+    // editing for Writing Studio and going back with Done, and a set's world
+    glyph::Usage usage_;
+    std::string usageStamp_;
+    HWND back_ = nullptr;         // Writing Studio, when it opened Glyph on a symbol (Done goes back to it)
+    struct Held {
+        bool active = false;
+        std::string font, setName, glyphName;
+        std::uint32_t code = 0;
+        struct Book { std::string id, title; bool published = false, keep = false; };
+        std::vector<Book> books;
+    } held_;
+    std::set<std::string> asked_;   // "font|code": asked once each, this session
+    void loadUsage(bool force = false);
+    void saveNow();
+    void finishHeld();            // the books' answer given: requests sent, then the change saved and shared
+    void done();                  // Done: saved, and back to Writing Studio
+    void chooseWorld();
+    void maybeHold();             // after a change: a symbol books use waits for the answer
+    float drawUsage(float x, float y, float w, const glyph::Glyph& g, const glyph::Set& s);
+    float drawHeld(const cjui::Rect& r);   // the question over the canvas; returns its height
 
     // ---- searching every set
     std::wstring search_;

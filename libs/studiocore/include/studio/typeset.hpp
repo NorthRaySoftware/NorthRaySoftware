@@ -156,6 +156,12 @@ struct FontFile {
 
 // What the typesetter needs from the library, copied out, so a book can be set
 // on another thread while the library carries on being edited.
+// A NorthRay Glyph symbol (0.111): the font that draws it, its name and what a screen reader says for it.
+struct SharedSymbol {
+    std::string font, name, description;
+    bool operator==(const SharedSymbol& o) const { return font == o.font && name == o.name && description == o.description; }
+};
+
 struct Source {
     std::string id;                     // the book's id
     std::string title, subtitle, author, trim, language, isbn, edition;
@@ -201,6 +207,10 @@ struct Source {
     std::vector<Section> sections;
     std::map<std::string, std::string> picturePaths;              // blob -> file
     std::map<std::string, std::pair<int, int>> pictureSizes;      // blob -> pixels
+    // The book's own copies of NorthRay Glyph's sets (0.113): fonts tried before Glyph's shared ones, and each symbol's
+    // font and spoken name, so a symbol a book keeps prints as it was.
+    std::vector<std::string> symbolFonts;
+    std::map<std::uint32_t, SharedSymbol> symbolChars;
 };
 Source snapshot(const Library& lib, const Id& bookId);
 // NorthRay Glyph's symbol fonts (0.109): offered to the typesetter after the book's symbol fonts, so a symbol drawn in
@@ -208,10 +218,6 @@ Source snapshot(const Library& lib, const Id& bookId);
 void setSharedSymbols(const std::vector<std::string>& fontFiles, const std::string& stamp);
 // Glyph's characters (0.111): the shared font file that draws each, and its name and description (what a screen reader
 // says for it in an ebook). From Glyph's catalogue; the ebook puts the fonts it uses inside it and names each symbol.
-struct SharedSymbol {
-    std::string font, name, description;
-    bool operator==(const SharedSymbol& o) const { return font == o.font && name == o.name && description == o.description; }
-};
 void setSharedSymbolChars(const std::map<std::uint32_t, SharedSymbol>& chars);
 std::map<std::uint32_t, SharedSymbol> sharedSymbolChars();
 

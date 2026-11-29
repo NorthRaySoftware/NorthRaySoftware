@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.190.0",
+      "date": "2026-11-29",
+      "notes": [
+        "Brings NorthRay Glyph 0.3.0 and Writing Studio 0.113.0, working together: where each symbol is used, books keeping their own copy (published ones keep the old version when a symbol changes, unless you say otherwise), Edit in NorthRay Glyph from Writing Studio and back, Insert symbol and :short-codes: in Writing, and sets for one world or every world."
+      ]
+    },
+    {
       "version": "0.189.0",
       "date": "2026-11-29",
       "notes": [

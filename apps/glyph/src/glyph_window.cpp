@@ -6,6 +6,7 @@
 #include "resource.h"
 #include "version.hpp"
 
+#include <shellapi.h>
 #include <shlobj.h>
 #include <shobjidl.h>
 
@@ -29,7 +30,7 @@ using cjui::Font;
 using cjui::Rect;
 
 namespace {
-constexpr UINT_PTR kSaveTimer = 1, kCheckTimer = 2;
+constexpr UINT_PTR kSaveTimer = 1, kCheckTimer = 2, kUsageTimer = 3;
 constexpr float kTopH = 56, kSideW = 248, kDetailsW = 310;
 const wchar_t* kClassName = L"NorthRayGlyph";
 
@@ -96,7 +97,7 @@ bool writeAll(const std::wstring& path, const std::string& data) {
 }
 }  // namespace
 
-bool GlyphWindow::create(HINSTANCE inst, int show) {
+bool GlyphWindow::create(HINSTANCE inst, int show, const std::wstring& args) {
     cjui::WindowSpec spec;
     spec.instance = inst;
     spec.className = kClassName;
@@ -115,7 +116,139 @@ bool GlyphWindow::create(HINSTANCE inst, int show) {
     folder_ = symbolsFolder();
     loadSettings();
     loadSets();
+    loadUsage(true);
+    SetTimer(hwnd(), kUsageTimer, 3000, nullptr);   // Writing Studio's usage list, read again when it changes
+    if (!args.empty()) openFromCommand(args);
     return true;
+}
+
+// ------------------------------------------------------------------ Writing Studio (0.3)
+
+// What Writing Studio asked for: --edit "<font>" <code in hex>, --new "<font>", --back <its window>.
+void GlyphWindow::openFromCommand(const std::wstring& args) {
+    int argc = 0;
+    LPWSTR* argv = CommandLineToArgvW((L"x " + args).c_str(), &argc);
+    if (!argv) return;
+    std::string font;
+    std::uint32_t code = 0;
+    bool makeNew = false;
+    for (int i = 1; i < argc; ++i) {
+        const std::wstring a = argv[i];
+        if ((a == L"--edit" || a == L"--new") && i + 1 < argc) {
+            makeNew = a == L"--new";
+            font = narrow(argv[++i]);
+            if (!makeNew && i + 1 < argc && argv[i + 1][0] != L'-') code = (std::uint32_t)wcstoul(argv[++i], nullptr, 16);
+        } else if (a == L"--back" && i + 1 < argc) {
+            back_ = (HWND)(UINT_PTR)_wcstoui64(argv[++i], nullptr, 10);
+            if (!IsWindow(back_)) back_ = nullptr;
+        }
+    }
+    LocalFree(argv);
+    if (font.empty()) { if (back_) invalidate(); return; }
+    for (size_t si = 0; si < sets_.size(); ++si) {
+        if (glyph::fontFileOf(sets_[si]) != font) continue;
+        if (makeNew) {
+            selectSymbol((int)si, sets_[si].glyphs.empty() ? -1 : 0);
+            newSymbol(glyph::Kind::Any);
+        } else {
+            int at = -1;
+            for (size_t i = 0; i < sets_[si].glyphs.size(); ++i) if (sets_[si].glyphs[i].code == code) at = (int)i;
+            selectSymbol((int)si, at >= 0 ? at : (sets_[si].glyphs.empty() ? -1 : 0));
+            if (at < 0) flash(L"That symbol isn't in the set any more.", 5);
+        }
+        search_.clear();
+        invalidate();
+        return;
+    }
+    flash(L"That set isn't in NorthRay Glyph any more.", 5);
+}
+
+void GlyphWindow::loadUsage(bool force) {
+    std::error_code ec;
+    const auto p = std::filesystem::path(widen(folder_)) / L"usage.json";
+    const auto t = std::filesystem::last_write_time(p, ec);
+    const std::string st = ec ? std::string() : std::to_string((long long)t.time_since_epoch().count());
+    if (!force && st == usageStamp_) return;
+    usageStamp_ = st;
+    usage_ = glyph::readUsage(folder_);
+    invalidate();
+}
+
+void GlyphWindow::saveNow() {
+    KillTimer(hwnd(), kSaveTimer);
+    onTimer(kSaveTimer);
+}
+
+// After a change: when it's to a symbol books use, and it hasn't been asked about yet this session, the change waits
+// (saved as a drawing, not yet as the font Writing Studio reads) until it's said which books keep the old one.
+void GlyphWindow::maybeHold() {
+    const glyph::Set* s = set();
+    const glyph::Glyph* g = current();
+    if (!s || !g || held_.active) return;
+    const std::string font = glyph::fontFileOf(*s);
+    const std::string key = font + "|" + std::to_string(g->code);
+    if (asked_.count(key)) return;
+    const auto books = glyph::booksUsing(usage_, font, g->code);
+    if (books.empty()) return;
+    asked_.insert(key);
+    held_ = {};
+    held_.font = font;
+    held_.setName = s->name;
+    held_.glyphName = g->name;
+    held_.code = g->code;
+    for (const auto* b : books)
+        if (!b->keeps(font)) held_.books.push_back({b->id, b->title, b->published, b->published});   // published come ticked
+    if (held_.books.empty()) return;   // every one already keeps its own copy
+    held_.active = true;
+}
+
+void GlyphWindow::finishHeld() {
+    if (!held_.active) return;
+    std::vector<glyph::Request> rs;
+    for (const auto& b : held_.books) if (b.keep) rs.push_back({b.id, held_.font, true});
+    std::string err;
+    // The requests first: Writing Studio acts on them before it sees the new font, so the books kept keep the old one.
+    if (!glyph::sendRequests(rs, folder_, &err)) { flash(widen(err), 6); return; }
+    for (const auto& b : held_.books)
+        if (b.keep)
+            for (auto& ub : usage_.books)
+                if (ub.id == b.id && !ub.keeps(held_.font)) ub.kept.push_back(held_.font);
+    const size_t kept = rs.size(), total = held_.books.size();
+    held_ = {};
+    saveNow();
+    flash(kept == 0 ? L"Saved: every book using it has the change." : kept == total ? L"Saved. The books keep the old version." :
+          L"Saved. " + std::to_wstring(kept) + L" of " + std::to_wstring(total) + L" books keep the old version.", 6);
+}
+
+void GlyphWindow::done() {
+    if (held_.active) finishHeld();
+    saveNow();
+    if (back_ && IsWindow(back_)) {
+        if (IsIconic(back_)) ShowWindow(back_, SW_RESTORE);
+        SetForegroundWindow(back_);
+    }
+    back_ = nullptr;
+    invalidate();
+}
+
+void GlyphWindow::onDestroy() {
+    // Closing with a change waiting: the books ticked keep the old version (published ones, unless changed), as asked.
+    if (held_.active) finishHeld();
+    else if (status_ == L"Saving…") saveNow();
+}
+
+void GlyphWindow::chooseWorld() {
+    glyph::Set* s = set();
+    if (!s) return;
+    std::vector<cjui::MenuItem> items{cjui::MenuItem::heading(L"This set belongs to"), cjui::MenuItem::item(L"Every world (the shared library)", 1, {}, true, s->world.empty())};
+    for (size_t i = 0; i < usage_.worlds.size(); ++i)
+        items.push_back(cjui::MenuItem::item(widen(usage_.worlds[i].name), 10 + (UINT)i, {}, true, usage_.worlds[i].id == s->world));
+    if (usage_.worlds.empty()) items.push_back(cjui::MenuItem::item(L"(Open Writing Studio once to list your worlds)", 2, {}, false));
+    POINT pt;
+    GetCursorPos(&pt);
+    const UINT c = cjui::showMenu(hwnd(), items, pt, pal_);
+    if (c == 1) { remember(); s->world.clear(); s->worldName.clear(); changed(); }
+    else if (c >= 10 && c - 10 < usage_.worlds.size()) { remember(); s->world = usage_.worlds[c - 10].id; s->worldName = usage_.worlds[c - 10].name; changed(); }
 }
 
 void GlyphWindow::applyTheme() { applyPalette(nr::palette(cjui::systemPrefersDark())); }
@@ -263,8 +396,12 @@ void GlyphWindow::renameSet() {
 void GlyphWindow::deleteSet() {
     glyph::Set* s = set();
     if (!s) return;
+    int usedBy = 0;
+    for (const auto& b : usage_.books)
+        for (const auto& u : b.uses) if (u.font == glyph::fontFileOf(*s)) { ++usedBy; break; }
     if (cjui::messageBox(hwnd(), L"Delete “" + widen(s->name) + L"” and its " + std::to_wstring(s->glyphs.size()) +
-                                     L" symbols? Your other apps stop showing them. Books already typeset keep what they printed.",
+                                     L" symbols? Your other apps stop offering them." +
+                                     (usedBy ? L" " + std::to_wstring(usedBy) + (usedBy == 1 ? L" book uses" : L" books use") + L" it; each keeps its own copy, so they still show and print." : std::wstring()),
                          L"Delete the set", MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2) != IDOK)
         return;
     std::string err;
@@ -314,7 +451,8 @@ void GlyphWindow::remember() {
 }
 
 void GlyphWindow::changed() {
-    status_ = L"Saving…";
+    maybeHold();
+    status_ = held_.active ? L"Waiting: say which books keep the old version" : L"Saving…";
     SetTimer(hwnd(), kSaveTimer, 700, nullptr);
     SetTimer(hwnd(), kCheckTimer, 350, nullptr);
     invalidate();
@@ -322,6 +460,7 @@ void GlyphWindow::changed() {
 
 void GlyphWindow::onTimer(UINT_PTR id) {
     if (id == kCheckTimer) { KillTimer(hwnd(), kCheckTimer); runCheck(); invalidate(); return; }
+    if (id == kUsageTimer) { loadUsage(); return; }
     if (id != kSaveTimer) return;
     KillTimer(hwnd(), kSaveTimer);
     bool ok = true;
@@ -329,10 +468,17 @@ void GlyphWindow::onTimer(UINT_PTR id) {
     for (size_t i = 0; i < sets_.size(); ++i) {
         // A renamed set: its old files go first, so the apps don't list it twice.
         if (!savedNames_[i].empty() && glyph::slug(savedNames_[i]) != glyph::slug(sets_[i].name)) glyph::unpublish(savedNames_[i], folder_);
+        // A change waiting for the books' answer: the drawing is kept safe, the font the apps read isn't changed yet.
+        if (held_.active && glyph::fontFileOf(sets_[i]) == held_.font) {
+            if (!glyph::saveDrawing(sets_[i], folder_, &err)) ok = false;
+            continue;
+        }
         if (glyph::publish(sets_[i], folder_, &err)) savedNames_[i] = sets_[i].name;
         else ok = false;
     }
-    status_ = ok ? L"Saved. Writing Studio and Capture have these symbols." : L"Not saved: " + widen(err);
+    status_ = !ok ? L"Not saved: " + widen(err)
+            : held_.active ? L"Drawing saved. Writing Studio gets the change when you answer above the symbol."
+                           : L"Saved. Writing Studio and Capture have these symbols.";
     useOwnFonts();
     invalidate();
 }
@@ -1069,7 +1215,17 @@ bool GlyphWindow::onMouseUp(float, float) {
 }
 
 // Typing in the search box (drawn by Glyph itself): letters, Backspace, Esc.
-LRESULT GlyphWindow::onMessage(UINT msg, WPARAM wp, LPARAM, bool& handled) {
+LRESULT GlyphWindow::onMessage(UINT msg, WPARAM wp, LPARAM lp, bool& handled) {
+    if (msg == WM_COPYDATA) {   // a second launch's arguments (Writing Studio's Edit in NorthRay Glyph)
+        const auto* cd = reinterpret_cast<const COPYDATASTRUCT*>(lp);
+        if (cd && cd->dwData == 0x4E524731 && cd->lpData && cd->cbData >= sizeof(wchar_t)) {
+            std::wstring args(static_cast<const wchar_t*>(cd->lpData), cd->cbData / sizeof(wchar_t));
+            while (!args.empty() && args.back() == 0) args.pop_back();
+            openFromCommand(args);
+        }
+        handled = true;
+        return TRUE;
+    }
     if (msg == WM_CHAR && searchFocused_) {
         handled = true;
         if (wp == VK_BACK) { if (!search_.empty()) search_.pop_back(); }
@@ -1364,6 +1520,7 @@ void GlyphWindow::drawTop(const Rect& r) {
     };
     topButton("top:import", L"Import ▾", [this] { importMenu(0, 0); }, L"An SVG picture, a scan or photo to trace, or a set");
     topButton("top:export", L"Export ▾", [this] { exportMenu(0, 0); }, L"This symbol as SVG or PNG, the set as a font, or every symbol as pictures");
+    if (back_) topButton("top:done", L"Done: back to Writing Studio", [this] { done(); }, L"Save now and go back to Writing Studio, where the symbol is already updated");
     const float right = r.right() - drawCaptionButtons(r, true) - 12;
     if (!status_.empty())
         gfx_.text(status_, {x + 8, r.y, std::max(0.0f, right - x - 8), r.h}, Font::Small, nr::kNightMuted, {Align::Right, false, true, true});
@@ -1464,6 +1621,12 @@ void GlyphWindow::drawSide(const Rect& r) {
             gfx_.text(std::to_wstring(sets_[i].glyphs.size()), {rr.right() - 44, rr.y, 36, rr.h}, Font::Small, pal_.inkFaint, {Align::Right, false, false, true});
             if (focused(id)) focusRing(rr);
             y += 32;
+            if (on) {   // its world (0.3): one of Writing Studio's, or every world's
+                const std::wstring wl = L"World: " + (sets_[i].world.empty() ? std::wstring(L"every world") : widen(sets_[i].worldName.empty() ? sets_[i].world : sets_[i].worldName)) + L" ▾";
+                linkButton("side:world", x + 4, y - 2, wl, [this] { chooseWorld(); });
+                tooltip("side:world", L"A set for one of your worlds is offered first in that world's books; one for every world, in all of them");
+                y += 34;
+            }
         }
         y += 4;
         float bx = x;
@@ -1525,6 +1688,7 @@ void GlyphWindow::drawCanvas(const Rect& r) {
                    L"Turn the picked line (or every line) into a solid shape. Lines are outlined in the font anyway; this lets you edit their edges");
     }
     toolbarH_ = y + 34 - r.y;
+    if (held_.active) toolbarH_ += drawHeld({r.x + 12, r.y + toolbarH_, r.w - 24, 0}) + 8;
     if (!s || !g) {
         gfx_.text(s ? L"Make a symbol with + New symbol." : L"Make a set with + New set.", r, Font::Body, pal_.inkMuted, {Align::Center, false, false, true});
         return;
@@ -1660,6 +1824,83 @@ void GlyphWindow::drawCanvas(const Rect& r) {
                               : L"Drag to draw the shape; Shift keeps it square. Cut a hole makes it a hole in the shapes under it.";
     gfx_.text(hint, {r.x + 16, r.bottom() - 46, r.w - 32, 40}, Font::Small, pal_.inkFaint, {Align::Center, true, true});
     gfx_.text(L"Ctrl+wheel zooms, Space+drag moves, 0 fits", {r.x + 12, r.y + toolbarH_ + 4, 300, 16}, Font::Small, pal_.inkFaint.withAlpha(0.8f), {Align::Left, false});
+}
+
+// The question a change to a symbol books use waits for: which books keep the old version (published ones come ticked).
+float GlyphWindow::drawHeld(const Rect& r) {
+    const float pad = 12;
+    float y = r.y + pad;
+    const float x = r.x + pad, w = r.w - 2 * pad;
+    const std::wstring q = L"“" + widen(held_.glyphName) + L"” is used in " + std::to_wstring(held_.books.size()) +
+                           (held_.books.size() == 1 ? L" book" : L" books") + L". Tick the ones that keep the old version; the rest get your change.";
+    const float qh = gfx_.measureHeight(q, w, Font::Small);
+    // Measure the chips' rows first, for the box behind them.
+    float cx = x, rows = 1;
+    for (const auto& b : held_.books) {
+        const float cw = gfx_.measureWidth(widen(b.title) + (b.published ? L" (published)" : L""), Font::Small) + 46;
+        if (cx + cw > x + w && cx > x) { cx = x; ++rows; }
+        cx += cw + 6;
+    }
+    const float h = pad + qh + 8 + rows * 32 + 6 + 30 + pad;
+    gfx_.fillRounded({r.x, r.y, r.w, h}, 10, pal_.surface);
+    gfx_.strokeRounded({r.x, r.y, r.w, h}, 10, pal_.focus, 1.5f);
+    gfx_.text(q, {x, y, w, qh + 2}, Font::Small, pal_.ink);
+    y += qh + 8;
+    cx = x;
+    for (size_t i = 0; i < held_.books.size(); ++i) {
+        const auto& b = held_.books[i];
+        const std::wstring label = widen(b.title) + (b.published ? L" (published)" : L"");
+        const float cw = gfx_.measureWidth(label, Font::Small) + 46;
+        if (cx + cw > x + w && cx > x) { cx = x; y += 32; }
+        const std::string id = "held:" + std::to_string(i);
+        const Rect chipR{cx, y, cw, 26};
+        addHit(id, chipR, [this, i] { if (i < held_.books.size()) { held_.books[i].keep = !held_.books[i].keep; invalidate(); } });
+        gfx_.fillRounded(chipR, 7, b.keep ? pal_.ribbon.withAlpha(0.16f) : pal_.paper.withAlpha(0.6f + 0.4f * hoverAmount(id)));
+        gfx_.strokeRounded(chipR, 7, b.keep ? pal_.ribbon : pal_.rule);
+        const Rect box{cx + 8, y + 5, 16, 16};
+        gfx_.strokeRounded(box, 3, pal_.inkMuted, 1.4f);
+        if (b.keep) gfx_.fillRounded(box.inset(3.5f), 2, pal_.ribbon);
+        gfx_.text(label, {cx + 30, y, cw - 34, 26}, Font::Small, pal_.ink, {Align::Left, false, true, true});
+        if (focused(id)) focusRing(chipR);
+        cx += cw + 6;
+    }
+    y += 32 + 6;
+    float bx = x;
+    bx += linkButton("held:save", bx, y, L"Save the change", [this] { finishHeld(); });
+    gfx_.text(L"Until then it's saved here but not in Writing Studio. Ctrl+Z undoes it.", {bx + 6, y, std::max(0.0f, x + w - bx - 6), 28}, Font::Small, pal_.inkMuted,
+              {Align::Left, false, true, true});
+    return h;
+}
+
+// Where it's used: the books Writing Studio says use this symbol, each keeping its own copy or following Glyph.
+float GlyphWindow::drawUsage(float x, float y, float w, const glyph::Glyph& g, const glyph::Set& s) {
+    y += sectionLabel(x, y, w, L"WHERE IT'S USED");
+    if (usageStamp_.empty()) {
+        return y + gfx_.text(L"Open Writing Studio once and it lists here the books using each symbol.", {x, y, w, 60}, Font::Small, pal_.inkFaint) + 14;
+    }
+    const std::string font = glyph::fontFileOf(s);
+    const auto books = glyph::booksUsing(usage_, font, g.code);
+    if (books.empty()) return y + gfx_.text(L"No book uses it yet.", {x, y, w, 40}, Font::Small, pal_.inkFaint) + 14;
+    for (const auto* b : books) {
+        const bool keeps = b->keeps(font);
+        y += gfx_.text(widen(b->title) + (b->published ? L"  (published)" : L""), {x, y, w, 40}, Font::SmallStrong, pal_.ink) + 2;
+        y += gfx_.text(keeps ? L"Keeps its own copy: your changes don't reach it." : L"Follows Glyph: it gets your changes.", {x, y, w, 40}, Font::Small, pal_.inkMuted) + 2;
+        const std::string id = "use:" + b->id;
+        linkButton(id, x, y, keeps ? L"Follow Glyph" : L"Keep its copy", [this, bid = b->id, font, keep = !keeps] {
+            std::string err;
+            if (!glyph::sendRequests({{bid, font, keep}}, folder_, &err)) { flash(widen(err), 5); return; }
+            for (auto& ub : usage_.books)
+                if (ub.id == bid) {
+                    if (keep && !ub.keeps(font)) ub.kept.push_back(font);
+                    if (!keep) ub.kept.erase(std::remove(ub.kept.begin(), ub.kept.end(), font), ub.kept.end());
+                }
+            flash(keep ? L"That book keeps the version it has now (the whole set)." : L"That book follows Glyph again: it gets the current version.", 6);
+            invalidate();
+        });
+        tooltip(id, keeps ? L"It gets the current version of the set, and later changes" : L"It keeps this set as it is now; later changes don't reach it");
+        y += 38;
+    }
+    return y + 6;
 }
 
 // ---- the details panel (scrolls)
@@ -1855,6 +2096,7 @@ void GlyphWindow::drawDetails(const Rect& r) {
         tooltip("det:describe", L"What a screen reader says for it in an ebook");
         linkButton("det:tags", bx, y + 2, L"Tags…", [this] { tagSymbol(); });
         y += 38;
+        y = drawUsage(x, y, w, *g, *s);
         bx = x;
         bx += linkButton("det:copy", bx, y, L"Copy", [this] {
             // The character, to paste into Writing Studio, Capture's text or anywhere the font is.

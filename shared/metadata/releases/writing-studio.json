@@ -1,6 +1,16 @@
 {
   "releases": [
     {
+      "version": "0.113.0",
+      "date": "2026-11-29",
+      "notes": [
+        "Each book keeps its own copy of the NorthRay Glyph sets it uses, stored with the book, so it still shows and prints if a set is deleted or moved (you're told once). A copy follows Glyph unless it's kept: Typesetting › Symbols from NorthRay Glyph shows each set and switches between Keep this version and Follow NorthRay Glyph.",
+        "Insert a symbol from NorthRay Glyph (right-click in the text, or Chapter tools). Typing a colon and a letter lists matching symbols (Enter or Tab puts one in), and a symbol's whole code, such as :crossed-swords:, turns into it.",
+        "The symbol chooser lists the book's world's sets first, then those for every world, with other worlds' under one heading. Edit in NorthRay Glyph opens a symbol there (or draws a new one in a set), and Glyph's Done brings you back.",
+        "Writing Studio tells NorthRay Glyph which books use which symbols, so Glyph can show it and ask before a change reaches a published book."
+      ]
+    },
+    {
       "version": "0.112.0",
       "date": "2026-11-29",
       "notes": [

@@ -152,3 +152,83 @@ The director's "Making symbols" list (16 points). He chose (AskUserQuestion, 29 
   - Storage v2 round trip; a bad guide path dropped; v1 read; v3 refused; catalogue descriptions; export names.
 - `studiocore_tests` 2,835.
 - The app is cross-compiled; Wine crashes on start, so **nothing has run on Windows.**
+
+## 0.3.0: Glyph and Writing Studio together (suite 0.190.0, 29 Nov 2026)
+
+The director's points 10–14. He chose (29 Nov):
+- **Changes to used symbols:** ask once, with published books ticked to keep the old version.
+- **Short codes:** both a list after ":" and a whole ":name:".
+- **A set's world:** chosen in Glyph.
+
+### Files in the shared folder (glyphcore; tested)
+
+- **Sets and the catalogue:** `Set::world`/`worldName` in `.nrglyph`, and the same keys in each catalogue entry. `fontFileOf(set)` (`<slug>.ttf`) is a set's key everywhere.
+- **`usage.json`** (`Usage`, `usageJson`/`usageFromJson`, `writeUsage`, which writes only when the text changed, and `readUsage`):
+  - Writing Studio writes it; Glyph reads it.
+  - `books[]`: `{id, title, world, published, uses: [{font, code}], kept: [font]}`.
+  - `worlds[]`: `{id, name}`.
+  - `booksUsing(u, font, code)`.
+- **`requests\<time>-<n>.json`** (`sendRequests`, `pendingRequests` oldest first, `doneWith`):
+  - Glyph writes `{book, font, keep}`. Each request is a new file renamed into place, so the two programs never write the same file.
+  - Writing Studio acts on the requests and deletes them. Unreadable files are listed so they're cleared too.
+- **`saveDrawing(set)`:** the `.nrglyph` alone, used while a change waits.
+
+### Writing Studio core (`studio/glyphlink.hpp`, tested by `testGlyphLink113`)
+
+- **`usedIn(lib, book, codes)`:** looks in node titles and text, the book's world's (or its own) entries' typed `symbol` and `breakMark`, the design's `sceneBreak`, and the headers' symbols.
+- **`BookCopies`** (setting `glyph:<book>`): `{font, name, blob, kept, missing, chars}`. The font itself goes into the library's file store (`storeBlob`), so it travels with the library and its sync.
+- **`sync(lib, sets, requests)`:**
+  1. Requests first: keep or follow; a keep request with no copy yet makes a kept copy from the current font.
+  2. Then for each book:
+     - codes from Glyph's sets plus its copies (the first set wins a shared code);
+     - a copy for each set it uses;
+     - a copy that isn't kept is updated when the font, name or characters change;
+     - a set gone from Glyph is marked missing (reported once in `newlyMissing`), and the book keeps its copy;
+     - an unused copy that isn't kept is let go.
+  3. Returns `BookUse` rows for `usage.json`, and `changed`.
+- **`symbolsFor(lib, book, sets)`:** the book's copies (blob paths) first, then Glyph's own. `typeset::snapshot` fills `Source::symbolFonts`/`symbolChars` from the copies.
+  - The typesetter calls `Fonts::setBookSymbols` before its fallbacks, so the book's copies come before the Noto symbols and Glyph's shared fonts.
+  - The ebook lays `src.symbolChars` over the shared map, so a published book's EPUB carries the version it kept (tested: the EPUB's font is the old bytes).
+- **`setsFor(sets, world, others)`** orders the chooser. **`shortName`** gives the codes.
+
+### Writing Studio app (`studio_glyph.cpp`)
+
+- **`syncGlyph`:** runs when Glyph's stamp changes, when requests are waiting (checked every 2 s), or every 30 s.
+  - It reads the requests, calls `sync`, deletes the requests and writes `usage.json` (with the library's worlds).
+  - It flashes once per book and set for a missing set, and sets the book again if Typesetting is open.
+- **`pickGlyphSymbol(title, world)`:**
+  - "This world's" sets, then "Every world's"; other worlds' in a submenu.
+  - Each set ends with **Edit in NorthRay Glyph ›** (its symbols, and Draw a new one in this set).
+  - Last: **Open NorthRay Glyph to draw a symbol…**.
+- **`openInGlyph`:** `cjui::findInstalledApp("glyph", "NorthRayGlyph.exe")`, then `CreateProcess` with `--edit "<font>" <hex>` or `--new "<font>"`, and `--back <hwnd>`; `AllowSetForegroundWindow`.
+- **`insertGlyphSymbol`:** in the right-click menu and Chapter tools (rarely used, so under More); sends `insertText` to the editor.
+- **`sendSymbols`:** the fonts as before, plus `chars` (`{c, n, name, set}`) for the open book's world and every world.
+- **Typesetting › Symbols from NorthRay Glyph:** each copy's state, with **Keep this version** / **Follow NorthRay Glyph** (`syncGlyph` with its own request).
+
+### Editor (`shortcodes.js`, tested by `shortcodes.test.mjs`; the list in the Chromium harness `codecheck.cjs`)
+
+- **`codeBefore`:** a colon after a space, an opening bracket or quote, or the start, then a letter or digit and more of them or dashes. Times like 10:30 and a colon in prose don't start one.
+- **`matching`:** names starting with the query, then a word starting with it, then containing it (8 at most).
+- **`wholeCode`:** for the closing colon.
+- **The `codes` plugin** comes first, ahead of the input rules and keymaps:
+  - `handleTextInput(":")` turns a whole code into its symbol.
+  - Its view keeps `#codelist` under the colon.
+  - `handleKeyDown` handles ↑/↓, Enter/Tab to choose, and Esc to close for that code.
+- **`insertText`** message.
+
+### Glyph app
+
+- **`main.cpp`:** passes its command line to `create`. A second launch hands it to the running copy with `WM_COPYDATA` (`dwData` "NRG1").
+- **`openFromCommand`:** selects the set by `fontFileOf` and the symbol by code (or makes a new symbol), and keeps `back_`. **Done: back to Writing Studio** in the top bar calls `done()`: answer any waiting question, save now, `SetForegroundWindow(back_)`.
+- **`loadUsage`:** reads `usage.json` every 3 s when its time changes.
+- **Where it's used:** under the symbol, each book with Keep its copy / Follow Glyph (`sendRequests`, and the list updated at once).
+- **`maybeHold`** (from `changed`), once per font and code per session:
+  - When books that don't already keep the set use the symbol, `held_` lists them (published ones ticked) and the save timer writes only the drawing for that set.
+  - `drawHeld` shows the question above the canvas.
+  - `finishHeld` sends the keep requests, then saves (publishes). `onDestroy` does the same with the ticked choices.
+- **World:** under the chosen set: every world, or one of `usage_.worlds`.
+- **Delete…:** says how many books use the set, and that they keep their copies.
+
+### Not verified
+
+Everything on Windows: launching from Writing Studio, `WM_COPYDATA`, `SetForegroundWindow` back to Studio, the two apps' timing round the shared files on a real PC, and the chooser's submenus. Tested on Linux: the file formats, the copies, keeping, missing sets, the typesetter and ebook using a kept copy, and the editor's short codes in Chromium.

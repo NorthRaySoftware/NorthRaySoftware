@@ -1,6 +1,17 @@
 {
   "releases": [
     {
+      "version": "0.3.0",
+      "date": "2026-11-29",
+      "notes": [
+        "Where it's used: under each symbol, the Writing Studio books that use it, whether each is published, and whether it keeps its own copy or follows Glyph. Keep its copy and Follow Glyph change that for a book.",
+        "Changing a symbol books use asks once which books keep the old version, with published books already ticked. The change reaches Writing Studio when you choose Save the change (closing Glyph keeps the ticked choices).",
+        "Each set can belong to one of your Writing Studio worlds or to every world (the shared library): World, under the set's name.",
+        "Opened from Writing Studio's Edit in NorthRay Glyph, it goes straight to the symbol; Done saves and takes you back.",
+        "In development: not yet run on Windows."
+      ]
+    },
+    {
       "version": "0.2.0",
       "date": "2026-11-29",
       "notes": [

@@ -61,7 +61,7 @@ Principles, drawn from `docs/DESIGN.md`, `docs/ARCHITECTURE.md`, `README.md` and
 | **NorthRay Browser** | `NorthRayBrowser.exe` | 0.9.2 | Preview, released | A WebView2 browser with reference boards, a colour picker and a video pop-out |
 | **NorthRay Files** | `NorthRayFiles.exe` | 0.9.2 | Preview, released | A file manager with labels, tags, collections and art-file previews |
 | **NorthRay Capture** | `NorthRayCapture.exe` | 0.21.2 | **In development**; released early | Streaming and recording: per-program audio, multistreaming, overlays. Recording and streaming are **not yet verified on real hardware** |
-| **NorthRay Glyph** | `NorthRayGlyph.exe` | 0.2.0 | **In development** (29 Nov 2026) | A symbol designer: symbols and ornaments drawn, traced or imported, checked for print, each set saved as a font the other apps pick up by themselves |
+| **NorthRay Glyph** | `NorthRayGlyph.exe` | 0.3.0 | **In development** (29 Nov 2026) | A symbol designer: symbols and ornaments drawn, traced or imported, checked for print, each set saved as a font the other apps pick up by themselves |
 | SkillSwap | none | none | **Abandoned** (26 Nov 2026) | Not coming back. Dormant rules (`libs/cjcore`) and metadata remain |
 | Community launcher and radio app | none | none | **Removed** (suite 0.131, 22 Nov 2026) | Removed at the director's request; only in git history |
 
@@ -141,6 +141,7 @@ Principles, drawn from `docs/DESIGN.md`, `docs/ARCHITECTURE.md`, `README.md` and
   - Previews at real size (in text, as a break, as icons, on paper, on ebook pages) and a print check (thin lines, gaps that fill in, tiny dots, unfinished outlines, symbols beyond the line).
   - Names, descriptions (said aloud in ebooks) and tags, with a search across every set.
   - Each set saved as a TrueType font as you draw; export as SVG, PNG and a font.
+  - With Writing Studio (0.3): where each symbol is used, books keeping their own copy (asked once when a used symbol changes), a set for one world or every world, and Edit in NorthRay Glyph from Writing Studio with Done back.
 - **Sync:** every set lives in `%LOCALAPPDATA%\NorthRay\Symbols`. Writing Studio uses the symbols in choosers, the text, the interface, print and ebooks (with their spoken names); Capture uses them as fonts for its text. Both pick them up within two seconds of a save, with no import.
 - **Manual:** `apps/glyph/MANUAL.md`; architecture: `apps/glyph/docs/ARCHITECTURE.md`.
 

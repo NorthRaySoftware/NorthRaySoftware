@@ -528,7 +528,11 @@ EpubResult buildEpub(const typeset::Source& src, const EpubOptions& options) {
     // NorthRay Glyph's symbols in the text (0.111): their fonts inside the ebook, so they show in the reader's text colour
     // (light, sepia or night pages), each named for screen readers by its description.
     std::vector<std::string> symbolFonts = content.symbolFonts;
-    sceneText = ebook::withSymbolNames(sceneText, typeset::sharedSymbolChars(), &symbolFonts);   // the book's own mark may be one
+    {
+        auto chars = typeset::sharedSymbolChars();
+        for (const auto& [code, sym] : src.symbolChars) chars[code] = sym;
+        sceneText = ebook::withSymbolNames(sceneText, chars, &symbolFonts);
+    }   // the book's own mark may be one
     if (!symbolFonts.empty()) {
         int k = 0;
         const std::string css = ebook::symbolFontCss(symbolFonts, [&](const std::string& path) {

@@ -88,6 +88,7 @@ std::vector<std::string> problems(const Set& s) {
 std::string toJson(const Set& s) {
     json j = {{"format", "nrglyph"}, {"version", 2}, {"name", s.name}, {"unitsPerEm", s.unitsPerEm}, {"ascent", s.ascent},
               {"descent", s.descent}, {"glyphs", json::array()}};
+    if (!s.world.empty()) { j["world"] = s.world; j["worldName"] = s.worldName; }
     auto pts = [](const std::vector<Point>& v) {
         json ps = json::array();
         for (const Point& p : v) ps.push_back(json::array({std::round(p.x * 100) / 100, std::round(p.y * 100) / 100, p.on ? 1 : 0}));
@@ -121,6 +122,8 @@ std::optional<Set> fromJson(const std::string& text, std::string* error) {
     if (j.value("version", 0) > 2) return fail("It was saved by a newer NorthRay Glyph.");
     Set s;
     s.name = j.value("name", std::string("My symbols"));
+    s.world = j.value("world", std::string());
+    s.worldName = s.world.empty() ? std::string() : j.value("worldName", std::string());
     s.unitsPerEm = std::clamp(j.value("unitsPerEm", 1000), 16, 16384);
     s.ascent = std::clamp(j.value("ascent", 800), 0, 32767);
     s.descent = std::clamp(j.value("descent", 200), 0, 32767);
@@ -704,6 +707,7 @@ bool publish(const Set& s, const std::string& folder, std::string* error) {
     }
     json cat = readCatalogue(dir);
     json entry = {{"name", s.name}, {"family", familyName(s)}, {"font", base + ".ttf"}, {"source", base + ".nrglyph"}, {"glyphs", json::array()}};
+    if (!s.world.empty()) { entry["world"] = s.world; entry["worldName"] = s.worldName; }
     for (const Glyph& g : s.glyphs) {
         json it = {{"name", g.name}, {"code", g.code}};
         if (!g.description.empty()) it["description"] = g.description;   // an ebook's alt text (0.2)
@@ -719,6 +723,16 @@ bool publish(const Set& s, const std::string& folder, std::string* error) {
     if (!writeFile(dir / "catalogue.json", cat.dump(1))) { if (error) *error = "The catalogue couldn't be written."; return false; }
     return true;
 }
+
+bool saveDrawing(const Set& s, const std::string& folder, std::string* error) {
+    const fs::path dir = u8path(folder);
+    std::error_code ec;
+    fs::create_directories(dir, ec);
+    if (!writeFile(dir / (slug(s.name) + ".nrglyph"), toJson(s))) { if (error) *error = "The drawing couldn't be saved."; return false; }
+    return true;
+}
+
+std::string fontFileOf(const Set& s) { return slug(s.name) + ".ttf"; }
 
 bool unpublish(const std::string& name, const std::string& folder, std::string* error) {
     const fs::path dir = u8path(folder);
@@ -754,6 +768,8 @@ std::vector<Published> catalogue(const std::string& folder) {
         p.family = e.value("family", "");
         p.font = e.value("font", "");
         p.source = e.value("source", "");
+        p.world = e.value("world", "");
+        p.worldName = e.value("worldName", "");
         // Only names in the folder: a catalogue never points elsewhere.
         if (p.font.empty() || p.font.find_first_of("/\\") != std::string::npos || p.source.find_first_of("/\\") != std::string::npos) continue;
         std::error_code ec;
@@ -771,4 +787,124 @@ std::vector<Published> catalogue(const std::string& folder) {
     return out;
 }
 
+// ------------------------------------------------------------------ Writing Studio and Glyph (0.3)
+
+bool Usage::Book::keeps(const std::string& font) const { return std::find(kept.begin(), kept.end(), font) != kept.end(); }
+
+std::string usageJson(const Usage& u) {
+    json j = {{"format", "nrglyph-usage"}, {"version", 1}, {"books", json::array()}, {"worlds", json::array()}};
+    for (const auto& b : u.books) {
+        json uses = json::array();
+        for (const auto& x : b.uses) uses.push_back({{"font", x.font}, {"code", x.code}});
+        j["books"].push_back({{"id", b.id}, {"title", b.title}, {"world", b.world}, {"published", b.published}, {"uses", uses}, {"kept", b.kept}});
+    }
+    for (const auto& w : u.worlds) j["worlds"].push_back({{"id", w.id}, {"name", w.name}});
+    return j.dump(1);
+}
+
+Usage usageFromJson(const std::string& text) {
+    Usage u;
+    const json j = json::parse(text, nullptr, false);
+    if (!j.is_object() || j.value("format", "") != "nrglyph-usage") return u;
+    if (j.contains("books") && j["books"].is_array())
+        for (const json& b : j["books"]) {
+            if (!b.is_object()) continue;
+            Usage::Book book;
+            book.id = b.value("id", "");
+            book.title = b.value("title", "");
+            book.world = b.value("world", "");
+            book.published = b.value("published", false);
+            if (b.contains("uses") && b["uses"].is_array())
+                for (const json& x : b["uses"])
+                    if (x.is_object()) book.uses.push_back({x.value("font", ""), x.value("code", 0u)});
+            if (b.contains("kept") && b["kept"].is_array())
+                for (const json& k : b["kept"]) if (k.is_string()) book.kept.push_back(k.get<std::string>());
+            if (!book.id.empty()) u.books.push_back(std::move(book));
+        }
+    if (j.contains("worlds") && j["worlds"].is_array())
+        for (const json& w : j["worlds"])
+            if (w.is_object() && !w.value("id", "").empty()) u.worlds.push_back({w.value("id", ""), w.value("name", "")});
+    return u;
+}
+
+bool writeUsage(const Usage& u, const std::string& folder, std::string* error) {
+    const fs::path dir = u8path(folder);
+    std::error_code ec;
+    fs::create_directories(dir, ec);
+    const std::string text = usageJson(u);
+    std::string old;
+    if (readFile(dir / "usage.json", old) && old == text) return true;
+    if (!writeFile(dir / "usage.json", text)) { if (error) *error = "The usage list couldn't be written."; return false; }
+    return true;
+}
+
+Usage readUsage(const std::string& folder) {
+    std::string text;
+    if (!readFile(u8path(folder) / "usage.json", text)) return {};
+    return usageFromJson(text);
+}
+
+std::vector<const Usage::Book*> booksUsing(const Usage& u, const std::string& font, std::uint32_t code) {
+    std::vector<const Usage::Book*> out;
+    for (const auto& b : u.books)
+        for (const auto& x : b.uses)
+            if (x.font == font && x.code == code) { out.push_back(&b); break; }
+    return out;
+}
+
+bool sendRequests(const std::vector<Request>& rs, const std::string& folder, std::string* error) {
+    if (rs.empty()) return true;
+    const fs::path dir = u8path(folder) / "requests";
+    std::error_code ec;
+    fs::create_directories(dir, ec);
+    static int counter = 0;
+    char stamp[48];
+    std::snprintf(stamp, sizeof stamp, "%lld-%d", (long long)std::time(nullptr), ++counter);
+    json a = json::array();
+    for (const auto& r : rs) a.push_back({{"book", r.book}, {"font", r.font}, {"keep", r.keep}});
+    // A unique name each time, written whole and then renamed into place (writeFile), so Writing Studio never reads half.
+    fs::path p = dir / (std::string(stamp) + ".json");
+    for (int k = 2; fs::exists(p, ec); ++k) p = dir / (std::string(stamp) + "-" + std::to_string(k) + ".json");
+    if (!writeFile(p, json{{"format", "nrglyph-requests"}, {"requests", a}}.dump())) {
+        if (error) *error = "The request couldn't be written.";
+        return false;
+    }
+    return true;
+}
+
+std::vector<std::pair<std::string, Request>> pendingRequests(const std::string& folder) {
+    std::vector<std::pair<std::string, Request>> out;
+    const fs::path dir = u8path(folder) / "requests";
+    std::error_code ec;
+    std::vector<fs::path> files;
+    for (auto& e : fs::directory_iterator(dir, ec))
+        if (e.path().extension() == ".json") files.push_back(e.path());
+    std::sort(files.begin(), files.end(), [](const fs::path& a, const fs::path& b) {
+        std::error_code e1, e2;
+        const auto ta = fs::last_write_time(a, e1), tb = fs::last_write_time(b, e2);
+        return ta != tb ? ta < tb : a.filename() < b.filename();
+    });
+    for (const fs::path& p : files) {
+        std::string text;
+        if (!readFile(p, text)) continue;
+        const json j = json::parse(text, nullptr, false);
+        const std::string name = p.u8string().empty() ? std::string() : std::string(reinterpret_cast<const char*>(p.u8string().c_str()));
+        if (!j.is_object() || !j.contains("requests") || !j["requests"].is_array()) { out.push_back({name, Request{}}); continue; }
+        bool any = false;
+        for (const json& r : j["requests"])
+            if (r.is_object() && !r.value("book", "").empty() && !r.value("font", "").empty()) {
+                out.push_back({name, Request{r.value("book", ""), r.value("font", ""), r.value("keep", true)}});
+                any = true;
+            }
+        if (!any) out.push_back({name, Request{}});   // nothing in it: still to be cleared away
+    }
+    return out;
+}
+
+void doneWith(const std::string& file) {
+    std::error_code ec;
+    fs::remove(u8path(file), ec);
+}
+
 }  // namespace glyph
+

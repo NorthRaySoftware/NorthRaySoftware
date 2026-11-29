@@ -39,6 +39,7 @@ import * as spell from "./spell.js";
 import { initStyleUi, renderList, renderRules, imported as styleImported, otherWords } from "./style_ui.js";
 import { initNameCard, setEntries, showNameCard, kindClass } from "./namecard.js";
 import { iconFor } from "./icon.js";
+import { setSymbols, codeBefore, wholeCode, matching } from "./shortcodes.js";
 
 // ------------------------------------------------------------------ schema
 
@@ -1774,10 +1775,108 @@ function parseDoc(json) {
   try { const d = schema.nodeFromJSON(json); d.check(); return d; } catch (e) { return null; }
 }
 
+// ------------------------------------------- Glyph's symbols by short code (0.113)
+// ":" and a letter lists the symbols whose names fit; Enter or Tab puts the chosen one in, Esc closes the list for that
+// code. A whole code (":wave:") turns into its symbol at the closing colon. See shortcodes.js.
+let codeList = { open: false, items: [], index: 0, from: 0, to: 0, dismissedAt: -1 };
+function codeBox() {
+  let box = document.getElementById("codelist");
+  if (!box) {
+    box = document.createElement("div");
+    box.id = "codelist";
+    box.setAttribute("role", "listbox");
+    box.setAttribute("aria-label", "Symbols from NorthRay Glyph");
+    box.hidden = true;
+    document.body.append(box);
+  }
+  return box;
+}
+function hideCodes() {
+  if (!codeList.open) return;
+  codeList = { ...codeList, open: false, items: [], index: 0 };
+  codeBox().hidden = true;
+}
+function textBeforeCursor(state, pos) {
+  const $p = state.doc.resolve(pos);
+  if (!$p.parent.isTextblock) return null;
+  return $p.parent.textBetween(Math.max(0, $p.parentOffset - 60), $p.parentOffset, "\uFFFC", "\uFFFC");
+}
+function chooseCode(v, s) {
+  if (!s) return;
+  const { from, to } = codeList;
+  hideCodes();
+  v.dispatch(v.state.tr.insertText(s.c, from, to).scrollIntoView());
+  v.focus();
+}
+function updateCodeList(v) {
+  const sel = v.state.selection;
+  const before = sel.empty && !readOnly ? textBeforeCursor(v.state, sel.from) : null;
+  const at = before == null ? null : codeBefore(before);
+  if (!at) { codeList.dismissedAt = -1; hideCodes(); return; }
+  const from = sel.from - at.length;
+  if (codeList.dismissedAt === from) { hideCodes(); return; }
+  const items = matching(at.query);
+  if (!items.length) { hideCodes(); return; }
+  const same = codeList.open && codeList.from === from;
+  codeList = { open: true, items, index: same ? Math.min(codeList.index, items.length - 1) : 0, from, to: sel.from, dismissedAt: codeList.dismissedAt };
+  const box = codeBox();
+  box.replaceChildren();
+  items.forEach((s, i) => {
+    const row = document.createElement("div");
+    row.className = "cl-item" + (i === codeList.index ? " on" : "");
+    row.setAttribute("role", "option");
+    row.setAttribute("aria-selected", i === codeList.index ? "true" : "false");
+    const ch = document.createElement("span");
+    ch.className = "cl-sym";
+    ch.textContent = s.c;
+    const nm = document.createElement("span");
+    nm.className = "cl-name";
+    nm.textContent = s.name || s.n;
+    const st = document.createElement("span");
+    st.className = "cl-set";
+    st.textContent = ":" + s.n + ":" + (s.set ? "  \u00B7  " + s.set : "");
+    row.append(ch, nm, st);
+    row.addEventListener("mousedown", (e) => { e.preventDefault(); chooseCode(v, s); });
+    box.append(row);
+  });
+  let c;
+  try { c = v.coordsAtPos(from); } catch { hideCodes(); return; }
+  box.hidden = false;
+  const w = box.offsetWidth, h = box.offsetHeight;
+  box.style.left = Math.max(8, Math.min(c.left, window.innerWidth - w - 8)) + "px";
+  box.style.top = (c.bottom + 4 + h > window.innerHeight ? Math.max(8, c.top - h - 4) : c.bottom + 4) + "px";
+}
+const codes = new Plugin({
+  view: () => ({ update: (v) => updateCodeList(v), destroy: () => hideCodes() }),
+  props: {
+    handleKeyDown(v, e) {
+      if (!codeList.open) return false;
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        const n = codeList.items.length;
+        codeList.index = (codeList.index + (e.key === "ArrowDown" ? 1 : n - 1)) % n;
+        updateCodeList(v);
+        return true;
+      }
+      if (e.key === "Enter" || e.key === "Tab") { chooseCode(v, codeList.items[codeList.index]); return true; }
+      if (e.key === "Escape") { codeList.dismissedAt = codeList.from; hideCodes(); return true; }
+      return false;
+    },
+    handleTextInput(v, from, to, text) {
+      if (text !== ":" || readOnly) return false;
+      const before = textBeforeCursor(v.state, from);
+      const whole = before == null ? null : wholeCode(before);
+      if (!whole) return false;
+      hideCodes();
+      v.dispatch(v.state.tr.insertText(whole.symbol.c, from - whole.length, to));
+      return true;
+    },
+  },
+});
+
 function makeState(docJSON, id) {
   let doc = parseDoc(docJSON);
   if (!doc) doc = schema.node("doc", null, [schema.node("paragraph")]);
-  const plugins = [rules, keymap(keys), keymap(baseKeymap), history({ depth: 200 }), dropCursor({ color: "var(--accent)" }), gapCursor(), watcher, breakIds, placeholder, commentLook, focusLook, hereLook, lookups, foundLook, comicLook];
+  const plugins = [codes, rules, keymap(keys), keymap(baseKeymap), history({ depth: 200 }), dropCursor({ color: "var(--accent)" }), gapCursor(), watcher, breakIds, placeholder, commentLook, focusLook, hereLook, lookups, foundLook, comicLook];
   // Earlier versions kept from before: start from the oldest and step forward to the text as it is now.
   const older = (id ? store.get(UNDO_PREFIX + id, []) : []).map(parseDoc).filter(Boolean).filter((d) => !d.eq(doc));
   if (!older.length) return EditorState.create({ doc, plugins });
@@ -1991,7 +2090,11 @@ function receive(msg) {
   else if (msg.type === "head") setHead(msg.head);
   else if (msg.type === "breakDate") setBreakDate(msg);
   else if (msg.type === "pastePlain" && view && !readOnly && typeof msg.text === "string") { view.focus(); view.pasteText(msg.text); }   // 0.110
-  else if (msg.type === "symbols") setSymbolFonts(msg.fonts);
+  else if (msg.type === "symbols") { setSymbolFonts(msg.fonts); setSymbols(msg.chars); }
+  else if (msg.type === "insertText" && view && !readOnly && typeof msg.text === "string" && msg.text) {   // a Glyph symbol (0.113)
+    view.focus();
+    view.dispatch(view.state.tr.insertText(msg.text).scrollIntoView());
+  }
   else if (msg.type === "breakPov") setBreakAttr(msg, "pov", typeof msg.pov === "string" ? msg.pov : "");
   else if (msg.type === "breakName") setBreakAttr(msg, "name", typeof msg.name === "string" ? msg.name.slice(0, 120) : "");
   else if (msg.type === "goToScene") goToScene(msg.scene | 0);

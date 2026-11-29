@@ -88,6 +88,7 @@ double printSizeOf(Kind k);
 // A set of symbols: one font. Metrics in font units.
 struct Set {
     std::string name = "My symbols";    // shown in the apps; also the font's family name
+    std::string world, worldName;       // 0.3: the Writing Studio world it belongs to ("": every world, the shared library)
     int unitsPerEm = 1000, ascent = 800, descent = 200;
     std::vector<Glyph> glyphs;
 };
@@ -129,6 +130,7 @@ std::string slug(const std::string& name);                          // a file na
 // in their choosers, typeset books and text without any import step.
 struct Published {
     std::string name, family, font, source;   // font and source: file names in the folder
+    std::string world, worldName;             // 0.3: "" for every world
     struct Item { std::string name; std::uint32_t code = 0; std::string description; std::vector<std::string> tags; };
     std::vector<Item> glyphs;
 };
@@ -139,8 +141,42 @@ std::string sharedFolder(const std::string& localAppData);
 std::vector<std::string> fontFiles(const std::string& folder);
 std::string stamp(const std::string& folder);
 bool publish(const Set& s, const std::string& folder, std::string* error = nullptr);
+// The drawing alone (<slug>.nrglyph), not the font: kept safe while a change waits for the books' answer (0.3).
+bool saveDrawing(const Set& s, const std::string& folder, std::string* error = nullptr);
+std::string fontFileOf(const Set& s);   // "<slug>.ttf": the set's key in the catalogue and in Writing Studio
 bool unpublish(const std::string& name, const std::string& folder, std::string* error = nullptr);
 std::vector<Published> catalogue(const std::string& folder);
 std::string utf8(std::uint32_t code);   // the character as UTF-8
+
+// ---- Writing Studio and Glyph talking (0.3), through files in the shared folder
+// usage.json, written by Writing Studio: which books use which symbols (by font file and character), whether each book
+// is published, which sets each keeps a copy of (rather than following Glyph), and the worlds a set can belong to.
+struct Usage {
+    struct Use { std::string font; std::uint32_t code = 0; };
+    struct Book {
+        std::string id, title, world;
+        bool published = false;
+        std::vector<Use> uses;
+        std::vector<std::string> kept;   // font files this book keeps its own copy of
+        bool keeps(const std::string& font) const;
+    };
+    struct World { std::string id, name; };
+    std::vector<Book> books;
+    std::vector<World> worlds;
+};
+std::string usageJson(const Usage& u);
+Usage usageFromJson(const std::string& json);
+bool writeUsage(const Usage& u, const std::string& folder, std::string* error = nullptr);   // only when it changed
+Usage readUsage(const std::string& folder);
+// The books using a symbol.
+std::vector<const Usage::Book*> booksUsing(const Usage& u, const std::string& font, std::uint32_t code);
+
+// requests\<time>-<n>.json, written by Glyph and acted on (then deleted) by Writing Studio: a book keeps its copy of a
+// set as it is now, or follows Glyph again. Glyph writes them before it saves a change, so a kept book keeps the old one.
+struct Request { std::string book, font; bool keep = true; };
+bool sendRequests(const std::vector<Request>& r, const std::string& folder, std::string* error = nullptr);
+// Requests waiting, oldest first, with the file each came in (to delete once acted on).
+std::vector<std::pair<std::string, Request>> pendingRequests(const std::string& folder);
+void doneWith(const std::string& requestFile);
 
 }  // namespace glyph

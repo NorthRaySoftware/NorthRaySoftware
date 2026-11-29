@@ -2410,8 +2410,8 @@ std::vector<StudioApp::ToolItem> StudioApp::entryTools(const Entry& e) {
                                             return;
                                         setBreakMark(id, narrow(v));
                                     }, !e.breakMark.empty() && !pic));
-        mk.push_back(ToolItem::item(L"A symbol from NorthRay Glyph\u2026", [this, id = e.id] {
-            const std::string s = pickGlyphSymbol(L"Scene break mark");
+        mk.push_back(ToolItem::item(L"A symbol from NorthRay Glyph\u2026", [this, id = e.id, wid = e.worldId] {
+            const std::string s = pickGlyphSymbol(L"Scene break mark", wid);
             if (!s.empty()) setBreakMark(id, s);
         }));
         mk.push_back(ToolItem::item(pic ? L"A picture (change it)\u2026" : L"A picture\u2026", [this, id = e.id] {

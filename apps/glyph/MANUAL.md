@@ -2,7 +2,7 @@
 
 NorthRay Glyph is a symbol designer for Windows, and the first step towards a full font editor. You draw symbols, ornaments, scene-break marks and character symbols. Each set of symbols becomes a font, and the other NorthRay apps pick it up as you draw.
 
-**Status:** in development (0.2). Built and cross-compiled; **not yet run on Windows**. Its core (outlines, joining and cutting, tracing, SVG import, the print check, the font it writes, the shared folder) is tested on Linux, where FreeType reads the fonts back.
+**Status:** in development (0.3). Built and cross-compiled; **not yet run on Windows**. Its core (outlines, joining and cutting, tracing, SVG import, the print check, the font it writes, the shared folder) is tested on Linux, where FreeType reads the fonts back.
 
 ## The window
 
@@ -12,7 +12,7 @@ NorthRay Glyph is a symbol designer for Windows, and the first step towards a fu
   - A note saying whether the last change is saved.
 - **Left:**
   - **Find symbols** (Ctrl+F): type and the list shows matching symbols from every set, by name, description, tag, kind or set. Esc clears it.
-  - **Sets:** each set is one font, named after the set. + New set, Rename…, Delete….
+  - **Sets:** each set is one font, named after the set. + New set, Rename…, Delete…. Under the chosen set, **World** says whether it's for one of your Writing Studio worlds or every world (the shared library); click it to change.
   - **Symbols:** the set's symbols as tiles. **+ New symbol ▾** (Ctrl+N) makes a blank one or one from a template (below).
 - **Middle, the canvas:** the tools in rows along the top, then the symbol on its em square, with:
   - the baseline;
@@ -23,6 +23,7 @@ NorthRay Glyph is a symbol designer for Windows, and the first step towards a fu
 - **Right:** the symbol's details, scrolling with the wheel:
   - its name, character and kind (Rename…, Character…);
   - what it's said aloud as and its tags (Describe…, Tags…);
+  - where it's used (below);
   - Copy, Duplicate (Ctrl+D) and Delete;
   - its width (−, +, Fit);
   - Flip across, Flip upside down;
@@ -101,6 +102,32 @@ Point at a finding to see it boxed on the symbol.
 
 Every symbol has a name (Rename…) and can have a **description**: Describe… asks what a screen reader should say for it ("a crossed-swords divider"). Writing Studio's ebooks use it as the symbol's spoken name, so readers who listen hear what's there. **Tags…** adds words to find it by. Find symbols searches names, descriptions, tags, kinds and set names, across every set.
 
+## With Writing Studio
+
+### Where it's used
+
+**Where it's used** lists the Writing Studio books that use the symbol: in their text, as a character's symbol or scene-break mark, as the book's scene-break mark, or in a chapter's header. Each says whether it's **published**, and whether it:
+- **follows Glyph** (your changes reach it); or
+- **keeps its own copy** (it stays as it is).
+
+**Keep its copy** and **Follow Glyph** switch a book. A book keeps or follows a whole set at once, since a set is one font. Writing Studio updates the list every half minute while it's open; until it has been opened once, there's no list.
+
+### Changing a symbol that books use
+
+The first change in a session to a symbol that books use asks, above the canvas, which books keep the old version. Published books come ticked. Tick or untick them and choose **Save the change**:
+- the ticked books keep the version they have;
+- the rest get your change.
+
+Until you answer, your drawing is saved in Glyph but Writing Studio still has the old one. Ctrl+Z undoes the change. If you close Glyph without answering, the ticked choices stand.
+
+### Sets for one world
+
+**World**, under the set's name, puts a set with one of your Writing Studio worlds or with every world (the default). Writing Studio's symbol chooser lists a book's world's sets first, then every world's, with other worlds' under one heading. Its short codes offer the first two. The worlds are the ones Writing Studio lists, so open it once first.
+
+### Editing for Writing Studio
+
+Writing Studio's symbol chooser has **Edit in NorthRay Glyph** under each set: choose a symbol, or **Draw a new one in this set**. Glyph opens on it, starting if it isn't open already. **Done: back to Writing Studio** in the top bar saves at once and takes you back, where the symbol is already updated.
+
 ## Characters
 
 Each new symbol gets a **private-use character** (U+E000 to U+F8FF) that no other set uses. Those characters mean nothing in other fonts, so a symbol never shows up as something else by accident. Before 0.2 every set started at U+E000, so two sets' symbols could share a character; Glyph points out such a clash under the symbol's name, and Character… gives it one of its own.
@@ -111,7 +138,7 @@ Each new symbol gets a **private-use character** (U+E000 to U+F8FF) that no othe
 
 ## In your other apps (sync)
 
-Glyph saves every set, a moment after each change, into one shared folder: `%LOCALAPPDATA%\NorthRay\Symbols`. The folder holds each set's font (`.ttf`), its drawing (`.nrglyph`), `catalogue.json` (with each symbol's name, description and tags) and `guides\` (traced pictures). No import step is needed.
+Glyph saves every set, a moment after each change, into one shared folder: `%LOCALAPPDATA%\NorthRay\Symbols`. The folder holds each set's font (`.ttf`), its drawing (`.nrglyph`), `catalogue.json` (with each symbol's name, description and tags, and each set's world), `guides\` (traced pictures), `usage.json` (written by Writing Studio: which books use what) and `requests\` (Glyph's keep-or-follow requests, which Writing Studio acts on and clears). No import step is needed.
 
 - **Writing Studio** checks the folder every two seconds:
   - **In print:** the symbols print in books. The typesetter uses the sets' fonts after the book's own fonts.
@@ -120,6 +147,7 @@ Glyph saves every set, a moment after each change, into one shared folder: `%LOC
   - **In the interface:** they show in its own text too (bible icons, menus).
 - **Capture** adds the sets' fonts to the fonts its text can use (Capture 0.23).
 - **Ebooks** (Writing Studio 0.112) carry the fonts of the symbols a book uses, and name each symbol for screen readers by its description.
+- **Each book's own copy** (Writing Studio 0.113): a book keeps a copy of every set it uses, stored with the book. If a set is deleted or renamed, the book still shows and prints its symbols from that copy, and Writing Studio says so once.
 - **Renaming or deleting a set:** renaming moves its files; deleting removes them and the apps stop listing it. Books already typeset keep what they printed.
 
 ## Saving for other programs
@@ -134,7 +162,6 @@ Lines and symmetry are always outlined and completed in what's saved.
 
 ## Not yet
 
-- **Planned (Glyph 0.3):** where a symbol is used before you change it, with books keeping their own copy (the director chose: books keep a copy, and you're asked on a change); Edit in Glyph from Writing Studio's symbol chooser; a Symbols from Glyph menu and `:name:` short codes in Writing; a warning when a set goes missing; sets per world beside a shared library.
-- **Planned, later:** made-up alphabets (a whole script mapped to keys, built into a font for a world), full metrics, kerning and OpenType features.
+- **Planned, next:** made-up alphabets (a whole script mapped to keys, built into a font for a world), then full metrics, kerning and OpenType features.
 - **Later (the director, 29 Nov):** colour symbols.
-- **Not verified on Windows:** the whole window, the tools, the file dialogs, the menus, tracing a real scan, and the apps picking the fonts up.
+- **Not verified on Windows:** the whole window, the tools, the file dialogs, the menus, tracing a real scan, opening from Writing Studio and Done, and the apps picking the fonts up.

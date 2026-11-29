@@ -1,6 +1,6 @@
 # NorthRay Development Handover
 
-**Written:** 26 November 2026. Last updated 29 November 2026 at suite **0.189.0** (Writing Studio 0.112.0, Browser 0.9.6, Files 0.9.5, Capture 0.23.0, Glyph 0.2.0).
+**Written:** 26 November 2026. Last updated 29 November 2026 at suite **0.190.0** (Writing Studio 0.113.0, Browser 0.9.6, Files 0.9.5, Capture 0.23.0, Glyph 0.3.0).
 
 **Purpose:** everything needed to resume NorthRay development in a fresh conversation, with no access to earlier chats.
 
@@ -21,12 +21,12 @@ They are written in C++20 on Win32 and Direct2D, with a shared toolkit (cjui) an
 
 | App | Version | Status | Health |
 |---|---|---|---|
-| NorthRay Launcher | 0.189.0 | Preview, released | Stable. Tray and notifications not checked on real Windows |
-| NorthRay Writing Studio | 0.112.0 | Preview, released | Very active. Core tests 2,835 pass and editor tests 35 pass. Editor features need checking on Windows |
+| NorthRay Launcher | 0.190.0 | Preview, released | Stable. Tray and notifications not checked on real Windows |
+| NorthRay Writing Studio | 0.113.0 | Preview, released | Very active. Core tests 2,866 pass and editor tests 39 pass. Editor features need checking on Windows |
 | NorthRay Browser | 0.9.6 | Preview, released | Stable. Engine-dependent features need checking on Windows. 315 tests pass |
 | NorthRay Files | 0.9.5 | Preview, released | Stable. 373 tests pass |
 | NorthRay Capture | 0.23.0 | In development | Feature-rich. **Recording and streaming are unverified on real hardware or platforms.** 45,641 tests pass |
-| NorthRay Glyph | 0.2.0 | **In development**, released 29 Nov 2026 | A symbol designer whose sets are fonts the other apps pick up by themselves; 0.2 adds SVG import, tracing, symmetry, combining, lines, templates, previews and the print check. Core tests 124 pass. **Not yet run on Windows** |
+| NorthRay Glyph | 0.3.0 | **In development**, released 29 Nov 2026 | A symbol designer whose sets are fonts the other apps pick up by themselves; 0.2 adds SVG import, tracing, symmetry, combining, lines, templates, previews and the print check; 0.3 works with Writing Studio (where used, books keeping their copy, Edit and Done, world sets). Core tests 139 pass. **Not yet run on Windows** |
 | SkillSwap | none | **Abandoned** (26 Nov 2026) | Dormant rules and metadata only; delete when agreed |
 | Community launcher and radio app | none | Removed in 0.131 | History only |
 
@@ -101,6 +101,14 @@ Decisions I made within his picks:
 
 None of 0.186 has run on Windows. Wine crashes on start in this environment.
 
+**Suite 0.190.0 (29 Nov): Glyph 0.3.0 and Writing Studio 0.113.0, working together** (the director's points 10–14). He chose: ask once when a symbol books use changes, published books ticked to keep the old version; short codes both as a list and as a whole `:name:`; a set's world chosen in Glyph.
+- **Books' own copies:** each book keeps a copy of every Glyph set it uses, in the library's file store. A copy follows Glyph unless it's kept; a missing set is said once and the book still prints. Typesetting › Symbols from NorthRay Glyph switches keeping.
+- **Glyph and Studio talk through files in the shared folder:** `usage.json` (Studio writes, Glyph reads) and `requests\` (Glyph writes, Studio acts on and deletes).
+- **In Glyph:** Where it's used under each symbol; the first change to a used symbol waits for the answer, saving only the drawing until then; a set's World.
+- **From Studio:** Edit in NorthRay Glyph from the chooser (Glyph opens on the symbol; Done comes back); Insert a symbol from NorthRay Glyph; `:short-codes:` with a list.
+- **A set is kept or followed as a whole**, because it's one font.
+- **Tested:** glyphcore 139, studiocore 2,866 (including a published book's EPUB keeping the old symbol), editor 39, short codes in Chromium. **Nothing run on Windows.**
+
 **Suite 0.189.0 (29 Nov): NorthRay Glyph 0.2.0 and Writing Studio 0.112.0.** The director's "Making symbols" list (16 points); he chose three releases (0.2 = points 1–9 and 16; 0.3 = 10–14; made-up alphabets after), scans traced and kept as guides, books keeping their own copy (0.3), and colour later.
 - **Glyph 0.2:** SVG import; tracing a scan (kept as a guide); mirror and radial symmetry; Join, Cut out and Overlap (Clipper2 2.0.1, Boost licence, vendored); a Line tool and Outline lines; templates; real-size previews; the print check (0.25 pt rule of thumb, a setting); descriptions, tags and search; PNG and whole-set export. New symbols get a character no other set uses: before this every set started at U+E000, so two sets' symbols clashed, and a clash is now pointed out.
 - **Writing Studio 0.112:** the EPUB never carried Glyph's fonts (symbols showed as boxes). It now embeds the ones used, and names each symbol for screen readers by its Glyph description.
@@ -162,7 +170,7 @@ See `Environment_and_Setup.md`.
 
 ## 9. Recommended next steps
 
-0. Ask the director to try NorthRay Glyph 0.2 on Windows: drawing, the new tools (Line, Join/Cut out/Overlap, symmetry), importing an SVG, tracing a real scan, the previews and print check, and the symbols turning up in Writing Studio (choosers, marks, the text, print, an ebook) and Capture. Next for Glyph: 0.3 (points 10–14: where a symbol is used and books keeping their copy, Edit in Glyph from the chooser, Symbols from Glyph and `:name:` short codes in Writing, missing-set warnings, sets per world), then made-up alphabets. Also ask him to check 0.185.0 on Windows (scene dates end to end, and Interface size with the new option on and off in each app) and to confirm or change the seven decisions under section 5.
+0. Ask the director to try NorthRay Glyph 0.2 on Windows: drawing, the new tools (Line, Join/Cut out/Overlap, symmetry), importing an SVG, tracing a real scan, the previews and print check, and the symbols turning up in Writing Studio (choosers, marks, the text, print, an ebook) and Capture. Then 0.3 with Writing Studio: Edit in NorthRay Glyph from a chooser and Done back, changing a symbol a published book uses (the question), Typesetting's Keep this version, Insert symbol and `:short-codes:`, and a set's World. Next for Glyph: made-up alphabets (point 15). Also ask him to check 0.185.0 on Windows (scene dates end to end, and Interface size with the new option on and off in each app) and to confirm or change the seven decisions under section 5.
 
 1. Start a fresh conversation in the Claude project, with `CLAUDE_PROJECT_INSTRUCTIONS.md` as the instructions and this archive attached or extracted.
 2. Choose: a Windows verification pass (Capture and the Studio editor), housekeeping, or the next feature round.

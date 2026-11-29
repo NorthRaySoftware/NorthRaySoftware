@@ -115,6 +115,8 @@ void StudioApp::ensureEditor() {
         std::string name = selection.empty() ? contextWord_ : narrow(selection);
         while (!name.empty() && (name.back() == ' ' || name.back() == '\n' || name.back() == '\r')) name.pop_back();
         while (!name.empty() && name.front() == ' ') name.erase(0, 1);
+        // A symbol from NorthRay Glyph (0.113), at the cursor.
+        items.push_back({L"Insert a symbol from NorthRay Glyph\u2026", [this] { insertGlyphSymbol(); }});
         // Paste as plain text (0.110, also Ctrl+Shift+V): the words without the source's bold, italics or layout, tidied like
         // any paste (curly quotes, dashes, ellipses).
         if (IsClipboardFormatAvailable(CF_UNICODETEXT))
@@ -242,7 +244,7 @@ void StudioApp::editorMessage(const std::string& text) {
     }
     if (type == "ready") {
         refreshSymbols();
-        editor_.send(json{{"type", "symbols"}, {"fonts", symbolsJson()}}.dump());   // NorthRay Glyph's (0.109)
+        sendSymbols();   // NorthRay Glyph's (0.109), with their short codes (0.113)
         editor_.send(json{{"type", "theme"}, {"dark", pal_.dark}}.dump());
         sendView();
         if (loadPending_ || !currentNode_.empty()) sendLoad();
@@ -1528,6 +1530,7 @@ std::vector<StudioApp::ToolItem> StudioApp::chapterTools() {
         t.push_back(ToolItem::menu(L"Date format", sub).in("dateformat", tb::Settings, Icon::Calendar));
         t.push_back(ToolItem::item(L"Turn a typed date line into its date…", [this, bid = n->bookId, id = n->id] { convertTypedDatesUi(bid, {id}); }));
     }
+    t.push_back(ToolItem::item(L"Insert a symbol from NorthRay Glyph\u2026", [this] { insertGlyphSymbol(); }).rarely("glyphsym"));
     t.push_back(ToolItem::line());
     t.push_back(ToolItem::heading(L"Add"));
     t.push_back(ToolItem::item(L"New chapter", [this] { addNode(NodeKind::Chapter); }).in("chapter", tb::Create, Icon::Plus));

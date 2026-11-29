@@ -23,6 +23,7 @@
 #include "miniz.h"
 #include "studio/typeset.hpp"
 #include "glyph/glyph.hpp"
+#include "studio/glyphlink.hpp"
 #include "importutil.hpp"
 #include "sqlite3.h"
 
@@ -6679,6 +6680,111 @@ static void testEbookSymbols111() {
     typeset::setSharedSymbolChars({});
 }
 
+// Writing Studio and Glyph 0.3 (Studio 0.113): what books use, each book's own copy, keeping, missing sets.
+static void testGlyphLink113() {
+    using namespace studio;
+    namespace gl = studio::glyphlink;
+    const std::string dir = tempLibrary("glyphlink113");
+    auto lib = openOk(dir);
+    if (!lib) return;
+    const Id world = lib->createWorld("Isles");
+    const Id pub = lib->createBook("First Light", world);
+    const Id draft = lib->createBook("Second Tide", world);
+    const Id other = lib->createBook("Elsewhere", {});
+    { Book b = *lib->book(pub); b.status = BookStatus::Published; CHECK(lib->updateBook(b)); }
+    // Glyph's set, as the app reads it: two versions of its font on disk.
+    glyph::Set gs;
+    gs.name = "Isle Marks";
+    glyph::Glyph wave;
+    wave.name = "Wave";
+    wave.code = 0xE010;
+    wave.description = "a breaking wave";
+    wave.contours.push_back(glyph::rect(100, 0, 300, 300));
+    gs.glyphs.push_back(wave);
+    glyph::Glyph bell = wave;
+    bell.name = "Bell";
+    bell.code = 0xE011;
+    bell.description.clear();
+    gs.glyphs.push_back(bell);
+    std::filesystem::create_directories(dir + "/shared");
+    const std::string fontPath = dir + "/shared/isle-marks.ttf";
+    const std::string v1 = glyph::ttf(gs);
+    { std::ofstream o(fontPath, std::ios::binary); o << v1; }
+    gl::Set set{"isle-marks.ttf", fontPath, "Isle Marks", "", {{0xE010, "Wave", "a breaking wave"}, {0xE011, "Bell", ""}}};
+    // Where symbols are used: text, an entry's symbol and break mark, the design's mark, a header.
+    auto para = [](const std::string& t) { return nlohmann::json{{"type", "paragraph"}, {"content", {{{"type", "text"}, {"text", t}}}}}; };
+    const Id c1 = lib->createNode(pub, {}, NodeKind::Chapter, "One");
+    lib->saveNodeContent(c1, nlohmann::json{{"type", "doc"}, {"content", {para("The sea \xEE\x80\x90 rose.")}}}.dump());
+    const Id c2 = lib->createNode(draft, {}, NodeKind::Chapter, "One");
+    lib->saveNodeContent(c2, nlohmann::json{{"type", "doc"}, {"content", {para("Nothing here.")}}}.dump());
+    CHECK(gl::usedIn(*lib, pub, {0xE010, 0xE011}) == std::set<std::uint32_t>{0xE010});
+    CHECK(gl::usedIn(*lib, draft, {0xE010, 0xE011}).empty());
+    const Id ana = lib->createEntry(world, {}, "character", "Ana");
+    { Entry e = *lib->entry(ana); e.breakMark = "\xEE\x80\x91"; CHECK(lib->updateEntry(e)); }   // a world's entry: both books
+    CHECK(gl::usedIn(*lib, draft, {0xE010, 0xE011}) == std::set<std::uint32_t>{0xE011});
+    CHECK(gl::usedIn(*lib, other, {0xE010, 0xE011}).empty());   // not in that world
+    {
+        typeset::Design d = typeset::preset("classic").design;
+        d.sceneBreak = "\xEE\x80\x90";
+        lib->setSetting("typeset:" + other, typeset::designToJson(d));
+    }
+    CHECK(gl::usedIn(*lib, other, {0xE010}) == std::set<std::uint32_t>{0xE010});
+    // The first sync: every using book gets a copy, following Glyph.
+    gl::SyncResult r = gl::sync(*lib, {set}, {});
+    CHECK(r.changed && r.books.size() == 3 && r.newlyMissing.empty());
+    gl::BookCopies cp = gl::copiesOf(*lib, pub);
+    CHECK(cp.sets.size() == 1 && !cp.sets["isle-marks.ttf"].kept && cp.sets["isle-marks.ttf"].chars.size() == 2);
+    const std::string blob1 = cp.sets["isle-marks.ttf"].blob;
+    CHECK(blob1.size() == 64);
+    for (const auto& b : r.books)
+        if (b.id == pub) CHECK(b.published && b.uses.size() == 2 && b.kept.empty() && b.world == world);   // its text and Ana's mark
+    CHECK(!gl::sync(*lib, {set}, {}).changed);   // nothing new: nothing written
+    // Glyph asks for the published book to keep its copy, then changes the symbol.
+    r = gl::sync(*lib, {set}, {{pub, "isle-marks.ttf", true}});
+    CHECK(r.changed && gl::copiesOf(*lib, pub).sets["isle-marks.ttf"].kept);
+    gs.glyphs[0].contours[0] = glyph::ellipse(250, 150, 150, 150);
+    const std::string v2 = glyph::ttf(gs);
+    { std::ofstream o(fontPath, std::ios::binary | std::ios::trunc); o << v2; }
+    r = gl::sync(*lib, {set}, {});
+    CHECK(r.changed);
+    CHECK(gl::copiesOf(*lib, pub).sets["isle-marks.ttf"].blob == blob1);    // kept: the old one
+    const std::string blob2 = gl::copiesOf(*lib, draft).sets["isle-marks.ttf"].blob;
+    CHECK(blob2.size() == 64 && blob2 != blob1);                            // following: the new one
+    for (const auto& b : r.books) if (b.id == pub) CHECK(b.kept.size() == 1 && b.kept[0] == "isle-marks.ttf");
+    // What the typesetter and ebook get: the book's copy first.
+    const typeset::Source src = typeset::snapshot(*lib, pub);
+    CHECK(src.symbolFonts.size() == 1 && src.symbolFonts[0] == lib->blobPath(blob1));
+    CHECK(src.symbolChars.count(0xE010) && src.symbolChars.at(0xE010).font == lib->blobPath(blob1) && src.symbolChars.at(0xE010).description == "a breaking wave");
+    {
+        publish::EpubOptions o;
+        o.modified = "2026-11-29T09:30:00Z";
+        const auto e = publish::buildEpub(src, o);
+        CHECK(e.ok && unzipped(e.bytes, "OEBPS/fonts/symbols/s1.ttf") == v1);   // the published book's ebook: the old symbol
+    }
+    // Following again.
+    r = gl::sync(*lib, {set}, {{pub, "isle-marks.ttf", false}});
+    CHECK(!gl::copiesOf(*lib, pub).sets["isle-marks.ttf"].kept && gl::copiesOf(*lib, pub).sets["isle-marks.ttf"].blob == blob2);
+    // The set deleted in Glyph: books still print from their copies, and it's said once.
+    r = gl::sync(*lib, {}, {});
+    CHECK(r.newlyMissing.size() == 3 && gl::copiesOf(*lib, draft).sets["isle-marks.ttf"].missing);
+    CHECK(gl::sync(*lib, {}, {}).newlyMissing.empty());
+    CHECK(typeset::snapshot(*lib, draft).symbolFonts.size() == 1);
+    r = gl::sync(*lib, {set}, {});   // back again
+    CHECK(!gl::copiesOf(*lib, draft).sets["isle-marks.ttf"].missing);
+    // No longer used and not kept: let go.
+    { Entry e = *lib->entry(ana); e.breakMark.clear(); CHECK(lib->updateEntry(e)); }
+    gl::sync(*lib, {set}, {});
+    CHECK(gl::copiesOf(*lib, draft).sets.empty());
+    // A keep request for a book with no copy yet makes a kept one.
+    gl::sync(*lib, {set}, {{draft, "isle-marks.ttf", true}});
+    CHECK(gl::copiesOf(*lib, draft).sets["isle-marks.ttf"].kept);
+    // Choosers: the book's world first, then every world's, others last or left out.
+    std::vector<gl::Set> sets{{"a.ttf", "", "A", "w2", {}}, {"b.ttf", "", "B", "", {}}, {"c.ttf", "", "C", "w1", {}}};
+    auto names = [](const std::vector<const gl::Set*>& v) { std::string s; for (auto* x : v) s += x->name; return s; };
+    CHECK(names(gl::setsFor(sets, "w1")) == "CB" && names(gl::setsFor(sets, "w1", true)) == "CBA" && names(gl::setsFor(sets, "")) == "B");
+    CHECK(gl::shortName("Crossed Swords!") == "crossed-swords" && gl::shortName("  Wave 2 ") == "wave-2");
+}
+
 static void testPovBreaks109() {
     using namespace studio::typeset;
     const std::string dir = tempLibrary("povbreaks109");
@@ -6996,6 +7102,7 @@ int main() {
     testPlanScenes110();
     testEditorMarks111();
     testEbookSymbols111();
+    testGlyphLink113();
     testHeaderlessBible110();
     testStraightQuotes110();
     testPovBreaks109();
