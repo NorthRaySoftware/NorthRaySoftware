@@ -3132,7 +3132,7 @@ static void testTemplateLooks() {
     int twins = 0;
     // A Writing card is compared as it's shown with every part filled in (0.20).
     const std::vector<std::pair<std::string, std::string>> sample = {
-        {"book", "Dragonfall"}, {"series", "The Alvora Chronicles"}, {"chapter", "The Forge"}, {"status", "Draft"}, {"today", "1,200 words"},
+        {"book", "Dragonfall"}, {"series", "The Harbour Lights"}, {"chapter", "The Forge"}, {"status", "Draft"}, {"today", "1,200 words"},
         {"viewpoint", "Ada"}, {"viewpointpic", "a.png"}, {"cast1", "Ada"}, {"cast1pic", "a.png"}, {"cast2", "Tom"}, {"streamline", "300 words"},
         {"celebration", "Done!"}};
     design::Clock busy;
@@ -3519,6 +3519,49 @@ static void testWritingCard() {
     ltr.writing.castRightToLeft = false;
     const float l0 = firstName(dz::buildWritingCard(ltr, cast, t0)), l1 = firstName(dz::buildWritingCard(ltr, cast, t1));
     CHECK(l1 > l0);
+    // Laid out still (0.25.1): every character once from the row's left edge; slid by castOffset, the strip puts each
+    // element where the whole card has it, at any time and in either direction (the graphics card's sums).
+    for (const dz::Document* dd : {&d, &ltr}) {
+        dz::Clock still;
+        still.castStill = true;
+        const dz::Document strip = dz::buildWritingCard(*dd, cast, still);
+        CHECK(strip.cast.on && strip.cast.scrolling && strip.cast.period == 13 * dz::kCastSlot);
+        int names = 0;
+        for (auto& e : strip.elements) names += e.name.rfind("Cast name", 0) == 0;
+        CHECK(names == 12 && std::fabs(firstName(strip) - strip.cast.x - 4) < 0.01f);
+        for (double ms : {0.0, 777.0, 12345.0, 98765.0}) {
+            dz::Clock at;
+            at.elapsedMs = (std::int64_t)ms;
+            const dz::Document whole = dz::buildWritingCard(*dd, cast, at);
+            const float start = dz::castOffset(strip.cast, ms);
+            CHECK(start <= strip.cast.x + 0.01f && start > strip.cast.x - strip.cast.period - 0.01f);
+            bool all = true;
+            for (auto& e : whole.elements) {
+                if (e.clipW <= 0) continue;
+                const dz::Element* same = named(strip, e.name);
+                bool found = false;
+                for (int k = -1; k <= 2 && same; ++k)
+                    found = found || std::fabs(e.x - (same->x - strip.cast.x + start + k * strip.cast.period)) < 0.01f;
+                all = all && found && same && same->y == e.y;
+            }
+            CHECK(all);
+        }
+    }
+    CHECK(!dz::buildWritingCard(d, v, none).cast.on && !dz::buildWritingCard(d, cast, none, {"cast"}).cast.on);
+    // Every theme's card splits (nothing is drawn over its cast row), with all of the row in the strip.
+    for (auto& th : dz::builtInThemes()) {
+        dz::Clock still;
+        still.castStill = true;
+        still.sprintLeftMs = 60000;
+        const dz::Document built = dz::buildWritingCard(dz::writingCardDesign(th.id), cast, still);
+        dz::Document base, strip;
+        const bool split = dz::splitCastRow(built, base, strip);
+        CHECK(split && base.elements.size() + strip.elements.size() == built.elements.size() && strip.width == (int)built.cast.period);
+        if (!split) std::printf("  %s: something is drawn over the cast row\n", th.id.c_str());
+        bool inside = true;
+        for (auto& e : strip.elements) inside = inside && e.x >= 0 && e.x + e.w <= strip.width && e.clipW == 0;
+        CHECK(inside);
+    }
     // Saved and read back; and the old separate templates turned into it, keeping their page size.
     dz::Document back = dz::fromJson(dz::toJson(ltr));
     CHECK(back.writing == ltr.writing);

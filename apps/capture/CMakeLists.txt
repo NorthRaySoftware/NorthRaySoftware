@@ -110,6 +110,10 @@ else()
   target_include_directories(capture_design_render_check PRIVATE src)
   target_link_libraries(capture_design_render_check PRIVATE capturecore glyphcore cjcore ole32 d2d1 dwrite windowscodecs uuid)
   target_link_options(capture_design_render_check PRIVATE -static -municode)
+  add_executable(capture_design_render_bench tests/design_render_bench.cpp src/video/design_render.cpp)
+  target_include_directories(capture_design_render_bench PRIVATE src)
+  target_link_libraries(capture_design_render_bench PRIVATE capturecore glyphcore cjcore ole32 d2d1 dwrite windowscodecs uuid)
+  target_link_options(capture_design_render_bench PRIVATE -static -municode)
 endif()
 
 add_custom_command(TARGET NorthRayCapture POST_BUILD

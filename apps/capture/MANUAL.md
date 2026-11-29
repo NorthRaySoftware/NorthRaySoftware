@@ -130,6 +130,7 @@ The full list is in `shared/metadata/apps/capture.json` (features) and the relea
 
 **Writing Studio link** (one way: Studio writes, Capture reads)
 - A Writing card with toggleable parts: book, chapter, word progress, viewpoint, cast (scrolling), sprint timer, celebration, stream words.
+  - When the cast doesn't fit, its row scrolls. The graphics card moves it on every frame at the stream's frame rate (0.25.1); the rest of the card is redrawn only when something on it changes. Built and cross-compiled; not yet measured on Windows.
 - A spoiler-safe switch.
 - Scene automation by Writing Studio's workspace.
 - Chapter markers.

@@ -45,7 +45,7 @@ public:
     void begin(ID3D11RenderTargetView* rtv, int w, int h);
     void clear(ID3D11RenderTargetView* rtv, float r, float g, float b, float a);
 
-    enum class Blend { Alpha, Invert };   // Invert: white in the source inverts what's under it
+    enum class Blend { Alpha, Invert, Replace };   // Invert: white in the source inverts what's under it; Replace: no blending (0.25.1)
     void setBlend(Blend b);
     // `corners` are top-left, top-right, bottom-right, bottom-left, in target pixels; `uv` the same
     // corners in the texture (0..1). `opaque` ignores the texture's alpha (captures, cameras).
@@ -63,6 +63,8 @@ public:
     ComPtr<ID3D11PixelShader> compilePixelShader(const std::string& source, std::string& error);
     // Draws with `ps` given two textures (t0, t1; either may be null), the progress (flags.w) and a size (colour.xy).
     void drawWith(ID3D11PixelShader* ps, ID3D11ShaderResourceView* a, ID3D11ShaderResourceView* b, const Pt corners[4], float progress, float w, float h);
+    // The same with eight values of the caller's own for the shader: colour (v[0..3]) and flags (v[4..7]) (0.25.1).
+    void drawWithValues(ID3D11PixelShader* ps, ID3D11ShaderResourceView* a, ID3D11ShaderResourceView* b, const Pt corners[4], const float v[8]);
     void fillRect(float x, float y, float w, float h, float r, float g, float b, float a);
     void line(Pt a, Pt b, float thickness, float r, float g, float b2, float alpha);
 
@@ -87,7 +89,7 @@ private:
     ComPtr<ID3D11PixelShader> ps_;
     ComPtr<ID3D11Buffer> cb_;
     ComPtr<ID3D11SamplerState> sampler_;
-    ComPtr<ID3D11BlendState> alpha_, invert_;
+    ComPtr<ID3D11BlendState> alpha_, invert_, replace_;
     ComPtr<ID3D11RasterizerState> raster_;
     std::wstring adapterName_;
     LUID luid_{};

@@ -1898,3 +1898,31 @@ Settings › Interface size gains cjui's "Also scale the bars along the top and 
 
 **Testing.** capturecore tests; the published catalogue parsed with the core parser; ffprobe on the tags. Not run on Windows.
 
+## 75. 0.25.1: the Writing card's cast row on the graphics card (suite 0.197.0, 29 Nov 2026)
+
+**The director's report** (after 0.24): "The writing card still running quite a low fps."
+
+**Why 0.24 wasn't enough.** 0.24 removed the wasted work in each drawing (decoding portraits, remaking effects and factories, pacing). Two causes remained, both structural:
+- **30 updates a second at most.** The worker drew every 33 ms. On a 60 fps stream the row moved on every other frame, and at 40 px a second (`kCastSpeed`) that's uneven 1–2 pixel steps.
+- **The whole card in software every time:** every panel, text, portrait and effect drawn by Direct2D's software renderer, copied out, turned to straight alpha and uploaded.
+
+**The change.** The row is the only thing that moves, so it is drawn once and moved on the GPU.
+- **Core:**
+  - `Clock::castStill` lays a scrolling row out once, unmoved, from the row's left edge, with every character, without culling.
+  - `buildWritingCard` records the row in `Document::cast` (`CastRow`: the window, `period`, direction).
+  - `castOffset(row, ms)` gives where the first copy starts, with the same sums as the builder.
+  - `splitCastRow` splits a built card into `base` (without the row) and `strip` (the row's elements moved to their own page, `period` × the row's height, shifted `kCastSlot / 2` right so effects left of the first character fit). It refuses when something is drawn over the row after it.
+  - Tested: in every theme and both directions, at several times, every element of the whole card is at a copy of the strip's element moved by `castOffset`; and every theme's card splits.
+- **Renderer** (`design_render`): `renderDesign` is now `prepareDesign` (brand kit, details, card) plus `drawPrepared`. `renderDesignLayers` draws `base` (straight alpha) and `strip` (premultiplied, so sampling between pixels doesn't darken edges). While the card is hidden, or its cast fits, `base` is the whole card and there's no strip.
+- **Source** (`DesignSource`): for a Writing card the worker draws the layers, and only when something changes (the row's movement no longer counts as a change). `update()` uploads them and, on every frame the source is shown, composes them into the source's texture with `kCastRowShader`:
+  - it reads the card pixel for pixel;
+  - inside the row's window it samples the strip at `(x − start) mod period`, where `start` is `castOffset` from a `QueryPerformanceCounter` clock since the scene was entered;
+  - it lays the strip over the card (premultiplied over straight, written as straight alpha).
+
+  New in `Gpu`: `drawWithValues` (eight values for the shader) and `Blend::Replace` (no blending).
+- **Fallbacks:** if the shader doesn't compile, or the pictures don't upload, the card is drawn whole every 33 ms as in 0.24, with a note in the source's status. A design with something drawn over the row is also drawn whole.
+
+**Tested.** capturecore (the core sums above), the shader compiled with glslang's HLSL front end (its SM4 compile happens on Windows), and the whole app cross-compiled. **Not run on Windows**: Wine doesn't start in this environment, so neither the look nor the frame rate has been seen. `tests/design_render_bench.cpp` (`capture_design_render_bench.exe [picture] [frames]`) times the old whole-card drawing per theme and the layered drawing once, for a Windows PC.
+
+Also: the designer's Series example and the render check's sample details use generic names (NorthRay independence).
+

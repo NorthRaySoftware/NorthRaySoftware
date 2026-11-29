@@ -26,8 +26,24 @@ using Placeholders = std::vector<std::pair<std::string, std::string>>;
 // look). Placeholders ("{twitch}") in text are filled from `values`. False with a reason if it can't.
 // `showMissing`: details not set yet show as their {tag} (the designer); otherwise they're left out.
 // `clock` is what timers show (design::timerText).
+// Where a drawing's time went, in milliseconds (for tests/design_render_bench).
+struct RenderTimes {
+    double effects = 0, draw = 0, copy = 0;
+};
 bool renderDesign(const design::Document& d, float tMs, float scale, const Placeholders& values, DesignPicture& out, std::wstring& error,
-                  bool showMissing = false, const design::Clock& clock = {});
+                  bool showMissing = false, const design::Clock& clock = {}, RenderTimes* times = nullptr);
+// The Writing card with its scrolling cast row drawn apart (0.25.1), for the graphics card to slide the row every frame
+// instead of the whole card being drawn again: `base` is the card without the row (straight alpha), `strip` one copy
+// of the row unmoved (premultiplied alpha, `row.period` wide, `row.h` high), and design::castOffset(row, ms) is where
+// its first copy starts. While the card is hidden or its cast fits, `base` is the whole card and there's no strip
+// (`row.on` false). False when the design isn't a Writing card, or something is drawn over the moving row (an error
+// says if it couldn't be drawn): draw it with renderDesign.
+struct DesignLayers {
+    DesignPicture base, strip;
+    design::CastRow row;
+};
+bool renderDesignLayers(const design::Document& d, float tMs, const Placeholders& values, DesignLayers& out, std::wstring& error,
+                        const design::Clock& clock);
 // The clock now for timers (local time and date; time live from setLiveTime), with `elapsedMs` given.
 design::Clock clockNow(std::int64_t elapsedMs);
 // How long the stream has been live (the longest destination), or -1 when it isn't; set by the window.

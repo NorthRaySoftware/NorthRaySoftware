@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.197.0",
+      "date": "2026-11-29",
+      "notes": [
+        "Brings NorthRay Capture 0.25.1: the Writing card's cast row scrolls on the graphics card, every frame, for smooth movement."
+      ]
+    },
+    {
       "version": "0.196.0",
       "date": "2026-11-29",
       "notes": [

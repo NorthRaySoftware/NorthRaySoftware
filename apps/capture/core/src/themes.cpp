@@ -1495,6 +1495,39 @@ bool writingMoving(const Document& d, const Values& values, const std::vector<st
     return castCount(values) * kCastSlot > inner;
 }
 
+float castOffset(const CastRow& row, double elapsedMs) {
+    if (!row.scrolling || row.period <= 0) return row.x;
+    const float off = std::fmod((float)std::max(0.0, elapsedMs) / 1000.0f * kCastSpeed, row.period);
+    return row.rightToLeft ? row.x - off : row.x + off - row.period;
+}
+
+bool splitCastRow(const Document& built, Document& base, Document& strip) {
+    const CastRow& row = built.cast;
+    if (!row.on || !row.scrolling || row.period <= 0) return false;
+    base = built, strip = built;
+    base.elements.clear();
+    strip.elements.clear();
+    strip.background = Fill::none();
+    strip.writing.on = false;
+    bool inRow = false;
+    for (const Element& e : built.elements) {
+        if (e.clipW > 0 && e.clipH > 0) {
+            Element s = e;
+            s.x -= row.x - kCastSlot / 2, s.y -= row.y;   // the gap after the last character leaves room
+            s.clipX = s.clipY = s.clipW = s.clipH = 0;
+            strip.elements.push_back(std::move(s));
+            inRow = true;
+            continue;
+        }
+        if (inRow && e.visible && e.x < row.x + row.w && e.x + e.w > row.x && e.y < row.y + row.h && e.y + e.h > row.y) return false;
+        base.elements.push_back(e);
+    }
+    strip.width = std::max(1, (int)std::ceil(row.period));
+    strip.height = std::max(1, (int)std::ceil(row.h));
+    base.cast.stripShift = strip.cast.stripShift = kCastSlot / 2;
+    return true;
+}
+
 Document buildWritingCard(const Document& d, const Values& values, const Clock& c, const std::vector<std::string>& hidden, const Theme* theme) {
     if (!d.writing.on) return d;
     const Theme th = theme ? *theme : themeById({}, d.writing.look);
@@ -1584,7 +1617,13 @@ Document buildWritingCard(const Document& d, const Values& values, const Clock& 
             const float rowY = y + 44, rowH = h - 50;
             const float full = n * kCastSlot;
             std::vector<float> starts;
+            out.cast.on = true;
+            out.cast.scrolling = full > cw;
+            out.cast.x = x0, out.cast.y = rowY - 10, out.cast.w = cw, out.cast.h = rowH + 10;
+            out.cast.period = full + kCastSlot;
+            out.cast.rightToLeft = d.writing.castRightToLeft;
             if (full <= cw) starts.push_back(x0 + (cw - full) / 2);
+            else if (c.castStill) starts.push_back(x0);   // one copy, unmoved: slid by castOffset
             else {   // scrolling, looping: two copies a slot apart
                 const float period = full + kCastSlot;
                 const float off = std::fmod((float)std::max<std::int64_t>(0, c.elapsedMs) / 1000.0f * kCastSpeed, period);
@@ -1596,7 +1635,7 @@ Document buildWritingCard(const Document& d, const Values& values, const Clock& 
             for (float sx : starts)
                 for (int i = 0; i < n; ++i) {
                     const float x = sx + i * kCastSlot;
-                    if (x + kCastSlot < x0 - 4 || x > x0 + cw + 4) continue;   // off the row
+                    if (!c.castStill && (x + kCastSlot < x0 - 4 || x > x0 + cw + 4)) continue;   // off the row
                     const std::string num = std::to_string(i + 1);
                     const std::string pic = "{cast" + num + "pic}", who = "{cast" + num + "}";
                     float nameY = rowY + 122;

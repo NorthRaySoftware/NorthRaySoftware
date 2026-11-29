@@ -1,6 +1,14 @@
 {
   "releases": [
     {
+      "version": "0.25.1",
+      "date": "2026-11-29",
+      "notes": [
+        "The Writing card's scrolling cast row is moved by the graphics card on every frame, at your stream's frame rate and between pixels, instead of the whole card being redrawn on the processor 30 times a second. The rest of the card is drawn again only when something on it changes. If the graphics card can't do it, the card is drawn the old way. Not yet measured on Windows.",
+        "The designer's example for the Series detail is a generic one."
+      ]
+    },
+    {
       "version": "0.25.0",
       "date": "2026-11-29",
       "notes": [

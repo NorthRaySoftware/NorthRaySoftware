@@ -235,12 +235,15 @@ bool Gpu::create(std::wstring& error) {
     inv.RenderTarget[0].DestBlend = D3D11_BLEND_INV_SRC_COLOR;
     inv.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ZERO;
     inv.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ONE;
+    D3D11_BLEND_DESC replace = blend;
+    replace.RenderTarget[0].BlendEnable = FALSE;
     D3D11_RASTERIZER_DESC rd{};
     rd.FillMode = D3D11_FILL_SOLID;
     rd.CullMode = D3D11_CULL_NONE;   // mirrored items wind the other way
     rd.DepthClipEnable = TRUE;
     if (FAILED(device_->CreateBuffer(&bd, nullptr, &cb_)) || FAILED(device_->CreateSamplerState(&sd, &sampler_)) ||
         FAILED(device_->CreateBlendState(&blend, &alpha_)) || FAILED(device_->CreateBlendState(&inv, &invert_)) ||
+        FAILED(device_->CreateBlendState(&replace, &replace_)) ||
         FAILED(device_->CreateRasterizerState(&rd, &raster_))) {
         error = L"The compositor couldn't be set up on the graphics card.";
         return false;
@@ -272,7 +275,7 @@ void Gpu::clear(ID3D11RenderTargetView* rtv, float r, float g, float b, float a)
 
 void Gpu::setBlend(Blend b) {
     const float factor[4] = {0, 0, 0, 0};
-    context_->OMSetBlendState(b == Blend::Invert ? invert_.Get() : alpha_.Get(), factor, 0xFFFFFFFF);
+    context_->OMSetBlendState(b == Blend::Invert ? invert_.Get() : b == Blend::Replace ? replace_.Get() : alpha_.Get(), factor, 0xFFFFFFFF);
 }
 
 void Gpu::draw(const Constants& c, ID3D11ShaderResourceView* srv) {
@@ -458,6 +461,29 @@ void Gpu::drawWith(ID3D11PixelShader* ps, ID3D11ShaderResourceView* a, ID3D11Sha
     c.colour[0] = w;
     c.colour[1] = h;
     c.flags[3] = progress;
+    D3D11_MAPPED_SUBRESOURCE m{};
+    if (FAILED(context_->Map(cb_.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) return;
+    std::memcpy(m.pData, &c, sizeof c);
+    context_->Unmap(cb_.Get(), 0);
+    ID3D11ShaderResourceView* views[2] = {a, b};
+    context_->PSSetShader(ps, nullptr, 0);
+    context_->PSSetShaderResources(0, 2, views);
+    context_->Draw(4, 0);
+    ID3D11ShaderResourceView* none[2] = {nullptr, nullptr};
+    context_->PSSetShaderResources(0, 2, none);
+    context_->PSSetShader(ps_.Get(), nullptr, 0);
+}
+
+void Gpu::drawWithValues(ID3D11PixelShader* ps, ID3D11ShaderResourceView* a, ID3D11ShaderResourceView* b, const Pt corners[4], const float v[8]) {
+    if (!ps) return;
+    Constants c{};
+    toClip(corners, (float)targetW_, (float)targetH_, c.pos);
+    const float uv[4][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+    for (int i = 0; i < 4; ++i) {
+        c.uv[i][0] = uv[i][0];
+        c.uv[i][1] = uv[i][1];
+    }
+    for (int i = 0; i < 4; ++i) c.colour[i] = v[i], c.flags[i] = v[4 + i];
     D3D11_MAPPED_SUBRESOURCE m{};
     if (FAILED(context_->Map(cb_.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) return;
     std::memcpy(m.pData, &c, sizeof c);

@@ -28,9 +28,9 @@ int wmain(int argc, wchar_t** argv) {
     }
     video::Placeholders v = {{"name", "Night Owl"},
                              {"twitch", "twitch.tv/nightowl"},
-                             {"book", "The Envoy of Telvana"},
-                             {"series", "Book One of The Alvora Chronicles"},
-                             {"chapter", "Chapter 12: Ashes and Embers"},
+                             {"book", "The Lighthouse Keeper"},
+                             {"series", "Book One of The Harbour Lights"},
+                             {"chapter", "Chapter 12: The Long Night"},
                              {"chapterline", "3,214 words"},
                              {"today", "1,240 of 2,000 words today"},
                              {"bookline", "48,312 words in the book"},
@@ -48,7 +48,7 @@ int wmain(int argc, wchar_t** argv) {
                              {"cover", pic},
                              {"viewpointpic", pic},
                              {"placepic", pic}};
-    const char* cast[] = {"Ada Wren", "Tom", "Sarrah", "The Grey Wanderer", "Mira", "Old Kess", "Bluebolt", "Maren", "Zornov", "Lillia"};
+    const char* cast[] = {"Ada Wren", "Tom", "Sarah", "The Ferryman", "Mira", "Old Kess", "Robin", "Maren", "Jonah", "Lily"};
     for (int i = 0; i < 10; ++i) {   // more than fit: the Writing card's cast row scrolls (0.20)
         v.push_back({"cast" + std::to_string(i + 1), cast[i]});
         v.push_back({"cast" + std::to_string(i + 1) + "pic", pic});

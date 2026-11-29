@@ -11,6 +11,7 @@
 #include <wrl/client.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <atomic>
 #include <memory>
@@ -1025,13 +1026,16 @@ bool threadCtx(Ctx& c) {
 }
 }  // namespace
 
-bool renderDesign(const Document& linked, float tMs, float scale, const Placeholders& profileValues, DesignPicture& out, std::wstring& error, bool showMissing,
-                  const Clock& clock) {
-    Ctx c;
-    if (!threadCtx(c)) {
-        error = L"Direct2D isn't available";
-        return false;
-    }
+namespace {
+// A design made ready to draw: the brand kit applied, the details filled in, a Writing card laid out for now.
+struct Prepared {
+    Document d;
+    Placeholders values;
+    Clock clk;
+    std::vector<std::string> fontFiles;
+};
+
+void prepareDesign(const Document& linked, const Placeholders& profileValues, bool showMissing, const Clock& clock, Prepared& p) {
     Brand brand = designBrand();
     std::string celebration;
     std::vector<Theme> ownThemes;
@@ -1104,7 +1108,19 @@ bool renderDesign(const Document& linked, float tMs, float scale, const Placehol
         d.elements.clear();
         d.background = Fill::none();
     }
-    c.fonts = fontsFor(c.dw.Get(), brand.fontFiles);
+    p.fontFiles = brand.fontFiles;
+    p.d = std::move(d);
+    p.values = std::move(values);
+    p.clk = clk;
+}
+
+// Draws a prepared design. `premultiplied`: the picture keeps Direct2D's premultiplied alpha (for the graphics card's
+// own blending) rather than being turned to straight alpha.
+bool drawPrepared(Ctx& c, const Document& d, const Placeholders& values, const Clock& clk, float tMs, float scale, bool showMissing, bool premultiplied,
+                  DesignPicture& out, std::wstring& error, RenderTimes* times) {
+    using TClock = std::chrono::steady_clock;
+    auto since = [](TClock::time_point a) { return std::chrono::duration<double, std::milli>(TClock::now() - a).count(); };
+    auto tStart = TClock::now();
     scale = std::clamp(scale, 0.02f, 4.0f);
     const int W = std::clamp((int)std::lround(d.width * scale), 1, 8192), H = std::clamp((int)std::lround(d.height * scale), 1, 8192);
     const D2D1_RENDER_TARGET_PROPERTIES props =
@@ -1249,6 +1265,8 @@ bool renderDesign(const Document& linked, float tMs, float scale, const Placehol
         if (!effectKey.empty()) keepEffects(effectKey, std::move(made));
     }
 
+    if (times) times->effects = since(tStart);
+    auto tDraw = TClock::now();
     rt->BeginDraw();
     rt->Clear(D2D1::ColorF(0, 0, 0, 0));
     rt->SetTransform(base);
@@ -1297,15 +1315,59 @@ bool renderDesign(const Document& linked, float tMs, float scale, const Placehol
         error = L"The design couldn't be drawn";
         return false;
     }
+    if (times) times->draw = since(tDraw);
+    auto tCopy = TClock::now();
     out.w = W;
     out.h = H;
     out.bgra.resize((size_t)W * H * 4);
     if (FAILED(bmp->CopyPixels(nullptr, (UINT)W * 4, (UINT)out.bgra.size(), out.bgra.data()))) return false;
-    for (std::size_t i = 0; i < out.bgra.size(); i += 4) {   // to straight alpha
+    for (std::size_t i = 0; !premultiplied && i < out.bgra.size(); i += 4) {   // to straight alpha
         const int a = out.bgra[i + 3];
         if (a == 0 || a == 255) continue;
         for (int k = 0; k < 3; ++k) out.bgra[i + (size_t)k] = (std::uint8_t)std::min(255, out.bgra[i + (size_t)k] * 255 / a);
     }
+    if (times) times->copy = since(tCopy);
+    return true;
+}
+
+}  // namespace
+
+bool renderDesign(const Document& linked, float tMs, float scale, const Placeholders& profileValues, DesignPicture& out, std::wstring& error, bool showMissing,
+                  const Clock& clock, RenderTimes* times) {
+    Ctx c;
+    if (!threadCtx(c)) {
+        error = L"Direct2D isn't available";
+        return false;
+    }
+    Prepared p;
+    prepareDesign(linked, profileValues, showMissing, clock, p);
+    c.fonts = fontsFor(c.dw.Get(), p.fontFiles);
+    return drawPrepared(c, p.d, p.values, p.clk, tMs, scale, showMissing, false, out, error, times);
+}
+
+bool renderDesignLayers(const Document& linked, float tMs, const Placeholders& profileValues, DesignLayers& out, std::wstring& error, const Clock& clock) {
+    if (!linked.writing.on) return false;
+    Ctx c;
+    if (!threadCtx(c)) {
+        error = L"Direct2D isn't available";
+        return false;
+    }
+    Clock still = clock;
+    still.castStill = true;
+    Prepared p;
+    prepareDesign(linked, profileValues, false, still, p);
+    Document base, strip;
+    if (p.d.elements.empty() || !p.d.cast.scrolling) {   // hidden for now, or no row that moves: the card as it is, no strip
+        base = p.d;
+        out.row = CastRow{};
+    } else {
+        if (!splitCastRow(p.d, base, strip)) return false;   // something is drawn over the row
+        out.row = strip.cast;
+    }
+    c.fonts = fontsFor(c.dw.Get(), p.fontFiles);
+    out.strip = DesignPicture{};
+    if (!drawPrepared(c, base, p.values, p.clk, tMs, 1.0f, false, false, out.base, error, nullptr)) return false;
+    if (out.row.on && !strip.elements.empty() && !drawPrepared(c, strip, p.values, p.clk, tMs, 1.0f, false, true, out.strip, error, nullptr)) return false;
     return true;
 }
 

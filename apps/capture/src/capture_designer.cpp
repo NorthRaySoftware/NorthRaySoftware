@@ -155,7 +155,7 @@ std::wstring profilePath() {
 // The details templates fill in, shared by the NorthRay apps (%LOCALAPPDATA%\NorthRay\profile.json).
 const char* kProfileKeys[] = {"name", "twitch", "youtube", "instagram", "tiktok", "website", "schedule", "book", "series", "show", "episode"};
 const wchar_t* kProfileLabels[] = {L"Your name", L"Twitch", L"YouTube", L"Instagram", L"TikTok", L"Website", L"Schedule (e.g. Saturdays 8pm)",
-                                   L"Book (its title)", L"Series (e.g. Book One of The Alvora Chronicles)", L"Radio show", L"Episode"};
+                                   L"Book (its title)", L"Series (e.g. Book One of The Harbour Lights)", L"Radio show", L"Episode"};
 constexpr int kProfileCount = (int)(sizeof kProfileKeys / sizeof kProfileKeys[0]);
 
 }  // namespace

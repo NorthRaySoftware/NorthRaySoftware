@@ -200,6 +200,19 @@ struct WritingPart {
 // book, chapter, progress, viewpoint, cast, sprint, celebration, streamwords; in the card's order.
 const std::vector<WritingPart>& writingParts();
 
+// The Writing card's cast row as laid out by buildWritingCard (Capture 0.25.1), in page pixels: its window, and
+// when it scrolls, how far apart its copies are and which way they go. Not saved with the design.
+struct CastRow {
+    bool on = false;          // the card has a cast row
+    bool scrolling = false;   // more characters than fit: it loops
+    float x = 0, y = 0, w = 0, h = 0;   // the window it's seen through (the elements' clip box)
+    float period = 0;         // from one copy to the next
+    bool rightToLeft = true;
+    // In a split strip (splitCastRow): how far right its elements were moved, so a shadow or glow left of the first
+    // character fits; it's drawn that much further left.
+    float stripShift = 0;
+};
+
 struct Document {
     std::string name = "Design";
     // Made from a ready-made design (0.21): its id (themedTemplateList) and the theme it's in now. A design that follows
@@ -217,6 +230,7 @@ struct Document {
     std::vector<float> guidesX, guidesY;
     std::vector<Element> elements;   // bottom first
     int nextId = 1;
+    CastRow cast;   // set by buildWritingCard; not saved
     const Element* find(const std::string& id) const;
     Element* find(const std::string& id);
     int indexOf(const std::string& id) const;   // -1 if absent
@@ -322,7 +336,18 @@ struct Clock {
     std::string nextText;           // the next stream, as words ("Sat 22 Nov, 19:00"; "" not set)
     std::int64_t sprintLeftMs = -1;  // a writing sprint in Writing Studio: time left (-1: none running) (0.13)
     std::int64_t celebrateMs = -1;   // since a celebration began (-1: none lately) (0.13)
+    // Lay a scrolling cast row out once, unmoved, from the row's left edge, with every character in it (0.25.1): Capture
+    // draws that as a strip and slides it on the graphics card (castOffset gives where).
+    bool castStill = false;
 };
+// Where a scrolling cast row's first copy starts at `elapsedMs` (the next copy is `period` to its right): the same
+// sums as buildWritingCard, so a strip drawn with Clock::castStill and moved here matches a card drawn whole.
+float castOffset(const CastRow& row, double elapsedMs);
+// A built Writing card (laid out with Clock::castStill) split for drawing apart: `base` without the cast row, and
+// `strip` the row's elements moved to its own page (`period` × the row's height, from the row's top left and then
+// `cast.stripShift` right), unclipped.
+// False when the row doesn't scroll, or something is drawn over it after it (the strip would cover it).
+bool splitCastRow(const Document& built, Document& base, Document& strip);
 constexpr std::int64_t kCelebrationMs = 7000;   // how long a celebration design shows
 struct TimerShown {
     std::string text;

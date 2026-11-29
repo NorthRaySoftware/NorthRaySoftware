@@ -616,12 +616,41 @@ std::shared_ptr<VideoSource> createMediaSource(const std::string& settings);   /
 
 // ------------------------------------------------------------------ overlay design
 
+// The Writing card's cast row slid on the graphics card (0.25.1): the card without the row (straight alpha, read
+// pixel for pixel) with one copy of the row (premultiplied, sampled between pixels so it moves smoothly) laid over it
+// inside the row's window, repeating every `period`. colour: the window (x, y, w, h); flags: where the strip's left
+// edge is (x), the period (y), the strip's size (z, w). The result is straight alpha, as every source's picture.
+const char kCastRowShader[] = R"(
+cbuffer C : register(b0) { float4 pos_[4]; float4 uv_[4]; float4 colour_; float4 flags_; };
+Texture2D baseTex : register(t0);
+Texture2D stripTex : register(t1);
+SamplerState smp : register(s0);
+struct V_ { float4 p : SV_Position; float2 t : TEXCOORD0; };
+float4 ps(V_ i) : SV_Target {
+    float4 b = baseTex.Load(int3(int2(i.p.xy), 0));
+    float2 at = i.p.xy;
+    if (at.x < colour_.x || at.y < colour_.y || at.x >= colour_.x + colour_.z || at.y >= colour_.y + colour_.w) return b;
+    float u = at.x - flags_.x;
+    u = u - flags_.y * floor(u / flags_.y);
+    float4 s = stripTex.Sample(smp, float2(u / flags_.z, (at.y - colour_.y) / flags_.w));
+    float a = s.a + b.a * (1 - s.a);
+    if (a <= 0.0001) return float4(0, 0, 0, 0);
+    return float4(saturate((s.rgb + b.rgb * b.a * (1 - s.a)) / a), a);
+}
+)";
+
 // A design from the overlay designer: drawn on a worker thread when it changes (or its placeholders
 // do), and every 33 ms while its elements are coming in after its scene is shown ("enter").
+// A Writing card whose cast row scrolls is drawn as two pictures (0.25.1): the card, drawn again only when something on
+// it changes, and the row, which the graphics card slides on every frame the source is shown (at the stream's frame
+// rate, between pixels). Without the graphics card's shader it's drawn whole every 33 ms, as before.
 class DesignSource : public VideoSource {
 public:
     explicit DesignSource(const std::string& settings) {
         setSettings(settings);
+        LARGE_INTEGER f;
+        QueryPerformanceFrequency(&f);
+        freq_ = (double)f.QuadPart;
         worker_.start([this](std::atomic<bool>& quit) { run(quit); });
     }
     ~DesignSource() override { worker_.stop(); }
@@ -630,6 +659,9 @@ public:
         if (c == "enter" || c == "start" || c == "restart") {
             std::lock_guard<std::mutex> l(m_);
             enteredAt_ = GetTickCount64();
+            LARGE_INTEGER q;
+            QueryPerformanceCounter(&q);
+            enteredQpc_ = q.QuadPart;
             ++changes_;
         }
     }
@@ -642,21 +674,83 @@ public:
             w_ = doc_.width;
             h_ = doc_.height;
             ++changes_;
+            ++docSerial_;
         }
-        std::lock_guard<std::mutex> l(m_);
-        if (picSerial_ == shownSerial_ || pic_.w <= 0) return;
-        Picture p;
-        p.w = pic_.w;
-        p.h = pic_.h;
-        p.bgra.swap(pic_.bgra);
-        if (uploadPicture(gpu, p, out_)) hasPicture_ = true;
-        shownSerial_ = picSerial_;
+        std::int64_t entered = 0;
+        {
+            std::lock_guard<std::mutex> l(m_);
+            entered = enteredQpc_;
+            if (picSerial_ != shownSerial_) {
+                shownSerial_ = picSerial_;
+                if (picIsLayers_) {
+                    Picture base, strip;
+                    base.w = layers_.base.w, base.h = layers_.base.h;
+                    base.bgra.swap(layers_.base.bgra);
+                    strip.w = layers_.strip.w, strip.h = layers_.strip.h;
+                    strip.bgra.swap(layers_.strip.bgra);
+                    row_ = layers_.row;
+                    layered_ = uploadPicture(gpu, base, base_) && (strip.w <= 0 || uploadPicture(gpu, strip, strip_));
+                    stripShown_ = strip.w > 0;
+                    if (!layered_) {
+                        gpuScroll_ = -1;   // drawn whole from now on
+                        ++changes_;
+                    }
+                } else if (pic_.w > 0) {
+                    layered_ = false;
+                    Picture p;
+                    p.w = pic_.w;
+                    p.h = pic_.h;
+                    p.bgra.swap(pic_.bgra);
+                    if (uploadPicture(gpu, p, out_)) hasPicture_ = true;
+                }
+            }
+        }
+        if (layered_) composeRow(gpu, entered);
     }
 
 private:
+    // The card with its cast row where it is now (video thread).
+    void composeRow(Gpu& gpu, std::int64_t enteredQpc) {
+        if (!stripShown_ || !row_.on) {   // the card alone (hidden for now): no shader needed
+            if (gpu.context() && out_.ensure(gpu.device(), base_.w, base_.h)) {
+                gpu.context()->CopyResource(out_.tex.Get(), base_.tex.Get());
+                hasPicture_ = true;
+            }
+            return;
+        }
+        if (!rowPs_) {
+            std::string err;
+            rowPs_ = gpu.compilePixelShader(kCastRowShader, err);
+            if (!rowPs_) {
+                setStatus(L"The cast row is drawn without the graphics card's help: " + std::wstring(err.begin(), err.end()), true);
+                std::lock_guard<std::mutex> l(m_);
+                gpuScroll_ = -1;
+                layered_ = false;
+                ++changes_;
+                return;
+            }
+        }
+        if (!out_.ensure(gpu.device(), base_.w, base_.h)) return;
+        double ms = 0;
+        if (enteredQpc) {
+            LARGE_INTEGER q;
+            QueryPerformanceCounter(&q);
+            ms = (double)(q.QuadPart - enteredQpc) * 1000.0 / freq_;
+        }
+        const float W = (float)base_.w, H = (float)base_.h;
+        const Pt corners[4] = {{0, 0}, {W, 0}, {W, H}, {0, H}};
+        const float v[8] = {row_.x, row_.y, row_.w, row_.h, design::castOffset(row_, ms) - row_.stripShift, row_.period, (float)strip_.w, (float)strip_.h};
+        gpu.begin(out_.rtv.Get(), base_.w, base_.h);
+        gpu.setBlend(Gpu::Blend::Replace);
+        gpu.drawWithValues(rowPs_.Get(), base_.srv.Get(), strip_.srv.Get(), corners, v);
+        gpu.setBlend(Gpu::Blend::Alpha);
+        hasPicture_ = true;
+    }
+
     void run(std::atomic<bool>& quit) {
         std::uint64_t done = 0;
         unsigned valuesSeen = 0;
+        std::uint64_t refusedFor = ~0ull;   // the design (docSerial_) whose card can't be drawn apart
         while (!quit) {
             const auto frameStart = std::chrono::steady_clock::now();
             unsigned vv = 0;
@@ -664,10 +758,12 @@ private:
             design::Document doc;
             float t = 1e9f;
             bool redo = false;
+            bool layered = false;
             design::Clock clock;
             {
                 std::lock_guard<std::mutex> l(m_);
                 doc = doc_;
+                layered = doc.writing.on && gpuScroll_ >= 0 && refusedFor != docSerial_;
                 if (enteredAt_) t = (float)(GetTickCount64() - enteredAt_);
                 clock = clockNow(enteredAt_ ? (std::int64_t)(GetTickCount64() - enteredAt_) : 0);
                 // Timers: every second (every frame or two while one pulses).
@@ -683,12 +779,14 @@ private:
                     shown += design::shownNow(doc, clock) ? "+" : "-";   // shown only during sprints or celebrations
                     if (doc.writing.on) {   // the Writing card (0.20): what it shows now, and every frame while its cast row scrolls
                         const auto hidden = writingHidden();
-                        const design::Document built = design::buildWritingCard(doc, values, clock, hidden);
+                        design::Clock still = clock;
+                        still.castStill = layered;   // drawn apart, the row's movement isn't a change (0.25.1)
+                        const design::Document built = design::buildWritingCard(doc, values, still, hidden);
                         shown += std::to_string(built.elements.size()) + "|";
                         for (auto& e : built.elements)
-                            if (e.kind == design::Kind::Timer) shown += design::timerText(e, clock).text + "|";
+                            if (e.kind == design::Kind::Timer) shown += design::timerText(e, still).text + "|";
                         for (auto& h : hidden) shown += h + ",";
-                        if (design::writingMoving(doc, values, hidden)) ++changes_;
+                        if (!layered && design::writingMoving(doc, values, hidden)) ++changes_;
                     }
                     if (shown != lastTimers_ || pulse > 1.0001f || lastPulse_) {
                         lastTimers_ = shown;
@@ -702,17 +800,38 @@ private:
             }
             if (redo && (recentlyWanted() || !hasDrawn_)) {
                 valuesSeen = vv;
-                DesignPicture pic;
                 std::wstring error;
                 lastMoving_ = enteredAt_ && design::animating(doc, t);
-                if (renderDesign(doc, t, 1.0f, values, pic, error, false, clock)) {
-                    std::lock_guard<std::mutex> l(m_);
-                    pic_ = std::move(pic);
-                    ++picSerial_;
+                DesignLayers layers;
+                bool drawn = false;
+                if (layered) {
+                    if (renderDesignLayers(doc, t, values, layers, error, clock)) {
+                        std::lock_guard<std::mutex> l(m_);
+                        layers_ = std::move(layers);
+                        picIsLayers_ = true;
+                        ++picSerial_;
+                        drawn = true;
+                    } else if (error.empty()) {
+                        // Something covers the row: drawn whole, every frame, for this design.
+                        std::lock_guard<std::mutex> l(m_);
+                        refusedFor = docSerial_;
+                        ++changes_;
+                    }
+                } else {
+                    DesignPicture pic;
+                    if (renderDesign(doc, t, 1.0f, values, pic, error, false, clock)) {
+                        std::lock_guard<std::mutex> l(m_);
+                        pic_ = std::move(pic);
+                        picIsLayers_ = false;
+                        ++picSerial_;
+                        drawn = true;
+                    }
+                }
+                if (drawn) {
                     hasDrawn_ = true;
                     setStatus(L"Design · " + std::to_wstring(doc.elements.size()) + (doc.elements.size() == 1 ? L" element · " : L" elements · ") +
                               sizeText(doc.width, doc.height));
-                } else {
+                } else if (!error.empty()) {
                     setStatus(error, true);
                 }
             } else if (redo) {
@@ -729,14 +848,24 @@ private:
     Worker worker_;
     std::mutex m_;
     design::Document doc_;
-    std::uint64_t changes_ = 0;
+    std::uint64_t changes_ = 0, docSerial_ = 0;
     ULONGLONG enteredAt_ = 0;
+    std::int64_t enteredQpc_ = 0;
+    double freq_ = 1;
     DesignPicture pic_;
+    DesignLayers layers_;
+    bool picIsLayers_ = false;
     std::uint64_t picSerial_ = 0, shownSerial_ = 0;
     std::atomic<bool> hasDrawn_{false};
+    int gpuScroll_ = 0;         // -1: the graphics card can't slide the row (guarded by m_)
     bool lastMoving_ = false;   // worker thread
     std::string lastTimers_;    // what the timers showed last time
     bool lastPulse_ = false;
+    // Video thread: the card and its row as pictures on the graphics card.
+    Target base_, strip_;
+    design::CastRow row_;
+    bool layered_ = false, stripShown_ = false;
+    ComPtr<ID3D11PixelShader> rowPs_;
 };
 
 // ------------------------------------------------------------------ the aurora sky
