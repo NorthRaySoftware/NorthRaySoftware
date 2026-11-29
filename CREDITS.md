@@ -46,3 +46,11 @@ NorthRay Software is a project identity, not a company or a team: credits never 
 - Uses studiocore's and drawcore's components: FreeType (FreeType Licence) for lettering, stb_image and stb_image_write (public domain / MIT), miniz (MIT), JSON for Modern C++ (MIT) and SQLite (public domain). Their licences ship in `licenses/` beside the app.
 - Lettering fonts, shipped in `fonts\` with their licences (SIL Open Font License 1.1): Cinzel, IM Fell English, EB Garamond, MedievalSharp, Uncial Antiqua, Crimson Text and Source Sans 3. These are the same files as Writing Studio's (`apps/studio/fonts/`).
 - The brushes, map brushes, compass rose and scale bar are drawn in code for NorthRay. No generative AI is used anywhere in it.
+
+## NorthRay Capture: free music for streams (0.25.0)
+
+Downloaded inside Capture from NorthRay's website, not bundled with the installer. Re-encoded to 128 kbps MP3 with their credits written into each file's tags.
+
+- **Holizna**, released into the public domain (CC0 1.0), from OpenGameArt.org's *Lo-Fi and Chill* and *Funk* collections: First Snow, Laundry On The Wire, Everything You Ever Dreamed, Keeping Cool, Snow Drift, Windows Down, 2 Hour Delay, Eat, Sleep, Breath, Make Money, Make Funk. No credit is required; we credit him anyway.
+- **Kevin MacLeod (incompetech.com)**, licensed under Creative Commons: By Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/): Night on the Docks - Sax, Easy Lemon, Wallpaper, Airport Lounge, Lobby Time, Local Forecast - Elevator, Fluffing a Duck, Monkeys Spinning Monkeys, Sneaky Snitch, Carefree, Investigations, Inspired, Pixelland, Itty Bitty 8 Bit, Volatile Reaction, Cyborg Ninja, Hyperfun, Run Amok.
+

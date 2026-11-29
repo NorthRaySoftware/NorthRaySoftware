@@ -507,6 +507,10 @@ void CaptureWindow::addMusic() {
         return;
     }
     std::sort(files.begin(), files.end());
+    addMusicFiles(files, "Music: " + baseName(folder + L".x"));
+}
+
+void CaptureWindow::addMusicFiles(const std::vector<std::string>& files, const std::string& name) {
     json s{{"files", files}, {"loop", true}, {"shuffle", true}, {"volume", 0.5}, {"muted", false}};
     std::string mic;
     for (auto& src : scenes_.sources())
@@ -515,7 +519,7 @@ void CaptureWindow::addMusic() {
             s["duck"] = json{{"under", src.id}, {"amount", -12}};
             break;
         }
-    addCapture(SourceKind::Media, "Music: " + baseName(folder + L".x"), s.dump());
+    addCapture(SourceKind::Media, name, s.dump());
     flash(std::to_wstring(files.size()) + L" songs, shuffled." +
               (mic.empty() ? std::wstring(L" Add your microphone, then choose Auto-duck in the music's mixer menu so it dips while you talk.")
                            : L" It dips 12 dB while " + widen(scenes_.source(mic)->name) + L" has sound (Auto-duck in its mixer menu)."),

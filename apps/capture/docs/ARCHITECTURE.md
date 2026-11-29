@@ -1883,3 +1883,18 @@ Settings › Interface size gains cjui's "Also scale the bars along the top and 
 - New scene shows **A layout with chat** and **A layout without chat**, each grouped by type.
 - The five earlier ids are kept.
 - Tested: every part lies on a 1920×1080 canvas; a chat box is there exactly when `chat` says; ids are unique; 2–4 per type each way.
+
+## 74. 0.25.0: free music for streams (suite 0.196.0, 29 Nov 2026)
+
+**The director's request:** "a collection of copyright free music from the internet for use in streams". His choices: CC0 and CC BY only (public domain counts as CC0; no BY-SA, no NC), downloaded inside Capture rather than bundled.
+
+**Hosting.** The tracks live on the website's Pages branch under `music/`, with a catalogue at `music/music.json` (`format: "northray-music"`, `version`, `tracks[]`: title, artist, mood, licence, credit, source, file, bytes, sha256, seconds). `tools/make-music.py` builds `build/music` from `tools/music/tracks.json` and a cache of the downloaded originals: ffmpeg re-encodes to 128 kbps stereo 44.1 kHz MP3 with ID3v2.3 tags (the artist tag carries the licence for CC BY tracks; the comment carries licence and source). `tools/publish-site.sh` keeps `music/` on Pages and replaces it when `build/music/music.json` exists.
+
+**Core** (`core/music_collection`): `parse` accepts only that format; safe `.mp3` names; lowercase 64-hex sha256; 32 MB at most per file; licences CC0, Public domain and CC BY 4.0 only, and CC BY must carry a credit; no duplicate files. `libraryFolder` gives `Music/NorthRay free music/<mood>`, `fileUrl` percent-encodes, `creditsText` lists CC BY tracks first. Tested in `testMusicCollection`.
+
+**App** (`src/capture_music.cpp`): `freeMusic()` fetches the catalogue on a thread every time. `musicCatalogue()` works out what's missing from the library; if nothing is, it goes straight on, otherwise it asks (tracks, MB, the CC BY note) and downloads on a thread with `cjui::httpRequest` (3 attempts; size and sha256 checked with `ncap::oauth::sha256`; written as `.part`, then moved). Progress and completion are posted as `WM_APP+61`. `musicDownloaded()` adds library items tagged by mood and by licence, writes `NorthRay free music - credits.txt` as an Other item, saves the library and calls `addMusicFiles` (split out of `addMusic`).
+
+**Sources.** Holizna's CC0 collections on OpenGameArt (12 tracks) and Kevin MacLeod's CC BY 4.0 music from incompetech.com (18). Ten classical public-domain recordings from Wikimedia Commons are listed in `tracks.json` but not yet published: Commons' file server answered every request with 429 (too many requests). When they come down, rebuild with `make-music.py` (catalogue version 2) and publish; Capture fetches them the next time the item is chosen.
+
+**Testing.** capturecore tests; the published catalogue parsed with the core parser; ffprobe on the tags. Not run on Windows.
+

@@ -278,6 +278,7 @@ void CaptureWindow::addSourceMenu(POINT screen) {
         MenuItem::heading(L"Video and sound"),
         MenuItem::item(L"Video or sound file\u2026", 11, L"or several, in turn"),
         MenuItem::item(L"Music (a folder of songs)\u2026", 13, L"shuffled, ducks under your mic"),
+        MenuItem::item(L"Free music for streams\u2026", 19, L"CC0 and CC BY, downloaded once"),
     };
     {
         const design::Brand kit = video::designBrand();
@@ -321,6 +322,7 @@ void CaptureWindow::addSourceMenu(POINT screen) {
         case 16: addBrandVideo(false); return;
         case 17: addAuroraPulse(); return;
         case 18: addAuroraPulse(true); return;
+        case 19: freeMusic(); return;
         default: break;
     }
     if (cmd == 10) {

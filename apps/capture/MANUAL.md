@@ -119,6 +119,12 @@ The full list is in `shared/metadata/apps/capture.json` (features) and the relea
 - Read-only Twitch chat (no sign-in) in designs and in a Chat panel.
 - Now playing.
 - A music folder with auto-duck.
+- Free music for streams (0.25): **Sources › Free music for streams…** downloads 30 tracks made for streaming into your NorthRay library (Music › NorthRay free music, in folders by mood: Lo-fi and chill, Funk and jazz, Upbeat, Game and retro) and adds them as a music source with auto-duck.
+  - Every track is free to use on streams and in videos. Twelve are CC0 by Holizna: no credit needed. Eighteen are CC BY 4.0 by Kevin MacLeod (incompetech.com): you must credit him.
+  - Capture writes **NorthRay free music - credits.txt** to the library with every credit, CC BY tracks first. Paste it into your stream's or video's description.
+  - In the library, the tags *cc by (credit)* and *no credit needed* tell the two apart.
+  - Each file is checked (size and checksum) before it's kept. Choosing the item again only downloads what's missing, so tracks added to the collection later arrive the same way.
+  - Downloaded from NorthRay's website; nothing is sent but the request for the files. Built and cross-compiled; the download was checked against the published collection, not yet run on Windows.
 - A soundboard with 12 starter sounds made by NorthRay.
 - Animated GPU backgrounds: Aurora sky, pulse and wave, with a design per theme.
 

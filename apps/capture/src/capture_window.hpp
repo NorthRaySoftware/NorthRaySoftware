@@ -148,6 +148,14 @@ private:
     void addRegion();
     void addMedia();
     void addMusic();
+    // A Music source from these files: shuffled, looping, at half volume, ducking under the first microphone.
+    void addMusicFiles(const std::vector<std::string>& files, const std::string& name);
+    // The free music collection (0.25, capture_music.cpp).
+    void freeMusic();
+    void musicCatalogue();
+    void musicDownloaded();
+    bool musicMessage(UINT msg, WPARAM wp);
+    std::shared_ptr<struct MusicJob> musicJob_;
     void madeMenuItems(const Source& src, std::vector<cjui::MenuItem>& menu);
     bool madeCommand(UINT cmd, const Id& source);
     void itemExtraItems(const SceneItem& item, std::vector<cjui::MenuItem>& menu);

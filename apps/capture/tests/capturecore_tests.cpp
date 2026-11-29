@@ -28,6 +28,7 @@
 #include "ncap/live.hpp"
 #include "ncap/pointer.hpp"
 #include "ncap/scene_templates.hpp"
+#include "ncap/music_collection.hpp"
 #include "ncap/visualiser.hpp"
 #include "ncap/routing.hpp"
 
@@ -1947,6 +1948,43 @@ static void testSceneTemplates() {
     CHECK(f2.x == 90 && f2.y == 190 && f2.w == 340 && f2.h == 210);
 }
 
+// The free music collection's catalogue (0.25): safe file names, hashes, sizes and licences only; credits for CC BY.
+static void testMusicCollection() {
+    std::printf("music collection\n");
+    namespace mu = ncap::music;
+    const std::string h(64, 'a');
+    auto one = [&](const std::string& file, const std::string& licence, const std::string& credit, std::uint64_t size = 1000, const std::string& sha = std::string(64, 'a')) {
+        return std::string("{\"file\":\"") + file + "\",\"title\":\"T\",\"artist\":\"A\",\"mood\":\"Upbeat\",\"licence\":\"" + licence +
+               "\",\"author\":\"Someone\",\"source\":\"S\",\"sourceUrl\":\"https://example.org\",\"credit\":\"" + credit + "\",\"size\":" +
+               std::to_string(size) + ",\"sha256\":\"" + sha + "\",\"seconds\":120}";
+    };
+    auto cat = [&](const std::string& tracks) { return "{\"format\":\"northray-music\",\"version\":1,\"name\":\"Free\",\"tracks\":[" + tracks + "]}"; };
+    mu::Collection c;
+    std::string err;
+    CHECK(mu::parse(cat(one("Holizna - First Snow.mp3", "CC0", "") + "," + one("Kevin MacLeod - Wallpaper.mp3", "CC BY 4.0", "Wallpaper Kevin MacLeod")), c, err));
+    CHECK(c.tracks.size() == 2 && !c.tracks[0].needsCredit() && c.tracks[1].needsCredit());
+    CHECK(mu::totalBytes(c) == 2000);
+    CHECK(mu::libraryFolder(c.tracks[0]) == "Music/NorthRay free music/Upbeat");
+    CHECK(mu::fileUrl(c.tracks[0], "https://x/music/") == "https://x/music/Holizna%20-%20First%20Snow.mp3");
+    const std::string credits = mu::creditsText(c);
+    CHECK(credits.find("Wallpaper Kevin MacLeod") != std::string::npos && credits.find("CC0") != std::string::npos);
+    CHECK(credits.find("Wallpaper Kevin MacLeod") < credits.find("\"T\" by Someone"));   // CC BY first
+    mu::Collection back;
+    CHECK(mu::parse(mu::toJson(c), back, err) && back.tracks.size() == 2 && back.tracks[1].credit == "Wallpaper Kevin MacLeod");
+    // Refused: paths, other files, bad hashes, sizes, licences, CC BY without its credit, repeats, not a catalogue.
+    CHECK(!mu::parse(cat(one("..\\\\evil.mp3", "CC0", "")), c, err));
+    CHECK(!mu::parse(cat(one("sub/evil.mp3", "CC0", "")), c, err));
+    CHECK(!mu::parse(cat(one("run.exe", "CC0", "")), c, err));
+    CHECK(!mu::parse(cat(one("a.mp3", "CC0", "", 1000, "XYZ")), c, err));
+    CHECK(!mu::parse(cat(one("a.mp3", "CC0", "", 0)), c, err));
+    CHECK(!mu::parse(cat(one("a.mp3", "CC0", "", 64ull * 1024 * 1024)), c, err));
+    CHECK(!mu::parse(cat(one("a.mp3", "CC BY-NC 4.0", "x")), c, err) && err.find("licence") != std::string::npos);
+    CHECK(!mu::parse(cat(one("a.mp3", "CC BY 4.0", "")), c, err));
+    CHECK(!mu::parse(cat(one("a.mp3", "CC0", "") + "," + one("a.mp3", "CC0", "")), c, err));
+    CHECK(!mu::parse("{\"format\":\"other\"}", c, err) && !mu::parse("nonsense", c, err));
+    (void)h;
+}
+
 static void testVisualiser() {
     std::printf("sound visualiser\n");
     namespace vz = ncap::visualiser;
@@ -3810,6 +3848,7 @@ int main() {
     testFollow();
     testBrandVideos();
     testSceneTemplates();
+    testMusicCollection();
     testVisualiser();
     testAuroraPulse();
     testPlugins();

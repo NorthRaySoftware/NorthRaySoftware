@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.196.0",
+      "date": "2026-11-29",
+      "notes": [
+        "Brings NorthRay Capture 0.25.0: a free music collection for streams (30 tracks, CC0 and CC BY 4.0), downloaded inside Capture with a ready-made credits file."
+      ]
+    },
+    {
       "version": "0.195.0",
       "date": "2026-11-29",
       "notes": [

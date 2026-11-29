@@ -879,6 +879,10 @@ LRESULT CaptureWindow::onMessage(UINT msg, WPARAM wp, LPARAM lp, bool& handled) 
         }
         return 0;
     }
+    if (musicMessage(msg, wp)) {
+        handled = true;
+        return 0;
+    }
     if (msg == WM_HOTKEY) {
         handled = hotkeyMessage(wp);
         return 0;

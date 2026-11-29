@@ -1,6 +1,14 @@
 {
   "releases": [
     {
+      "version": "0.25.0",
+      "date": "2026-11-29",
+      "notes": [
+        "Free music for streams: Sources › Free music for streams… downloads a collection of 30 tracks (lo-fi and chill, funk and jazz, upbeat, game and retro; about 86 MB and 89 minutes) into your NorthRay library and adds them as a music source. Every track is CC0 (no credit needed) or CC BY 4.0 (credit the artist). Capture writes a credits file you can paste into your stream's description.",
+        "Each file is checked against the collection's size and checksum before it's kept, and only missing tracks are downloaded, so tracks added to the collection later come down on their own the next time you choose it."
+      ]
+    },
+    {
       "version": "0.24.0",
       "date": "2026-11-29",
       "notes": [
