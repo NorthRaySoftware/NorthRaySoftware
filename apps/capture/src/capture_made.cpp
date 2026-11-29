@@ -35,6 +35,8 @@ enum : UINT {
     CmdTextEdit, CmdTextBold, CmdTextItalic, CmdTextFontOther, CmdTextSizeOther, CmdTextColourOther, CmdTextOutlineColourOther, CmdTextWrap,
     CmdColourOther, CmdBoxSize, CmdSlideFolder, CmdSlideShuffle, CmdRegionAgain,
     CmdMediaPause, CmdMediaPlay, CmdMediaRestart, CmdMediaNext, CmdMediaLoop, CmdMediaShuffle, CmdMediaFiles, CmdDesignEdit, CmdMediaFromStart,
+    // Music by genre (0.27): ticks for the genres that play, every one, and a genre as its own source.
+    CmdGenre0 = 6030, CmdGenreAll = 6062, CmdGenreOwn0 = 6064,
     CmdFont0 = 6100, CmdSize0 = 6200, CmdColour0 = 6300, CmdAlign0 = 6400, CmdOutline0 = 6500, CmdOutlineColour0 = 6600, CmdSeconds0 = 6700,
     // Any item (itemExtraCommand).
     CmdSkySpeed0 = 6750, CmdSkyBright0 = 6760, CmdSkyStars = 6770, CmdSkyBrand, CmdSkyC1, CmdSkyC2, CmdSkyNight, CmdSkyPulse = 6780, CmdSkyWave, CmdSkyStyle0 = 6785,
@@ -54,6 +56,23 @@ const int kOutlines[] = {0, 2, 4, 8};
 const wchar_t* kOutlineNames[] = {L"None", L"Thin", L"Medium", L"Thick"};
 const int kSeconds[] = {3, 5, 10, 20, 60};
 const int kOpacities[] = {100, 90, 75, 50, 25, 10};
+constexpr std::size_t kMaxGenres = 32;
+
+su::GenreMap genreMap(const json& s) {
+    su::GenreMap out;
+    if (s.is_object() && s.contains("genre") && s["genre"].is_object())
+        for (auto& [k, v] : s["genre"].items())
+            if (v.is_string()) out[k] = v.get<std::string>();
+    return out;
+}
+
+std::vector<std::string> strings(const json& s, const char* key) {
+    std::vector<std::string> out;
+    if (s.is_object() && s.contains(key) && s[key].is_array())
+        for (auto& v : s[key])
+            if (v.is_string()) out.push_back(v.get<std::string>());
+    return out;
+}
 
 std::string str(const json& j, const char* k, const std::string& fallback = {}) {
     return j.is_object() && j.contains(k) && j[k].is_string() ? j[k].get<std::string>() : fallback;
@@ -510,8 +529,9 @@ void CaptureWindow::addMusic() {
     addMusicFiles(files, "Music: " + baseName(folder + L".x"));
 }
 
-void CaptureWindow::addMusicFiles(const std::vector<std::string>& files, const std::string& name) {
+void CaptureWindow::addMusicFiles(const std::vector<std::string>& files, const std::string& name, const su::GenreMap& genres) {
     json s{{"files", files}, {"loop", true}, {"shuffle", true}, {"volume", 0.5}, {"muted", false}};
+    if (!genres.empty()) s["genre"] = genres;   // (0.27) the genre of each file where its folder doesn't say
     std::string mic;
     for (auto& src : scenes_.sources())
         if (src.kind == SourceKind::InputAudio && src.settings.find("#synctone") == std::string::npos) {
@@ -623,6 +643,23 @@ void CaptureWindow::madeMenuItems(const Source& src, std::vector<MenuItem>& menu
                 MenuItem::item(L"Choose other files…", CmdMediaFiles, std::to_wstring(files) + (files == 1 ? L" file" : L" files")),
             };
             menu.push_back(MenuItem::sub(L"Video or sound", media));
+            // Music in folders by genre (the free music's moods, or your own folders): which play, and one on its own (0.27).
+            const su::GenreMap given = genreMap(s);
+            const std::vector<std::string> all = strings(s, "files"), genres = su::genresIn(all, given), off = strings(s, "genresOff");
+            if (genres.size() > 1) {
+                std::vector<MenuItem> g, own;
+                for (std::size_t i = 0; i < genres.size() && i < kMaxGenres; ++i) {
+                    int n = 0;
+                    for (auto& f : all) n += su::genreOf(f, given) == genres[i];
+                    const bool on = std::find(off.begin(), off.end(), genres[i]) == off.end();
+                    g.push_back(MenuItem::item(widen(genres[i]), CmdGenre0 + (UINT)i, std::to_wstring(n), true, on));
+                    own.push_back(MenuItem::item(widen(genres[i]), CmdGenreOwn0 + (UINT)i, std::to_wstring(n) + (n == 1 ? L" track" : L" tracks")));
+                }
+                g.push_back(MenuItem::sep());
+                g.push_back(MenuItem::item(L"Every genre", CmdGenreAll, {}, !off.empty()));
+                menu.push_back(MenuItem::sub(L"Genres", g));
+                menu.push_back(MenuItem::sub(L"Add a genre as its own music", own));
+            }
             break;
         }
         case SourceKind::Design: menu.push_back(MenuItem::item(L"Edit the design…", CmdDesignEdit, L"the overlay designer")); break;
@@ -813,6 +850,32 @@ bool CaptureWindow::madeCommand(UINT cmd, const Id& source) {
     } else if (cmd == CmdMediaLoop) changeSourceSetting(source, "loop", !flag(s, "loop", true));
     else if (cmd == CmdMediaShuffle) changeSourceSetting(source, "shuffle", !flag(s, "shuffle", false));
     else if (cmd == CmdMediaFromStart) changeSourceSetting(source, "fromStartWhenShown", !flag(s, "fromStartWhenShown", false));
+    else if (cmd >= CmdGenre0 && cmd < CmdGenre0 + kMaxGenres) {   // a genre on or off
+        const auto genres = su::genresIn(strings(s, "files"), genreMap(s));
+        const std::size_t i = cmd - CmdGenre0;
+        if (i >= genres.size()) return true;
+        std::vector<std::string> off = strings(s, "genresOff");
+        auto it = std::find(off.begin(), off.end(), genres[i]);
+        if (it != off.end()) off.erase(it);
+        else off.push_back(genres[i]);
+        if (off.size() >= genres.size()) flash(L"No genre is ticked, so this music is silent until you tick one.", 6);
+        changeSourceSetting(source, "genresOff", off);
+    } else if (cmd == CmdGenreAll) changeSourceSetting(source, "genresOff", json::array());
+    else if (cmd >= CmdGenreOwn0 && cmd < CmdGenreOwn0 + kMaxGenres) {   // a genre as its own music source
+        const std::vector<std::string> all = strings(s, "files");
+        const su::GenreMap given = genreMap(s);
+        const auto genres = su::genresIn(all, given);
+        const std::size_t i = cmd - CmdGenreOwn0;
+        if (i >= genres.size()) return true;
+        std::vector<std::string> files;
+        su::GenreMap mine;
+        for (auto& f : all)
+            if (su::genreOf(f, given) == genres[i]) {
+                files.push_back(f);
+                if (given.count(f)) mine[f] = given.at(f);
+            }
+        addMusicFiles(files, "Music: " + genres[i], mine);
+    }
     else if (cmd == CmdMediaFiles) {
         std::vector<std::wstring> files;
         if (pickMany(hwnd(), L"Choose video or sound files", files)) {

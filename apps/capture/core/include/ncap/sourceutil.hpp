@@ -6,6 +6,7 @@
 #include "ncap/scenes.hpp"
 
 #include <cstdint>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -43,5 +44,13 @@ struct TrackInfo {
     bool operator==(const TrackInfo&) const = default;
 };
 TrackInfo trackFromFileName(const std::string& path);
+
+// Music grouped by genre (0.27): a file's genre is the one given for it (the free music's moods, kept with the music
+// source since its files all sit in the library's one folder), else the folder it's in (your own music's folders).
+// The genres in a list, in the order they first come; and the files whose genre isn't switched off.
+using GenreMap = std::map<std::string, std::string>;   // file -> genre
+std::string genreOf(const std::string& path, const GenreMap& given = {});
+std::vector<std::string> genresIn(const std::vector<std::string>& files, const GenreMap& given = {});
+std::vector<std::string> filesPlaying(const std::vector<std::string>& files, const std::vector<std::string>& genresOff, const GenreMap& given = {});
 
 }  // namespace ncap::sourceutil

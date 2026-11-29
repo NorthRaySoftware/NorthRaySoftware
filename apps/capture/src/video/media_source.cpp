@@ -320,10 +320,19 @@ public:
         std::string j;
         if (takeSettings(j)) {
             const json s = json::parse(j, nullptr, false);
-            std::vector<std::wstring> files;
+            std::vector<std::string> all, off;
             if (s.is_object() && s.contains("files") && s["files"].is_array())
                 for (auto& f : s["files"])
-                    if (f.is_string()) files.push_back(widen(f.get<std::string>()));
+                    if (f.is_string()) all.push_back(f.get<std::string>());
+            if (s.is_object() && s.contains("genresOff") && s["genresOff"].is_array())   // genres switched off (0.27)
+                for (auto& g : s["genresOff"])
+                    if (g.is_string()) off.push_back(g.get<std::string>());
+            su::GenreMap given;   // genres kept with the source (the free music's moods)
+            if (s.is_object() && s.contains("genre") && s["genre"].is_object())
+                for (auto& [k, v] : s["genre"].items())
+                    if (v.is_string()) given[k] = v.get<std::string>();
+            std::vector<std::wstring> files;
+            for (auto& f : su::filesPlaying(all, off, given)) files.push_back(widen(f));
             const bool loop = s.is_object() && s.value("loop", true);
             const bool shuffle = s.is_object() && s.value("shuffle", false);
             cue_ = s.is_object() && s.value("startPaused", false);

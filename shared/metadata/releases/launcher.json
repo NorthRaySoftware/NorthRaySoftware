@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.200.0",
+      "date": "2026-11-29",
+      "notes": [
+        "Brings NorthRay Capture 0.27.0: a gallery of 80 scene layouts, what's playing in every one, and music by genre."
+      ]
+    },
+    {
       "version": "0.199.0",
       "date": "2026-11-29",
       "notes": [

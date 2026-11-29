@@ -187,6 +187,7 @@ void CaptureWindow::musicDownloaded() {
     loadLibrary(false);
     const auto& c = job->collection;
     std::vector<std::string> files;
+    sourceutil::GenreMap genres;   // each track's mood (0.27)
     const std::string day = [] {
         SYSTEMTIME st;
         GetLocalTime(&st);
@@ -210,6 +211,7 @@ void CaptureWindow::musicDownloaded() {
             }
         }
         files.push_back(narrow(libraryFiles() + L"\\" + widen(job->stored[i])));
+        genres[files.back()] = t.mood;
     }
     // The credits, as a file in the library beside the music.
     const std::string creditsName = "NorthRay free music - credits.txt";
@@ -226,7 +228,18 @@ void CaptureWindow::musicDownloaded() {
         flash(L"The free music couldn't be downloaded. Check you're online, then try again.", 8);
         return;
     }
-    addMusicFiles(files, "Music: NorthRay free music");
+    // The free music already added (0.27): brought up to date, with each track's genre, rather than added again.
+    const std::string name = "Music: NorthRay free music";
+    for (auto& src : scenes_.sources())
+        if (src.kind == SourceKind::Media && src.name == name) {
+            changeSourceSetting(src.id, "genre", genres);
+            changeSourceSetting(src.id, "files", files);
+            flash(L"The free music has " + std::to_wstring(files.size()) + L" tracks now. Choose which genres play in its menu (Genres), or add one "
+                  L"genre as its own music.", 9);
+            if (job->failed) flash(std::to_wstring(job->failed.load()) + L" tracks couldn't be downloaded; the rest are playing. Choose it again to try those.", 8);
+            return;
+        }
+    addMusicFiles(files, name, genres);
     if (job->failed) flash(std::to_wstring(job->failed.load()) + L" tracks couldn't be downloaded; the rest are playing. Choose it again to try those.", 8);
 }
 

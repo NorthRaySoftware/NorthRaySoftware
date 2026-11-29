@@ -11,6 +11,7 @@
 #include "ncap/aurora_sky.hpp"
 #include "ncap/visualiser.hpp"
 #include "ncap/scene_templates.hpp"
+#include "ncap/sourceutil.hpp"
 #include "ncap/design.hpp"
 #include "ncap/diag.hpp"
 #include "ncap/live.hpp"
@@ -149,7 +150,7 @@ private:
     void addMedia();
     void addMusic();
     // A Music source from these files: shuffled, looping, at half volume, ducking under the first microphone.
-    void addMusicFiles(const std::vector<std::string>& files, const std::string& name);
+    void addMusicFiles(const std::vector<std::string>& files, const std::string& name, const sourceutil::GenreMap& genres = {});
     // The free music collection (0.25, capture_music.cpp).
     void freeMusic();
     void musicCatalogue();
@@ -370,7 +371,6 @@ private:
     void celebrateWriting(const std::string& text);
     float drawWritingSettings(float x, float y0, float colW);
     void switchToSceneNamed(const std::string& name, const std::wstring& why);
-    void newSceneMenu();
     void sceneFromTemplate(const scene_templates::SceneTemplate& t);
     void addBrandVideo(bool intro);
     void brandVideos();
@@ -400,6 +400,15 @@ private:
         std::vector<std::uint8_t> bgra;
     };
     std::map<std::string, std::pair<std::string, ThemePic>> themeThumbs_;
+    // The gallery of scene layouts (0.27, capture_scene_gallery.cpp).
+    bool galleryOpen_ = false;
+    std::string galleryType_, galleryQuery_, gallerySel_, galleryThemeKey_;
+    int galleryChat_ = 0;   // 0 both, 1 with chat, 2 without
+    ULONGLONG galleryClickAt_ = 0;
+    std::map<std::string, ThemePic> galleryPics_;
+    void openSceneGallery();
+    void drawSceneGallery(const cjui::Rect& area);
+    void drawLayoutPicture(const scene_templates::SceneTemplate& t, const cjui::Rect& r, int& budget);
     void registerHotkeys();
     void unregisterHotkeys();
     bool hotkeyMessage(WPARAM id);

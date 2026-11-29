@@ -1868,9 +1868,9 @@ static void testBrandVideos() {
 static void testSceneTemplates() {
     std::printf("scene templates\n");
     namespace st = ncap::scene_templates;
-    // 20 layouts with chat and 20 without (0.24), 2 to 4 of each for every kind of stream, each with a chat box exactly
+    // 40 layouts with chat and 40 without (0.27), 5 to 7 of each for every kind of stream, each with a chat box exactly
     // when it says so, and every id different.
-    CHECK(st::all().size() == 40);
+    CHECK(st::all().size() == 80);
     {
         int withChat = 0;
         std::set<std::string> ids;
@@ -1886,12 +1886,12 @@ static void testSceneTemplates() {
             typesKnown &= known;
             if (hasChat != t.chat) std::printf("  %s: chat %d but has a chat box %d\n", t.id, (int)t.chat, (int)hasChat);
         }
-        CHECK(withChat == 20 && ids.size() == 40 && chatMatches && typesKnown);
+        CHECK(withChat == 40 && ids.size() == 80 && chatMatches && typesKnown);
         for (auto* ty : st::types()) {
             int with = 0, without = 0;
             for (auto& t : st::all())
                 if (std::string(t.type) == ty) (t.chat ? with : without)++;
-            CHECK(with >= 2 && with <= 4 && without >= 2 && without <= 4);
+            CHECK(with >= 5 && with <= 7 && without >= 5 && without <= 7);
         }
     }
     auto doc = [](const std::string& id) -> const design::Document* {
@@ -1934,6 +1934,66 @@ static void testSceneTemplates() {
         }
         CHECK(ok);
     }
+    // Every layout has what's playing (0.27), once, shown only while music plays, and nothing on top of anything else:
+    // what's playing and the chat cover nothing and nothing covers them (the screen, a sky and a full-page
+    // holding screen are backgrounds; what's playing also keeps clear of a holding screen's own words and pictures).
+    for (auto& t : st::all()) {
+        struct Box {
+            st::Rect r;
+            std::string what;
+        };
+        std::vector<Box> boxes;
+        std::vector<st::Rect> placed;
+        int playing = 0;
+        for (std::size_t i = 0; i < t.parts.size(); ++i) {
+            const st::Part& p = t.parts[i];
+            const design::Document* d = p.kind == st::PartKind::Design ? doc(p.design) : nullptr;
+            st::Rect r;
+            if (p.follows >= 0 && d && !d->elements.empty()) {
+                const auto& h = d->elements[0];
+                r = st::frameAround(placed[(size_t)p.follows], (float)d->width, (float)d->height, {h.x, h.y, h.w, h.h});
+                boxes[(size_t)p.follows].r = r;   // the camera's room is its frame's
+                boxes.push_back({{0, 0, 0, 0}, ""});
+                placed.push_back(r);
+                continue;
+            }
+            r = st::place(p, cw, ch, d ? (float)d->width : 0, d ? (float)d->height : 0);
+            placed.push_back(r);
+            const bool background = p.kind == st::PartKind::Display || p.kind == st::PartKind::AuroraSky || p.kind == st::PartKind::AuroraPulse ||
+                                    (p.kind == st::PartKind::Design && p.w >= 0.99f);
+            if (d && std::string(p.design) == "now-playing") {
+                ++playing;
+                CHECK(d->onlyWhilePlaying);
+            }
+            if (background && d) {   // a holding screen's own words and pictures
+                const float k = cw / (float)d->width;
+                for (auto& e : d->elements)
+                    if (e.visible && e.w * e.h < 0.5f * d->width * d->height && e.kind != design::Kind::Rect && e.kind != design::Kind::Ellipse)
+                        boxes.push_back({{e.x * k, e.y * k, e.w * k, e.h * k}, std::string(p.design) + ":" + e.name});
+            }
+            boxes.push_back({background ? st::Rect{0, 0, 0, 0} : r, background ? "" : (d ? p.design : p.kind == st::PartKind::Camera ? "camera" : "?")});
+        }
+        if (playing != 1) std::printf("  %s: now playing %d times\n", t.id, playing);
+        CHECK(playing == 1);
+        bool clear = true;
+        for (std::size_t a = 0; a < boxes.size(); ++a)
+            for (std::size_t b = a + 1; b < boxes.size(); ++b) {
+                const st::Rect &x = boxes[a].r, &y = boxes[b].r;
+                if (x.w <= 0 || y.w <= 0) continue;
+                // A holding screen's own words are checked against what's playing only (its chat sits beside them).
+                const bool bgA = boxes[a].what.find(':') != std::string::npos, bgB = boxes[b].what.find(':') != std::string::npos;
+                if ((bgA || bgB) && boxes[a].what != "now-playing" && boxes[b].what != "now-playing") continue;
+                // A name, title or logo may sit over the camera's edge by design; what's playing and chat never cover anything.
+                auto strict = [](const std::string& w) { return w == "now-playing" || w == "chat-box"; };
+                if (!strict(boxes[a].what) && !strict(boxes[b].what)) continue;
+                const float ox = std::min(x.x + x.w, y.x + y.w) - std::max(x.x, y.x), oy = std::min(x.y + x.h, y.y + y.h) - std::max(x.y, y.y);
+                if (ox > 4 && oy > 4) {
+                    clear = false;
+                    std::printf("  %s: %s overlaps %s by %.0fx%.0f\n", t.id, boxes[a].what.c_str(), boxes[b].what.c_str(), ox, oy);
+                }
+            }
+        CHECK(clear);
+    }
     // Shapes kept: a design's page shape, the camera 16:9, the screen the canvas.
     const st::Rect cam = st::place({st::PartKind::Camera, "", 0.1f, 0.1f, 0.5f}, cw, ch);
     CHECK(std::fabs(cam.w / cam.h - 16.0f / 9) < 1e-3f && std::fabs(cam.x - 192) < 1e-3f);
@@ -1949,6 +2009,24 @@ static void testSceneTemplates() {
 }
 
 // The free music collection's catalogue (0.25): safe file names, hashes, sizes and licences only; credits for CC BY.
+static void testGenres() {
+    std::printf("genres\n");
+    namespace su = ncap::sourceutil;
+    const std::vector<std::string> f = {"C:\\Lib\\Music\\NorthRay free music\\Lo-fi and chill\\a.mp3", "C:\\Lib\\Music\\NorthRay free music\\Classical\\b.mp3",
+                                        "C:/x/Lo-fi and chill/c.mp3", "song.mp3", "D:\\Classical\\d.mp3"};
+    CHECK(su::genreOf(f[0]) == "Lo-fi and chill" && su::genreOf(f[2]) == "Lo-fi and chill" && su::genreOf("song.mp3").empty() && su::genreOf("/a.mp3").empty());
+    const auto g = su::genresIn(f);
+    CHECK(g.size() == 2 && g[0] == "Lo-fi and chill" && g[1] == "Classical");
+    const auto p = su::filesPlaying(f, {"Classical"});
+    CHECK(p.size() == 3 && p[0] == f[0] && p[1] == f[2] && p[2] == f[3]);
+    CHECK(su::filesPlaying(f, {}).size() == 5 && su::filesPlaying(f, {"Lo-fi and chill", "Classical"}).size() == 1);
+    // Given genres win over folders (the free music: every file in the library's one folder).
+    const std::vector<std::string> lib = {"C:\\Lib\\files\\1a.mp3", "C:\\Lib\\files\\2b.mp3", "C:\\Lib\\files\\3c.mp3"};
+    const su::GenreMap moods = {{lib[0], "Calm and ambient"}, {lib[1], "Classical"}, {lib[2], "Calm and ambient"}};
+    CHECK(su::genresIn(lib).size() == 1 && su::genresIn(lib, moods) == (std::vector<std::string>{"Calm and ambient", "Classical"}));
+    CHECK(su::filesPlaying(lib, {"Calm and ambient"}, moods) == std::vector<std::string>{lib[1]});
+}
+
 static void testMusicCollection() {
     std::printf("music collection\n");
     namespace mu = ncap::music;
@@ -3910,6 +3988,7 @@ int main() {
     testFollow();
     testBrandVideos();
     testSceneTemplates();
+    testGenres();
     testMusicCollection();
     testVisualiser();
     testAuroraPulse();

@@ -11,45 +11,15 @@
 #include "ncap/design.hpp"
 #include "ncap/scene_templates.hpp"
 
-#include "cjui/menu.hpp"
 
 #include <nlohmann/json.hpp>
 
 namespace ncap {
 
-using cjui::MenuItem;
 using cjui::narrow;
 using cjui::widen;
 using nlohmann::json;
 namespace st = scene_templates;
-
-void CaptureWindow::newSceneMenu() {
-    // Layouts with chat and without (0.24), each grouped by the kind of stream.
-    const auto& ts = st::all();
-    auto group = [&](bool chat) {
-        std::vector<MenuItem> sub;
-        for (const char* type : st::types()) {
-            bool any = false;
-            for (std::size_t i = 0; i < ts.size(); ++i) {
-                if (ts[i].chat != chat || std::string(ts[i].type) != type) continue;
-                if (!any) sub.push_back(MenuItem::heading(widen(type)));
-                any = true;
-                sub.push_back(MenuItem::item(widen(ts[i].name) + L"  ·  " + widen(ts[i].description), 100 + (UINT)i));
-            }
-        }
-        return sub;
-    };
-    int withChat = 0;
-    for (auto& t : ts) withChat += t.chat;
-    std::vector<MenuItem> items = {MenuItem::item(L"An empty scene…", 1), MenuItem::sep(),
-                                   MenuItem::sub(L"A layout with chat (" + std::to_wstring(withChat) + L")", group(true)),
-                                   MenuItem::sub(L"A layout without chat (" + std::to_wstring(ts.size() - withChat) + L")", group(false))};
-    POINT pt;
-    GetCursorPos(&pt);
-    const UINT cmd = cjui::showMenu(hwnd(), items, pt, pal_);
-    if (cmd == 1) newScene();
-    else if (cmd >= 100 && cmd < 100 + ts.size()) sceneFromTemplate(ts[cmd - 100]);
-}
 
 void CaptureWindow::sceneFromTemplate(const st::SceneTemplate& t) {
     const float cw = (float)scenes_.canvasWidth, ch = (float)scenes_.canvasHeight;

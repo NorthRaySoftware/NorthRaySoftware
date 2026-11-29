@@ -547,6 +547,7 @@ void CaptureWindow::openSettings(bool on) {
     destViewOpen_ = false;
     libraryOpen_ = false;
     themesOpen_ = false;
+    galleryOpen_ = false;
     setupTestOpen_ = false;
     if (hkListening_) {
         hkListening_ = false;
@@ -1043,7 +1044,7 @@ void CaptureWindow::drawFrame(float W, float H) {
     // and so does a panel when it's shown; none when Windows' animations are off.
     const std::string page = !settingsOpen_ ? "main"
                              : !designFor_.empty() ? "design" : !filtersFor_.empty() ? "filters" : wizardOpen_ ? "wizard"
-                             : checklistOpen_ ? "checklist" : reportOpen_ ? "report" : destViewOpen_ ? "destinations" : setupTestOpen_ ? "setuptest" : libraryOpen_ ? "library" : themesOpen_ ? "themes" : "settings";
+                             : checklistOpen_ ? "checklist" : reportOpen_ ? "report" : destViewOpen_ ? "destinations" : setupTestOpen_ ? "setuptest" : libraryOpen_ ? "library" : themesOpen_ ? "themes" : galleryOpen_ ? "gallery" : "settings";
     if (page != lastPage_) {
         lastPage_ = page;
         setAnim("#pagefade", 0.0f);
@@ -1060,6 +1061,7 @@ void CaptureWindow::drawFrame(float W, float H) {
         else if (setupTestOpen_) drawSetupTest(body);
         else if (libraryOpen_) drawLibrary(body);
         else if (themesOpen_) drawThemes(body);
+        else if (galleryOpen_) drawSceneGallery(body);
         else drawSettings(body);
         if (pageIn < 0.995f) gfx_.fill(body, pal_.paper.withAlpha(1.0f - pageIn));
         gfx_.popClip();
@@ -1201,7 +1203,7 @@ void CaptureWindow::drawTopBar(const Rect& r) {
     tooltip("top:profile", L"Profiles keep their own settings, stream keys and scene collection");
     tooltip("top:scenes", L"Switch between sets of scenes, or make a new set");
     topButton("top:help", L"About", [this] { showAbout(); });
-    topButton("top:settings", L"Settings", [this] { openSettings(!settingsOpen_ || libraryOpen_ || themesOpen_); }, settingsOpen_ && !libraryOpen_ && !themesOpen_);
+    topButton("top:settings", L"Settings", [this] { openSettings(!settingsOpen_ || libraryOpen_ || themesOpen_ || galleryOpen_); }, settingsOpen_ && !libraryOpen_ && !themesOpen_ && !galleryOpen_);
     topButton("top:library", L"Library", [this] {
         if (libraryOpen_) openSettings(false);
         else openLibrary();
@@ -1342,7 +1344,7 @@ void CaptureWindow::drawPanel(int panel, const Rect& r) {
         gfx_.line(b.x + 9, b.y + 14, b.x + 21, b.y + 14, c, 1.5f);
         if (focused(id)) focusRing(b);
     };
-    if (panel == Layout::Scenes) plus("scenes:add", [this] { newSceneMenu(); });
+    if (panel == Layout::Scenes) plus("scenes:add", [this] { openSceneGallery(); });
     if (panel == Layout::Sources)
         plus("sources:add", [this] {
             POINT pt;

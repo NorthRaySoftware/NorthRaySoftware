@@ -64,7 +64,11 @@ The full list is in `shared/metadata/apps/capture.json` (features) and the relea
 **Scenes**
 - Folders, export and import, Ctrl+1 to Ctrl+9.
 - Profiles and scene collections.
-- Scene layouts: 40 to start a scene from (New scene › A layout with chat, or A layout without chat), 2–4 of each for gaming, just chatting, art, writing, music and radio, talk shows and watch-alongs, and breaks (Starting soon, Be right back, Ending).
+- Scene layouts: **+ on the Scenes panel** opens the gallery of 80 layouts (0.27), 40 with chat and 40 without, 5–7 of each for gaming, just chatting, art, writing, music and radio, talk shows and watch-alongs, and breaks (Starting soon, Be right back, Ending).
+  - Each layout is pictured in your theme: its designs drawn small with sample details where yours aren't set, your screen and camera as stand-ins.
+  - Filter by the kind of stream and by with or without chat, or search. Click a layout for a big preview with what's in it, then **Add this scene**; or double-click it. **An empty scene…** is at the top.
+  - Every layout shows what's playing, only while music plays, and nothing in a layout covers the chat or what's playing (checked by the tests for all 80).
+  - Built and cross-compiled; the gallery hasn't been seen on Windows yet.
 
 **Audio**
 - Microphones and inputs; desktop audio (loopback).
@@ -120,7 +124,8 @@ The full list is in `shared/metadata/apps/capture.json` (features) and the relea
 - Read-only Twitch chat (no sign-in) in designs and in a Chat panel.
 - Now playing.
 - A music folder with auto-duck.
-- Free music for streams: **Sources › Free music for streams…** downloads 93 tracks made for streaming (about 5 hours) into your NorthRay library (Music › NorthRay free music, in folders by mood: Lo-fi and chill, Calm and ambient, Upbeat, Funk and jazz, Game and retro, Classical, Fantasy and medieval, Cinematic and epic, Mysterious) and adds them as a music source with auto-duck.
+- Music by genre (0.27): a music source whose tracks come in more than one genre has **Genres** in its menu (tick which play, or **Every genre**) and **Add a genre as its own music**, so each scene can carry its own. A track's genre is its mood for the free music, otherwise the folder it's in. With no genre ticked the music is silent.
+- Free music for streams: **Sources › Free music for streams…** downloads 93 tracks made for streaming (about 5 hours) into your NorthRay library (Music › NorthRay free music, in folders by mood: Lo-fi and chill, Calm and ambient, Upbeat, Funk and jazz, Game and retro, Classical, Fantasy and medieval, Cinematic and epic, Mysterious) and adds them as a music source with auto-duck. Choosing it again brings that source up to date (new tracks, each with its genre) rather than adding another.
   - Every track is free to use on streams and in videos. 30 are CC0 by Holizna: no credit needed. 63 are CC BY 4.0 by Kevin MacLeod (incompetech.com): you must credit him. The classical pieces are his own recordings of public-domain works (Satie, Bach, Pachelbel, Grieg, Saint-Saëns).
   - Capture writes **NorthRay free music - credits.txt** to the library with every credit, CC BY tracks first. Paste it into your stream's or video's description.
   - In the library, the tags *cc by (credit)* and *no credit needed* tell the two apart.

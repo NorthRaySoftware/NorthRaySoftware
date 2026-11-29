@@ -1965,3 +1965,39 @@ Also: the designer's Series example and the render check's sample details use ge
 
 Also: the catalogue was rebuilt and checked by the parser (see below), and the app cross-compiled. Not seen on Windows: the colours on screen, the slider, the skies.
 
+## 78. 0.27.0: the scene gallery, 80 layouts, what's playing in each, and music by genre (suite 0.200.0, 29 Nov 2026)
+
+**The director's request:** "group music by genre. have now playing on every template. make more scene templates… and more visual selection menu for new scenes". His answers:
+- **Music:** both genre ticks and a genre as its own source.
+- **What's playing:** hidden when silent.
+- **Layouts:** "more of same, 20 with chat, 20 without", so 40 new and 80 in all.
+- **New scene:** a gallery window.
+
+**Layouts** (`core/scene_templates`):
+- All 80 were written with a script that lays them out on the same sums (`place`, `frameAround`, the designs' page shapes) and reports overlaps, then emitted as C++.
+- Fixed in the old ones:
+  - "reading": the chat was 12 px under the camera's frame, so it moved down and got smaller;
+  - "chatting-big", "chatting-full" and "talk": the camera was made smaller to make room for what's playing.
+- `testSceneTemplates` now checks every layout for:
+  - 80 in all, 40 with chat, 5 to 7 per kind each way;
+  - exactly one what's-playing, with `onlyWhilePlaying`;
+  - no overlap of more than 4 px between what's playing or the chat and anything else. The camera counts with its frame. On a holding screen its own words and pictures count against what's playing. A name, title or logo may still sit over a camera's edge by design.
+
+**Gallery** (`src/capture_scene_gallery.cpp`), a page like Themes:
+- `drawLayoutPicture` draws a layout into any rectangle:
+  - your screen is a stand-in desktop, a sky is the theme's night with glows of its colours, and the camera a head-and-shoulders stand-in;
+  - designs are rendered by `renderDesign` at the size they show, with sample details where the profile has none (`showMissing`);
+  - pictures are kept by theme, details, layout, part and pixel width, with at most 10 rendered per paint (6 for the preview) and the rest on the next frames.
+- Filter chips for the kind of stream and with or without chat, a search over name, description and kind, headings per kind, and a preview panel with what's in the layout.
+- Clicking a layout picks it; Add this scene or a double-click (within 0.5 s) adds it.
+- `newSceneMenu` is gone.
+
+**Genres** (`core/sourceutil`):
+- `genreOf(path, given)` is the genre given for the file, else its folder. `genresIn` and `filesPlaying` follow from it.
+- A media source keeps `genre` (file → genre) and `genresOff`, and plays only what `filesPlaying` leaves.
+- The free music's files all sit in the library's one `files` folder, so their moods are given in `genre`.
+- **The menu:** Genres has a tick per genre with its track count, plus Every genre. Add a genre as its own music makes a new music source with that genre's files and their genres. Up to 32 genres; command ids 6030 to 6095.
+- **Free music chosen again:** the source named "Music: NorthRay free music" gets the new `files` and `genre` instead of a second source being added, so sources made by 0.25 and 0.26 gain genres the same way.
+
+**Tested:** capturecore (the layout checks above; `testGenres`: folders, given genres winning, switched-off genres); cross-compiled. **Not seen on Windows:** the gallery, the pictures, the genre menus.
+

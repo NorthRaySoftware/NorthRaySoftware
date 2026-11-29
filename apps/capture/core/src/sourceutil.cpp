@@ -196,4 +196,28 @@ TrackInfo trackFromFileName(const std::string& path) {
     return t;
 }
 
+std::string genreOf(const std::string& path, const GenreMap& given) {
+    if (auto it = given.find(path); it != given.end() && !it->second.empty()) return it->second;
+    const std::size_t end = path.find_last_of("\\/");
+    if (end == std::string::npos || end == 0) return {};
+    const std::size_t start = path.find_last_of("\\/", end - 1);
+    return path.substr(start == std::string::npos ? 0 : start + 1, end - (start == std::string::npos ? 0 : start + 1));
+}
+
+std::vector<std::string> genresIn(const std::vector<std::string>& files, const GenreMap& given) {
+    std::vector<std::string> out;
+    for (auto& f : files) {
+        const std::string g = genreOf(f, given);
+        if (!g.empty() && std::find(out.begin(), out.end(), g) == out.end()) out.push_back(g);
+    }
+    return out;
+}
+
+std::vector<std::string> filesPlaying(const std::vector<std::string>& files, const std::vector<std::string>& genresOff, const GenreMap& given) {
+    std::vector<std::string> out;
+    for (auto& f : files)
+        if (std::find(genresOff.begin(), genresOff.end(), genreOf(f, given)) == genresOff.end()) out.push_back(f);
+    return out;
+}
+
 }  // namespace ncap::sourceutil

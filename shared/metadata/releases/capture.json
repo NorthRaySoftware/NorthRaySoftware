@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.27.0",
+      "date": "2026-11-29",
+      "notes": [
+        "New scene opens a gallery: a picture of every layout in your theme, filters for the kind of stream and with or without chat, a search, and a big preview of the one you pick. Add this scene, or double-click a layout.",
+        "80 scene layouts: 40 with chat and 40 without, 5 to 7 of each for every kind of stream. Every layout shows what's playing, only while music plays, and nothing in a layout covers the chat or what's playing.",
+        "Music by genre: a music source whose tracks come in genres (the free music's moods, or your own music's folders) has Genres in its menu to choose which play, and Add a genre as its own music. Choosing Free music for streams again brings the free music source up to date, with its genres, instead of adding another."
+      ]
+    },
+    {
       "version": "0.26.0",
       "date": "2026-11-29",
       "notes": [

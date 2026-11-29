@@ -25,9 +25,9 @@ struct SceneTemplate {
     std::vector<Part> parts;   // bottom to top
     const char* type = "";     // the kind of stream (0.24): "Gaming", "Just chatting", "Art", "Writing", "Music and radio",
                                // "Talk and watch-alongs", "Breaks"
-    bool chat = false;         // it has a chat box (0.24: each kind has 2 to 4 layouts with chat and 2 to 4 without)
+    bool chat = false;         // it has a chat box (0.27: each kind has 5 to 7 layouts with chat and 5 to 7 without)
 };
-// Every template: 20 with chat and 20 without (0.24), grouped by type in the order of types().
+// Every template: 40 with chat and 40 without (0.27; 20 and 20 in 0.24), grouped by type in the order of types().
 const std::vector<SceneTemplate>& all();
 const std::vector<const char*>& types();
 
