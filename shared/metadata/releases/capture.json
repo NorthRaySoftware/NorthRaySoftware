@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.28.1",
+      "date": "2026-11-29",
+      "notes": [
+        "The free music now comes from its own place (the NorthRay repository's music branch) instead of the website, which keeps the website small. Nothing changes in how you get it; versions before this one can't download it any more, so update to fetch new tracks."
+      ]
+    },
+    {
       "version": "0.28.0",
       "date": "2026-11-29",
       "notes": [

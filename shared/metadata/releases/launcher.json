@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.202.0",
+      "date": "2026-11-29",
+      "notes": [
+        "Brings NorthRay Capture 0.28.1: the free music moves off the website to its own branch (update Capture to keep downloading it)."
+      ]
+    },
+    {
       "version": "0.201.0",
       "date": "2026-11-29",
       "notes": [

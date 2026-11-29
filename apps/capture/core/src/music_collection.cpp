@@ -36,6 +36,12 @@ bool parse(const std::string& text, Collection& out, std::string& error) {
     Collection c;
     c.name = str(j, "name");
     c.version = j.value("version", 0);
+    c.base = str(j, "base");
+    if (!c.base.empty() && (c.base.rfind("https://", 0) != 0 || c.base.back() != '/' || c.base.size() > 300 ||
+                            c.base.find_first_of(" \"'<>\\") != std::string::npos)) {
+        error = "The catalogue's address for its tracks isn't a safe one.";
+        return false;
+    }
     for (const auto& t : j["tracks"]) {
         if (!t.is_object()) continue;
         Track x;
@@ -80,10 +86,16 @@ std::string toJson(const Collection& c) {
         tracks.push_back({{"file", t.file}, {"title", t.title}, {"artist", t.artist}, {"mood", t.mood}, {"licence", t.licence},
                           {"licenceUrl", t.licenceUrl}, {"author", t.author}, {"source", t.source}, {"sourceUrl", t.sourceUrl},
                           {"credit", t.credit}, {"size", t.size}, {"sha256", t.sha256}, {"seconds", t.seconds}});
-    return json{{"format", "northray-music"}, {"version", c.version}, {"name", c.name}, {"tracks", tracks}}.dump(1);
+    return [&] {
+        json j{{"format", "northray-music"}, {"version", c.version}, {"name", c.name}, {"tracks", tracks}};
+        if (!c.base.empty()) j["base"] = c.base;
+        return j.dump(1);
+    }();
 }
 
 std::string libraryFolder(const Track& t) { return "Music/NorthRay free music" + (t.mood.empty() ? std::string() : "/" + t.mood); }
+
+std::string tracksBase(const Collection& c) { return c.base.empty() ? std::string(kMusicBase) : c.base; }
 
 std::string fileUrl(const Track& t, const std::string& base) {
     static const char* hex = "0123456789ABCDEF";

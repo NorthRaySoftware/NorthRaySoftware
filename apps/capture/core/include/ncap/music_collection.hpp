@@ -1,4 +1,4 @@
-// NorthRay Capture (0.25): the free music collection for streams. A catalogue (music.json on the NorthRay site) lists
+// NorthRay Capture (0.25): the free music collection for streams. A catalogue (music.json beside the tracks, kMusicBase) lists
 // each track with its licence (CC0, public domain or CC BY 4.0), where it came from and the credit it needs. Capture
 // downloads the tracks into the NorthRay media library (Music/NorthRay free music/<mood>), checks each against its
 // size and SHA-256, and writes a credits file beside them. Portable and unit-tested; the window downloads.
@@ -10,7 +10,9 @@
 
 namespace ncap::music {
 
-constexpr const char* kSiteBase = "https://northraysoftware.github.io/NorthRaySoftware/music/";
+// Where the catalogue and tracks live (0.28.1): the repository's own `music` branch, read as plain files, so the music
+// isn't part of the website (GitHub Pages sites are kept under 1 GB). Before 0.28.1: the website's music/ folder.
+constexpr const char* kMusicBase = "https://raw.githubusercontent.com/NorthRaySoftware/NorthRaySoftware/music/";
 constexpr const char* kCatalogueFile = "music.json";
 constexpr std::uint64_t kMaxTrackBytes = 32ull * 1024 * 1024;
 
@@ -32,6 +34,7 @@ struct Track {
 struct Collection {
     std::string name;
     int version = 0;
+    std::string base;   // where its tracks are, when it says (an https address ending in /); else kMusicBase
     std::vector<Track> tracks;
 };
 
@@ -41,7 +44,9 @@ std::string toJson(const Collection& c);
 // The track's place in the media library.
 std::string libraryFolder(const Track& t);
 // The address of a track on the site (its name with spaces and the like escaped).
-std::string fileUrl(const Track& t, const std::string& base = kSiteBase);
+std::string fileUrl(const Track& t, const std::string& base = kMusicBase);
+// Where a collection's tracks come from: its own base, or kMusicBase.
+std::string tracksBase(const Collection& c);
 // Every track's credit, for a stream's description or a video's: CC BY tracks first, as their licence asks.
 std::string creditsText(const Collection& c);
 std::uint64_t totalBytes(const Collection& c);

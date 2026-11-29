@@ -2031,3 +2031,18 @@ Also: the catalogue was rebuilt and checked by the parser (see below), and the a
 
 **Tested:** capturecore and ctest; the catalogue parsed with the core parser; cross-compiled. **Not run on Windows:** the overlays (above all, that they're missing from captures), the self view, the media keys.
 
+## 80. 0.28.1: the free music off the website (suite 0.202.0, 29 Nov 2026)
+
+**Why:** the music had grown to about 590 MB of the GitHub Pages site, which is kept under 1 GB. The director agreed to move it. Releases can't be made from the build environment, so he chose an extra branch.
+
+**Where:** the repository's `music` branch holds `music.json` and the tracks (plus a README). Capture reads them as plain files from `https://raw.githubusercontent.com/NorthRaySoftware/NorthRaySoftware/music/` (`ncap::music::kMusicBase`, which replaces `kSiteBase`).
+- The first push was small: the tracks' blobs were already in the repository.
+- `tools/publish-music.sh <clone> --push` keeps the branch in a worktree beside the clone (`<clone>-music`), replaces its files with `build/music` and commits.
+- `tools/publish-site.sh` no longer keeps or copies `music/`, so the next publish takes it off the website.
+
+**Catalogue:** an optional `base` gives another https address for the tracks (it must end with /). Capture uses `tracksBase(c)`, so the music can move again without an update.
+
+**Old versions:** Capture 0.25 to 0.28.0 fetch from the website's `music/` and now find nothing ("No free music"). Updating fixes it.
+
+**Tested:** capturecore (`base` parsed, kept and refused when not https or not ending in /); three tracks downloaded from the raw address matched their size and SHA-256; cross-compiled.
+

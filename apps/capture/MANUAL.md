@@ -131,7 +131,7 @@ The full list is in `shared/metadata/apps/capture.json` (features) and the relea
   - Capture writes **NorthRay free music - credits.txt** to the library with every credit, CC BY tracks first. Paste it into your stream's or video's description.
   - In the library, the tags *cc by (credit)* and *no credit needed* tell the two apart.
   - Each file is checked (size and checksum) before it's kept. Choosing the item again only downloads what's missing, so tracks added to the collection later arrive the same way. Capture says how many tracks and megabytes before it starts.
-  - Downloaded from NorthRay's website; nothing is sent but the request for the files. The first 30 were downloaded on Windows by the director (29 Nov); the larger collection was checked against the published catalogue, not yet downloaded on Windows.
+  - Downloaded from the NorthRay repository's `music` branch on GitHub (since 0.28.1; the website before); nothing is sent but the request for the files. The first 30 were downloaded on Windows by the director (29 Nov); the larger collection was checked against the published catalogue, not yet downloaded on Windows.
 - A soundboard with 12 starter sounds made by NorthRay.
 - Animated GPU backgrounds: Aurora sky, pulse and wave, with a design per theme.
 

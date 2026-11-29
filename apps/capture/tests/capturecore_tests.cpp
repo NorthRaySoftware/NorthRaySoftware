@@ -2061,6 +2061,17 @@ static void testMusicCollection() {
     CHECK(!mu::parse(cat(one("a.mp3", "CC0", "") + "," + one("a.mp3", "CC0", "")), c, err));
     CHECK(!mu::parse("{\"format\":\"other\"}", c, err) && !mu::parse("nonsense", c, err));
     (void)h;
+    // Where the tracks come from (0.28.1): the music branch, or the catalogue's own https base; anything else refused.
+    CHECK(std::string(mu::kMusicBase).rfind("https://raw.githubusercontent.com/", 0) == 0 && mu::tracksBase(c).empty() == false);
+    auto withBase = [&](const std::string& b) {
+        return "{\"format\":\"northray-music\",\"version\":1,\"name\":\"Free\",\"base\":\"" + b + "\",\"tracks\":[" + one("a.mp3", "CC0", "") + "]}";
+    };
+    mu::Collection b;
+    CHECK(mu::parse(withBase("https://cdn.example.org/m/"), b, err) && mu::tracksBase(b) == "https://cdn.example.org/m/");
+    CHECK(mu::fileUrl(b.tracks[0], mu::tracksBase(b)) == "https://cdn.example.org/m/a.mp3");
+    mu::Collection rt;
+    CHECK(mu::parse(mu::toJson(b), rt, err) && rt.base == b.base);
+    CHECK(!mu::parse(withBase("http://x/m/"), b, err) && !mu::parse(withBase("https://x/m"), b, err));
 }
 
 static void testVisualiser() {

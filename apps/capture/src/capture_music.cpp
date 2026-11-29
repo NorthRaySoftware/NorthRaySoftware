@@ -76,9 +76,9 @@ void CaptureWindow::freeMusic() {
     auto job = std::make_shared<MusicJob>();
     musicJob_ = job;
     const HWND w = hwnd();
-    flash(L"Getting the list of free music from the NorthRay site…", 4);
+    flash(L"Getting the list of free music…", 4);
     std::thread([job, w] {
-        const cjui::HttpResult r = cjui::httpGet(std::string(music::kSiteBase) + music::kCatalogueFile, 20000, 2 * 1024 * 1024);
+        const cjui::HttpResult r = cjui::httpGet(std::string(music::kMusicBase) + music::kCatalogueFile, 20000, 2 * 1024 * 1024);
         std::lock_guard<std::mutex> l(job->m);
         if (!r.ok()) job->error = "The list couldn't be fetched (" + (r.status ? "HTTP " + std::to_string(r.status) : narrow(r.error)) + ").";
         else if (!music::parse(r.body, job->collection, job->error) && job->error.empty()) job->error = "The list couldn't be read.";
@@ -153,11 +153,12 @@ void CaptureWindow::musicCatalogue() {
     flash(L"Downloading the free music: 0 of " + std::to_wstring(c.tracks.size()) + L"…", 6);
     std::thread([job, w, dir] {
         const auto& tracks = job->collection.tracks;
+        const std::string base = music::tracksBase(job->collection);
         for (std::size_t i = 0; i < tracks.size() && !job->cancel; ++i) {
             const std::wstring path = dir + L"\\" + widen(job->stored[i]);
             bool good = fileMatches(path, tracks[i]);
             for (int attempt = 0; !good && attempt < 3 && !job->cancel; ++attempt) {
-                const cjui::HttpResult r = cjui::httpRequest("GET", music::fileUrl(tracks[i]), {}, "", 120000, (size_t)music::kMaxTrackBytes);
+                const cjui::HttpResult r = cjui::httpRequest("GET", music::fileUrl(tracks[i], base), {}, "", 120000, (size_t)music::kMaxTrackBytes);
                 if (r.status != 200 || r.body.size() != tracks[i].size || hexOf(oauth::sha256(r.body.data(), r.body.size())) != tracks[i].sha256) continue;
                 const std::wstring tmp = path + L".part";
                 {
