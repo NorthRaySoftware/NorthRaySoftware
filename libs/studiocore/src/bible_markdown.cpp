@@ -1,5 +1,7 @@
 // The bible as Markdown that Import many pages reads back exactly (0.95). See studio/bible_markdown.hpp.
 #include "studio/bible_markdown.hpp"
+#include "studio/importmerge.hpp"
+#include <ctime>
 #include "studio/bible_export.hpp"
 #include "internal.hpp"
 
@@ -229,6 +231,14 @@ std::string number(double v) {
 
 }  // namespace
 
+std::vector<std::string> exportPageAliases(const std::string& pageText) { return readPage(pageText).aliases; }
+std::string exportPageText(const std::string& pageText) {
+    const Exact p = readPage(pageText);
+    std::string t = p.summary + "\n" + p.details + "\n" + p.notes;
+    for (const auto& s : p.sections) t += "\n" + s.second;
+    return t;
+}
+
 bool isMarkdownExport(const std::string& text) {
     size_t a = 0;
     if (text.compare(0, 3, "\xEF\xBB\xBF") == 0) a = 3;
@@ -239,7 +249,7 @@ bool isMarkdownExport(const std::string& text) {
 MarkdownExport exportMarkdown(const Library& lib, const Id& world, const Id& book, const MarkdownOptions& o) {
     MarkdownExport out;
     std::string& t = out.text;
-    t = std::string(kExportMark) + ", format 1. Import many pages reads this file back exactly: change entries here and import it "
+    t = std::string(kExportMark) + ", format 1, " + merge::exportedLine(o.exportedAt ? o.exportedAt : (Time)std::time(nullptr)) + ". Import many pages reads this file back exactly: change entries here and import it "
         "again. A line starting with a backslash has it only so that a # or \\ at its start isn't read as a heading. -->\n\n";
     const Id scopeBook = world.empty() ? book : Id{};
     const std::vector<Id> books = bible::booksInOrder(lib, world, scopeBook);
@@ -408,7 +418,7 @@ bool importExact(Library& lib, const Id& world, const Id& book, const std::vecto
     // Every page's entry first, so pages naming each other link up.
     std::vector<Id> ids;
     for (size_t i = 0; i < pages.size(); ++i) {
-        Id id = find(pages[i].name, pages[i].kind);
+        Id id = !pages[i].into.empty() && lib.entry(pages[i].into) ? pages[i].into : find(pages[i].name, pages[i].kind);
         if (id.empty()) {
             id = lib.createEntry(world, scopeBook, pages[i].kind, pages[i].name);
             if (id.empty()) return false;
@@ -446,6 +456,15 @@ bool importExact(Library& lib, const Id& world, const Id& book, const std::vecto
         Entry e = *had;
         for (const std::string& u : p.unread) out.unread.push_back(e.name + ": " + u);
         e.aliases = p.aliases;
+        // A rename chosen in the review takes the page's name; an entry matched by another name keeps its own (0.132).
+        if (!pages[i].into.empty() && !pages[i].name.empty() && merge::nameKey(pages[i].name) != merge::nameKey(e.name)) {
+            if (!pages[i].keepName) {
+                out.renamed.push_back({e.id, e.name});
+                e.name = pages[i].name;
+            }
+            else if (std::none_of(e.aliases.begin(), e.aliases.end(), [&](const std::string& a) { return merge::nameKey(a) == merge::nameKey(pages[i].name); }))
+                e.aliases.push_back(pages[i].name);
+        }
         e.pronunciation = p.pronunciation;
         // A picture symbol stays when the file names no symbol (an export without its pictures), as Picture does.
         if (!(p.symbol.empty() && !p.hasSymbolPicture && e.symbol.rfind("blob:", 0) == 0)) e.symbol = p.symbol;

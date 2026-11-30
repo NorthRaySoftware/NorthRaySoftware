@@ -30,6 +30,7 @@ struct MarkdownOptions {
     std::vector<Id> entries;            // only these entries (empty = all of the kinds chosen)
     bool generated = false;             // add Appears in, ages and excerpts, for reading (not imported)
     std::string picturesFolder = "pictures";   // where pictures go, beside the file ("" = no pictures)
+    Time exportedAt = 0;                // 0.132: the date written in the header ("Exported: …"); 0 = now
 };
 struct MarkdownExport {
     std::string text;
@@ -42,6 +43,9 @@ MarkdownExport exportMarkdown(const Library& lib, const Id& world, const Id& boo
 bool isMarkdownExport(const std::string& text);
 // The export's pages, one Batch each (`exact` set), for importPages and previewImport.
 std::vector<Batch> exportPages(const std::string& text);
+// An export page's other names, and its written text (summary, details, sections, notes) for comparing (0.132).
+std::vector<std::string> exportPageAliases(const std::string& pageText);
+std::string exportPageText(const std::string& pageText);
 // Used by importPages for exact pages.
 bool importExact(Library& lib, const Id& world, const Id& book, const std::vector<Batch>& pages, const std::vector<Id>& booksInOrder,
                  Import& out, const std::string& baseFolder);

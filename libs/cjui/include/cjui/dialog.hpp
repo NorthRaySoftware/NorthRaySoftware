@@ -18,4 +18,17 @@ int choiceBox(HWND owner, const std::wstring& text, const std::wstring& title, c
 // The same box with a line to type in (0.91): returns true with `value` changed on OK (or Enter), false on Cancel (or Esc).
 bool askText(HWND owner, const std::wstring& title, const std::wstring& text, std::wstring& value, const std::wstring& okLabel = L"OK");
 
+// An import's preview (suite 0.220): a line of what it does, then a list to look through, each row with a tick box.
+// Clicking a row (or Space on it) flips its tick; `tag` is a short word drawn as a chip ("New", "Replaced", "Rename?"),
+// `detail` a second line, `warn` draws that line in the warning colour. `tickedMeans` and `untickedMeans` say what the
+// tick does for a row whose tick isn't simply "include it" ("Rename", "Add as new"). `choices` are the buttons, then
+// Cancel. Returns the choice's index, or -1; `rows[i].ticked` holds the ticks.
+struct ReviewRow {
+    std::wstring label, tag, detail;
+    bool ticked = true, warn = false;
+    std::wstring tickedMeans, untickedMeans;   // empty: ticked = include, unticked = leave out
+};
+int reviewBox(HWND owner, const std::wstring& title, const std::wstring& summary, std::vector<ReviewRow>& rows,
+              const std::vector<std::wstring>& choices, int defaultChoice = 0);
+
 }  // namespace cjui

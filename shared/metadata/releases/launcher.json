@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.220.0",
+      "date": "2026-11-30",
+      "notes": [
+        "Brings NorthRay Writing Studio 0.132.0: one import for bible pages that adds or replaces, with a preview, export dates and rename detection."
+      ]
+    },
+    {
       "version": "0.219.0",
       "date": "2026-11-30",
       "notes": [

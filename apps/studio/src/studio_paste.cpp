@@ -13,6 +13,7 @@
 #include "studio/entry_paste.hpp"
 #include "studio/bible_markdown.hpp"
 #include "studio/import.hpp"
+#include "studio/importmerge.hpp"
 
 #include <shobjidl.h>
 
@@ -539,145 +540,235 @@ void StudioApp::importPagesText(const std::string& text, const std::wstring& fro
         if (cmd < 1) return;
         for (auto& b : pages) if (b.kind.empty() && !b.kindHeading) b.kind = kinds[(size_t)cmd - 1];
     }
-    const Id scopeBook = wb_.world.empty() ? wb_.book : Id{};
-    std::map<std::string, int> byKind;
-    int existing = 0;
-    for (auto& b : pages) {
-        if (b.kindHeading) continue;
-        ++byKind[b.kind];
-        if (lib_->findEntryNamed(wb_.world, scopeBook, b.name, b.kind) || lib_->findEntryNamed(wb_.world, scopeBook, b.name)) ++existing;
-    }
-    std::wstring kinds;
-    for (const auto& k : entryKinds())
-        if (auto it = byKind.find(k); it != byKind.end()) {
-            std::string label = it->second == 1 ? entryKindLabel(k) : entryKindPlural(k);
-            if (k == "lore" && it->second > 1) label = "lore entries";
-            for (auto& c : label) c = (char)std::tolower((unsigned char)c);
-            kinds += (kinds.empty() ? L"" : L", ") + std::to_wstring(it->second) + L" " + w(label);
-        }
-    const size_t realPages = pages.size() - headings.size();
-    std::wstring q = L"Bring " + std::to_wstring(realPages) + (realPages == 1 ? L" page" : L" pages") + L" from " + from +
-                     L" into the bible?\n\n" + kinds + L".";
-    if (!headings.empty()) {
-        std::wstring hl;
-        for (size_t i = 0; i < headings.size(); ++i) hl += std::wstring(i ? L", " : L"") + L"\u201C" + w(headings[i]) + L"\u201D";
-        q += L"\n\nLeft out, as they're kinds' headings, not entries: " + hl + L". (A page really called that needs a \u201CKind:\u201D line.)";
-    }
-    if (existing > 0)
-        q += L"\n\n" + std::to_wstring(existing) + (existing == 1 ? L" of them has the name of an entry already in the bible: its"
-                                                                 : L" of them have the names of entries already in the bible: their") +
-             L" parts on the page replace what's there, as a paste does.";
-    // Entries already there: update what the pages have, or replace all their text (their pictures kept) (0.46). Asked
-    // in a box of its own, in words, with Update first and chosen for Enter (0.94): never a menu that can be clicked past.
-    bool replaceAll = false;
-    if (existing > 0) {
-        const std::wstring ask =
-            std::to_wstring(existing) + (existing == 1 ? L" of these pages is for an entry already in the bible. What should it do to that entry?"
-                               : L" of these pages are for entries already in the bible. What should they do to those entries?") +
-            L"\n\nUPDATE (recommended)\nOnly the parts each page has change. A section, detail or link the page doesn't mention stays "
-            L"as it is.\n\nREPLACE ALL THEIR TEXT\nEverything written on the entry (other names, summary, details, sections, notes, "
-            L"spoilers, family and relationships) is thrown away and replaced by the page. Anything the page doesn't have is lost. "
-            L"Pictures, galleries and maps stay.\n\nThe next box lists exactly what each entry would lose, before anything is done.";
-        const int c = cjui::choiceBox(hwnd(), ask, L"Import many pages", {L"Update", L"Replace all their text"}, 0, MB_ICONQUESTION);
-        if (c < 0) return;
-        replaceAll = c == 1;
-    }
-
-    const std::wstring q0 = q, n = std::to_wstring(existing);
-    // Asked again, worked out afresh, when Replace all their text turns into Update instead.
-    for (;;) {
-        q = q0;
-        if (existing > 0) {
-            const size_t at = q.rfind(L"\n\n");
-            q = q.substr(0, at) + L"\n\n" +
-                (replaceAll ? L"REPLACE ALL THEIR TEXT: " + n +
-                                  (existing == 1 ? L" entry already in the bible has all its text replaced by its page."
-                                                 : L" entries already in the bible have all their text replaced by their pages.") +
-                                  L" What a page doesn't have is lost (listed below). Pictures, galleries and maps stay."
-                            : L"UPDATE: " + n +
-                                  (existing == 1 ? L" entry already in the bible takes the parts its page has; the rest of it stays."
-                                                 : L" entries already in the bible take the parts their pages have; the rest of them stays."));
-        }
-        // Pages that remove or merge entries, said before anything is done (0.55).
-        {
-            int removes = 0, merges = 0, renames = 0;
-            for (auto& b : pages) {
-                const paste::Page pg = paste::parse(b.text);
-                removes += pg.remove;
-                merges += !pg.mergeInto.empty() ? 1 : (int)pg.mergeFrom.size();
-                renames += !pg.formerly.empty();
-            }
-            std::vector<std::wstring> what;
-            if (renames) what.push_back(std::to_wstring(renames) + (renames == 1 ? L" page renames an entry by its “Formerly” line" : L" pages rename entries by their “Formerly” lines"));
-            if (merges) what.push_back(std::to_wstring(merges) + (merges == 1 ? L" entry is merged into another" : L" entries are merged into others"));
-            if (removes) what.push_back(std::to_wstring(removes) + (removes == 1 ? L" page removes its entry" : L" pages remove their entries"));
-            if (!what.empty()) {
-                q += L"\n\n";
-                for (size_t i = 0; i < what.size(); ++i) q += (i ? (i + 1 == what.size() ? L" and " : L", ") : L"") + what[i];
-                q += L". Merged and removed entries go to the Trash.";
-            }
-        }
-        // What the import would do, worked out on a copy of the library (0.84): new pages, and for each entry already in
-        // the bible the sections, details and links it would lose.
-        if (existing > 0) {
-            paste::Preview pv;
-            if (!paste::previewImport(*lib_, wb_.world, scopeBook, pages, booksInReadingOrder(*lib_, wb_.world, wb_.book), pv, replaceAll, baseFolder)) {
-                q += L"\n\nThe preview couldn't be worked out (" + w(pv.error) + L"), so the changes aren't listed here.";
+    // 0.132: one import for every file. Each page adds an entry or replaces the one of its name (or another of its names);
+    // nothing is deleted; a preview lists every page with a tick, and flags entries edited since the file was exported.
+    // The older choices (Update, Replace all their text, removes and merges) are under Advanced.
+    bool advanced = false;
+    {
+        const Id scope = wb_.world.empty() ? wb_.book : Id{};
+        const Time exported = merge::exportedAt(text);
+        const paste::Review rv = paste::reviewPages(*lib_, wb_.world, scope, pages, exported);
+        std::vector<cjui::ReviewRow> rows;
+        std::vector<size_t> rowPage;
+        int asksRemove = 0;
+        auto dateOf = [](Time t) { return w(merge::stamp(t).substr(0, 10)); };
+        for (const paste::PageReview& it : rv.items) {
+            if (it.action == paste::PageReview::Heading) continue;
+            const paste::Batch& b = pages[it.page];
+            std::string kindLow = entryKindLabel(b.kind);
+            for (auto& ch : kindLow) ch = (char)std::tolower((unsigned char)ch);
+            const std::wstring kindName = w(kindLow);
+            cjui::ReviewRow row;
+            row.label = w(b.name);
+            const bool removes = !b.exact && (paste::parse(b.text).remove || !paste::parse(b.text).mergeInto.empty());
+            if (removes) {
+                // Asked by the page; never done unless ticked.
+                ++asksRemove;
+                row.tag = L"Remove?";
+                row.ticked = false;
+                row.warn = true;
+                row.detail = L"The page asks to put this " + kindName + L" in the Trash or merge it away. Left alone unless ticked.";
+                row.tickedMeans = L"Do what the page asks";
+                row.untickedMeans = L"Leave it as it is";
+            } else if (it.action == paste::PageReview::New) {
+                row.tag = L"New";
+                row.detail = L"A new " + kindName + L".";
+                row.tickedMeans = L"Add it";
+                row.untickedMeans = L"Leave it out";
             } else {
-                auto listOf = [](const std::vector<std::string>& v, size_t most) {
-                    std::wstring s;
-                    for (size_t i = 0; i < v.size() && i < most; ++i) s += (i ? L", " : L"") + w(v[i]);
-                    if (v.size() > most) s += L" and " + std::to_wstring(v.size() - most) + L" more";
-                    return s;
-                };
-                std::wstring pre = L"\n\nWhat changes:";
-                if (!pv.made.empty()) pre += L"\n\u2022 New (" + std::to_wstring(pv.made.size()) + L"): " + listOf(pv.made, 10) + L".";
-                if (!pv.extra.empty())
-                    pre += L"\n\u2022 Made for names the pages mention (" + std::to_wstring(pv.extra.size()) + L"): " + listOf(pv.extra, 10) + L".";
-                const size_t shown = 500;   // every entry: the box scrolls (0.93)
-                for (size_t i = 0; i < pv.changes.size() && i < shown; ++i) {
-                    const auto& c = pv.changes[i];
-                    std::wstring line = L"\n\u2022 " + w(c.name);
-                    std::vector<std::wstring> bits;
-                    if (c.removed) bits.push_back(L"put in the Trash");
-                    if (c.merged) bits.push_back(L"merged into another entry");
-                    if (!c.renamedTo.empty()) bits.push_back(L"renamed " + w(c.renamedTo));
-                    // Every one, by name (0.94): the box scrolls, and a loss shouldn't hide behind "and 3 more".
-                    if (!c.sectionsRemoved.empty())
-                        bits.push_back((c.sectionsRemoved.size() == 1 ? L"LOSES the section " : L"LOSES the sections ") + listOf(c.sectionsRemoved, 10000));
-                    if (!c.detailsRemoved.empty())
-                        bits.push_back((c.detailsRemoved.size() == 1 ? L"LOSES the detail " : L"LOSES the details ") + listOf(c.detailsRemoved, 10000));
-                    if (!c.linksRemoved.empty())
-                        bits.push_back((c.linksRemoved.size() == 1 ? L"LOSES the link " : L"LOSES the links ") + listOf(c.linksRemoved, 10000));
-                    if (bits.empty()) bits.push_back(L"changes, losing nothing");
-                    for (size_t j = 0; j < bits.size(); ++j) line += (j ? L"; " : L": ") + bits[j];
-                    pre += line + L".";
+                const bool rename = it.action == paste::PageReview::Rename;
+                row.tag = rename ? L"Renamed?" : L"Replaces";
+                if (rename) {
+                    row.detail = std::to_wstring((int)(it.likeness * 100 + 0.5)) + L"% of its text is the same as " + w(it.existingName) + L"’s.";
+                    row.tickedMeans = L"Rename " + w(it.existingName) + L" to " + w(b.name);
+                    row.untickedMeans = L"Add " + w(b.name) + L" as a new " + kindName;
+                } else {
+                    row.label = w(it.existingName);
+                    row.detail = it.byOtherName ? L"Found by its other name " + w(b.name) + L"; it keeps its own name."
+                                                : (b.exact ? L"The whole entry is replaced by the page." : L"Only the parts on the page are replaced.");
+                    row.tickedMeans = L"Replace it";
+                    row.untickedMeans = L"Leave it as it is";
                 }
-                if (pv.changes.size() > shown) pre += L"\n\u2022 and " + std::to_wstring(pv.changes.size() - shown) + L" more entries change.";
-                // Links other entries make that the import takes away (0.110), said from their side.
-                for (const std::string& l : pv.linksElsewhere) pre += L"\n\u2022 " + w(l) + L" (an entry that isn't one of the pages).";
-                if (pv.unchanged) pre += L"\n\u2022 " + std::to_wstring(pv.unchanged) + (pv.unchanged == 1 ? L" page is already in the bible as it is." : L" pages are already in the bible as they are.");
-                if (pv.linksKept)
-                    pre += L"\n\u2022 " + std::to_wstring(pv.linksKept) +
-                           (pv.linksKept == 1 ? L" link one page makes is kept, though a later page doesn't list it."
-                                              : L" links pages make are kept, though later pages don't list them.");
-                if (!pv.unread.empty())
-                    pre += L"\n\u2022 " + std::to_wstring(pv.unread.size()) + (pv.unread.size() == 1 ? L" line can't be read" : L" lines can't be read") +
-                           L" (listed after importing).";
-                q += pre;
+                if (it.editedSince) {
+                    row.warn = true;
+                    row.detail += exported ? L" Edited in the Studio since this file was made (" + dateOf(it.modified) + L")."
+                                           : L" The file has no date: it may be older.";
+                }
             }
+            rows.push_back(row);
+            rowPage.push_back(it.page);
         }
-        q += L"\n\nA backup of the library is made first, and Ctrl+Z takes the import back.";
-        if (existing > 0) {
-            // The buttons say which it is (0.94); going back to Update is one click from Replace.
-            const std::vector<std::wstring> go = replaceAll ? std::vector<std::wstring>{L"Replace all their text", L"Update instead"}
-                                                            : std::vector<std::wstring>{L"Import and update"};
-            const int c = cjui::choiceBox(hwnd(), q, L"Import many pages", go, replaceAll ? 1 : 0, replaceAll ? MB_ICONWARNING : MB_ICONQUESTION);
-            if (c < 0) return;
-            if (replaceAll && c == 1) { replaceAll = false; continue; }   // Update instead: the box again, worked out for updating
-        } else if (cjui::messageBox(hwnd(), q.c_str(), L"Import many pages", MB_OKCANCEL | MB_ICONQUESTION) != IDOK) return;
-        break;
+        std::wstring sum = w(rv.words()) + L".\n";
+        sum += exported ? L"Exported " + w(merge::stamp(exported)) + L". Entries edited since then are marked."
+                        : L"This file has no export date, so every page that replaces an entry is marked.";
+        if (rv.headings) sum += L"\n" + std::to_wstring(rv.headings) + (rv.headings == 1 ? L" kind heading is left out." : L" kind headings are left out.");
+        sum += L"\nUntick anything to leave it alone. A backup is made first, and Ctrl+Z takes the whole import back.";
+        const int c = cjui::reviewBox(hwnd(), L"Import from " + from, sum, rows, {L"Import", L"Advanced…"}, 0);
+        if (c < 0) return;
+        if (c == 1) advanced = true;
+        else {
+            std::vector<bool> keep(pages.size(), false);
+            std::vector<bool> removeOk(pages.size(), false);
+            for (size_t i = 0; i < rows.size(); ++i) {
+                keep[rowPage[i]] = rows[i].ticked;
+                if (rows[i].tag == L"Remove?") removeOk[rowPage[i]] = rows[i].ticked;
+            }
+            std::vector<paste::Batch> chosen;
+            {
+                // Pages asking to remove or merge: done only when ticked; otherwise left out entirely.
+                std::vector<bool> k2 = keep;
+                for (size_t i = 0; i < pages.size(); ++i)
+                    if (!pages[i].exact) {
+                        const paste::Page pg = paste::parse(pages[i].text);
+                        if ((pg.remove || !pg.mergeInto.empty()) && !removeOk[i]) k2[i] = false;
+                    }
+                chosen = paste::applyReview(pages, rv, k2);
+            }
+            if (chosen.empty()) { flash(L"Nothing was ticked, so nothing was imported."); return; }
+            pages = chosen;
+        }
     }
+    bool replaceAll = false;
+    if (advanced) {
+        const Id scopeBook = wb_.world.empty() ? wb_.book : Id{};
+        std::map<std::string, int> byKind;
+        int existing = 0;
+        for (auto& b : pages) {
+            if (b.kindHeading) continue;
+            ++byKind[b.kind];
+            if (lib_->findEntryNamed(wb_.world, scopeBook, b.name, b.kind) || lib_->findEntryNamed(wb_.world, scopeBook, b.name)) ++existing;
+        }
+        std::wstring kinds;
+        for (const auto& k : entryKinds())
+            if (auto it = byKind.find(k); it != byKind.end()) {
+                std::string label = it->second == 1 ? entryKindLabel(k) : entryKindPlural(k);
+                if (k == "lore" && it->second > 1) label = "lore entries";
+                for (auto& c : label) c = (char)std::tolower((unsigned char)c);
+                kinds += (kinds.empty() ? L"" : L", ") + std::to_wstring(it->second) + L" " + w(label);
+            }
+        const size_t realPages = pages.size() - headings.size();
+        std::wstring q = L"Bring " + std::to_wstring(realPages) + (realPages == 1 ? L" page" : L" pages") + L" from " + from +
+                         L" into the bible?\n\n" + kinds + L".";
+        if (!headings.empty()) {
+            std::wstring hl;
+            for (size_t i = 0; i < headings.size(); ++i) hl += std::wstring(i ? L", " : L"") + L"\u201C" + w(headings[i]) + L"\u201D";
+            q += L"\n\nLeft out, as they're kinds' headings, not entries: " + hl + L". (A page really called that needs a \u201CKind:\u201D line.)";
+        }
+        if (existing > 0)
+            q += L"\n\n" + std::to_wstring(existing) + (existing == 1 ? L" of them has the name of an entry already in the bible: its"
+                                                                     : L" of them have the names of entries already in the bible: their") +
+                 L" parts on the page replace what's there, as a paste does.";
+        // Entries already there: update what the pages have, or replace all their text (their pictures kept) (0.46). Asked
+        // in a box of its own, in words, with Update first and chosen for Enter (0.94): never a menu that can be clicked past.
+        if (existing > 0) {
+            const std::wstring ask =
+                std::to_wstring(existing) + (existing == 1 ? L" of these pages is for an entry already in the bible. What should it do to that entry?"
+                                   : L" of these pages are for entries already in the bible. What should they do to those entries?") +
+                L"\n\nUPDATE (recommended)\nOnly the parts each page has change. A section, detail or link the page doesn't mention stays "
+                L"as it is.\n\nREPLACE ALL THEIR TEXT\nEverything written on the entry (other names, summary, details, sections, notes, "
+                L"spoilers, family and relationships) is thrown away and replaced by the page. Anything the page doesn't have is lost. "
+                L"Pictures, galleries and maps stay.\n\nThe next box lists exactly what each entry would lose, before anything is done.";
+            const int c = cjui::choiceBox(hwnd(), ask, L"Import many pages", {L"Update", L"Replace all their text"}, 0, MB_ICONQUESTION);
+            if (c < 0) return;
+            replaceAll = c == 1;
+        }
+
+        const std::wstring q0 = q, n = std::to_wstring(existing);
+        // Asked again, worked out afresh, when Replace all their text turns into Update instead.
+        for (;;) {
+            q = q0;
+            if (existing > 0) {
+                const size_t at = q.rfind(L"\n\n");
+                q = q.substr(0, at) + L"\n\n" +
+                    (replaceAll ? L"REPLACE ALL THEIR TEXT: " + n +
+                                      (existing == 1 ? L" entry already in the bible has all its text replaced by its page."
+                                                     : L" entries already in the bible have all their text replaced by their pages.") +
+                                      L" What a page doesn't have is lost (listed below). Pictures, galleries and maps stay."
+                                : L"UPDATE: " + n +
+                                      (existing == 1 ? L" entry already in the bible takes the parts its page has; the rest of it stays."
+                                                     : L" entries already in the bible take the parts their pages have; the rest of them stays."));
+            }
+            // Pages that remove or merge entries, said before anything is done (0.55).
+            {
+                int removes = 0, merges = 0, renames = 0;
+                for (auto& b : pages) {
+                    const paste::Page pg = paste::parse(b.text);
+                    removes += pg.remove;
+                    merges += !pg.mergeInto.empty() ? 1 : (int)pg.mergeFrom.size();
+                    renames += !pg.formerly.empty();
+                }
+                std::vector<std::wstring> what;
+                if (renames) what.push_back(std::to_wstring(renames) + (renames == 1 ? L" page renames an entry by its “Formerly” line" : L" pages rename entries by their “Formerly” lines"));
+                if (merges) what.push_back(std::to_wstring(merges) + (merges == 1 ? L" entry is merged into another" : L" entries are merged into others"));
+                if (removes) what.push_back(std::to_wstring(removes) + (removes == 1 ? L" page removes its entry" : L" pages remove their entries"));
+                if (!what.empty()) {
+                    q += L"\n\n";
+                    for (size_t i = 0; i < what.size(); ++i) q += (i ? (i + 1 == what.size() ? L" and " : L", ") : L"") + what[i];
+                    q += L". Merged and removed entries go to the Trash.";
+                }
+            }
+            // What the import would do, worked out on a copy of the library (0.84): new pages, and for each entry already in
+            // the bible the sections, details and links it would lose.
+            if (existing > 0) {
+                paste::Preview pv;
+                if (!paste::previewImport(*lib_, wb_.world, scopeBook, pages, booksInReadingOrder(*lib_, wb_.world, wb_.book), pv, replaceAll, baseFolder)) {
+                    q += L"\n\nThe preview couldn't be worked out (" + w(pv.error) + L"), so the changes aren't listed here.";
+                } else {
+                    auto listOf = [](const std::vector<std::string>& v, size_t most) {
+                        std::wstring s;
+                        for (size_t i = 0; i < v.size() && i < most; ++i) s += (i ? L", " : L"") + w(v[i]);
+                        if (v.size() > most) s += L" and " + std::to_wstring(v.size() - most) + L" more";
+                        return s;
+                    };
+                    std::wstring pre = L"\n\nWhat changes:";
+                    if (!pv.made.empty()) pre += L"\n\u2022 New (" + std::to_wstring(pv.made.size()) + L"): " + listOf(pv.made, 10) + L".";
+                    if (!pv.extra.empty())
+                        pre += L"\n\u2022 Made for names the pages mention (" + std::to_wstring(pv.extra.size()) + L"): " + listOf(pv.extra, 10) + L".";
+                    const size_t shown = 500;   // every entry: the box scrolls (0.93)
+                    for (size_t i = 0; i < pv.changes.size() && i < shown; ++i) {
+                        const auto& c = pv.changes[i];
+                        std::wstring line = L"\n\u2022 " + w(c.name);
+                        std::vector<std::wstring> bits;
+                        if (c.removed) bits.push_back(L"put in the Trash");
+                        if (c.merged) bits.push_back(L"merged into another entry");
+                        if (!c.renamedTo.empty()) bits.push_back(L"renamed " + w(c.renamedTo));
+                        // Every one, by name (0.94): the box scrolls, and a loss shouldn't hide behind "and 3 more".
+                        if (!c.sectionsRemoved.empty())
+                            bits.push_back((c.sectionsRemoved.size() == 1 ? L"LOSES the section " : L"LOSES the sections ") + listOf(c.sectionsRemoved, 10000));
+                        if (!c.detailsRemoved.empty())
+                            bits.push_back((c.detailsRemoved.size() == 1 ? L"LOSES the detail " : L"LOSES the details ") + listOf(c.detailsRemoved, 10000));
+                        if (!c.linksRemoved.empty())
+                            bits.push_back((c.linksRemoved.size() == 1 ? L"LOSES the link " : L"LOSES the links ") + listOf(c.linksRemoved, 10000));
+                        if (bits.empty()) bits.push_back(L"changes, losing nothing");
+                        for (size_t j = 0; j < bits.size(); ++j) line += (j ? L"; " : L": ") + bits[j];
+                        pre += line + L".";
+                    }
+                    if (pv.changes.size() > shown) pre += L"\n\u2022 and " + std::to_wstring(pv.changes.size() - shown) + L" more entries change.";
+                    // Links other entries make that the import takes away (0.110), said from their side.
+                    for (const std::string& l : pv.linksElsewhere) pre += L"\n\u2022 " + w(l) + L" (an entry that isn't one of the pages).";
+                    if (pv.unchanged) pre += L"\n\u2022 " + std::to_wstring(pv.unchanged) + (pv.unchanged == 1 ? L" page is already in the bible as it is." : L" pages are already in the bible as they are.");
+                    if (pv.linksKept)
+                        pre += L"\n\u2022 " + std::to_wstring(pv.linksKept) +
+                               (pv.linksKept == 1 ? L" link one page makes is kept, though a later page doesn't list it."
+                                                  : L" links pages make are kept, though later pages don't list them.");
+                    if (!pv.unread.empty())
+                        pre += L"\n\u2022 " + std::to_wstring(pv.unread.size()) + (pv.unread.size() == 1 ? L" line can't be read" : L" lines can't be read") +
+                               L" (listed after importing).";
+                    q += pre;
+                }
+            }
+            q += L"\n\nA backup of the library is made first, and Ctrl+Z takes the import back.";
+            if (existing > 0) {
+                // The buttons say which it is (0.94); going back to Update is one click from Replace.
+                const std::vector<std::wstring> go = replaceAll ? std::vector<std::wstring>{L"Replace all their text", L"Update instead"}
+                                                                : std::vector<std::wstring>{L"Import and update"};
+                const int c = cjui::choiceBox(hwnd(), q, L"Import many pages", go, replaceAll ? 1 : 0, replaceAll ? MB_ICONWARNING : MB_ICONQUESTION);
+                if (c < 0) return;
+                if (replaceAll && c == 1) { replaceAll = false; continue; }   // Update instead: the box again, worked out for updating
+            } else if (cjui::messageBox(hwnd(), q.c_str(), L"Import many pages", MB_OKCANCEL | MB_ICONQUESTION) != IDOK) return;
+            break;
+        }
+    }   // advanced
     std::string err;
     if (!lib_->backup(err, 20)) {
         cjui::messageBox(hwnd(), w("The backup couldn't be made, so nothing was imported.\n\n" + err).c_str(), L"Import many pages", MB_OK | MB_ICONWARNING);

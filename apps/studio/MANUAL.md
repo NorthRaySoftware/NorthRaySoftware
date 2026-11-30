@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Application | NorthRay Writing Studio (`WritingStudio.exe`) |
-| Version at the time of writing | 0.131.0 (last checked against it on 30 November 2026). The latest entry in `shared/metadata/releases/writing-studio.json`; the installer carries the suite version, 0.219.0 |
+| Version at the time of writing | 0.132.0 (last checked against it on 30 November 2026). The latest entry in `shared/metadata/releases/writing-studio.json`; the installer carries the suite version, 0.220.0 |
 | Status | **Preview**, released. The suite's most developed app |
 | Source | `apps/studio/` (the Windows app), `apps/studio/editor/` (the ProseMirror editor, bundled to `apps/studio/web/editor.js`), `libs/studiocore/` (the portable core) |
 | Architecture notes | `docs/studio/ARCHITECTURE.md`: decisions, then a section per release, newest near the top |
@@ -97,6 +97,7 @@ Status labels used in this manual:
 - Typing sounds (0.128; recorded from 0.131): Soft, Mechanical and Typewriter from open-licensed recordings (`web/sounds/`, built by `tools/build-sounds.py`; `licenses/typing-sounds.txt`), the typewriter's bell and return made in code (`editor/src/sounds.js`, Web Audio), each optional; per-key recordings picked at random with slight pitch and level changes, decoded when a set is chosen; Aa › Quiet in Focus mode; Aa › Typing sounds and Volume, and Settings › Writing (`sound`, `soundVolume` in the writing view, on this PC). Only the writing page; no sound for repeats, Ctrl/Alt shortcuts, arrows, or while the window isn't in front. Off by default.
 
 - The side panel (0.130 on bible entries, 0.131 everywhere; Settings › Show tools as › Menus turns it off). Pages register their tools as they draw (a `menuButton` whose label ends in "tools", `workspaceHeader`'s tools) and `toolsCard` draws them, with the page's own card as a second tab; corkboard selections add their own tiles. The rows of tools (0.100) are gone.
+- The one import (0.132, bible pages): `paste::reviewPages` matches each page to an entry by its name, else any other name on either side (`merge::nameKey`: capitals and apostrophe style ignored; the page's kind first, one match only), marks entries edited after the file's date (`merge::exportedAt` reads "Exported: …" from the file's first lines; no date marks every replace) and spots renames (a new page whose text shares at least half its words with an entry of its kind that no page replaces, `merge::similarity`). `cjui::reviewBox` lists the pages with ticks; `paste::applyReview` sets `Batch::into` (and `keepName` for plain replaces) so the import goes onto the chosen entry. Pages asking to remove or merge are unticked unless chosen. Advanced… keeps the old Update / Replace all their text flow. Bible Markdown exports write the date into their header line.
 - `drawInspector` (`studio_inspector.cpp`): `drawInspector` draws a ToolItem list as a card of chips (choices, kind 3, and menus) that open their options in place, and icon tiles (actions) in a grid under headings, choices before tiles within a group. Bible entry pages use it for `entryTools` (no ⋯ or Add a section buttons); it sits under the page when the window is narrow.
 
 ### Comments and review
@@ -364,7 +365,7 @@ Licences: `CREDITS.md` and `apps/studio/licenses/`.
 
 ## 5. Development
 
-**Status:** preview, 0.1 to 0.131 (161 entries in the release notes).
+**Status:** preview, 0.1 to 0.131 (162 entries in the release notes).
 
 **Milestones**
 
@@ -394,7 +395,7 @@ Since then:
 - 0.100 to 0.107: visible toolbars, character icons, viewpoints over the text and in print, Save as Word, chapter date lines.
 - 0.108 to 0.113: scene dates, viewpoint scene breaks, paste fixes, NorthRay Glyph symbols in books and ebooks.
 - 0.114 to 0.117: NorthRay Conlang and Drawing, goals with deadlines, set-ups and pay-offs.
-- 0.126 to 0.131: the size-70 British-first dictionary, bible names in colour, typing sounds (recorded from 0.131), reopening exactly where you left off, the side panel on bible pages and then every page.
+- 0.126 to 0.132: the size-70 British-first dictionary, bible names in colour, typing sounds (recorded from 0.131), reopening exactly where you left off, the side panel on bible pages and then every page, and one import for bible pages that adds or replaces with a preview.
 - 0.118 to 0.125: series-wide find and replace, manuscript submission, the Word round trip, import-friendly files (plans, comments, designs, calendars, languages) and name ideas.
 
 **Outstanding**
@@ -424,7 +425,7 @@ timeout 1500 cmake --build build/windows --target WritingStudio -j6   # after to
 
 | Suite | How to run | Result on 30 Nov 2026 |
 |---|---|---|
-| Core | `ninja -C build/native studiocore_tests && ASAN_OPTIONS=detect_leaks=0 build/native/studiocore_tests` | 3,218 checks, all passing (`ctest` in `build/native`: 7 of 7) |
+| Core | `ninja -C build/native studiocore_tests && ASAN_OPTIONS=detect_leaks=0 build/native/studiocore_tests` | 3,258 checks, all passing (`ctest` in `build/native`: 7 of 7) |
 | Editor | `cd apps/studio/editor && npm test` | 44 tests, all passing; in Chromium, `node tools/editor-names-check.cjs <folder>` (19 checks) and `node tools/editor-sounds-check.cjs <folder>` (7 checks) |
 
 **Inspection tools** (built with the native tests)

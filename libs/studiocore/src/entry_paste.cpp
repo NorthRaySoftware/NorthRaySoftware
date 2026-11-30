@@ -1,4 +1,5 @@
 #include "studio/entry_paste.hpp"
+#include "studio/importmerge.hpp"
 #include "studio/bible_markdown.hpp"
 #include "studio/document.hpp"
 #include "studio/artwork.hpp"
@@ -1387,6 +1388,12 @@ bool importPagesImpl(Library& lib, const Id& world, const Id& book, const std::v
     // The page's entry: by its name, then a former name, then one of its other names (only if one entry has it).
     auto findFor = [&](size_t i, std::string* foundAs) -> const Entry* {
         const Batch& b = pages[i];
+        if (!b.into.empty())
+            if (const Entry* e = lib.entry(b.into)) {
+                // Renamed by the review's choice; an entry kept under its own name isn't a rename.
+                if (foundAs && !b.keepName && merge::nameKey(e->name) != merge::nameKey(b.name)) *foundAs = e->name;
+                return e;
+            }
         if (const Entry* e = byName(b.name, b.kind)) return e;
         for (auto& f : parsed[i].formerly)
             if (const Entry* e = byName(f, b.kind)) { if (foundAs) *foundAs = e->name; return e; }
@@ -1486,7 +1493,16 @@ bool importPagesImpl(Library& lib, const Id& world, const Id& book, const std::v
         Report r;
         Page pg = parsed[i];
         if (pg.name.empty()) pg.name = pages[i].name;   // a page found by a former name takes its own
+        // 0.132: the review matched it by another name or by its name in other capitals: the entry keeps its name.
+        const std::string pageName = pg.name;
+        if (const Entry* had = lib.entry(target[i]); had && (pages[i].keepName || merge::nameKey(pg.name) == merge::nameKey(had->name))) pg.name = had->name;
         if (!apply(lib, target[i], pg, booksInOrder, r, baseFolder)) return false;
+        if (const Entry* now = lib.entry(target[i]); now && merge::nameKey(pageName) != merge::nameKey(now->name) && pg.name == now->name &&
+            std::none_of(now->aliases.begin(), now->aliases.end(), [&](const std::string& a) { return merge::nameKey(a) == merge::nameKey(pageName); })) {
+            Entry x = *now;
+            x.aliases.push_back(pageName);
+            if (!lib.updateEntry(x)) return false;
+        }
         for (auto& u : r.unread) out.unread.push_back(pg.name + ": " + u);
         if (const Entry* e = lib.entry(target[i]); e && !pg.relations.empty()) {
             std::set<std::string> kinds;
@@ -1684,6 +1700,138 @@ bool previewImport(Library& lib, const Id& world, const Id& book, const std::vec
         }
     }
     return true;
+}
+
+}  // namespace studio::paste
+
+namespace studio::paste {
+
+std::string Review::words() const {
+    std::string t = std::to_string(added) + " new, " + std::to_string(replaced) + " replaced";
+    if (renames) t += ", " + std::to_string(renames) + " renamed";
+    return t + ", 0 removed";
+}
+
+Review reviewPages(const Library& lib, const Id& world, const Id& book, const std::vector<Batch>& pages, Time exported) {
+    Review r;
+    r.exported = exported;
+    const Id scopeBook = world.empty() ? book : Id{};
+    const auto all = lib.entriesOf(world, scopeBook);
+    auto entryText = [](const Entry& e) {
+        std::string t = e.summary + "\n" + e.details + "\n" + e.notes;
+        for (const auto& s : e.sections) t += "\n" + s.second;
+        return t;
+    };
+    struct Read { std::vector<std::string> others; std::string text; };
+    std::vector<Read> reads;
+    for (const Batch& b : pages) {
+        Read d;
+        if (b.exact) {
+            d.others = exportPageAliases(b.text);
+            d.text = exportPageText(b.text);
+        } else {
+            const Page p = parse(b.text);
+            d.others = p.aliases;
+            d.others.insert(d.others.end(), p.formerly.begin(), p.formerly.end());
+            d.text = p.summary + "\n" + p.details + "\n" + p.notes;
+            for (const auto& s : p.sections) d.text += "\n" + s.second;
+        }
+        reads.push_back(std::move(d));
+    }
+    // An entry by a name (its own, else one of its other names): of the kind first; one only.
+    auto byKey = [&](const std::string& key, const std::string& kind, bool others) -> const Entry* {
+        const Entry* any = nullptr;
+        int anyCount = 0;
+        const Entry* same = nullptr;
+        int sameCount = 0;
+        for (const Entry* e : all) {
+            bool hit = merge::nameKey(e->name) == key;
+            if (!hit && others)
+                for (const auto& a : e->aliases) hit = hit || merge::nameKey(a) == key;
+            if (!hit) continue;
+            if (e->kind == kind) { same = e; ++sameCount; }
+            any = e; ++anyCount;
+        }
+        if (sameCount == 1) return same;
+        if (sameCount > 1) return nullptr;
+        return anyCount == 1 ? any : nullptr;
+    };
+    std::set<Id> taken;
+    for (size_t i = 0; i < pages.size(); ++i) {
+        const Batch& b = pages[i];
+        PageReview it;
+        it.page = i;
+        it.name = b.name;
+        it.kind = b.kind;
+        if (b.kindHeading) { it.action = PageReview::Heading; ++r.headings; r.items.push_back(it); continue; }
+        // Its own name on an entry's own name, then on an entry's other names, then its other names.
+        const Entry* e = byKey(merge::nameKey(b.name), b.kind, false);
+        if (!e) e = byKey(merge::nameKey(b.name), b.kind, true);
+        if (!e)
+            for (const auto& o : reads[i].others)
+                if ((e = byKey(merge::nameKey(o), b.kind, true))) break;
+        if (e && !taken.count(e->id)) {
+            it.action = PageReview::Replace;
+            it.existing = e->id;
+            it.existingName = e->name;
+            it.byOtherName = merge::nameKey(e->name) != merge::nameKey(b.name);
+            it.modified = e->modified;
+            it.editedSince = exported == 0 || e->modified > exported + 60;
+            taken.insert(e->id);
+        }
+        r.items.push_back(it);
+    }
+    // Renames: a new page whose text is mostly an entry's of its kind that no page replaces. Best pairs first.
+    struct Pair { double like; size_t item; const Entry* e; };
+    std::vector<Pair> pairs;
+    for (size_t k = 0; k < r.items.size(); ++k) {
+        const PageReview& it = r.items[k];
+        if (it.action != PageReview::New || merge::wordCount(reads[it.page].text) < 6) continue;
+        for (const Entry* e : all) {
+            if (taken.count(e->id) || e->kind != it.kind) continue;
+            const std::string t = entryText(*e);
+            if (merge::wordCount(t) < 6) continue;
+            const double like = merge::similarity(reads[it.page].text, t);
+            if (like >= 0.5) pairs.push_back({like, k, e});
+        }
+    }
+    std::sort(pairs.begin(), pairs.end(), [](const Pair& a, const Pair& b) { return a.like > b.like; });
+    for (const Pair& p : pairs) {
+        PageReview& it = r.items[p.item];
+        if (it.action != PageReview::New || taken.count(p.e->id)) continue;
+        it.action = PageReview::Rename;
+        it.existing = p.e->id;
+        it.existingName = p.e->name;
+        it.likeness = p.like;
+        it.modified = p.e->modified;
+        it.editedSince = exported == 0 || p.e->modified > exported + 60;
+        taken.insert(p.e->id);
+    }
+    for (const PageReview& it : r.items) {
+        if (it.action == PageReview::New) ++r.added;
+        else if (it.action == PageReview::Replace) ++r.replaced;
+        else if (it.action == PageReview::Rename) ++r.renames;
+    }
+    return r;
+}
+
+std::vector<Batch> applyReview(const std::vector<Batch>& pages, const Review& r, const std::vector<bool>& keep) {
+    std::vector<Batch> out;
+    for (const PageReview& it : r.items) {
+        if (it.page >= pages.size() || it.action == PageReview::Heading) continue;
+        const bool on = it.page < keep.size() ? keep[it.page] : true;
+        Batch b = pages[it.page];
+        if (it.action == PageReview::Rename) {
+            // Unticked: added as a new entry of its own.
+            if (on) b.into = it.existing;
+            out.push_back(b);
+            continue;
+        }
+        if (!on) continue;
+        if (it.action == PageReview::Replace) { b.into = it.existing; b.keepName = true; }
+        out.push_back(b);
+    }
+    return out;
 }
 
 }  // namespace studio::paste

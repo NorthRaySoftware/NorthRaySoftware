@@ -415,6 +415,41 @@ with small arrows at the edges instead of scroll bars. Every long pop-up list in
   editor on Windows: the right-click menu, and the editor's keys reaching the app.
 
 
+## 0.132.0: one import for bible pages that adds or replaces (suite 0.220.0, 30 Nov 2026)
+
+The director's request of 30 Nov ("One import that adds or replaces") and answers: `claude/studio-sounds-import-answers-2026-11-30.md`.
+Bible pages are done in this release; plans, calendars and languages follow.
+
+- **`studio/importmerge.hpp`** (new, studiocore): `stamp`, `exportedLine` and `exportedAt` (the date written into an
+  export and read back from its first 40 lines, "Exported: 2026-11-30 17:42 UTC" or "exported 2026-11-30"),
+  `similarity` (shared words of three letters or more over all of them, case ignored), `wordCount` and `nameKey`
+  (the comparison `Library::findEntryNamed` already used, now public).
+- **`paste::reviewPages`**: one `PageReview` per page: New, Replace, Rename or Heading. It matches by the page's name on
+  an entry's name, then on an entry's other names, then the page's own other names and Formerly lines. The page's
+  kind comes first, and a name two entries share isn't a match. Each entry is matched once. Edited since means
+  `Entry::modified` is more than a minute after the export date, or the file has no date. Rename candidates are New
+  pages with six or more words, paired with an untaken entry of their kind at a likeness of at least 0.5, best pairs
+  first.
+- **`paste::applyReview`**: drops unticked pages and kind headings, and sets `Batch::into` on replaces and ticked
+  renames (an unticked rename is added as new). `keepName` is set on replaces, so an entry found by another name or in
+  other capitals keeps its name, and the page's name joins its other names. Both `importExact` and the ordinary page
+  import honour `into` and `keepName`. Renames are listed in `Import::renamed`; capitals-only matches aren't.
+- **`cjui::reviewBox`** (shared): the cjui dialog's rows mode. Each row has a tick, a tag, a label, a detail line and a
+  warning colour, and says what ticked and unticked mean. Click or Space toggles, and Up and Down move.
+- **`StudioApp::importPagesText`**: the review first, with Import, Advanced… and Cancel. Advanced… is the old flow
+  unchanged (Update, Replace all their text, and the loss list from `previewImport`). Pages asking to remove or merge
+  are shown unticked and are left out unless ticked. The same backup, `wb_.importUndo` and summary as before.
+- **Bible Markdown export**: the header line now ends "format 1, Exported: <date> UTC." (`MarkdownOptions::exportedAt`, 0 =
+  now). `isMarkdownExport` only compares the start, so older files still read.
+- `tools/wine-survey.py`: `--clip <file>` puts a file on the clipboard (xclip) before the app opens, and `--keys`
+  presses keys after the clicks. That's how the review was checked: paste on the cards, then Enter.
+- Tested: `studiocore_tests` has 3,258 checks (`testImportReview0132`: dates, likeness, matching by another name
+  and capitals, renames, no date, an old date, partial pages, unticked renames added as new, and an export round trip
+  with a renamed entry). In Wine at 1366×768, four pages were pasted on the bible cards. The review showed Replaces
+  ×2, Renamed? and New, and Import gave the expected cards (Harrow Point renamed Harrow Light, Saltmarket kept its
+  summary and gained Population). Needs a real Windows PC: the review box's look with Segoe UI, and the symbols in
+  the result box (Wine's fonts show boxes).
+
 ## 0.131.0: the side panel on every page; recorded typing sounds (suite 0.219.0, 30 Nov 2026)
 
 The director's answers: `claude/studio-panel-visual-import-answers-2026-11-30.md` (release 3 of 5) and `claude/studio-sounds-import-answers-2026-11-30.md` (sounds).

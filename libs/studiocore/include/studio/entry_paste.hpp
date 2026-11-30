@@ -114,6 +114,11 @@ struct Batch {
     // 0.110: its "name" is a kind's heading ("Realms and planes", "Characters") with no Kind: line of its own: left out of
     // the import and listed in the preview, never made into an entry.
     bool kindHeading = false;
+    // 0.132: the entry the page goes onto, chosen in the import's review (an entry it renames, or one found by another
+    // name); empty to find it as usual. The entry takes the page's name.
+    Id into;
+    // With `into`: the entry keeps its own name (the page's name, if it's another of its names, stays one of them).
+    bool keepName = false;
 };
 
 // The pages in text. Pages without a name are left out.
@@ -199,6 +204,33 @@ bool previewImport(Library& lib, const Id& world, const Id& book, const std::vec
 // entry before the page is applied. `baseFolder` is where relative picture paths start.
 bool importPages(Library& lib, const Id& world, const Id& book, const std::vector<Batch>& pages, const std::vector<Id>& booksInOrder,
                  Import& out, bool replaceAll = false, const std::string& baseFolder = {});
+// The one import's review (0.132): for each page, whether it adds an entry or replaces one (found by its name, else by
+// any other name on either side, ignoring capitals and apostrophe style; of its kind first), whether that entry was
+// edited after the file was exported (every replace, when the file has no date), and pages that look like a renamed
+// entry: a new name whose text is mostly an entry's that no page replaces.
+struct PageReview {
+    enum Action { New, Replace, Rename, Heading };
+    size_t page = 0;
+    Action action = New;
+    std::string name, kind;
+    Id existing;                                  // Replace and Rename: the entry
+    std::string existingName;
+    bool byOtherName = false;                     // found by another name rather than its own
+    bool editedSince = false;                     // edited after the export (or the file has no date)
+    Time modified = 0;                            // when that entry was last changed
+    double likeness = 0;                          // Rename: how alike the texts are, 0 to 1
+};
+struct Review {
+    std::vector<PageReview> items;                // one per page, in order
+    Time exported = 0;                            // 0: the file has no date
+    int added = 0, replaced = 0, renames = 0, headings = 0;
+    std::string words() const;                    // "3 new, 12 replaced, 1 renamed, 0 removed"
+};
+Review reviewPages(const Library& lib, const Id& world, const Id& book, const std::vector<Batch>& pages, Time exported);
+// The review's choices put on the pages: replaced and renamed pages get `into`; a rename left unticked is added as new
+// (`renameAsNew`); pages not in `keep` (by index) are dropped. Kind headings are dropped too.
+std::vector<Batch> applyReview(const std::vector<Batch>& pages, const Review& r, const std::vector<bool>& keep);
+
 // Clears everything written on an entry (0.46): other names, how it's said, summary, details, sections, notes per book,
 // notes, spoilers, and every relationship and family link it has. Its name, kind, picture, gallery and map stay.
 // 0.110: only the links the entry starts go; links other entries make to it stay (its identity is kept).

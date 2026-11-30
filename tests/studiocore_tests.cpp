@@ -12,6 +12,7 @@
 #include "studio/ebook.hpp"
 #include "studio/document.hpp"
 #include "studio/entry_paste.hpp"
+#include "studio/importmerge.hpp"
 #include "studio/fonts.hpp"
 #include "studio/family_tree.hpp"
 #include "studio/import.hpp"
@@ -5737,6 +5738,110 @@ static void testPrint094() {
 
 // 0.95: the bible as Markdown. Exported, imported into the same bible: nothing changes. Imported into a new library with
 // the same books: exporting that gives the same file. Generated parts are for reading only.
+
+// 0.132: the one import's review: added, replaced by name or another name, renamed, edited since the export.
+static void testImportReview0132() {
+    namespace pa = studio::paste;
+    namespace mg = studio::merge;
+    // Dates and likeness.
+    CHECK(mg::stamp(0) == "1970-01-01 00:00 UTC");
+    CHECK(mg::exportedAt("<!-- x, " + mg::exportedLine(1764523320) + ". -->\n") == 1764523320);
+    CHECK(mg::exportedAt("# Plans\nexported 2026-11-30 17:42\n") == mg::exportedAt("Exported: 2026-11-30 17:42 UTC"));
+    CHECK(mg::exportedAt("Nothing here.\n") == 0);
+    CHECK(mg::similarity("The mill by the river grinds corn", "the river mill grinds corn daily") > 0.5);
+    CHECK(mg::similarity("A tall tower", "Fish swim in the sea") == 0);
+    CHECK(mg::nameKey("Ana\xE2\x80\x99s  Rest") == mg::nameKey("ana's rest"));
+
+    const std::string dir = tempLibrary("review0132");
+    auto lib = openOk(dir);
+    if (!lib) return;
+    const Id world = lib->createWorld("World");
+    const Id ana = lib->createEntry(world, {}, "character", "Ana Vell");
+    const Id mill = lib->createEntry(world, {}, "place", "Old Mill");
+    const Id cliff = lib->createEntry(world, {}, "place", "Highcliff");
+    {
+        Entry e = *lib->entry(ana);
+        e.aliases = {"Annie"};
+        e.summary = "A smith.";
+        CHECK(lib->updateEntry(e));
+        e = *lib->entry(mill);
+        e.summary = "A water mill on the river bend, grinding corn for the whole valley since the flood.";
+        e.details = "Owner: the miller";
+        CHECK(lib->updateEntry(e));
+        e = *lib->entry(cliff);
+        e.summary = "A city on the cliffs above the grey harbour, home to the lighthouse keepers.";
+        CHECK(lib->updateEntry(e));
+    }
+    const Time now = (Time)std::time(nullptr);
+    {   // Pages written by hand: one by another name, one renamed, one new, one partial.
+        auto pages = pa::splitPages(
+            "Name: annie\nKind: Character\nSummary\nA smith and a sailor.\n\n"
+            "Name: The Mill\nKind: Place\nSummary\nA water mill on the river bend, grinding corn for the whole valley since the flood.\n\n"
+            "Name: Brand New\nKind: Place\nSomething else entirely.\n\n"
+            "Name: HIGHCLIFF\nKind: Place\nDetails\nPopulation: 4000\n",
+            "character");
+        CHECK(pages.size() == 4);
+        pa::Review r = pa::reviewPages(*lib, world, {}, pages, now + 3600);
+        CHECK(r.items.size() == 4);
+        CHECK(r.items[0].action == pa::PageReview::Replace && r.items[0].existing == ana && r.items[0].byOtherName);
+        CHECK(r.items[1].action == pa::PageReview::Rename && r.items[1].existing == mill && r.items[1].likeness > 0.5);
+        CHECK(r.items[2].action == pa::PageReview::New);
+        CHECK(r.items[3].action == pa::PageReview::Replace && r.items[3].existing == cliff && !r.items[3].byOtherName);
+        CHECK(!r.items[3].editedSince);
+        CHECK(r.added == 1 && r.replaced == 2 && r.renames == 1);
+        CHECK(r.words() == "1 new, 2 replaced, 1 renamed, 0 removed");
+        // No date: every replace is flagged.
+        const pa::Review nodate = pa::reviewPages(*lib, world, {}, pages, 0);
+        CHECK(nodate.items[0].editedSince && nodate.items[3].editedSince);
+        const pa::Review old = pa::reviewPages(*lib, world, {}, pages, now - 86400);
+        CHECK(old.items[3].editedSince);
+
+        // Keep all but the new page; the partial page keeps Highcliff's summary.
+        std::vector<bool> keep = {true, true, false, true};
+        auto chosen = pa::applyReview(pages, r, keep);
+        CHECK(chosen.size() == 3 && chosen[1].into == mill);
+        const size_t before = lib->entriesOf(world).size();
+        pa::Import imp;
+        CHECK(pa::importPages(*lib, world, {}, chosen, {}, imp, false));
+        CHECK(lib->entriesOf(world).size() == before);
+        CHECK(lib->entry(mill) && lib->entry(mill)->name == "The Mill");
+        CHECK(imp.renamed.size() == 1 && imp.renamed[0].first == mill);   // matched by another name or capitals isn't a rename
+        CHECK(lib->entry(ana)->summary == "A smith and a sailor.");
+        CHECK(lib->entry(ana)->name == "Ana Vell" && lib->entry(cliff)->name == "Highcliff");   // matched by another name or capitals: names kept
+        CHECK(lib->entry(cliff)->summary.find("lighthouse") != std::string::npos);
+        CHECK(lib->entry(cliff)->details.find("4000") != std::string::npos);
+        // A rename left unticked is added as new.
+        keep = {false, false, false, false};
+        auto asNew = pa::applyReview(pages, r, keep);
+        CHECK(asNew.size() == 1 && asNew[0].name == "The Mill" && asNew[0].into.empty());
+    }
+    {   // An export round trip: the date is in the header, and a renamed entry is spotted.
+        pa::MarkdownOptions o;
+        o.picturesFolder.clear();
+        o.exportedAt = now - 7200;
+        const pa::MarkdownExport ex = pa::exportMarkdown(*lib, world, {}, o);
+        CHECK(pa::isMarkdownExport(ex.text));
+        CHECK(mg::exportedAt(ex.text) == (now - 7200) / 60 * 60);
+        Entry e = *lib->entry(cliff);
+        e.name = "High Cliff";
+        CHECK(lib->updateEntry(e));
+        auto pages = pa::exportPages(ex.text);
+        pa::Review r = pa::reviewPages(*lib, world, {}, pages, mg::exportedAt(ex.text));
+        bool sawRename = false;
+        for (auto& it : r.items) {
+            if (it.name == "Highcliff") { sawRename = it.action == pa::PageReview::Rename && it.existing == cliff && it.editedSince; }
+        }
+        CHECK(sawRename);
+        auto chosen = pa::applyReview(pages, r, std::vector<bool>(pages.size(), true));
+        pa::Import imp;
+        const size_t before = lib->entriesOf(world).size();
+        CHECK(pa::importPages(*lib, world, {}, chosen, {}, imp));
+        CHECK(lib->entriesOf(world).size() == before);
+        CHECK(lib->entry(cliff)->name == "Highcliff");
+        CHECK(imp.renamed.size() == 1 && imp.renamed[0].second == "High Cliff");
+    }
+}
+
 static void testBibleMarkdown095() {
     namespace pa = studio::paste;
     const std::string dir = tempLibrary("md095");
@@ -8150,6 +8255,7 @@ int main() {
     testViewpointIcons103();
     testToolbar100();
     testBibleMarkdown095();
+    testImportReview0132();
     testPrint094();
     testPlanMatching094();
     testHeaders();

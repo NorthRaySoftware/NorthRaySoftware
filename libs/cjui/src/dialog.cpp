@@ -44,12 +44,39 @@ struct Dialog {
     }
     int cancelResult = IDCANCEL;
     HWND edit = nullptr;          // askText's line (0.91)
+    std::vector<ReviewRow>* rows = nullptr;   // reviewBox's list (suite 0.220)
+    int rowHover = -1, rowFocus = 0;
+    static constexpr float kRowH = 48;
+    int rowAt(float x, float y) const {
+        if (!rows || !textR.contains(x, y)) return -1;
+        const int i = (int)((y - textR.y + scroll) / kRowH);
+        return i >= 0 && i < (int)rows->size() ? i : -1;
+    }
     HFONT font = nullptr;
     HBRUSH editBrush = nullptr;
     Rect editR{};
 
     void layout() {
         const float pad = 24;
+        if (rows) {   // reviewBox: the summary, then the list in its own scrolling area
+            w = 640;
+            const float titleH = title.empty() ? 0 : 30;
+            const float sumH = gfx.measureHeight(text, w - 2 * pad, Font::Body) + 14;
+            textH = rows->size() * kRowH;
+            const float fixed = pad + 6 + titleH + sumH + 24 + 38 + pad;
+            viewH = std::max(kRowH * 2, std::min(textH, maxH - fixed));
+            scrolls = textH > viewH;
+            textR = {pad, pad + 6 + titleH + sumH, w - 2 * pad, viewH};
+            h = fixed + viewH;
+            float bx = w - pad;
+            for (int i = (int)buttons.size() - 1; i >= 0; --i) {
+                const float bw = std::max(92.0f, gfx.measureWidth(buttons[(size_t)i].label, Font::BodyStrong) + 36);
+                bx -= bw;
+                buttons[(size_t)i].r = {bx, h - pad - 38, bw, 38};
+                bx -= 10;
+            }
+            return;
+        }
         const float tx = icon ? pad + 44 : pad;
         textH = gfx.measureHeight(text, w - tx - pad, Font::Body);
         const float titleH = title.empty() ? 0 : 30;
@@ -105,7 +132,52 @@ struct Dialog {
             gfx.text(title, {tx, y, w - tx - pad, 26}, Font::Heading, pal.ink, {Align::Left, false, true});
             y += 30;
         }
-        if (scrolls) {
+        if (rows) {
+            gfx.text(text, {pad, y, w - 2 * pad, textR.y - y - 8}, Font::Body, pal.inkMuted.mix(pal.ink, 0.45f));
+            const Rect box = textR.inset(-6, -4);
+            gfx.fillRounded(box, 8, pal.paper);
+            gfx.strokeRounded(box, 8, pal.rule, 1);
+            gfx.pushClip(textR);
+            const Color warnC = hexColor(pal.dark ? "#F2B84B" : "#B7791F");
+            for (size_t i = 0; i < rows->size(); ++i) {
+                const ReviewRow& r = (*rows)[i];
+                const float ry = textR.y + i * kRowH - scroll;
+                if (ry + kRowH < textR.y || ry > textR.bottom()) continue;
+                const Rect rr{textR.x, ry, textR.w, kRowH};
+                if ((int)i == rowHover || (int)i == rowFocus) gfx.fillRounded(rr.inset(2, 2), 6, pal.ink.withAlpha((int)i == rowHover ? 0.05f : 0.03f));
+                // The tick box.
+                const Rect cb{rr.x + 10, ry + 14, 18, 18};
+                gfx.fillRounded(cb, 4, r.ticked ? pal.ribbon : pal.surface);
+                gfx.strokeRounded(cb, 4, r.ticked ? pal.ribbon : pal.inkFaint, 1.4f);
+                if (r.ticked) {
+                    const Color ck = pal.dark ? hexColor("#06221A") : hexColor("#FFFFFF");
+                    gfx.line(cb.x + 4, cb.y + 9.5f, cb.x + 7.5f, cb.y + 13, ck, 2);
+                    gfx.line(cb.x + 7.5f, cb.y + 13, cb.x + 14, cb.y + 5, ck, 2);
+                }
+                float tx = cb.right() + 12;
+                // The tag as a chip.
+                if (!r.tag.empty()) {
+                    const float tw = gfx.measureWidth(r.tag, Font::SmallStrong) + 16;
+                    const Rect chip{tx, ry + 7, tw, 18};
+                    const Color tc = r.warn ? warnC : pal.ribbon;
+                    gfx.fillRounded(chip, 9, tc.withAlpha(pal.dark ? 0.24f : 0.14f));
+                    gfx.text(r.tag, chip, Font::SmallStrong, pal.ink, {Align::Center, false, true, true});
+                    tx = chip.right() + 8;
+                }
+                std::wstring label = r.label;
+                if (!r.tickedMeans.empty()) label += L"  \u2014  " + (r.ticked ? r.tickedMeans : r.untickedMeans);
+                gfx.text(label, {tx, ry + 5, rr.right() - tx - 8, 22}, Font::Body, r.ticked || !r.untickedMeans.empty() ? pal.ink : pal.inkFaint,
+                         {Align::Left, false, true, true});
+                if (!r.detail.empty())
+                    gfx.text(r.detail, {cb.right() + 12, ry + 26, rr.right() - cb.right() - 20, 18}, Font::Small, r.warn ? warnC : pal.inkMuted,
+                             {Align::Left, false, true, true});
+                gfx.line(rr.x + 8, ry + kRowH - 0.5f, rr.right() - 8, ry + kRowH - 0.5f, pal.rule.withAlpha(0.6f), 1);
+            }
+            gfx.popClip();
+            if (scrolls && scroll < textH - viewH - 1)
+                for (int i = 0; i < 12; ++i)
+                    gfx.fill({textR.x, textR.bottom() - 24 + i * 2.0f, textR.w, 2.0f}, pal.paper.withAlpha(i / 12.0f));
+        } else if (scrolls) {
             // The text as a list in its own area, scrolled.
             const Rect box = textR.inset(-8, -6);
             gfx.fillRounded(box, 8, pal.paper);
@@ -167,6 +239,10 @@ LRESULT CALLBACK dialogProc(HWND hw, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_MOUSEMOVE: {
             const int h = d->buttonAt(x, y);
             if (h != d->hover) { d->hover = h; InvalidateRect(hw, nullptr, FALSE); }
+            if (d->rows) {
+                const int rh = d->rowAt(x, y);
+                if (rh != d->rowHover) { d->rowHover = rh; InvalidateRect(hw, nullptr, FALSE); }
+            }
             TRACKMOUSEEVENT t{sizeof t, TME_LEAVE, hw, 0};
             TrackMouseEvent(&t);
             return 0;
@@ -175,7 +251,12 @@ LRESULT CALLBACK dialogProc(HWND hw, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_MOUSEWHEEL:
             if (d->scrolls) d->scrollBy(-(float)GET_WHEEL_DELTA_WPARAM(wp) / WHEEL_DELTA * 60);
             return 0;
-        case WM_LBUTTONDOWN: d->pressed = d->buttonAt(x, y); SetCapture(hw); InvalidateRect(hw, nullptr, FALSE); return 0;
+        case WM_LBUTTONDOWN:
+            if (d->rows) {
+                const int r = d->rowAt(x, y);
+                if (r >= 0) { (*d->rows)[(size_t)r].ticked = !(*d->rows)[(size_t)r].ticked; d->rowFocus = r; InvalidateRect(hw, nullptr, FALSE); return 0; }
+            }
+            d->pressed = d->buttonAt(x, y); SetCapture(hw); InvalidateRect(hw, nullptr, FALSE); return 0;
         case WM_LBUTTONUP: {
             ReleaseCapture();
             const int b = d->buttonAt(x, y);
@@ -185,6 +266,15 @@ LRESULT CALLBACK dialogProc(HWND hw, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         }
         case WM_KEYDOWN:
+            if (d->rows && !d->rows->empty() && (wp == VK_DOWN || wp == VK_UP || wp == VK_SPACE)) {
+                if (wp == VK_SPACE) (*d->rows)[(size_t)d->rowFocus].ticked = !(*d->rows)[(size_t)d->rowFocus].ticked;
+                else d->rowFocus = std::clamp(d->rowFocus + (wp == VK_DOWN ? 1 : -1), 0, (int)d->rows->size() - 1);
+                const float top = d->rowFocus * Dialog::kRowH;
+                if (top < d->scroll) d->scroll = top;
+                if (top + Dialog::kRowH > d->scroll + d->viewH) d->scroll = top + Dialog::kRowH - d->viewH;
+                InvalidateRect(hw, nullptr, FALSE);
+                return 0;
+            }
             if (d->scrolls && (wp == VK_DOWN || wp == VK_UP || wp == VK_NEXT || wp == VK_PRIOR || wp == VK_HOME || wp == VK_END)) {
                 const float page = d->viewH - 30;
                 d->scrollBy(wp == VK_DOWN ? 40.0f : wp == VK_UP ? -40.0f : wp == VK_NEXT ? page : wp == VK_PRIOR ? -page : wp == VK_HOME ? -1e9f : 1e9f);
@@ -337,6 +427,28 @@ int choiceBox(HWND owner, const std::wstring& text, const std::wstring& title, c
         const int a = MessageBoxW(owner, t.c_str(), title.c_str(), (choices.size() > 1 ? MB_YESNOCANCEL : MB_OKCANCEL) | icon |
                                                                      (defaultChoice == 1 ? MB_DEFBUTTON2 : 0));
         return a == IDYES || a == IDOK ? 1000 : a == IDNO ? 1001 : IDCANCEL;
+    });
+    return r >= 1000 && r < 1000 + (int)choices.size() ? r - 1000 : -1;
+}
+
+int reviewBox(HWND owner, const std::wstring& title, const std::wstring& summary, std::vector<ReviewRow>& rows,
+              const std::vector<std::wstring>& choices, int defaultChoice) {
+    if (choices.empty()) return -1;
+    registerDialogClass();
+    Dialog d;
+    d.owner = owner ? GetAncestor(owner, GA_ROOT) : nullptr;
+    d.pal = menuPalette();
+    d.title = title;
+    d.text = summary;
+    d.rows = &rows;
+    for (size_t i = 0; i < choices.size(); ++i) d.buttons.push_back({choices[i], 1000 + (int)i, {}});
+    d.buttons.push_back({L"Cancel", IDCANCEL, {}});
+    d.cancelResult = IDCANCEL;
+    d.def = std::clamp(defaultChoice, 0, (int)choices.size() - 1);
+    const int r = runBox(d, owner, summary, title, MB_ICONQUESTION, [&] {
+        std::wstring t = summary;
+        for (const auto& row : rows) t += L"\n\u2022 " + row.tag + L" " + row.label;
+        return MessageBoxW(owner, t.c_str(), title.c_str(), MB_OKCANCEL | MB_ICONQUESTION) == IDOK ? 1000 : IDCANCEL;
     });
     return r >= 1000 && r < 1000 + (int)choices.size() ? r - 1000 : -1;
 }

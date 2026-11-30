@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "0.132.0",
+      "date": "2026-11-30",
+      "notes": [
+        "Importing bible pages now does one thing by default: each page adds a new entry, or replaces the entry of its name. An entry is found by its name or any of its other names, ignoring capitals and the style of apostrophes, and one of the same kind comes first. Nothing is deleted, and a page that only has some parts (only Details, say) replaces only those parts.",
+        "Before anything changes, a preview lists every page with a tick: New, Replaces or Renamed?, with a count at the top (“1 new, 2 replaced, 1 renamed, 0 removed”). Untick a page to leave it alone. One Ctrl+Z takes the whole import back, and a backup is made first.",
+        "Bible exports now carry the date they were made. Importing one marks every entry edited in the Studio since then. A file with no date says so, and every page that replaces an entry is marked.",
+        "Renames are spotted: a page with a new name whose text is mostly an existing entry's shows as “Rename Harrow Point to Harrow Light”, ticked. Untick it to add the page as a new entry instead.",
+        "An entry found by one of its other names keeps its own name, and a page in other capitals no longer renames it.",
+        "A page that asks to remove or merge an entry is shown unticked and does nothing unless you tick it. The older choices (Update, Replace all their text) are under Advanced…."
+      ]
+    },
+    {
       "version": "0.131.0",
       "date": "2026-11-30",
       "notes": [

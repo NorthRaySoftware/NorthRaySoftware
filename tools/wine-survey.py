@@ -23,6 +23,8 @@ ap.add_argument("--zoom", type=float, default=1.0)
 ap.add_argument("--only", default="")
 ap.add_argument("--display", default="97")
 ap.add_argument("--wait", type=float, default=9.0)
+ap.add_argument("--clip", default="", help="a text file put on the clipboard before the app opens")
+ap.add_argument("--keys", default="", help="keys pressed after the clicks (xdotool names, space between), e.g. ctrl+v")
 ap.add_argument("--click", default="", help="x,y[;x,y...]: clicks after the page opens, before the screenshot")
 a = ap.parse_args()
 W, H = (int(x) for x in a.size.split("x"))
@@ -105,6 +107,8 @@ for name, place in STOPS:
         json.dump(settings, f)
     # Inside a Wine virtual desktop the size of the screen: Windows' own window management, so a maximised window
     # sits as it would on a real PC.
+    if a.clip:
+        subprocess.run(["xclip", "-selection", "clipboard", "-i", a.clip], env=ENV)
     app = subprocess.Popen(["wine", "explorer", f"/desktop=survey,{W}x{H}", EXE], env=ENV, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(a.wait)
     wid = subprocess.run(["xdotool", "search", "--name", "Writing Studio"], env=ENV, capture_output=True, text=True).stdout.split()
@@ -114,6 +118,9 @@ for name, place in STOPS:
         x, y = pt.split(",")
         subprocess.run(["xdotool", "mousemove", x, y, "click", "1"], env=ENV)
         time.sleep(1.2)
+    for k in [k for k in a.keys.split(" ") if k]:
+        subprocess.run(["xdotool", "key", k], env=ENV)
+        time.sleep(1.5)
     path = os.path.join(a.out, name + ".png")
     subprocess.run(["import", "-window", "root", path], env=ENV)
     shots.append(path)
