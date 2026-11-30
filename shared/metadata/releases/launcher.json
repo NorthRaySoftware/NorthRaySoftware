@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.221.0",
+      "date": "2026-11-30",
+      "notes": [
+        "Brings NorthRay Writing Studio 0.133.0: the one import for languages and calendars, with a preview, export dates and rename detection."
+      ]
+    },
+    {
       "version": "0.220.0",
       "date": "2026-11-30",
       "notes": [

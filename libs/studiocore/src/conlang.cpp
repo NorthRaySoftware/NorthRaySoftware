@@ -1,4 +1,6 @@
 #include "studio/conlang.hpp"
+#include "studio/importmerge.hpp"
+#include <ctime>
 #include "studio/sync.hpp"
 
 #include <nlohmann/json.hpp>
@@ -123,6 +125,7 @@ Language languageFrom(const json& j) {
     l.id = clip(trim(str(j, "id")), 40);
     l.name = clip(trim(str(j, "name")), 80);
     l.notes = clip(str(j, "notes"), 20000);
+    if (j.contains("modified") && j["modified"].is_number_integer()) l.modified = j["modified"].get<std::int64_t>();
     if (j.contains("words") && j["words"].is_array())
         for (auto& w : j["words"]) {
             if (w.is_string()) addWord(l, {w.get<std::string>()});
@@ -237,6 +240,7 @@ json languageJson(const Language& l, bool withId) {
     if (!l.parent.empty()) j["parent"] = l.parent;
     if (!l.changes.empty()) j["changes"] = l.changes;
     if (!l.recordings.empty()) j["recordings"] = l.recordings;
+    if (l.modified) j["modified"] = l.modified;
     return j;
 }
 
@@ -578,6 +582,7 @@ bool importFile(const std::string& fileName, const std::string& bytes, std::vect
 std::string exportJson(const Language& lang) {
     json j = fileExtras(lang, languageJson(lang, false));
     j["format"] = "northray-conlang";
+    j["exported"] = merge::stamp((Time)std::time(nullptr));
     j["version"] = lang.recordingData.empty() && lang.parentName.empty() ? 1 : 2;
     return j.dump(2);
 }
@@ -612,6 +617,55 @@ std::size_t merge(Language& lang, const Language& incoming) {
     }
     if (lang.notes.empty()) lang.notes = incoming.notes;
     return added;
+}
+
+Language replaceParts(const Language& current, const Language& in) {
+    Language l = current;
+    if (!in.notes.empty()) l.notes = in.notes;
+    if (!in.consonants.empty()) l.consonants = in.consonants;
+    if (!in.vowels.empty()) l.vowels = in.vowels;
+    if (!in.systems.empty()) l.systems = in.systems;
+    if (!in.classes.empty()) l.classes = in.classes;
+    if (!in.shapes.empty()) l.shapes = in.shapes;
+    if (!in.stress.empty()) l.stress = in.stress;
+    if (!in.banned.empty()) l.banned = in.banned;
+    if (!in.guides.empty()) { l.guides = in.guides; l.guide = in.guide; }
+    if (!in.harmony.empty()) { l.harmony = in.harmony; l.harmonyLetters = in.harmonyLetters; }
+    if (!in.paradigms.empty()) l.paradigms = in.paradigms;
+    if (!in.changes.empty()) l.changes = in.changes;
+    for (const auto& [ipa, rec] : in.recordings) l.recordings[ipa] = rec;
+    if (!in.parentName.empty()) l.parentName = in.parentName;
+    std::map<std::string, std::size_t> at;
+    for (std::size_t i = 0; i < l.words.size(); ++i) at.emplace(lowerAscii(l.words[i].word), i);
+    for (const Word& raw : in.words) {
+        const Word w = cleanWord(raw);
+        if (w.word.empty()) continue;
+        if (auto it = at.find(lowerAscii(w.word)); it != at.end()) { l.words[it->second] = w; continue; }
+        if (l.words.size() >= kMaxWords) break;
+        at.emplace(lowerAscii(w.word), l.words.size());
+        l.words.push_back(w);
+    }
+    return l;
+}
+
+double wordLikeness(const Language& a, const Language& b) {
+    std::set<std::string> x, y;
+    for (auto& w : a.words) if (!trim(w.word).empty()) x.insert(lowerAscii(trim(w.word)));
+    for (auto& w : b.words) if (!trim(w.word).empty()) y.insert(lowerAscii(trim(w.word)));
+    if (x.empty() || y.empty()) return 0;
+    std::size_t both = 0;
+    for (auto& w : x) both += y.count(w);
+    return (double)both / (double)(x.size() + y.size() - both);
+}
+
+std::int64_t exportedAt(const std::string& bytes) {
+    // A .nrlang file is JSON: its "exported" key.
+    const size_t k = bytes.find("\"exported\"");
+    if (k != std::string::npos) {
+        const size_t q = bytes.find('"', bytes.find(':', k) + 1);
+        if (q != std::string::npos) return merge::exportedAt("Exported: " + bytes.substr(q + 1, 24));
+    }
+    return merge::exportedAt(bytes.substr(0, 4000));
 }
 
 SpellData spellData(const Language& lang) {

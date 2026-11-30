@@ -8,13 +8,16 @@
 
 #include "studio_app.hpp"
 #include "cjui/dialog.hpp"
+#include "studio/importmerge.hpp"
 #include "cjui/menu.hpp"
 
 #include <shobjidl.h>
 
 #include <algorithm>
 #include <cmath>
+#include <ctime>
 #include <fstream>
+#include <sstream>
 
 namespace nrs {
 namespace cal = studio::cal;
@@ -239,7 +242,10 @@ cal::Calendar StudioApp::scopeCalendar() const {
 void StudioApp::saveScopeCalendar(const cal::Calendar& c) {
     const std::string key = calendarKey();
     if (key.empty()) return;
-    lib_->setSetting(key, c.empty() ? std::string() : cal::toJson(c));
+    const std::string next = c.empty() ? std::string() : cal::toJson(c);
+    // When it last changed (0.132), for an import's "edited since this file was made".
+    if (next != lib_->setting(key)) lib_->setSetting(key + ".modified", std::to_string((long long)std::time(nullptr)));
+    lib_->setSetting(key, next);
     invalidate();
 }
 
@@ -1418,7 +1424,7 @@ void StudioApp::exportCalendarText() {
     dlg->Release();
     if (path.empty()) return;
     std::string text;
-    for (char ch : cal::toText(c)) { if (ch == '\n') text += '\r'; text += ch; }
+    for (char ch : cal::toTextDated(c, (std::int64_t)std::time(nullptr))) { if (ch == '\n') text += '\r'; text += ch; }
     std::ofstream f(path.c_str(), std::ios::binary);
     f << "\xEF\xBB\xBF" << text;
     if (f) flash(L"Saved the calendar as text.", 4);
@@ -1450,34 +1456,106 @@ void StudioApp::importCalendarText() {
         return;
     }
     std::vector<std::string> warnings;
-    cal::Calendar c = cal::fromText(textFromFileBytes(bytes), &warnings);
+    const std::string fileText = textFromFileBytes(bytes);
+    cal::Calendar c = cal::fromText(fileText, &warnings);
+    const cal::Calendar now = scopeCalendar();
+    // A file with no months of its own (0.132): its holidays, seasons, moons and the rest read in the world's months.
+    const bool ownMonths = !c.empty();
+    cal::Calendar defaults;
+    if (!ownMonths && !now.empty()) {
+        std::string head;
+        {
+            std::istringstream in(cal::toText(now));
+            bool months = false;
+            for (std::string l; std::getline(in, l);) {
+                if (l.rfind("Month zero:", 0) == 0) { head += l + "\n"; continue; }
+                if (l.rfind("Months:", 0) == 0) { months = true; head += l + "\n"; continue; }
+                if (months && l.rfind("- ", 0) == 0) { head += l + "\n"; continue; }
+                months = false;
+            }
+        }
+        warnings.clear();
+        defaults = cal::fromText(head);
+        cal::Calendar partial = cal::fromText(head + fileText, &warnings);
+        partial.name.clear();
+        c = partial;
+    }
     if (c.empty()) {
         std::wstring msg = L"No calendar could be read from that file.";
         if (!warnings.empty()) msg += L"\n\n" + w(warnings.back());
         cjui::messageBox(hwnd(), msg.c_str(), L"Import a calendar", MB_OK | MB_ICONWARNING);
         return;
     }
-    // What it changes (0.123), before anything does.
-    {
-        const cal::Calendar now = scopeCalendar();
-        if (!now.empty()) {
-            const auto diffs = cal::differences(now, c);
-            if (diffs.empty() && warnings.empty()) { flash(L"That calendar is the one the world already has.", 5); return; }
-            std::wstring q = L"Replace the calendar “" + w(now.name) + L"” with “" + w(c.name) + L"”?";
-            if (!diffs.empty()) {
-                q += L"\n\nWhat changes:";
-                for (size_t i = 0; i < diffs.size() && i < 16; ++i) q += L"\n   • " + w(diffs[i]);
+    // 0.132: the one import. Each part of the file is new or replaces the part of its name; nothing is taken away.
+    // A preview with ticks first, marked when the calendar was changed after the file was exported. Advanced… replaces
+    // the whole calendar, as before.
+    if (!now.empty()) {
+        const auto ps = cal::parts(now, c, ownMonths, ownMonths ? nullptr : &defaults);
+        if (ps.empty() && warnings.empty()) { flash(L"That calendar is the one the world already has.", 5); return; }
+        const std::int64_t exported = merge::exportedAt(fileText);
+        const std::int64_t modified = std::atoll(lib_->setting(calendarKey() + ".modified").c_str());
+        const bool edited = exported == 0 || modified > exported + 60;
+        static const wchar_t* groups[] = {L"Months", L"Week", L"Dates", L"Hours", L"Name", L"Era", L"Moon", L"Season", L"Holiday", L"Time of day"};
+        std::vector<cjui::ReviewRow> rows;
+        for (const auto& p : ps) {
+            cjui::ReviewRow row;
+            row.tag = p.fresh ? L"New" : L"Replaces";
+            row.label = w(p.name);
+            row.detail = groups[(int)p.group] + std::wstring(p.detail.empty() ? L"." : L": " + w(p.detail) + L".");
+            if (!p.fresh && p.group == cal::Part::Months)
+                row.detail += L" Chapters keep their place on the timeline; their dates are written in the new months.";
+            if (!p.fresh && edited) {
+                row.warn = true;
+                row.detail += exported ? L" The calendar was changed in the Studio since this file was made." : L" The file has no date: it may be older.";
             }
-            if (!warnings.empty()) {
-                q += L"\n\nLines not understood, which are left out:";
-                for (size_t i = 0; i < warnings.size() && i < 8; ++i) q += L"\n   • " + w(warnings[i]);
+            row.tickedMeans = p.fresh ? L"Add it" : L"Replace it";
+            row.untickedMeans = p.fresh ? L"Leave it out" : L"Leave it as it is";
+            rows.push_back(row);
+        }
+        int fresh = 0;
+        for (auto& p : ps) fresh += p.fresh;
+        std::wstring sum = std::to_wstring(fresh) + L" new, " + std::to_wstring(ps.size() - (size_t)fresh) + L" replaced, 0 removed.\n";
+        sum += exported ? L"Exported " + w(merge::stamp(exported)) + L"." + (edited ? L" The calendar has been changed since." : L"")
+                        : std::wstring(fresh == (int)ps.size() ? L"This file has no export date." : L"This file has no export date, so every replace is marked.");
+        if (!ownMonths) sum += L"\nThe file has no months of its own, so its dates are read in this calendar's months.";
+        if (!warnings.empty()) sum += L"\n" + std::to_wstring(warnings.size()) + (warnings.size() == 1 ? L" line wasn't understood and is left out." : L" lines weren't understood and are left out.");
+        sum += L"\nUntick anything to leave it alone. Ctrl+Z takes the whole import back.";
+        const int ch = cjui::reviewBox(hwnd(), L"Import a calendar", sum, rows, ownMonths ? std::vector<std::wstring>{L"Import", L"Advanced…"} : std::vector<std::wstring>{L"Import"}, 0);
+        if (ch < 0) return;
+        if (ch == 0) {
+            std::vector<cal::Part> chosen;
+            for (size_t i = 0; i < rows.size(); ++i) if (rows[i].ticked) chosen.push_back(ps[i]);
+            if (chosen.empty()) { flash(L"Nothing was ticked, so nothing was imported."); return; }
+            std::vector<std::string> skipped;
+            const cal::Calendar next = cal::applyParts(now, c, chosen, &skipped);
+            commitFields();
+            setFocus({});
+            saveScopeCalendar(next);
+            flashUndo(L"Imported " + std::to_wstring(chosen.size()) + (chosen.size() == 1 ? L" part of the calendar." : L" parts of the calendar."),
+                      [this, now] { saveScopeCalendar(now); }, 10);
+            if (!skipped.empty()) {
+                std::wstring msg = L"Some things in the file name a month this calendar doesn't have, so they were left out:\n";
+                for (size_t i = 0; i < skipped.size() && i < 12; ++i) msg += L"\n• " + w(skipped[i]);
+                cjui::messageBox(hwnd(), msg.c_str(), L"Import a calendar", MB_OK | MB_ICONINFORMATION);
             }
-            q += L"\n\nChapters keep their place on the timeline; their dates are written in the new calendar. Undo afterwards puts the old "
-                 L"calendar back.";
-            if (cjui::messageBox(hwnd(), q.c_str(), L"Import a calendar", MB_OKCANCEL | MB_ICONQUESTION) != IDOK) return;
-            startCalendar(c);
             return;
         }
+        // Advanced: replace the whole calendar, as before.
+        const auto diffs = cal::differences(now, c);
+        std::wstring q = L"Replace the calendar “" + w(now.name) + L"” with “" + w(c.name) + L"”?";
+        if (!diffs.empty()) {
+            q += L"\n\nWhat changes:";
+            for (size_t i = 0; i < diffs.size() && i < 16; ++i) q += L"\n   • " + w(diffs[i]);
+        }
+        if (!warnings.empty()) {
+            q += L"\n\nLines not understood, which are left out:";
+            for (size_t i = 0; i < warnings.size() && i < 8; ++i) q += L"\n   • " + w(warnings[i]);
+        }
+        q += L"\n\nChapters keep their place on the timeline; their dates are written in the new calendar. Undo afterwards puts the old "
+             L"calendar back.";
+        if (cjui::messageBox(hwnd(), q.c_str(), L"Import a calendar", MB_OKCANCEL | MB_ICONQUESTION) != IDOK) return;
+        startCalendar(c);
+        return;
     }
     startCalendar(c);
     if (!warnings.empty()) {

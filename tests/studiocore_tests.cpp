@@ -5842,6 +5842,94 @@ static void testImportReview0132() {
     }
 }
 
+// 0.132: languages and calendars in the one import.
+static void testImportReviewLanguagesCalendars() {
+    namespace cl = studio::conlang;
+    namespace ca = studio::cal;
+    {
+        cl::Language cur;
+        cur.id = "lang1";
+        cur.name = "Old Tongue";
+        cur.stress = "first";
+        cur.words = {{"aru", "water"}, {"bel", "stone"}, {"cira", "light"}};
+        cl::Language in;
+        in.name = "old tongue";
+        in.words = {{"BEL", "rock"}, {"dun", "hill"}};
+        const cl::Language r = cl::replaceParts(cur, in);
+        CHECK(r.id == "lang1" && r.name == "Old Tongue" && r.stress == "first");   // parts the file lacks stay
+        CHECK(r.words.size() == 4);
+        CHECK(std::any_of(r.words.begin(), r.words.end(), [](const cl::Word& w) { return w.word == "BEL" && w.meaning == "rock"; }));
+        CHECK(std::any_of(r.words.begin(), r.words.end(), [](const cl::Word& w) { return w.word == "aru"; }));
+        in.stress = "last";
+        CHECK(cl::replaceParts(cur, in).stress == "last");
+        cl::Language renamed = cur;
+        renamed.name = "New Tongue";
+        renamed.words.push_back({"dun", "hill"});
+        CHECK(cl::wordLikeness(cur, renamed) >= 0.75 && cl::wordLikeness(cur, in) < 0.5);
+        // Export dates in both forms, and the Markdown still reads back.
+        const std::string md = cl::exportMarkdown(cur), js = cl::exportJson(cur);
+        CHECK(cl::exportedAt(md) > 0 && cl::exportedAt(js) > 0 && cl::exportedAt("word,meaning\naru,water\n") == 0);
+        std::vector<cl::Language> back;
+        std::string err;
+        CHECK(cl::importFile("x.md", md, back, err) && back.size() == 1 && back[0].words.size() == 3);
+        // modified survives the library's own form.
+        cur.modified = 1700000000;
+        const auto again = cl::fromJson(cl::toJson({cur}));
+        CHECK(again.size() == 1 && again[0].modified == 1700000000);
+    }
+    {
+        ca::Calendar now = ca::gregorian();
+        ca::Calendar file = now;
+        ca::Holiday h;
+        h.name = "Lantern Night";
+        h.month = 11;
+        h.day = 21;
+        file.holidays.push_back(h);
+        if (!file.seasons.empty()) file.seasons[0].day += 1;
+        auto ps = ca::parts(now, file, true);
+        bool newHoliday = false, changedSeason = false;
+        for (auto& p : ps) {
+            newHoliday = newHoliday || (p.group == ca::Part::Holidays && p.fresh && p.name == "Lantern Night");
+            changedSeason = changedSeason || (p.group == ca::Part::Seasons && !p.fresh);
+        }
+        CHECK(newHoliday);
+        CHECK(file.seasons.empty() || changedSeason);
+        CHECK(std::none_of(ps.begin(), ps.end(), [](const ca::Part& p) { return p.group == ca::Part::Months; }));
+        // Only the holiday ticked: the season stays as it was.
+        std::vector<ca::Part> pick;
+        for (auto& p : ps) if (p.group == ca::Part::Holidays) pick.push_back(p);
+        const ca::Calendar r = ca::applyParts(now, file, pick);
+        CHECK(r.holidays.size() == now.holidays.size() + 1);
+        CHECK(now.seasons.empty() || r.seasons[0].day == now.seasons[0].day);
+        // A file with its months in another order: the holiday follows its month's name.
+        ca::Calendar other = file;
+        std::reverse(other.months.begin(), other.months.end());
+        other.holidays.back().month = 0;   // December, now first
+        std::vector<std::string> skipped;
+        const ca::Calendar r2 = ca::applyParts(now, other, {ca::Part{ca::Part::Holidays, "Lantern Night", true, {}}}, &skipped);
+        CHECK(skipped.empty() && r2.holidays.back().month == 11);
+        // A month the calendar doesn't have: left out and said.
+        other.months[0].name = "Yearsend";
+        skipped.clear();
+        const ca::Calendar r3 = ca::applyParts(now, other, {ca::Part{ca::Part::Holidays, "Lantern Night", true, {}}}, &skipped);
+        CHECK(skipped.size() == 1 && r3.holidays.size() == now.holidays.size());
+        // The dated text form reads back, its date too.
+        const std::string t = ca::toTextDated(file, 1764523320);
+        CHECK(studio::merge::exportedAt(t) == 1764523320);
+        std::vector<std::string> warn;
+        const ca::Calendar back = ca::fromText(t, &warn);
+        CHECK(back.months.size() == 12 && warn.empty());
+        CHECK(ca::parts(file, back, true).empty());
+        // A file with only holidays, read in the calendar's months: only what it writes is offered.
+        const std::string head = "Months:\n- January: 31\n- February: 28\n- March: 31\n- April: 30\n- May: 31\n- June: 30\n- July: 31\n"
+                                 "- August: 31\n- September: 30\n- October: 31\n- November: 30\n- December: 31\n";
+        const ca::Calendar defaults = ca::fromText(head);
+        const ca::Calendar partial = ca::fromText(head + "Holiday: Harbour Day on 3 June\n");
+        const auto pp = ca::parts(now, partial, false, &defaults);
+        CHECK(pp.size() == 1 && pp[0].name == "Harbour Day" && pp[0].fresh);
+    }
+}
+
 static void testBibleMarkdown095() {
     namespace pa = studio::paste;
     const std::string dir = tempLibrary("md095");
@@ -8256,6 +8344,7 @@ int main() {
     testToolbar100();
     testBibleMarkdown095();
     testImportReview0132();
+    testImportReviewLanguagesCalendars();
     testPrint094();
     testPlanMatching094();
     testHeaders();

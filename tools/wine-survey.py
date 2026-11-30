@@ -24,6 +24,8 @@ ap.add_argument("--only", default="")
 ap.add_argument("--display", default="97")
 ap.add_argument("--wait", type=float, default=9.0)
 ap.add_argument("--clip", default="", help="a text file put on the clipboard before the app opens")
+ap.add_argument("--type", default="", help="text typed after the clicks, before the keys (a file dialog's name box)")
+ap.add_argument("--steps", default="", help="after everything else, steps split by | : click:x,y  type:text  key:name  wait:seconds")
 ap.add_argument("--keys", default="", help="keys pressed after the clicks (xdotool names, space between), e.g. ctrl+v")
 ap.add_argument("--click", default="", help="x,y[;x,y...]: clicks after the page opens, before the screenshot")
 a = ap.parse_args()
@@ -118,9 +120,29 @@ for name, place in STOPS:
         x, y = pt.split(",")
         subprocess.run(["xdotool", "mousemove", x, y, "click", "1"], env=ENV)
         time.sleep(1.2)
+    if a.type:
+        time.sleep(2)
+        subprocess.run(["xdotool", "type", "--delay", "40", a.type], env=ENV)
+        time.sleep(0.5)
     for k in [k for k in a.keys.split(" ") if k]:
         subprocess.run(["xdotool", "key", k], env=ENV)
         time.sleep(1.5)
+    for step in [x for x in a.steps.split("|") if x]:
+        kind, _, arg = step.partition(":")
+        if kind == "click":
+            x, y = arg.split(",")
+            subprocess.run(["xdotool", "mousemove", x, y, "click", "1"], env=ENV)
+            time.sleep(1.5)
+        elif kind == "type":
+            time.sleep(1.5)
+            subprocess.run(["xdotool", "type", "--delay", "40", arg], env=ENV)
+        elif kind == "key":
+            subprocess.run(["xdotool", "key", arg], env=ENV)
+            time.sleep(1.5)
+        elif kind == "wait":
+            time.sleep(float(arg))
+        elif kind == "shot":
+            subprocess.run(["import", "-window", "root", os.path.join(a.out, arg + ".png")], env=ENV)
     path = os.path.join(a.out, name + ".png")
     subprocess.run(["import", "-window", "root", path], env=ENV)
     shots.append(path)

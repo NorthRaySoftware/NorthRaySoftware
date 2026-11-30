@@ -1,6 +1,7 @@
 // A world's own calendar (0.74). See studio/calendar.hpp.
 
 #include "studio/calendar.hpp"
+#include "studio/importmerge.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -9,6 +10,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <limits>
+#include <map>
 #include <nlohmann/json.hpp>
 #include <sstream>
 
@@ -1230,6 +1232,7 @@ Calendar fromText(const std::string& text, std::vector<std::string>* warnings) {
         if (colon == std::string::npos) { warn("Not understood: " + t); continue; }
         const std::string key = lower(trim(t.substr(0, colon)));
         const std::string val = trim(t.substr(colon + 1));
+        if (key == "exported") continue;   // the export date (0.132), read by the import
         if (key == "calendar" || key == "name") c.name = val;
         else if (key == "month zero") c.monthZero = zeroFrom(val);
         else if (key == "months") inMonths = true;
@@ -1639,5 +1642,131 @@ std::vector<std::string> differences(const Calendar& before, const Calendar& aft
     if (out.empty() && toText(before) != toText(after)) out.push_back("Other details (dates of moons, holidays, how dates are written) change");
     return out;
 }
+
+}  // namespace studio::cal
+
+namespace studio::cal {
+
+namespace {
+// A named thing as the text form writes it, in its calendar's months: the same text means the same thing.
+template <class T>
+std::string itemText(const Calendar& c, std::vector<T> Calendar::*list, const T& item) {
+    Calendar one;
+    one.months = c.months;
+    one.monthZero = c.monthZero;
+    one.weekdays = c.weekdays;
+    one.dayParts = c.dayParts;
+    if constexpr (!std::is_same_v<T, DayPart>) (one.*list).push_back(item);
+    else one.dayParts = {item};
+    const std::string t = toText(one);
+    return t;
+}
+// The nth thing (from 0) of a name in a list, or null.
+template <class T>
+T* nthNamed(std::vector<T>& v, const std::string& key, int nth) {
+    for (auto& x : v)
+        if (merge::nameKey(x.name) == key && nth-- == 0) return &x;
+    return nullptr;
+}
+template <class T>
+const T* nthNamed(const std::vector<T>& v, const std::string& key, int nth) {
+    return nthNamed(const_cast<std::vector<T>&>(v), key, nth);
+}
+std::string monthsKey(const Calendar& c) {
+    std::string k = std::to_string((int)c.monthZero) + "|";
+    for (auto& m : c.months) k += m.name + ":" + std::to_string(m.days) + ";";
+    for (auto& l : c.leap) k += std::to_string(l.every) + "," + std::to_string(l.offset) + "," + std::to_string(l.month) + "," + std::to_string(l.add) + ";";
+    return k;
+}
+}  // namespace
+
+std::vector<Part> parts(const Calendar& b, const Calendar& a, bool withStructure, const Calendar* defaults) {
+    std::vector<Part> out;
+    if (withStructure && !a.months.empty()) {
+        if (monthsKey(b) != monthsKey(a))
+            out.push_back({Part::Months, "Months and leap years", b.months.empty(),
+                           std::to_string(b.months.size()) + " \xE2\x86\x92 " + std::to_string(a.months.size()) + " months"});
+        if (b.weekdays != a.weekdays || b.firstWeekday != a.firstWeekday)
+            out.push_back({Part::Week, "The week", false, std::to_string(a.weekdays.size()) + " days"});
+        if (b.order != a.order || b.numeric != a.numeric || b.separator != a.separator || b.eraStyle != a.eraStyle || b.beforeName != a.beforeName ||
+            b.beforeAbbr != a.beforeAbbr)
+            out.push_back({Part::Writing, "How dates are written", false, {}});
+        if (b.hoursPerDay != a.hoursPerDay || b.minutesPerHour != a.minutesPerHour)
+            out.push_back({Part::Hours, "Hours and minutes", false,
+                           std::to_string(a.hoursPerDay) + " hours of " + std::to_string(a.minutesPerHour) + " minutes"});
+        if (!a.name.empty() && a.name != b.name) out.push_back({Part::Name, "Its name", false, a.name});
+    }
+    auto named = [&](auto list, Part::Group g) {
+        std::map<std::string, int> seen;
+        for (const auto& item : a.*list) {
+            if (trim(item.name).empty()) continue;
+            const std::string key = merge::nameKey(item.name);
+            const int nth = seen[key]++;
+            if (defaults)
+                if (const auto* d = nthNamed((*defaults).*list, key, nth); d && itemText(*defaults, list, *d) == itemText(a, list, item)) continue;
+            const auto* had = nthNamed(b.*list, key, nth);
+            if (!had) out.push_back({g, item.name, true, {}, nth});
+            else if (itemText(b, list, *had) != itemText(a, list, item)) out.push_back({g, item.name, false, {}, nth});
+        }
+    };
+    named(&Calendar::eras, Part::Eras);
+    named(&Calendar::moons, Part::Moons);
+    named(&Calendar::seasons, Part::Seasons);
+    named(&Calendar::holidays, Part::Holidays);
+    named(&Calendar::dayParts, Part::Times);
+    return out;
+}
+
+Calendar applyParts(const Calendar& before, const Calendar& a, const std::vector<Part>& chosen, std::vector<std::string>* skipped) {
+    Calendar r = before;
+    auto has = [&](Part::Group g, const std::string& name = {}) {
+        return std::any_of(chosen.begin(), chosen.end(), [&](const Part& p) { return p.group == g && (name.empty() || merge::nameKey(p.name) == merge::nameKey(name)); });
+    };
+    if (has(Part::Months)) { r.months = a.months; r.leap = a.leap; r.monthZero = a.monthZero; }
+    if (has(Part::Week)) { r.weekdays = a.weekdays; r.firstWeekday = a.firstWeekday; }
+    if (has(Part::Writing)) {
+        r.order = a.order; r.numeric = a.numeric; r.separator = a.separator; r.eraStyle = a.eraStyle;
+        r.beforeName = a.beforeName; r.beforeAbbr = a.beforeAbbr;
+    }
+    if (has(Part::Hours)) { r.hoursPerDay = a.hoursPerDay; r.minutesPerHour = a.minutesPerHour; }
+    if (has(Part::Name)) r.name = a.name;
+    // A month of the file's as the result's month of the same name (-1 when there's none).
+    auto month = [&](int i) -> int {
+        if (i < 0 || i >= (int)a.months.size()) return -1;
+        for (size_t j = 0; j < r.months.size(); ++j)
+            if (merge::nameKey(r.months[j].name) == merge::nameKey(a.months[(size_t)i].name)) return (int)j;
+        return -1;
+    };
+    auto put = [&](auto list, Part::Group g, auto fix) {
+        std::map<std::string, int> seen;
+        for (auto item : a.*list) {
+            const std::string key = merge::nameKey(item.name);
+            const int nth = seen[key]++;
+            const bool ticked = std::any_of(chosen.begin(), chosen.end(), [&](const Part& p) { return p.group == g && p.nth == nth && merge::nameKey(p.name) == key; });
+            if (!ticked) continue;
+            if (!fix(item)) { if (skipped) skipped->push_back(item.name + ": a month the calendar doesn't have"); continue; }
+            if (auto* have = nthNamed(r.*list, key, nth)) *have = item;
+            else (r.*list).push_back(item);
+        }
+    };
+    put(&Calendar::eras, Part::Eras, [](Era&) { return true; });
+    put(&Calendar::dayParts, Part::Times, [](DayPart&) { return true; });
+    put(&Calendar::seasons, Part::Seasons, [&](Season& s) { return (s.month = month(s.month)) >= 0; });
+    put(&Calendar::holidays, Part::Holidays, [&](Holiday& h) { return (h.month = month(h.month)) >= 0; });
+    put(&Calendar::moons, Part::Moons, [&](Moon& m) {
+        if (m.anchor.repeat == MoonAnchor::Year && (m.anchor.month = month(m.anchor.month)) < 0) return false;
+        for (auto& e : m.anchor.except) if ((e = month(e)) < 0) return false;
+        for (auto& p : m.pauses)
+            if ((p.fromMonth = month(p.fromMonth)) < 0 || (p.toMonth = month(p.toMonth)) < 0) return false;
+        for (auto& e : m.eclipses)
+            if ((e.month = month(e.month)) < 0) return false;
+        return true;
+    });
+    std::stable_sort(r.eras.begin(), r.eras.end(), [](const Era& x, const Era& y) { return x.start < y.start; });
+    std::stable_sort(r.dayParts.begin(), r.dayParts.end(), [](const DayPart& x, const DayPart& y) { return x.start < y.start; });
+    return r;
+}
+
+std::string toTextDated(const Calendar& c, std::int64_t when) { return merge::exportedLine(when) + "\n" + toText(c); }
 
 }  // namespace studio::cal

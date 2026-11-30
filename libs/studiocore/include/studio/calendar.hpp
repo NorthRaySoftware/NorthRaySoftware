@@ -219,6 +219,25 @@ Calendar fromText(const std::string& text, std::vector<std::string>* warnings = 
 // a calendar is replaced (0.123). Empty when they're the same.
 std::vector<std::string> differences(const Calendar& before, const Calendar& after);
 
+// The one import (Writing Studio 0.132): a calendar file's parts, each new or different from the world's, to tick.
+// Whole parts ("Months and leap years", "The week", "How dates are written", "Hours", "Its name") are offered only
+// when the file has its own months; named things (eras, moons, seasons, holidays, times of day) are matched by name.
+struct Part {
+    enum Group { Months, Week, Writing, Hours, Name, Eras, Moons, Seasons, Holidays, Times } group = Months;
+    std::string name;     // the thing's name; for whole parts, what the part is
+    bool fresh = false;   // not in the world's calendar yet
+    std::string detail;   // "12 → 13 months, adds Yearsend"
+    int nth = 0;          // which of the things of that name (a season such as Winter can come twice in a year)
+};
+// `defaults`: what reading the file's months alone gives (a file without months of its own); things it has as they are
+// were filled in by the reader, not written in the file, and aren't offered.
+std::vector<Part> parts(const Calendar& before, const Calendar& after, bool withStructure, const Calendar* defaults = nullptr);
+// `before` with the ticked parts of `after` put in (by name; month references follow month names when the months
+// aren't taken). Things the file names in months the calendar doesn't have are left out and listed in `skipped`.
+Calendar applyParts(const Calendar& before, const Calendar& after, const std::vector<Part>& chosen, std::vector<std::string>* skipped = nullptr);
+// The text form with its export date as its first line ("Exported: …").
+std::string toTextDated(const Calendar& c, std::int64_t when);
+
 // Dates written on bible entries (0.75): each detail line whose value reads as a date. Born / Birth / Date of birth
 // are births, Died / Death / Date of death deaths; an event's Date / When / Began / Started is its date.
 struct DatedFact {

@@ -1,5 +1,7 @@
 // Writing Studio 0.124: a language as Markdown, in and out, and what replacing a language changes (studio/conlang.hpp).
 #include "studio/conlang.hpp"
+#include "studio/importmerge.hpp"
+#include <ctime>
 
 #include <algorithm>
 #include <cctype>
@@ -109,7 +111,7 @@ bool isLanguageMarkdown(const std::string& text) {
 }
 
 std::string exportMarkdown(const Language& l) {
-    std::string o = "# Language: " + l.name + "\n\nFormat: NorthRay language\n";
+    std::string o = "# Language: " + l.name + "\n\nFormat: NorthRay language\n" + merge::exportedLine((Time)std::time(nullptr)) + "\n";
     if (!l.parentName.empty()) o += "Descends from: " + l.parentName + "\n";
     if (!l.stress.empty()) o += "Stress: " + l.stress + "\n";
     if (!l.systems.empty()) o += "Spelling systems: " + join(l.systems) + "\n";

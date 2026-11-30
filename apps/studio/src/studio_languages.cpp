@@ -9,12 +9,16 @@
 #include <filesystem>
 #include "cjui/packages.hpp"
 #include "cjui/dialog.hpp"
+#include "studio/importmerge.hpp"
 #include "cjui/menu.hpp"
 
 #include <shobjidl.h>
 
 #include <algorithm>
+#include <ctime>
 #include <fstream>
+#include <map>
+#include <set>
 
 namespace nrs {
 
@@ -64,6 +68,21 @@ void StudioApp::saveConlangs(std::vector<conlang::Language> langs) {
     if (key.empty()) return;
     for (auto& l : langs)   // kept in alphabetical order, so the page and exports read like a dictionary
         std::stable_sort(l.words.begin(), l.words.end(), [](const conlang::Word& a, const conlang::Word& b) { return lowerAscii(a.word) < lowerAscii(b.word); });
+    // When each changed (0.132), for an import's "edited since this file was made".
+    {
+        const auto before = conlang::fromJson(lib_->setting(key));
+        const std::int64_t now = (std::int64_t)std::time(nullptr);
+        for (auto& l : langs) {
+            auto it = std::find_if(before.begin(), before.end(), [&](const conlang::Language& b) { return b.id == l.id; });
+            conlang::Language a = l;
+            if (it != before.end()) {
+                conlang::Language b = *it;
+                a.modified = b.modified = 0;
+                if (a == b) { l.modified = it->modified; continue; }
+            }
+            l.modified = now;
+        }
+    }
     if (!lib_->setSetting(key, conlang::toJson(langs))) flash(w("Couldn't save the languages: " + lib_->lastError()), 8);
     sendView();   // the spell checker in Writing knows the words at once
     invalidate();
@@ -184,6 +203,127 @@ void StudioApp::importLanguages() {
             g.parentName.clear();
         }
     };
+    // 0.132: the one import. Each language in the file is new, or replaces the one of its name: the parts the file has
+    // (sounds, spellings, tables, changes...) and the words of the same spelling are replaced, new words added, and
+    // nothing taken away. A language with another name but mostly the same words is offered as a rename. A preview
+    // with ticks comes first; Advanced… keeps the older choices.
+    {
+        const std::int64_t exported = conlang::exportedAt(bytes);
+        struct Plan { size_t got; int into = -1; bool rename = false; double like = 0; };
+        std::vector<Plan> plans;
+        std::set<int> taken;
+        for (size_t i = 0; i < got.size(); ++i) {
+            Plan p{i};
+            for (size_t j = 0; j < langs.size(); ++j)
+                if (!taken.count((int)j) && merge::nameKey(langs[j].name) == merge::nameKey(got[i].name)) { p.into = (int)j; break; }
+            if (p.into >= 0) taken.insert(p.into);
+            plans.push_back(p);
+        }
+        for (auto& p : plans) {
+            if (p.into >= 0) continue;
+            for (size_t j = 0; j < langs.size(); ++j) {
+                if (taken.count((int)j)) continue;
+                const double like = conlang::wordLikeness(langs[j], got[p.got]);
+                if (like >= 0.5 && like > p.like) { p.like = like; p.into = (int)j; }
+            }
+            if (p.into >= 0) { p.rename = true; taken.insert(p.into); }
+        }
+        std::vector<cjui::ReviewRow> rows;
+        int fresh = 0, replaced = 0, renames = 0;
+        for (const auto& p : plans) {
+            const conlang::Language& g = got[p.got];
+            cjui::ReviewRow row;
+            row.label = w(g.name);
+            if (p.into < 0) {
+                ++fresh;
+                row.tag = L"New";
+                row.detail = std::to_wstring(g.words.size()) + (g.words.size() == 1 ? L" word." : L" words.");
+                row.tickedMeans = L"Add it";
+                row.untickedMeans = L"Leave it out";
+            } else {
+                const conlang::Language& had = langs[(size_t)p.into];
+                size_t added = 0, changed = 0;
+                {
+                    std::map<std::string, const conlang::Word*> at;
+                    for (auto& x : had.words) at.emplace(lowerAscii(x.word), &x);
+                    for (auto& x : g.words) {
+                        auto it = at.find(lowerAscii(x.word));
+                        if (it == at.end()) ++added;
+                        else if (!(*it->second == x)) ++changed;
+                    }
+                }
+                std::wstring what = std::to_wstring(added) + (added == 1 ? L" new word, " : L" new words, ") + std::to_wstring(changed) + L" changed";
+                // Its other parts that change (sounds, tables...), the first of them.
+                for (const auto& d : conlang::differences(had, conlang::replaceParts(had, g)))
+                    if (d.rfind("Words", 0) != 0) { what += L"; " + w(d); break; }
+                if (p.rename) {
+                    ++renames;
+                    row.tag = L"Renamed?";
+                    row.detail = std::to_wstring((int)(p.like * 100 + 0.5)) + L"% of its words are " + w(had.name) + L"’s. " + what + L".";
+                    row.tickedMeans = L"Rename " + w(had.name) + L" to " + w(g.name);
+                    row.untickedMeans = L"Add " + w(g.name) + L" as a new language";
+                } else {
+                    ++replaced;
+                    row.tag = L"Replaces";
+                    row.label = w(had.name);
+                    row.detail = what + L". Words not in the file stay.";
+                    row.tickedMeans = L"Replace it";
+                    row.untickedMeans = L"Leave it as it is";
+                }
+                if (exported == 0 || had.modified > exported + 60) {
+                    row.warn = true;
+                    row.detail += exported ? L" Edited in the Studio since this file was made." : L" The file has no date: it may be older.";
+                }
+            }
+            rows.push_back(row);
+        }
+        std::wstring sum = std::to_wstring(fresh) + L" new, " + std::to_wstring(replaced) + L" replaced";
+        if (renames) sum += L", " + std::to_wstring(renames) + L" renamed";
+        sum += L", 0 removed.\n";
+        sum += exported ? L"Exported " + w(merge::stamp(exported)) + L". Languages edited since then are marked."
+                        : std::wstring(fresh == (int)plans.size() ? L"This file has no export date." : L"This file has no export date, so every language that replaces one is marked.");
+        sum += L"\nUntick anything to leave it alone. Ctrl+Z takes the whole import back.";
+        const int ch = cjui::reviewBox(hwnd(), L"Import a language", sum, rows, {L"Import", L"Advanced…"}, 0);
+        if (ch < 0) return;
+        if (ch == 0) {
+            std::string firstNew;
+            int done = 0;
+            for (size_t k = 0; k < plans.size(); ++k) {
+                const Plan& p = plans[k];
+                conlang::Language& g = got[p.got];
+                const bool ticked = rows[k].ticked;
+                if (p.into >= 0 && (ticked || !p.rename)) {
+                    if (!ticked) continue;
+                    conlang::Language& had = langs[(size_t)p.into];
+                    conlang::Language next = conlang::replaceParts(had, g);
+                    if (p.rename) next.name = g.name;
+                    had = std::move(next);
+                    ++done;
+                    continue;
+                }
+                if (p.into < 0 && !ticked) continue;
+                if (langs.size() >= conlang::kMaxLanguages) break;
+                g.id = conlang::newId(langs);
+                if (firstNew.empty()) firstNew = g.id;
+                langs.push_back(g);
+                ++done;
+            }
+            if (!done) { flash(L"Nothing was ticked, so nothing was imported."); return; }
+            linkParents(langs);
+            saveConlangs(langs);
+            if (!firstNew.empty()) wb_.language = firstNew;
+            loadedFocus_ = {Focus::None, "-", ""};   // the panel's fields read again (a renamed language)
+            setFocus({Focus::Language, wb_.language, {}});
+            flashUndo(L"Imported " + std::to_wstring(done) + (done == 1 ? L" language." : L" languages.") + L" Writing's spell checker knows the words now.",
+                      [this, undoKey, undoRaw] {
+                          lib_->setSetting(undoKey, undoRaw);
+                          sendView();
+                          invalidate();
+                      },
+                      12);
+            return;
+        }
+    }
     // One language in the file and one picked here: add to it, replace it, or keep it as a language of its own.
     const conlang::Language* picked = nullptr;
     for (auto& l : langs) if (l.id == wb_.language) picked = &l;

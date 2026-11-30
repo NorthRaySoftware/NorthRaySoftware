@@ -415,6 +415,50 @@ with small arrows at the edges instead of scroll bars. Every long pop-up list in
   editor on Windows: the right-click menu, and the editor's keys reaching the app.
 
 
+## 0.133.0: the one import for languages and calendars (suite 0.221.0, 30 Nov 2026)
+
+The same import as 0.132's bible pages, for languages and a world's calendar. Plans come next.
+
+- **Languages** (`studio_languages.cpp` `importLanguages`, studiocore `conlang`):
+  - **Matching.** Each language in the file is matched to one of the bible's by name (`merge::nameKey`). If none
+    matches, it's matched to the untaken language whose spellings overlap most, at a `wordLikeness` of 0.5 or more,
+    and offered as a rename.
+  - **Replacing.** `replaceParts` keeps the id, name and parent, and replaces only the parts the file has. Words are
+    replaced by spelling, ignoring case. New words are added, and nothing is removed.
+  - **Review.** A `reviewBox` row per language: New, Replaces (new and changed word counts, and the first other change
+    from `differences`), or Renamed? (ticked: rename; unticked: add as new).
+  - **Edited since.** `Language::modified` is written to the library's JSON. `saveConlangs` stamps a language whenever
+    it differs from what was stored. A language marks as edited when it was modified more than a minute after the
+    export date, or the file has no date.
+  - **Advanced…** is the older add-to or replace choice.
+  - **Export dates.** `.nrlang` files get `"exported"`, and Markdown gets an `Exported:` line in its head, which the
+    reader ignores. CSV has no date.
+- **Calendars** (`studio_calendar.cpp` `importCalendarText`, studiocore `calendar`):
+  - **Parts.** `parts(before, after, withStructure, defaults)` lists whole parts (months and leap years, the week, how
+    dates are written, hours, the name) only when the file has its own months. Named things (eras, moons, seasons,
+    holidays, times of day) are compared by their text form in their own calendar's months, matched by name and by
+    which of that name.
+  - **Applying.** `applyParts` puts the ticked parts into the world's calendar, remapping months by name (holidays,
+    seasons, and moons' anchors, pauses and eclipses). Anything in a month the calendar lacks is skipped and listed.
+  - **Files without months.** These are read after the world's own `Months:` block. `defaults` (that block read alone)
+    hides the things the reader fills in by itself, such as its standard times of day.
+  - **Edited since.** `saveScopeCalendar` writes `<key>.modified` when the calendar changes. Export writes
+    `toTextDated`, and the reader skips an `Exported:` line.
+  - **Advanced…** still replaces the whole calendar, and is offered only for a file with months.
+- `tools/wine-survey.py --steps`: clicks, typing, keys, waits and mid-way screenshots (`shot:name`), split by `|`.
+  That's how the file dialogs were driven.
+- **Tested:**
+  - `studiocore_tests` now has 3,278 checks (`testImportReviewLanguagesCalendars`).
+  - **Wine, calendar:** Gregorian started, then a file with only two holidays imported. The review listed just the
+    two as New.
+  - **Wine, languages:**
+    - A CSV word list imported as a New language.
+    - A Markdown file dated 2020 with three of its four words in common was then offered as "Rename tongue to Sea
+      Tongue", marked as edited since.
+    - After import: `aru` became tide, `dun` stayed, `eno` was added, and the panel showed the new name.
+  - **In Wine, a click on the main window right after a cjui box closes only activates the window.** Check this on
+    Windows.
+
 ## 0.132.0: one import for bible pages that adds or replaces (suite 0.220.0, 30 Nov 2026)
 
 The director's request of 30 Nov ("One import that adds or replaces") and answers: `claude/studio-sounds-import-answers-2026-11-30.md`.

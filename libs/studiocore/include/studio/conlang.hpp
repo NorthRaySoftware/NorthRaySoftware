@@ -16,6 +16,7 @@
 #pragma once
 
 #include <map>
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -75,6 +76,9 @@ struct Language {
     // library), and its recordings' sound files (IPA -> extension and bytes). Never kept in the library's settings.
     std::string parentName;
     std::map<std::string, std::pair<std::string, std::string>> recordingData;
+    // 0.132 (Writing Studio): when it was last changed (seconds since 1970, UTC; 0 unknown), for the import's
+    // "edited since this file was made".
+    std::int64_t modified = 0;
     bool operator==(const Language&) const = default;
 };
 
@@ -108,6 +112,16 @@ std::string exportCsv(const Language& lang);    // UTF-8 with a BOM (so Excel re
 // Adds `incoming` to `lang`: new words are added, words already there (same spelling, ignoring case) get any
 // meaning, part, pronunciation or notes they lacked. Returns how many were added.
 std::size_t merge(Language& lang, const Language& incoming);
+
+// The one import (Writing Studio 0.132): `current` with what `incoming` has put in its place. Each part the file has
+// (sounds, spellings, classes, shapes, stress, tables, changes, notes...) replaces that part; parts it doesn't have
+// stay. Words of the same spelling (ignoring case) are replaced, new words added, and none taken away. The id, name
+// and parent stay `current`'s.
+Language replaceParts(const Language& current, const Language& incoming);
+// How alike two languages' word lists are, 0 to 1 (the share of spellings, ignoring case, they have in common).
+double wordLikeness(const Language& a, const Language& b);
+// The date an exported language file was made ("exported" in a .nrlang, "Exported:" in Markdown); 0 if none.
+std::int64_t exportedAt(const std::string& bytes);
 
 // What the spell checker needs from a language: its words (hyphenated and multi-word entries also split into their parts),
 // and its affixes without their hyphens.
