@@ -121,6 +121,15 @@
     <button data-set="paper" data-value="usual">Usual</button>
     <button data-set="paper" data-value="night" title="A warm, dim page for writing in the dark">Warm night</button>
   </div>
+  <div class="vm-label">Typing sounds</div>
+  <div class="vm-row">
+    <button data-set="sound" data-value="off">Off</button>
+    <button data-set="sound" data-value="keyboard" title="A mechanical keyboard">Keyboard</button>
+    <button data-set="sound" data-value="typewriter" title="Keys, the carriage return on Enter and the bell near the end of a line">Typewriter</button>
+    <button data-set="sound" data-value="laptop" title="Soft laptop keys">Laptop</button>
+    <button data-set="sound" data-value="pencil" title="A pencil on paper">Pencil</button>
+  </div>
+  <label class="vm-volume">Volume <input type="range" id="vm-volume" min="0" max="100" step="1" aria-label="Typing sound volume"></label>
   <div class="vm-rule"></div>
   <label class="vm-check"><input type="checkbox" name="focus"> Focus mode <span class="vm-key">Ctrl+Shift+F</span>
     <span class="vm-note">Hides the side panels and fades everything but the paragraph you're in.</span></label>

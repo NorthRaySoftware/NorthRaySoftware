@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Application | NorthRay Writing Studio (`WritingStudio.exe`) |
-| Version at the time of writing | 0.127.0 (last checked against it on 30 November 2026). The latest entry in `shared/metadata/releases/writing-studio.json`; the installer carries the suite version, 0.215.0 |
+| Version at the time of writing | 0.128.0 (last checked against it on 30 November 2026). The latest entry in `shared/metadata/releases/writing-studio.json`; the installer carries the suite version, 0.216.0 |
 | Status | **Preview**, released. The suite's most developed app |
 | Source | `apps/studio/` (the Windows app), `apps/studio/editor/` (the ProseMirror editor, bundled to `apps/studio/web/editor.js`), `libs/studiocore/` (the portable core) |
 | Architecture notes | `docs/studio/ARCHITECTURE.md`: decisions, then a section per release, newest near the top |
@@ -94,6 +94,7 @@ Status labels used in this manual:
 - Display only, never part of the text.
 
 - Bible names in colour (0.127): each name in Writing shows in its entry's colour (`icon.colour` from the app, else its kind's `--k`), adjusted in hue-preserving steps to 4.5:1 on the page (`editor/src/colour.js`); Aa › Colour bible names and a switch per kind (`nameColour`, `nameKindsOff` in the view settings); a shared name is grey with a dotted line; a shared surname alone is plain; other names aren't split. Writing only.
+- Typing sounds (0.128): keyboard, typewriter (return on Enter, bell near a line's end), laptop or pencil, made in code (`editor/src/sounds.js`, Web Audio); per-key sounds with four takes each and slight pitch and level changes; Aa › Typing sounds and Volume, and Settings › Writing (`sound`, `soundVolume` in the writing view, on this PC). Only the writing page; no sound for repeats, Ctrl/Alt shortcuts, arrows, or while the window isn't in front. Off by default.
 
 ### Comments and review
 - Comments as text (0.122; Review tools): blocks of `Comment: who | text` (further lines carry on the text), `Chapter:`, `Words:` (none: the whole chapter), `Resolved: yes`; `## Comment:` in Markdown. Set-ups and pay-offs aren't included (they go with the plan). Chapters matched as the Word round trip matches them, words found in the chapter and its scene pages in any case; unplaced ones are listed and not added; one already there (same body and words) isn't added again. A dry run first, then Undo.
@@ -218,7 +219,7 @@ Status labels used in this manual:
 ### Planned (the director's answers; not in the release notes yet)
 
 From 15 and 18 Nov 2026:
-- Ambience sounds while writing.
+- Ambience sounds while writing (typing sounds are built, 0.128).
 - USB export and import for a laptop.
 - Import sketches from an iPad.
 - A split view.
@@ -360,7 +361,7 @@ Licences: `CREDITS.md` and `apps/studio/licenses/`.
 
 ## 5. Development
 
-**Status:** preview, 0.1 to 0.127 (157 entries in the release notes).
+**Status:** preview, 0.1 to 0.128 (158 entries in the release notes).
 
 **Milestones**
 
@@ -390,7 +391,7 @@ Since then:
 - 0.100 to 0.107: visible toolbars, character icons, viewpoints over the text and in print, Save as Word, chapter date lines.
 - 0.108 to 0.113: scene dates, viewpoint scene breaks, paste fixes, NorthRay Glyph symbols in books and ebooks.
 - 0.114 to 0.117: NorthRay Conlang and Drawing, goals with deadlines, set-ups and pay-offs.
-- 0.126 and 0.127: the size-70 British-first dictionary, bible names in colour.
+- 0.126 to 0.128: the size-70 British-first dictionary, bible names in colour, typing sounds.
 - 0.118 to 0.125: series-wide find and replace, manuscript submission, the Word round trip, import-friendly files (plans, comments, designs, calendars, languages) and name ideas.
 
 **Outstanding**
@@ -421,7 +422,7 @@ timeout 1500 cmake --build build/windows --target WritingStudio -j6   # after to
 | Suite | How to run | Result on 30 Nov 2026 |
 |---|---|---|
 | Core | `ninja -C build/native studiocore_tests && ASAN_OPTIONS=detect_leaks=0 build/native/studiocore_tests` | 3,218 checks, all passing (`ctest` in `build/native`: 7 of 7) |
-| Editor | `cd apps/studio/editor && npm test` | 41 tests, all passing; `node tools/editor-names-check.cjs <folder>` (Chromium) 19 checks |
+| Editor | `cd apps/studio/editor && npm test` | 44 tests, all passing; in Chromium, `node tools/editor-names-check.cjs <folder>` (19 checks) and `node tools/editor-sounds-check.cjs <folder>` (7 checks) |
 
 **Inspection tools** (built with the native tests)
 

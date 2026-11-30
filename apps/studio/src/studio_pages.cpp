@@ -2826,6 +2826,39 @@ float StudioApp::pageSettings(const Rect& r0) {
     });
     y += 48;
 
+    // Typing sounds (0.128): the same setting as Writing's Aa, kept in the writing view on this PC.
+    section(L"WRITING");
+    {
+        using json = nlohmann::json;
+        json view = json::parse(settings_.writingView, nullptr, false);
+        if (!view.is_object()) view = json::object();
+        static const char* sets[] = {"off", "keyboard", "typewriter", "laptop", "pencil"};
+        const std::string cur = view.value("sound", std::string("off"));
+        int si = 0;
+        for (int i = 0; i < 5; ++i) if (cur == sets[i]) si = i;
+        auto setView = [this](const char* key, json value) {
+            json v = json::parse(settings_.writingView, nullptr, false);
+            if (!v.is_object()) v = json::object();
+            v[key] = std::move(value);
+            settings_.writingView = v.dump();
+            saveSettings();
+            sendView();
+            invalidate();
+        };
+        rowLabel(L"Typing sounds");
+        segmented("set:sound", {cx, y, std::min(460.0f, r.w - 200), 28}, {L"Off", L"Keyboard", L"Typewriter", L"Laptop", L"Pencil"}, si,
+                  [setView](int i) { setView("sound", sets[i]); });
+        y += 40;
+        rowLabel(L"Volume", 22);
+        const double vol = std::clamp(view.value("soundVolume", 0.6), 0.0, 1.0);
+        slider("set:soundvol", {cx, y, cw, 22}, (float)vol, [setView](float f) { setView("soundVolume", std::round(f * 100) / 100.0); });
+        y += 30;
+        y += gfx_.text(L"Made by the Studio as you type on the writing page, one sound a key press: letters, Space, Enter and Backspace "
+                       L"each sound different, and the typewriter rings its bell near the end of a line. Quiet while the Studio isn't the "
+                       L"window in front, and for pasting, undo and held-down keys. Also in Writing's Aa.",
+                       {cx, y, std::min(460.0f, r.w - 200), 60}, Font::Small, pal_.inkFaint) + 16;
+    }
+
     section(L"BOOK TYPES");
     y = drawBookTypeSettings(r, y);
 

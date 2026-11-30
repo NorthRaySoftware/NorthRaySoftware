@@ -37,6 +37,7 @@ import { dropCursor } from "prosemirror-dropcursor";
 import { gapCursor } from "prosemirror-gapcursor";
 import { analyse } from "./hints.js";
 import * as spell from "./spell.js";
+import * as sounds from "./sounds.js";
 import { hexRgb, cssRgb, luminance, readableOn } from "./colour.js";
 import { initStyleUi, renderList, renderRules, imported as styleImported, otherWords } from "./style_ui.js";
 import { initNameCard, setEntries, showNameCard, kindClass } from "./namecard.js";
@@ -737,7 +738,7 @@ const rules = inputRules({
 
 // -------------------------------------------------------------- writing view
 
-const VIEW_DEFAULTS = { v: 3, zoom: 1, font: "serif", size: 1, width: "normal", focus: false, typewriter: false, spellcheck: true, hints: "quiet", hintCats: {}, names: true, nameColour: true, nameKindsOff: [], paper: "usual", spacing: "normal", heads: true, povName: true, dates: true, povMarks: "auto" };
+const VIEW_DEFAULTS = { v: 3, zoom: 1, font: "serif", size: 1, width: "normal", focus: false, typewriter: false, spellcheck: true, hints: "quiet", hintCats: {}, names: true, nameColour: true, nameKindsOff: [], sound: "off", soundVolume: 0.6, paper: "usual", spacing: "normal", heads: true, povName: true, dates: true, povMarks: "auto" };
 const hintMode = () => (viewSettings.hints === true ? "full" : viewSettings.hints === false ? "off" : ["off", "quiet", "full"].includes(viewSettings.hints) ? viewSettings.hints : "quiet");
 let viewSettings = { ...VIEW_DEFAULTS };
 const FONTS = {
@@ -772,6 +773,36 @@ function applyView() {
   }
   syncViewMenu();
   requestAnimationFrame(() => placeCaret());
+}
+
+// ------------------------------------------------------ typing sounds (0.128)
+// Only the writing page makes them, only while the Studio is the front window, once per press (a held-down key
+// doesn't rattle), and never for shortcuts such as paste or undo. The typewriter's bell rings once per line when the
+// caret nears the right-hand edge.
+let bellLine = null;
+function typingSound(e) {
+  const set = viewSettings.sound;
+  if (!sounds.SETS.includes(set) || readOnly || e.repeat || e.isComposing || document.hidden || !document.hasFocus()) return;
+  const kind = sounds.kindOf(e);
+  if (!kind) return;
+  const vol = Math.max(0, Math.min(1, +viewSettings.soundVolume || 0));
+  sounds.play(set, kind, vol);
+  if (set !== "typewriter") return;
+  if (kind === "enter") { bellLine = null; return; }
+  if (kind !== "letter") return;
+  requestAnimationFrame(() => {
+    if (!view) return;
+    try {
+      const c = view.coordsAtPos(view.state.selection.head), box = view.dom.getBoundingClientRect();
+      const right = box.right - parseFloat(getComputedStyle(view.dom).paddingRight || "0");
+      const line = Math.round(c.top);
+      if (c.right > right - (right - box.left) * 0.08 && bellLine !== line) { bellLine = line; sounds.play(set, "bell", vol); }
+    } catch { /* no caret position */ }
+  });
+}
+function previewSound(set) {
+  const vol = Math.max(0, Math.min(1, +viewSettings.soundVolume || 0)) || 0.6;
+  ["letter", "letter", "space", "letter"].forEach((k, i) => setTimeout(() => sounds.play(set, k, vol), i * 120));
 }
 
 function changeView(patch) {
@@ -1267,11 +1298,20 @@ function buildViewMenu() {
       let val = el.dataset.value;
       if (key === "size") val = +val;
       changeView({ [key]: val });
+      if (key === "sound" && val !== "off") previewSound(val);
     });
   });
   menu.querySelectorAll("input[type=checkbox]").forEach((el) => {
     el.addEventListener("change", () => changeView({ [el.name]: el.checked }));
   });
+  const volume = document.getElementById("vm-volume");
+  if (volume) {
+    volume.addEventListener("input", () => { viewSettings = { ...viewSettings, soundVolume: +volume.value / 100 }; });
+    volume.addEventListener("change", () => {
+      changeView({ soundVolume: +volume.value / 100 });
+      if (sounds.SETS.includes(viewSettings.sound)) sounds.play(viewSettings.sound, "letter", +volume.value / 100);
+    });
+  }
   const follow = document.getElementById("vm-povfollow");
   if (follow) follow.addEventListener("click", (e) => { e.preventDefault(); changeView({ povMarks: "auto" }); });
   for (const [id, dir] of [["vm-zoomout", -1], ["vm-zoomin", 1], ["vm-zoomreset", 0]]) {
@@ -1307,6 +1347,8 @@ function syncViewMenu() {
     el.setAttribute("aria-pressed", String(v) === el.dataset.value ? "true" : "false");
   });
   menu.querySelectorAll("input[type=checkbox][name]").forEach((el) => { el.checked = !!viewSettings[el.name]; });
+  const vol = document.getElementById("vm-volume");
+  if (vol) { vol.value = String(Math.round(Math.max(0, Math.min(1, +viewSettings.soundVolume || 0)) * 100)); vol.disabled = !sounds.SETS.includes(viewSettings.sound); }
   renderNameKinds();   // each kind's switch, and greyed while colour is off (0.127)
   // Viewpoint marks (0.111): ticked as they show now; "Follow Typesetting" when set here rather than following the book.
   const pm = menu.querySelector("input[name=povMarks]");
@@ -2031,6 +2073,7 @@ function load(msg) {
       nodeViews: { image: (node) => new ImageView(node), scene_break: (node, v, getPos) => new BreakView(node, v, getPos) },
       handleDOMEvents: {
         blur: () => { flush(); requestAnimationFrame(placeCaret); return false; },
+        keydown: (v, e) => { typingSound(e); return false; },
         focus: () => { requestAnimationFrame(placeCaret); return false; },
         compositionstart: () => { placeCaret(true); return false; },
         compositionend: () => { requestAnimationFrame(() => placeCaret()); return false; },
