@@ -1808,8 +1808,55 @@ Book typesetBook(const Source& src, const Design& design, const Resources& res) 
         }
     };
 
+    // Manuscript format (0.119): the cover page. Contact details at the top left, the word count at the top right, the
+    // title and the author's name halfway down; nothing on its back (it's printed on one side).
+    if (d.manuscript && d.titlePage) {
+        newPage(Page::Title, false, {});
+        auto leftLine = [&](const std::string& text) {
+            Block c;
+            c.align = Align::Left;
+            c.indent = false;
+            c.spans.push_back({text});
+            auto ls = set.paragraph(c, true);
+            return ls;
+        };
+        int used = 0;
+        const std::vector<std::string> contact = src.contact.empty() ? std::vector<std::string>{src.author} : src.contact;
+        for (size_t i = 0; i < contact.size(); ++i) {
+            auto ls = leftLine(contact[i].empty() ? std::string(" ") : contact[i]);
+            if (i == 0 && !src.wordsAbout.empty() && !ls.empty()) {   // the word count on the first line, at the right
+                SetLine wc = set.centred(src.wordsAbout, plain, fs, measure);
+                const float shift = (float)(measure - set.width(src.wordsAbout, plain, fs)) / 2;
+                for (GlyphRun& run : wc.runs) for (float& x : run.xs) x += shift;
+                for (GlyphRun& run : wc.runs) ls[0].runs.push_back(std::move(run));
+            }
+            used += (int)ls.size();
+            addLines(std::move(ls), false);
+        }
+        if (contact.empty() && !src.wordsAbout.empty()) {
+            SetLine wc = set.centred(src.wordsAbout, plain, fs, measure);
+            addLines({std::move(wc)}, false);
+            ++used;
+        }
+        space(std::max(1, capacity / 2 - used - 1));
+        Block t;
+        t.align = Align::Center;
+        t.indent = false;
+        t.spans.push_back({src.title.empty() ? std::string("Untitled") : src.title});
+        addLines(set.paragraph(t, true), true);
+        if (!src.subtitle.empty()) {
+            Block st = t;
+            st.spans = {Span{src.subtitle}};
+            addLines(set.paragraph(st, true), true);
+        }
+        if (!book.author.empty()) {
+            Block a = t;
+            a.spans = {Span{"by " + book.author}};
+            addLines(set.paragraph(a, true), false);
+        }
+    }
     // Title page.
-    if (d.titlePage) {
+    if (d.titlePage && !d.manuscript) {
         newPage(Page::Title, true, {});
         space(capacity / 4);
         Block t;
@@ -1944,8 +1991,8 @@ Book typesetBook(const Source& src, const Design& design, const Resources& res) 
             newPage(Page::ChapterOpening, d.chaptersOnRecto || (d.frontRoman && !bodyStarted && !front), title);
             if (!front) bodyStarted = true;
             // The viewpoint's icon (0.103) takes the place of the ornament their symbol gives by default, so it isn't printed twice.
-            const bool pov = d.povIcon && n->hasPov && n->matter == 0 && !d.comicScript;
-            const bool head = n->hasHeader && !d.comicScript && !(pov && n->headerFrom == "viewpoint" && n->header.blob.empty());
+            const bool pov = d.povIcon && n->hasPov && n->matter == 0 && !d.comicScript && !d.manuscript;
+            const bool head = n->hasHeader && !d.comicScript && !d.manuscript && !(pov && n->headerFrom == "viewpoint" && n->header.blob.empty());
             const bool bigHead = head && !n->header.blob.empty() && n->header.size != "ornament";
             space(bigHead ? std::min(d.chapterSinkLines, 2) : head ? std::max(0, d.chapterSinkLines - 3) : d.chapterSinkLines);
             const size_t headStart = flow.size();
@@ -1979,7 +2026,16 @@ Book typesetBook(const Source& src, const Design& design, const Resources& res) 
             Block t;
             t.align = Align::Center;
             t.indent = false;
-            if (d.chapterStyle == "number" && num) {
+            if (d.manuscript) {
+                // Manuscript format (0.119): "Chapter One" and its title on lines of their own, the size of the text.
+                if (num) addLines({set.centred("Chapter " + (cn.word.empty() ? spelled(num) : cn.word), plain, fs, measure)}, true);
+                const std::string rest = num ? cn.rest : title;
+                if (!rest.empty()) {
+                    t.spans.push_back({rest});
+                    auto tl = set.paragraph(t, true);
+                    addLines(std::move(tl), true);
+                }
+            } else if (d.chapterStyle == "number" && num) {
                 // "CHAPTER ONE", letter-spaced small capitals, then the title (if it has one).
                 addLines({set.centred("Chapter " + (cn.word.empty() ? spelled(num) : cn.word), capsLook, fs * 1.05f, measure, fs * 0.12)}, true);
                 if (!cn.rest.empty()) {
@@ -2172,6 +2228,10 @@ Book typesetBook(const Source& src, const Design& design, const Resources& res) 
         }
         if (n->kind == NodeKind::Chapter) firstInChapter = false;
     }
+    if (d.manuscript && d.titlePage) {   // (0.119) THE END under the last chapter
+        space(1);
+        addLines({set.centred("THE END", plain, fs, measure)}, false);
+    }
     if (d.povIcon && d.povKey == "back") addKey();   // at the very end (0.103)
 
     // ---- Pages.
@@ -2319,7 +2379,18 @@ Book typesetBook(const Source& src, const Design& design, const Resources& res) 
         // Running heads and folios (none on title, part, blank or chapter-opening pages).
         if (page.kind == Page::Text || page.kind == Page::ChapterOpening || (page.kind == Page::Contents && d.frontRoman))
             page.folio = folioOf((int)pi);
-        if (d.runningHeads && page.kind == Page::Text) {
+        if (d.manuscript) {
+            // Manuscript format (0.119): "Surname / Title / page" at the top right of every page but the cover; none at the foot.
+            if (page.kind != Page::Title && !page.folio.empty()) {
+                std::string head = (src.surname.empty() ? std::string() : src.surname + " / ") + (src.title.empty() ? std::string("Untitled") : src.title) +
+                                   " / " + page.folio;
+                SetLine h = set.centred(head, plain, fs, measure);
+                const float shift = (float)(measure - set.width(head, plain, fs)) / 2;
+                for (GlyphRun& run : h.runs) for (float& x : run.xs) x += shift;
+                place(h, top - (float)d.leading * 1.25f, 0);
+            }
+            page.folio.clear();
+        } else if (d.runningHeads && page.kind == Page::Text) {
             const std::string head = recto ? page.chapter : book.title;
             if (!head.empty()) {
                 SetLine h = recto ? set.centred(head, italicLook, fs * 0.88f, measure) : set.centred(head, capsLook, fs * 0.88f, measure, fs * 0.08);

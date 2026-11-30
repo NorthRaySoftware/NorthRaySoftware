@@ -654,6 +654,7 @@ void StudioApp::addNode(NodeKind kind) {
         const ManuscriptNode* c = cur;
         while (c && c->kind == NodeKind::Scene && !c->parentId.empty()) c = lib_->node(c->parentId);
         if (c && c->kind == NodeKind::Part) { parent = c->id; }
+        else if (c && studio::submission::isSubmissionDocument(*c)) {}   // from the query letter or synopsis: at the book's end (0.119)
         else if (c) { parent = c->parentId; after = c->id; }
     } else {
         // A scene: inside the current chapter (after the current scene).
@@ -969,6 +970,28 @@ void StudioApp::drawBinder(const Rect& r) {
     if (all.empty()) {
         y += gfx_.text(L"No chapters yet.", {tx0, y, wd - 24, 40}, Font::Small,
                        pal_.inkMuted) + 8;
+    }
+    // The query letter and synopsis (0.119): kept with the book, not part of it.
+    if (const auto docs = studio::submission::documentsOf(*lib_, b->id); !docs.empty()) {
+        y += 18;
+        gfx_.text(L"SUBMISSION", {tx0, y, wd - 24, 16}, Font::Label, pal_.inkFaint, {Align::Left, false});
+        linkText("side:subpage", x + wd - gfx_.measureWidth(L"Save or send", Font::Small) - 6, y - 2, L"Save or send",
+                 [this, bid = b->id] { openSubmission(bid); });
+        y += 22;
+        for (const ManuscriptNode* n : docs) {
+            const Rect rr{x, y, wd, 30};
+            const std::string id = "node:" + n->id;
+            addHit(id, rr, [this, nid = n->id] { selectNode(nid); });
+            const bool sel = n->id == currentNode_;
+            sideRowFrame("binder#sel", rr, sel, hoverAmount(id), binderScroll_);
+            gfx_.text(nodeLabel(*n), {tx0 + 14, rr.y, rr.w - 90, rr.h}, sel ? Font::BodyStrong : Font::Body,
+                      sel ? pal_.ink : pal_.inkMuted.mix(pal_.ink, 0.35f), {Align::Left, false, true, true});
+            if (n->wordCount)
+                gfx_.text(thousands(n->wordCount), {rr.right() - 70, rr.y, 66, rr.h}, Font::Small, pal_.inkFaint, {Align::Right, false, false, true});
+            tooltip(id, L"Not part of the book: never printed, exported or counted with it");
+            if (focused(id)) focusRing(rr);
+            y += 32;
+        }
     }
     // Trash.
     const auto trashed = lib_->trashedNodesOf(b->id);

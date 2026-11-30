@@ -87,6 +87,9 @@ const std::vector<TrimSize>& trimSizes() {
 }
 const TrimSize& trimSize(const std::string& id) {
     for (auto& t : trimSizes()) if (id == t.id) return t;
+    // A4 (1.0.119): only for manuscripts sent to agents, so it isn't offered as a book's trim.
+    static const TrimSize a4{"a4", "A4, 210 × 297 mm", 210 / 25.4, 297 / 25.4};
+    if (id == "a4") return a4;
     return trimSizes()[0];
 }
 double textWidthInches(const std::string& trimId) { return std::max(1.0, trimSize(trimId).widthIn - 1.25); }

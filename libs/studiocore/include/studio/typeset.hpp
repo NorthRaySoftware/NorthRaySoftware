@@ -69,6 +69,11 @@ struct Design {
     // Viewpoint scene breaks (0.109), off unless chosen: a break before a scene seen through a character's eyes takes
     // their mark (Entry::breakMark, else their symbol) instead of the book's; anyone without one keeps the book's.
     bool povBreaks = false;
+    // Manuscript format for agents and editors (0.119), from studio::submission::manuscriptDesign: a cover page with the
+    // writer's contact details and the word count, "Surname / Title / page" at the top right of every other page,
+    // chapters a third of the way down a new page, plain headings the size of the text, no header art or icons, and
+    // THE END after the last chapter. Never saved with a book's design.
+    bool manuscript = false;
 };
 
 // A scene break's own mark (0.109): text set as the mark, or a small picture (a blob); `who` the viewpoint's name.
@@ -172,6 +177,10 @@ struct Source {
     std::string coverPath;              // the cover picture's file ("" = none)
     bool colourPrint = false;           // the edition prints pictures in colour (0.91: the print checks say what goes grey)
     int year = 0;                       // for the copyright line (the year it's typeset)
+    // Manuscript format (0.119): the cover page's contact lines, the running head's surname and the rounded word count
+    // ("about 85,000 words"). Filled by studio::submission::manuscriptSource.
+    std::vector<std::string> contact;
+    std::string surname, wordsAbout;
     struct Section {
         NodeKind kind = NodeKind::Chapter;
         int matter = 0;                 // chapters: 1 front matter, 2 back matter (never numbered)

@@ -175,6 +175,8 @@ Status labels used in this manual:
 - PDF/X-1a:2001 with bleed (validated with qpdf structurally only; **no external PDF/X validator is run**).
 - EPUB 3 with NCX, embedded fonts and accessibility metadata.
 - Word (.docx, 0.104; Typeset tools or Book tools › Save as Word): the typeset book's trim, mirrored margins, typeface, size, leading and indent; title, copyright and Word contents (a TOC field Word fills on opening) as the design has them; page numbers; chapters on new pages as Heading 1 with their heading style, date, header picture or ornament and viewpoint icon (rendered by the typesetter at 300 dpi, described for screen readers) and the key; paragraph styles as named Word styles, emphasis, lists, quotations, links, scene breaks, cropped pictures with descriptions. Draft notes left out. Read back by the Studio's own Word import in the tests and opened in LibreOffice; not yet opened in Word.
+- Submission (0.119; Publishing › Submission, or Book tools › Submission for agents): the manuscript in standard format as Word or PDF. 12 pt, double-spaced, 1-inch margins, ragged right, half-inch indents. A cover page with the writer's contact details at the top left, "about N words" at the top right (nearest hundred under 10,000, else nearest thousand), and the title and "by Author" halfway down. "Surname / Title / page" at the top right of every other page (the cover counts as page 1). Chapters as "Chapter One" and their title a third of the way down a new page, "#" between scenes, THE END after the last chapter. Front and back matter is left out except a prologue, epilogue or interlude. A4 or US Letter, and Times New Roman or Courier, remembered per book. The Word file asks for Times New Roman or Courier New; the PDF embeds Liberation Serif (included, SIL OFL; the same letter widths as Times New Roman) or Courier Prime. Contact details (name, address, email, phone, agent) are asked for the first time and kept in the app's settings on this PC, never in the library. Checked in the tests, by rendering the PDF and by opening the Word file in LibreOffice; not yet opened in Word.
+- Query letter and synopsis (0.119): one of each per book, made from templates. The letter has the book's title, genre and rounded word count; the synopsis has each chapter's Planning summary in order. Both are chapters kept outside the book (stored as matter 3 with no parent; in memory their parent is "submission"), so they're never printed, exported, counted, searched or charted with it. They're edited in Writing, under Submission at the bottom of the outline. The templates' advice is written as draft notes, left out of what's saved. From the Submission page: Save as Word or PDF (single-spaced, with the running head, no cover), or Copy the text for an email. Older versions of the Studio show them as back matter chapters.
 - A cover designer (ebook and print wrap).
 - Pre-flight checks, including header picture resolution, colour in black-and-white editions, missing descriptions, and notes left in [square brackets].
 - Spine width.
@@ -210,8 +212,6 @@ From 26 Nov 2026 (the combined request; phase 1 shipped in 0.94, the Markdown ex
 From 15 and 18 Nov 2026:
 - Ambience sounds while writing.
 - A name generator from the world's sounds.
-- Standard manuscript format export.
-- Query letter and synopsis templates.
 - USB export and import for a laptop.
 - Import sketches from an iPad.
 - Word round trip (comments and tracked changes back).

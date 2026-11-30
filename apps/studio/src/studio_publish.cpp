@@ -81,6 +81,7 @@ void StudioApp::chooseEdition(const Id& editionId) {
         cv_ = {};
     }
     pb_.edition = editionId;
+    pb_.submission = false;
     if (lib_->edition(editionId)) lib_->setSetting("publish-edition:" + pb_.book, editionId);
     setFocus({Focus::Edition, editionId, {}});
     pb_.result.reset();
@@ -279,8 +280,8 @@ void StudioApp::drawPublishSidebar(const Rect& r) {
     for (const Edition* e : lib_->editionsOf(pb_.book)) {
         const std::string id = "side:pb:ed:" + e->id;
         const Rect rr{x, y, wd, 46};
-        addHit(id, rr, [this, eid = e->id] { if (eid != pb_.edition) chooseEdition(eid); });
-        const bool sel = e->id == pb_.edition;
+        addHit(id, rr, [this, eid = e->id] { if (eid != pb_.edition || pb_.submission) chooseEdition(eid); });
+        const bool sel = e->id == pb_.edition && !pb_.submission;
         const float hv = hoverAmount(id);
         if (sel) sideRowFrame({}, rr, true, 0, 0);
         else if (hv > 0.01f) gfx_.fillRounded(rr, 8, pal_.surface.withAlpha(0.6f * hv));
@@ -294,6 +295,26 @@ void StudioApp::drawPublishSidebar(const Rect& r) {
     }
     linkText("side:pb:add", tx0, y + 4, L"+ Add an edition", [this] { addEditionMenu(); });
     y += 40;
+    {   // (0.119) the Submission page
+        gfx_.text(L"FOR AGENTS", {tx0, y, cw, 16}, Font::Label, pal_.inkFaint, {Align::Left, false});
+        y += 24;
+        const std::string id = "side:pb:submission";
+        const Rect rr{x, y, wd, 46};
+        addHit(id, rr, [this] { commitFields(); pb_.submission = true; pb_.scroll = 0; invalidate(); });
+        const float hv = hoverAmount(id);
+        if (pb_.submission) sideRowFrame({}, rr, true, 0, 0);
+        else if (hv > 0.01f) gfx_.fillRounded(rr, 8, pal_.surface.withAlpha(0.6f * hv));
+        gfx_.text(L"Submission", {tx0, rr.y + 5, cw, 20}, pb_.submission ? Font::BodyStrong : Font::Body, pal_.ink, {Align::Left, false, true});
+        gfx_.text(L"Manuscript, query letter, synopsis", {tx0, rr.y + 25, cw, 18}, Font::Small, pal_.inkMuted, {Align::Left, false, true});
+        if (focused(id)) focusRing(rr);
+        y += rr.h + 22;
+        if (pb_.submission) {   // the edition steps below don't apply
+            pb_.sideContent = y + pb_.sideScroll - r.y + 20;
+            clearHitClip();
+            gfx_.popClip();
+            return;
+        }
+    }
 
     // The page's parts.
     const Edition* cur = currentEdition();
@@ -347,6 +368,7 @@ void StudioApp::drawPublishSidebar(const Rect& r) {
 }
 
 void StudioApp::drawPublishPage(const Rect& r) {
+    if (pb_.submission) { drawSubmissionPage(r); return; }   // (0.119)
     const studio::Book* b = lib_->book(pb_.book);
     const Edition* ed = currentEdition();
     if (!b || !ed) return;
@@ -366,6 +388,12 @@ void StudioApp::drawPublishPage(const Rect& r) {
         tb.on = e->id == pb_.edition;
         tb.act = [this, eid = e->id] { if (eid != pb_.edition) chooseEdition(eid); };
         tabs.push_back(tb);
+    }
+    {   // (0.119) manuscript format, query letter and synopsis
+        PageTab st;
+        st.label = L"Submission";
+        st.act = [this] { commitFields(); pb_.submission = true; pb_.scroll = 0; invalidate(); };
+        tabs.push_back(st);
     }
     float y = m.y + workspaceHeader(m, L"PUBLISHING", title, "pb:tabs", tabs, L"Publishing tools", [this] {
         std::vector<ToolItem> t;
@@ -642,7 +670,8 @@ void StudioApp::drawPublishPanel(const Rect& r) {
     if (!(focus_ == loadedFocus_)) loadFields();
     const Rect c{r.x + 20, r.y, r.w - 40, 0};
     float y = r.y + 18 - pb_.panelScroll;
-    const Edition* ed = currentEdition();
+    const Edition* ed = pb_.submission ? nullptr : currentEdition();
+    if (pb_.submission) drawSubmissionPanel(c, y);   // (0.119)
     if (ed) {
         panelHeading(c, y, L"THIS EDITION", true);
         y = panelField(c, y, L"Name (blank: " + w(editionKindLabel(ed->kind)) + L")", FName);

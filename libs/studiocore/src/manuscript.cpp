@@ -43,7 +43,10 @@ bool Library::loadNodes() {
         n.kind = nodeKindFrom(q.text(3)).value_or(NodeKind::Chapter);
         n.title = q.text(4); n.synopsis = q.text(5); n.status = nodeStatusFrom(q.text(6)).value_or(NodeStatus::Draft);
         n.order = q.dbl(7); n.wordCount = q.i64(8); n.created = q.i64(9); n.modified = q.i64(10); n.deleted = q.i64(11);
-        n.povId = q.text(12); n.targetWords = q.i64(13); n.matter = (int)std::clamp<std::int64_t>(q.i64(14), 0, 2);
+        n.povId = q.text(12); n.targetWords = q.i64(13); n.matter = (int)std::clamp<std::int64_t>(q.i64(14), 0, 3);
+        // A submission document (0.119) is stored as a top-level chapter with matter 3 (the column's foreign key wants a
+        // real parent); in memory its parent is the "submission" marker.
+        if (n.matter == 3) { n.matter = 0; if (n.parentId.empty()) n.parentId = "submission"; }
         nodes_.push_back(std::move(n));
     }
     return true;
@@ -97,10 +100,11 @@ bool Library::saveNode(const ManuscriptNode& n) {
                 "kind=excluded.kind, title=excluded.title, synopsis=excluded.synopsis, status=excluded.status, "
                 "sort_order=excluded.sort_order, word_count=excluded.word_count, modified=excluded.modified, deleted=excluded.deleted, "
                 "pov_id=excluded.pov_id, target_words=excluded.target_words, matter=excluded.matter");
-    s.bind(1, n.id).bind(2, n.bookId).bindIdOrNull(3, n.parentId).bind(4, std::string(toString(n.kind))).bind(5, n.title)
+    const bool submission = n.parentId == "submission";   // (0.119) see the loader
+    s.bind(1, n.id).bind(2, n.bookId).bindIdOrNull(3, submission ? Id{} : n.parentId).bind(4, std::string(toString(n.kind))).bind(5, n.title)
         .bind(6, n.synopsis).bind(7, std::string(toString(n.status))).bind(8, n.order).bind(9, n.wordCount)
         .bind(10, n.created).bind(11, n.modified).bind(12, n.deleted).bind(13, n.povId).bind(14, std::max<std::int64_t>(0, n.targetWords))
-        .bind(15, (std::int64_t)(n.kind == NodeKind::Chapter ? n.matter : 0));
+        .bind(15, (std::int64_t)(submission ? 3 : n.kind == NodeKind::Chapter ? n.matter : 0));
     if (!s.run()) { error_ = sqlite3_errmsg(db_); return false; }
     return true;
 }
@@ -128,8 +132,11 @@ static std::string defaultTitle(NodeKind kind, int number) {
 
 Id Library::createNode(const Id& bookId, const Id& parentId, NodeKind kind, const std::string& titleIn, const Id& afterId) {
     if (!book(bookId)) { error_ = "No such book."; return {}; }
-    const ManuscriptNode* parent = parentId.empty() ? nullptr : node(parentId);
-    if (!parentId.empty() && (!parent || parent->bookId != bookId || parent->deleted)) { error_ = "No such part or chapter."; return {}; }
+    // A book's submission documents (0.119, studio/submission.hpp) are chapters under a marker parent of their own.
+    const bool submission = parentId == "submission";
+    if (submission && kind != NodeKind::Chapter) { error_ = "Only a chapter can be a submission document."; return {}; }
+    const ManuscriptNode* parent = parentId.empty() || submission ? nullptr : node(parentId);
+    if (!parentId.empty() && !submission && (!parent || parent->bookId != bookId || parent->deleted)) { error_ = "No such part or chapter."; return {}; }
     if (!canContain(parent ? std::optional<NodeKind>(parent->kind) : std::nullopt, kind)) {
         error_ = std::string("A ") + label(kind) + " can't go inside a " + (parent ? label(parent->kind) : "book") + ".";
         return {};

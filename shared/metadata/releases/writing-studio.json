@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.119.0",
+      "date": "2026-11-30",
+      "notes": [
+        "Manuscript format for agents and editors (Publishing › Submission): save the book as Word or PDF, 12 pt and double-spaced with 1-inch margins, a cover page with your contact details and the word count, \"Surname / Title / page\" at the top of every other page, chapters a third of the way down a new page, # between scenes and THE END. A4 or US Letter; Times New Roman or Courier. The PDF uses Liberation Serif (now included), which has the same letter widths as Times New Roman.",
+        "Your contact details are asked for the first time you save a manuscript and kept on this computer only, never in the library.",
+        "A query letter and a synopsis for each book, started from templates (the synopsis from your chapter summaries in Planning) and written in Writing, where they sit at the bottom of the outline under Submission. They're never printed or counted with the book; save them as Word or PDF, or copy the text for an email. The templates' advice is in draft notes, which are left out."
+      ]
+    },
+    {
       "version": "0.118.0",
       "date": "2026-11-29",
       "notes": [

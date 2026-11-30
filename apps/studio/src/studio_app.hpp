@@ -13,6 +13,7 @@
 #include "studio/goals.hpp"
 #include "studio/plants.hpp"
 #include "studio/findreplace.hpp"
+#include "studio/submission.hpp"
 #include "studio/chapter_dates.hpp"
 #include "glyph/glyph.hpp"
 #include "studio/glyphlink.hpp"
@@ -60,6 +61,7 @@ inline constexpr UINT WM_APP_IMPORT = WM_APP + 20;  // an import file has been r
 inline constexpr UINT WM_APP_TYPESET = WM_APP + 21; // a book has been typeset (wParam: generation, lParam: typeset::Book*)
 inline constexpr UINT WM_APP_EDITION = WM_APP + 22;
 inline constexpr UINT WM_APP_SYNC_CALL = WM_APP + 23; // the sync thread asks for something done on the window's thread (lParam: std::function<void()>*)
+inline constexpr UINT WM_APP_CALL = WM_APP + 25;      // run on the window's thread, then deleted (lParam: std::function<void()>*; 0.119)
 inline constexpr UINT WM_APP_SYNC_DONE = WM_APP + 24; // a sync has finished (lParam: SyncResult*) // an edition has been typeset for Publishing (same parameters)
 
 // Writing commands (menus, the outline's right-click menu).
@@ -109,6 +111,7 @@ struct Settings {
     bool lastInWriting = false;
     bool writingDetails = false;
     bool outlineScenes = true;    // Writing's outline lists each chapter's scenes under it, with their dates (0.108)
+    std::string contact;   // (0.119) the writer's contact details for manuscripts, as studio::submission::contactJson; kept on this PC only
     bool typesetDesign = true;    // Typesetting's design choices shown in a card (0.71)
     bool previewChoices = true;   // Preview's device and reader's settings shown in a card (0.71)   // Writing shows the chapter's details in a card (0.70; F4)
     bool entryList = false;   // Worldbuilding shows entries as a list of rows rather than cards (0.59)
@@ -718,6 +721,19 @@ private:
     void drawPublishSidebar(const Rect& r);
     void drawPublishPage(const Rect& r);
     void drawPublishPanel(const Rect& r);
+    // Submission (0.119, studio_submission.cpp): manuscript format for agents, the writer's contact details, the
+    // query letter and the synopsis.
+    void openSubmission(const Id& bookId);
+    void drawSubmissionPage(const Rect& r);
+    void drawSubmissionPanel(const Rect& c, float& y);
+    studio::submission::Contact contactDetails() const;
+    bool editContactDetails(bool firstTime);
+    studio::submission::Format manuscriptFormat(const Id& bookId) const;
+    void setManuscriptFormat(const Id& bookId, const studio::submission::Format& f);
+    void saveManuscript(const Id& bookId, bool pdf);
+    void saveSubmissionDocument(const Id& docId, bool pdf);
+    void openSubmissionDocument(const Id& bookId, const std::string& which);
+    void copySubmissionText(const Id& docId);
     // The ebook cover designer and the ebook's look (studio_cover.cpp).
     studio::ebook::Style ebookStyleFor(const Id& book, const Id& edition, std::string* fontId);
     void setEbookLook(const std::string& key, bool value);
@@ -1248,6 +1264,8 @@ private:
         std::vector<studio::publish::Check> checks;
         std::wstring lastExport;
         float sectionY[3] = {0, 0, 0};   // where each step starts on the page
+        bool submission = false;   // (0.119) the Submission page: manuscript format, contact details, query letter, synopsis
+        bool savingPdf = false;    // a manuscript PDF being set
         float scroll = 0, content = 0, sideScroll = 0, sideContent = 0, panelScroll = 0, panelContent = 0;
     } pb_;
     struct CoverDesigner {

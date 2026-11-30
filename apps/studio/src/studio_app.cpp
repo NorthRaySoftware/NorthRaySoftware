@@ -133,6 +133,7 @@ void StudioApp::loadSettings() {
                                                                                                               : cjui::LabelStyle::Both);
     settings_.writingDetails = cj::valueOr(j, "writingDetails", false);
     settings_.outlineScenes = cj::valueOr(j, "outlineScenes", true);
+    settings_.contact = cj::valueOr(j, "contact", std::string());
     settings_.typesetDesign = cj::valueOr(j, "typesetDesign", true);
     settings_.previewChoices = cj::valueOr(j, "previewChoices", true);
     if (j.contains("recentBooks") && j["recentBooks"].is_array())
@@ -177,6 +178,7 @@ void StudioApp::saveSettings() {
     j["labels"] = settings_.labels;
     j["writingDetails"] = settings_.writingDetails;
     j["outlineScenes"] = settings_.outlineScenes;
+    if (!settings_.contact.empty()) j["contact"] = settings_.contact;
     j["typesetDesign"] = settings_.typesetDesign;
     j["previewChoices"] = settings_.previewChoices;
     {
@@ -1564,6 +1566,11 @@ LRESULT StudioApp::onMessage(UINT msg, WPARAM wp, LPARAM lp, bool& handled) {
             }
             if (msg == WM_APP_TYPESET) {
                 typesetFinished((int)wp, reinterpret_cast<studio::typeset::Book*>(lp));
+                return 0;
+            }
+            if (msg == WM_APP_CALL) {   // (0.119) work finished on another thread
+                std::unique_ptr<std::function<void()>> fn(reinterpret_cast<std::function<void()>*>(lp));
+                if (fn && *fn) (*fn)();
                 return 0;
             }
             if (msg == WM_APP_SYNC_CALL) {

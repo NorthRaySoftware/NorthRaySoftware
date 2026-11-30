@@ -415,6 +415,21 @@ with small arrows at the edges instead of scroll bars. Every long pop-up list in
   editor on Windows: the right-click menu, and the editor's keys reaching the app.
 
 
+## 0.119.0: manuscript format, query letter and synopsis (suite 0.206.0, 30 Nov 2026)
+
+- **`studio/submission.hpp`** (studiocore): `Contact` (name, address, email, phone, agent; JSON in the app's settings, never the library) and `contactLines`; `aboutWords`; `surnameOf`; `Format{paper, face, doubleSpaced}` (a book setting `manuscript:<book>`); `manuscriptDesign(format, cover)`; `wordFontName`; `manuscriptSource` (a snapshot without front and back matter except prologue, epilogue and interlude, with `Source::contact`, `surname` and `wordsAbout` filled in); `documentSource` (one submission document on its own); `documentsOf`, `isSubmissionDocument`, `ensureDocument`; `queryLetterTemplate`, `synopsisTemplate` (advice as draft notes). Test `testSubmission119`, which also checks the files by text and dumps them when `NR_DUMP_MANUSCRIPT` is set.
+- **Submission documents are chapters outside the book.** In memory their `parentId` is `submission::kParent` ("submission"), so `childrenOf(book, "")` and `manuscriptOf` never reach them. The `nodes.parent_id` foreign key wants a real node, so `saveNode` stores them with no parent and `matter = 3`, and the loader turns that back into the marker parent. `createNode` accepts the marker for chapters only. Older builds clamp matter to 2 and show them as back matter.
+- **`typeset::Design::manuscript`** (never saved with a book's design):
+  - Typesetter: the cover page (contact lines with the word count on the first line's right, then the title and "by" the author at half the text height); manuscript chapter headings (plain, the size of the text); no header art or viewpoint icons; THE END; "Surname / Title / folio" set right at the top of every non-title page with the foot folio cleared. The cover and THE END only with `titlePage`.
+  - Word (`buildDocx`): the font asked for is Times New Roman or Courier New, with manuscript styles `MsCover` (a right tab for the word count), `MsCentred`, `MsChapter` and `MsHeading`. The chapter sink is blank paragraphs, because LibreOffice drops space-before after a page break. `header1.xml` holds the running head with a PAGE field, and the cover (`titlePg`) has no header. No mirrored margins.
+- **Fonts:** `apps/studio/fonts/liberation-serif` (Liberation Serif 2.1, SIL OFL 1.1) is metric-compatible with Times New Roman. `trimSize("a4")` is recognised without being offered as a book trim.
+- **App** (`studio_submission.cpp`):
+  - The Submission page: `pb_.submission` and its tab. The page shows paper and typeface (`segmented`), Save as Word and Save as PDF, your details, and the query letter and synopsis cards. The PDF is set on a thread and finished through the new `WM_APP_CALL` message, which deletes the `std::function` after running it.
+  - `editContactDetails` asks for each detail with `askText`.
+  - The Writing outline lists the submission documents under SUBMISSION. Add chapter from one of them adds at the book's end.
+  - Book tools › Submission for agents….
+- **Testing:** studiocore 3,058 checks pass; ctest passes. The PDF was rendered with pdftoppm and the Word file converted with LibreOffice and looked at. The Windows build compiles, but the page and the Word file in Word haven't been seen on Windows yet.
+
 ## 0.118.0: find and replace across a series, charts (suite 0.205.0, 29 Nov 2026)
 
 - **`studio/findreplace.hpp`** (studiocore): `findreplace::Options{matchCase, wholeWords}`, `findIn` / `replaceIn` over one ProseMirror JSON document (text nodes only, so marks and comments stay; a word split across two differently formatted runs is not matched), `find(lib, books, what, o)` giving a `Hit{bookId, nodeId, count, snippet, at, len}` per chapter or scene, and `replace(lib, nodes, what, with, o, before*)`, which saves through `restoreNodeText` (so the text before is kept as a version) and fills `before` for one Undo. `charts::sentenceLengths(plain)` (abbreviations, closing quotes, ellipses, blank-line paragraph ends), `histogram(lengths, 5, 8)` and `countWholeWord` (case-sensitive). Test `testFindReplace118`.

@@ -28,6 +28,7 @@
 #include "studio/plants.hpp"
 #include "studio/compare.hpp"
 #include "studio/findreplace.hpp"
+#include "studio/submission.hpp"
 #include "studio/phono.hpp"
 #include "importutil.hpp"
 #include "sqlite3.h"
@@ -7531,7 +7532,125 @@ static void testFindReplace118() {
     CHECK(ch::countWholeWord("Ada, Adam and Ada's", "Ada") == 2);
 }
 
+static void testSubmission119() {
+    namespace sub = studio::submission;
+    CHECK(sub::aboutWords(84612) == "about 85,000 words" && sub::aboutWords(4449) == "about 4,400 words" && sub::aboutWords(30) == "about 100 words" &&
+          sub::aboutWords(0).empty());
+    CHECK(sub::surnameOf("Ann Marie Smith") == "Smith" && sub::surnameOf("John Grey Jr.") == "Grey" && sub::surnameOf("Plato") == "Plato");
+    sub::Contact c;
+    c.name = "Ann Smith";
+    c.address = "12 High Street, Aberdeen\nAB10 1XX";
+    c.email = "ann@example.com";
+    c.agent = "Jo Bloggs, Example Agency";
+    CHECK(sub::parseContact(sub::contactJson(c)).address == c.address);
+    CHECK(sub::contactLines(c, "A. Smith") ==
+          (std::vector<std::string>{"Ann Smith", "12 High Street", "Aberdeen", "AB10 1XX", "ann@example.com", "Agent: Jo Bloggs, Example Agency"}));
+    CHECK(sub::contactLines(sub::Contact{}, "A. Smith") == std::vector<std::string>{"A. Smith"});
+    sub::Format f = sub::parseFormat(R"({"paper":"letter","face":"courier"})");
+    CHECK(f.paper == "letter" && f.face == "courier" && sub::parseFormat("junk").paper == "a4" && sub::wordFontName(f) == "Courier New");
+    const auto d = sub::manuscriptDesign(sub::Format{});
+    CHECK(d.manuscript && d.trim == "a4" && d.leading == 24 && !d.justify && d.sceneBreak == "#" && d.font == "liberation-serif");
+    CHECK(std::abs(studio::trimSize("a4").widthIn - 210 / 25.4) < 1e-9);
+
+    const std::string libPath = tempLibrary("sub119");
+    auto libp = openOk(libPath);
+    Library& lib = *libp;
+    const Id wd = lib.createWorld("World");
+    const Id b = lib.createBook("The Lantern", wd);
+    {
+        studio::Book bk = *lib.book(b);
+        bk.author = "Ann Smith";
+        bk.genre = "Fantasy";
+        lib.updateBook(bk);
+    }
+    const Id ded = lib.createNode(b, {}, NodeKind::Chapter, "Dedication");
+    const Id pro = lib.createNode(b, {}, NodeKind::Chapter, "Prologue");
+    const Id c1 = lib.createNode(b, {}, NodeKind::Chapter, "The Road");
+    for (Id id : {ded, pro}) { ManuscriptNode n = *lib.node(id); n.matter = 1; lib.updateNode(n); }
+    {
+        ManuscriptNode n = *lib.node(c1);
+        n.synopsis = "Ann finds a lantern on the road.";
+        lib.updateNode(n);
+    }
+    auto doc = [](const std::string& t) { return R"({"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":")" + t + R"("}]}]})"; };
+    const std::string body = R"({"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"The road was long and the night was cold."}]},{"type":"scene_break"},{"type":"paragraph","content":[{"type":"text","text":"Morning came."}]}]})";
+    CHECK(lib.saveNodeContent(ded, doc("For my family.")) && lib.saveNodeContent(pro, doc("Before it all began.")) && lib.saveNodeContent(c1, body));
+    const std::int64_t bookWords = lib.bookWordCount(b);
+
+    // The submission documents: edited like chapters, never part of the book.
+    const Id q = sub::ensureDocument(lib, b, "query", c);
+    const Id s = sub::ensureDocument(lib, b, "synopsis", c);
+    CHECK(!q.empty() && !s.empty() && sub::ensureDocument(lib, b, "query", c) == q);
+    CHECK(sub::documentsOf(lib, b).size() == 2 && sub::isSubmissionDocument(*lib.node(q)));
+    for (const ManuscriptNode* n : lib.manuscriptOf(b)) CHECK(n->id != q && n->id != s);
+    CHECK(lib.bookWordCount(b) == bookWords);
+    CHECK(lib.createNode(b, sub::kParent, NodeKind::Scene).empty());
+    const std::string qt = lib.nodeContent(q), st = lib.nodeContent(s);
+    CHECK(qt.find("The Lantern, a fantasy novel, is complete at about 100 words.") != std::string::npos && qt.find("Ann Smith") != std::string::npos);
+    CHECK(st.find("Ann finds a lantern on the road.") != std::string::npos && st.find("\"draft\"") != std::string::npos);
+    const typeset::Source qs = sub::documentSource(lib, q, c);
+    CHECK(qs.sections.size() == 1 && qs.sections[0].title.empty() && qs.sections[0].content.find("A query letter fits") == std::string::npos);
+    CHECK(sub::documentSource(lib, s, c).sections[0].title == "Synopsis");
+    CHECK(lib.trashNode(q) && sub::documentsOf(lib, b).size() == 1 && lib.restore(q) && sub::documentsOf(lib, b).size() == 2);
+    {   // and again once the library is opened afresh (stored as matter 3 with no parent)
+        auto again = openOk(libPath);
+        CHECK(sub::documentsOf(*again, b).size() == 2 && again->manuscriptOf(b).size() == 3 && again->node(q)->matter == 0);
+    }
+
+    // The manuscript: the dedication left out, the prologue kept, the contact lines and the rounded count.
+    const typeset::Source ms = sub::manuscriptSource(lib, b, c);
+    CHECK(ms.sections.size() == 2 && ms.sections[0].title == "Prologue" && ms.surname == "Smith" && ms.contact.size() == 6 &&
+          ms.wordsAbout == "about 100 words");
+
+    // As a Word document: Times New Roman, the cover, "Smith / The Lantern / page" in the header, # and THE END.
+    studio::publish::DocxOptions o;
+    o.design = d;
+    o.resources = {appFolder("fonts"), appFolder("hyphenation")};
+    o.modified = "2026-11-29T12:00:00Z";
+    const auto r = studio::publish::buildDocx(ms, o);
+    CHECK(r.ok && r.chapters == 2);
+    if (r.ok) {
+        const std::string dx = unzipped(r.bytes, "word/document.xml"), hd = unzipped(r.bytes, "word/header1.xml"), sty = unzipped(r.bytes, "word/styles.xml");
+        CHECK(sty.find("Times New Roman") != std::string::npos && sty.find("w:line=\"480\"") != std::string::npos);
+        CHECK(hd.find("Smith / The Lantern / ") != std::string::npos && hd.find(" PAGE ") != std::string::npos);
+        CHECK(dx.find("Ann Smith</w:t></w:r><w:r><w:tab/></w:r><w:r><w:t xml:space=\"preserve\">about 100 words") != std::string::npos ||
+              dx.find("<w:tab/></w:r><w:r><w:t>about 100 words") != std::string::npos);
+        CHECK(dx.find("by Ann Smith") != std::string::npos && dx.find("THE END") != std::string::npos && dx.find(">#<") != std::string::npos);
+        CHECK(dx.find("Chapter One") != std::string::npos && dx.find("For my family") == std::string::npos);
+        CHECK(dx.find("<w:titlePg/>") != std::string::npos && dx.find("w:w=\"11906\"") != std::string::npos);   // A4
+        CHECK(unzipped(r.bytes, "[Content_Types].xml").find("header1.xml") != std::string::npos);
+        CHECK(studio::import::readDocx(r.bytes, "The Lantern.docx").ok);
+    }
+    // As a PDF: the cover, then pages headed "Smith / The Lantern / 2" and on.
+    const auto ts = typesetBook(ms, d, {appFolder("fonts"), appFolder("hyphenation")});
+    CHECK(ts.error.empty() && ts.pages.size() >= 3 && ts.pages[0].kind == typeset::Page::Title);
+    std::vector<std::string> pageText;
+    for (auto& p : ts.pages) {
+        std::string t;
+        for (auto& run : p.runs) for (auto g : run.glyphs) t += ts.fonts[run.font].toUnicode.count(g) ? ts.fonts[run.font].toUnicode.at(g) : std::string("?");
+        pageText.push_back(t);
+        CHECK(p.folio.empty());
+    }
+    if (pageText.size() >= 3) {
+        auto squeeze = [](std::string t) { t.erase(std::remove(t.begin(), t.end(), ' '), t.end()); return t; };
+        CHECK(squeeze(pageText[0]).find("AnnSmithabout100words") != std::string::npos && squeeze(pageText[0]).find("byAnnSmith") != std::string::npos);
+        CHECK(squeeze(pageText[1]).find("Smith/TheLantern/2") != std::string::npos);
+        CHECK(squeeze(pageText.back()).find("THEEND") != std::string::npos && squeeze(pageText.back()).find("#") != std::string::npos);
+    }
+    std::string err;
+    const std::string pdf = typeset::pdfBytes(ts, err);
+    CHECK(!pdf.empty());
+    if (const char* dump = std::getenv("NR_DUMP_MANUSCRIPT")) {   // for looking at the pages by eye
+        std::ofstream(std::string(dump) + ".pdf", std::ios::binary) << pdf;
+        std::ofstream(std::string(dump) + ".docx", std::ios::binary) << r.bytes;
+    }
+    // A synopsis on its own: no cover and no THE END.
+    const auto one = typesetBook(sub::documentSource(lib, s, c), sub::manuscriptDesign(sub::Format{}, false), {appFolder("fonts"), appFolder("hyphenation")});
+    CHECK(one.error.empty() && !one.pages.empty() && one.pages[0].kind != typeset::Page::Title);
+}
+
 int main() {
+    testSubmission119();
     testFindReplace118();
     testCompare117();
     testPlants117();

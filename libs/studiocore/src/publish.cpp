@@ -943,7 +943,7 @@ struct Docx {
     }
 };
 
-std::string docxStyles(const typeset::Design& d, const std::string& font, const std::string& lang) {
+std::string docxStyles(const typeset::Design& d, const std::string& font, const std::string& lang, long long textTwips = 9360) {
     const int sz = (int)std::lround(d.fontSize * 2);   // half-points
     const int line = (int)std::lround(d.leading * 20);  // twips
     const int indent = (int)std::lround(d.indentEm * d.fontSize * 20);
@@ -1008,6 +1008,18 @@ std::string docxStyles(const typeset::Design& d, const std::string& font, const 
          "w:val=\"right\" w:leader=\"dot\" w:pos=\"9000\"/></w:tabs><w:ind w:firstLine=\"0\"/><w:jc w:val=\"left\"/></w:pPr></w:style>";
     s += "<w:style w:type=\"paragraph\" w:styleId=\"Footer\"><w:name w:val=\"footer\"/><w:basedOn w:val=\"Normal\"/><w:pPr><w:jc w:val=\"center\"/>"
          "</w:pPr><w:rPr><w:sz w:val=\"" + std::to_string(sz * 85 / 100) + "\"/></w:rPr></w:style>";
+    if (d.manuscript) {
+        // Manuscript format (0.119): headings the size of the text; a chapter opens a third of the way down its page.
+        // (Word takes the first w:spacing of a paragraph's properties, so these don't start from `centred`.)
+        const std::string mid = "<w:ind w:firstLine=\"0\"/><w:jc w:val=\"center\"/>";
+        s += heading("MsHeading", "Manuscript Heading", 0, "<w:spacing w:before=\"0\" w:after=\"" + std::to_string(line) + "\"/>" + mid, "");
+        s += style("MsChapter", "Manuscript Chapter", "<w:keepNext/><w:spacing w:before=\"0\" w:after=\"0\"/>" + mid, "");
+        s += style("MsCover", "Manuscript Cover", "<w:tabs><w:tab w:val=\"right\" w:pos=\"" + std::to_string(textTwips) + "\"/></w:tabs>"
+                                                   "<w:spacing w:line=\"240\" w:lineRule=\"auto\"/><w:ind w:firstLine=\"0\"/><w:jc w:val=\"left\"/>", "");
+        s += style("MsCentred", "Manuscript Centred", centred, "");
+        s += "<w:style w:type=\"paragraph\" w:styleId=\"Header\"><w:name w:val=\"header\"/><w:basedOn w:val=\"Normal\"/><w:pPr><w:spacing "
+             "w:line=\"240\" w:lineRule=\"auto\"/><w:jc w:val=\"right\"/></w:pPr></w:style>";
+    }
     s += "<w:style w:type=\"character\" w:styleId=\"Hyperlink\"><w:name w:val=\"Hyperlink\"/><w:rPr><w:u w:val=\"single\"/></w:rPr></w:style>";
     s += "</w:styles>";
     return s;
@@ -1025,11 +1037,26 @@ DocxResult buildDocx(const typeset::Source& src, const DocxOptions& options) {
     std::string font = "Georgia";
     for (const auto& f : typeset::fontFamilies(options.resources.fontsFolder))
         if (f.id == d.font) font = f.name;
+    // Manuscript format (0.119): the faces every editor's Word has.
+    if (d.manuscript) font = d.font == "courier-prime" ? "Courier New" : "Times New Roman";
     const std::string lang = src.language.empty() ? "en-GB" : src.language;
     const std::string title = src.title.empty() ? std::string("Untitled") : src.title;
 
+    // Manuscript format (0.119): the cover page. Contact details at the top left, the word count at the top right on the
+    // first line, then the title and the author halfway down.
+    if (d.manuscript && d.titlePage) {
+        const std::vector<std::string> contact = src.contact.empty() ? std::vector<std::string>{src.author} : src.contact;
+        for (size_t i = 0; i < contact.size(); ++i)
+            x.para("MsCover", Docx::run(contact[i]) + (i == 0 && !src.wordsAbout.empty() ? "<w:r><w:tab/></w:r>" + Docx::run(src.wordsAbout) : std::string()));
+        // Blank lines down to the middle of the page (the contact lines are single-spaced, about 14 pt each).
+        const int blank = std::max(1, (int)(((trim.heightIn / 2 - d.marginTop) * 72 - 14.0 * contact.size()) / d.leading));
+        for (int i = 0; i < blank; ++i) x.para("MsCentred", "");
+        x.para("MsCentred", Docx::run(title));
+        if (!src.subtitle.empty()) x.para("MsCentred", Docx::run(src.subtitle));
+        if (!src.author.empty()) x.para("MsCentred", Docx::run("by " + src.author));
+    }
     // Title page, copyright page and contents, as the design has them.
-    if (d.titlePage) {
+    if (d.titlePage && !d.manuscript) {
         x.para("Title", Docx::run(title));
         if (!src.subtitle.empty()) x.para("Subtitle", Docx::run(src.subtitle));
         if (!src.author.empty()) x.para("Author", Docx::run(src.author));
@@ -1136,7 +1163,7 @@ DocxResult buildDocx(const typeset::Source& src, const DocxOptions& options) {
         const std::string datePlace = sec.dates.look.position;
         // Its header: a picture or an ornament above the heading (the viewpoint's default ornament gives way to the icon).
         std::string headBefore = newPage;
-        const bool head = sec.hasHeader && !(pov && sec.headerFrom == "viewpoint" && sec.header.blob.empty());
+        const bool head = sec.hasHeader && !d.manuscript && !(pov && sec.headerFrom == "viewpoint" && sec.header.blob.empty());
         if (head && !sec.header.blob.empty()) {
             int w = 0, h = 0;
             Placement p;
@@ -1168,7 +1195,20 @@ DocxResult buildDocx(const typeset::Source& src, const DocxOptions& options) {
             return runs;
         };
         const float hs = (float)d.fontSize * 1.55f;
-        if (d.chapterStyle == "number" && number) {
+        if (d.manuscript) {
+            // "Chapter One" and its title, the size of the text, a third of the way down a new page (0.119).
+            // Blank lines rather than space before, which Word and LibreOffice don't all keep at the top of a page.
+            const std::string rest = number ? t.rest : sec.title;
+            if (number || !rest.empty()) {
+                x.para("MsCentred", "", headBefore);
+                for (int i = 1; i < d.chapterSinkLines; ++i) x.para("MsCentred", "");
+            } else if (!headBefore.empty()) x.para("MsCentred", "", headBefore);
+            if (number) {
+                x.para("MsChapter", Docx::run("Chapter " + (t.word.empty() ? typeset::spelledNumber(number) : t.word)));
+                if (!rest.empty()) x.para("MsHeading", Docx::run(rest));
+                else x.para("MsCentred", "");
+            } else if (!rest.empty()) x.para("MsHeading", Docx::run(rest));
+        } else if (d.chapterStyle == "number" && number) {
             const std::string label = "Chapter " + (t.word.empty() ? typeset::spelledNumber(number) : t.word);
             if (t.rest.empty()) x.para("Heading1", titled(label, hs), headBefore);
             else {
@@ -1188,11 +1228,19 @@ DocxResult buildDocx(const typeset::Source& src, const DocxOptions& options) {
     }
     x.afterSceneBreak = nullptr;
     x.breakMark = nullptr;
+    if (d.manuscript && d.titlePage) { x.para("MsCentred", ""); x.para("MsCentred", Docx::run("THE END")); }
     if (d.povIcon && d.povKey == "back") key();
 
     // Page size and margins (mirrored, like the book), and page numbers at the foot.
-    const std::string footerId = x.rel("footer", "footer1.xml");
     auto tw = [](double inches) { return std::to_string((long long)std::llround(inches * 1440)); };
+    // Manuscript format (0.119): "Surname / Title / page" at the top right instead of a number at the foot.
+    const std::string footerId = x.rel(d.manuscript ? "header" : "footer", d.manuscript ? "header1.xml" : "footer1.xml");
+    if (d.manuscript)
+        x.body += "<w:sectPr><w:headerReference w:type=\"default\" r:id=\"" + footerId + "\"/><w:pgSz w:w=\"" + tw(trim.widthIn) + "\" w:h=\"" +
+                  tw(trim.heightIn) + "\"/><w:pgMar w:top=\"" + tw(d.marginTop) + "\" w:right=\"" + tw(d.marginOutside) + "\" w:bottom=\"" +
+                  tw(d.marginBottom) + "\" w:left=\"" + tw(d.marginInside) + "\" w:header=\"" + tw(d.marginTop / 2) + "\" w:footer=\"" +
+                  tw(d.marginBottom / 2) + "\" w:gutter=\"0\"/>" + (d.titlePage ? "<w:titlePg/>" : "") + "</w:sectPr>";
+    else
     x.body += "<w:sectPr><w:footerReference w:type=\"default\" r:id=\"" + footerId + "\"/><w:pgSz w:w=\"" + tw(trim.widthIn) + "\" w:h=\"" +
               tw(trim.heightIn) + "\"/><w:pgMar w:top=\"" + tw(d.marginTop) + "\" w:right=\"" + tw(d.marginOutside) + "\" w:bottom=\"" +
               tw(d.marginBottom) + "\" w:left=\"" + tw(d.marginInside) + "\" w:header=\"" + tw(d.marginTop / 2) + "\" w:footer=\"" +
@@ -1208,10 +1256,15 @@ DocxResult buildDocx(const typeset::Source& src, const DocxOptions& options) {
                                "\"><w:p><w:pPr><w:pStyle w:val=\"Footer\"/></w:pPr><w:r><w:fldChar w:fldCharType=\"begin\"/></w:r><w:r><w:instrText "
                                "xml:space=\"preserve\"> PAGE </w:instrText></w:r><w:r><w:fldChar w:fldCharType=\"separate\"/></w:r><w:r><w:t>1</w:t></w:r>"
                                "<w:r><w:fldChar w:fldCharType=\"end\"/></w:r></w:p></w:ftr>";
+    const std::string head = (src.surname.empty() ? std::string() : src.surname + " / ") + title + " / ";
+    const std::string header = std::string("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<w:hdr xmlns:w=\"") + kW +
+                               "\"><w:p><w:pPr><w:pStyle w:val=\"Header\"/></w:pPr>" + Docx::run(head) + "<w:r><w:fldChar w:fldCharType=\"begin\"/></w:r><w:r><w:instrText "
+                               "xml:space=\"preserve\"> PAGE </w:instrText></w:r><w:r><w:fldChar w:fldCharType=\"separate\"/></w:r><w:r><w:t>2</w:t></w:r>"
+                               "<w:r><w:fldChar w:fldCharType=\"end\"/></w:r></w:p></w:hdr>";
     const std::string settings = std::string("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<w:settings xmlns:w=\"") + kW + "\">" +
                                  (d.contents ? "<w:updateFields w:val=\"true\"/>" : "") +
-                                 "<w:mirrorMargins/><w:defaultTabStop w:val=\"720\"/><w:compat><w:compatSetting w:name=\"compatibilityMode\" "
-                                 "w:uri=\"http://schemas.microsoft.com/office/word\" w:val=\"15\"/></w:compat></w:settings>";
+                                 (d.manuscript ? "" : "<w:mirrorMargins/>") + std::string("<w:defaultTabStop w:val=\"720\"/><w:compat><w:compatSetting w:name=\"compatibilityMode\" "
+                                 "w:uri=\"http://schemas.microsoft.com/office/word\" w:val=\"15\"/></w:compat></w:settings>");
     std::string docRels = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Relationships "
                           "xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
                           "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/>"
@@ -1237,7 +1290,8 @@ DocxResult buildDocx(const typeset::Source& src, const DocxOptions& options) {
                               "<Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/>"
                               "<Override PartName=\"/word/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml\"/>"
                               "<Override PartName=\"/word/settings.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml\"/>"
-                              "<Override PartName=\"/word/footer1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml\"/>"
+                              + std::string(d.manuscript ? "<Override PartName=\"/word/header1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml\"/>"
+                                                         : "<Override PartName=\"/word/footer1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml\"/>") +
                               "<Override PartName=\"/docProps/core.xml\" ContentType=\"application/vnd.openxmlformats-package.core-properties+xml\"/></Types>";
     const std::string rootRels = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Relationships "
                                  "xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" "
@@ -1249,9 +1303,10 @@ DocxResult buildDocx(const typeset::Source& src, const DocxOptions& options) {
     zip.add("_rels/.rels", rootRels);
     zip.add("docProps/core.xml", core);
     zip.add("word/document.xml", document);
-    zip.add("word/styles.xml", docxStyles(d, font, lang));
+    zip.add("word/styles.xml", docxStyles(d, font, lang, (long long)std::llround(x.textWidthIn * 1440)));
     zip.add("word/settings.xml", settings);
-    zip.add("word/footer1.xml", footer);
+    if (d.manuscript) zip.add("word/header1.xml", header);
+    else zip.add("word/footer1.xml", footer);
     zip.add("word/_rels/document.xml.rels", docRels);
     for (const auto& [path, bytes] : x.media) zip.add(path, bytes, path.size() > 4 && path.compare(path.size() - 4, 4, ".png") == 0);
     r.bytes = zip.finish();

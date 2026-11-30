@@ -17,7 +17,7 @@ add_executable(WritingStudio WIN32
   src/studio_planpage.cpp
   src/studio_plan.cpp
   src/studio_plot.cpp
-  src/studio_review.cpp
+  src/studio_review.cpp src/studio_submission.cpp
   src/studio_comments.cpp
   src/studio_cover.cpp
   src/web_pane.cpp
