@@ -500,7 +500,25 @@ void StudioApp::sendView() {
         const studio::innertext::Book ib = studio::innertext::bookSettings(*lib_, writingBook_);
         json styles = json::array();
         for (const auto& st : ib.styles) styles.push_back({{"id", st.id}, {"name", st.name}, {"key", st.key}});
-        editor_.send(json{{"type", "inner"}, {"styles", styles}, {"css", studio::innertext::editorCss(ib)}}.dump());
+        json msgInner{{"type", "inner"}, {"styles", styles}, {"css", studio::innertext::editorCss(ib)}};
+        // Converting the book's draft marking as text is pasted (0.146), when Typesetting › Inner text says to.
+        if (ib.pasteConvert && !ib.pasteMarking.empty()) {
+            static const std::map<std::string, std::string> labels = {{"asterisks", "*asterisks*"}, {"underscores", "_underscores_"},
+                {"angle", "<angle brackets>"}, {"square", "[square brackets]"}, {"curly", "{curly brackets}"},
+                {"single quotes", "\xE2\x80\x98single quotes\xE2\x80\x99"}, {"italics", "italics"}, {"note", "your note marks"}};
+            const std::string dlg = ib.dialogue.empty() ? settings_.dialogueQuotes : ib.dialogue;
+            std::string styleName = ib.pasteStyle == "note" ? std::string("notes to self") : std::string("inner text");
+            for (const auto& st : ib.styles) if (st.id == ib.pasteStyle) styleName = st.name;
+            json pp{{"marking", ib.pasteMarking}, {"style", ib.pasteMarking == "note" ? std::string("note") : ib.pasteStyle},
+                    {"styleName", ib.pasteMarking == "note" ? std::string("notes to self") : styleName},
+                    {"label", labels.count(ib.pasteMarking) ? labels.at(ib.pasteMarking) : ib.pasteMarking}, {"dialogueSingle", dlg == "single"}};
+            if (ib.pasteMarking == "note") {
+                pp["open"] = ib.noteOpen.empty() ? settings_.noteOpen : ib.noteOpen;
+                pp["close"] = ib.noteOpen.empty() ? settings_.noteClose : ib.noteClose;
+            }
+            msgInner["paste"] = pp;
+        }
+        editor_.send(msgInner.dump());
     }
 }
 

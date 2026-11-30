@@ -26,6 +26,7 @@
 import { clampZoom, stepZoom, pageWidth } from "./zoom.js";
 import { Schema } from "prosemirror-model";
 import { cleanPastedHTML, tidySlice, textToSlice } from "./paste.js";
+import { convertSlice } from "./innerpaste.js";
 import { EditorState, Plugin, TextSelection, NodeSelection } from "prosemirror-state";
 import { EditorView, Decoration, DecorationSet } from "prosemirror-view";
 import { baseKeymap, toggleMark, setBlockType, wrapIn, chainCommands, exitCode, lift } from "prosemirror-commands";
@@ -2023,8 +2024,15 @@ function updateCodeList(v) {
 }
 // Inner-text styles (0.139): the book's list (for Alt+Shift+letter) and the look of each, from the app.
 let innerStyles = [], innerSheet = null;
+let innerPaste = null;   // 0.146: {marking, open, close, style, styleName, label, dialogueSingle, keepMarks} or null
 function setInner(msg) {
   innerStyles = (Array.isArray(msg.styles) ? msg.styles : []).filter((x) => x && /^[a-z0-9-]{1,32}$/.test(x.id));
+  const pp = msg.paste;
+  innerPaste = pp && typeof pp === "object" && typeof pp.marking === "string" && pp.marking ? {
+    marking: pp.marking, open: String(pp.open || "").slice(0, 8), close: String(pp.close || "").slice(0, 8),
+    style: pp.style === "note" || /^[a-z0-9-]{1,32}$/.test(pp.style || "") ? pp.style : "thought",
+    styleName: String(pp.styleName || "inner text"), label: String(pp.label || pp.marking), dialogueSingle: !!pp.dialogueSingle, keepMarks: !!pp.keepMarks,
+  } : null;
   // A constructed sheet: the page's policy allows no inline <style>, and the styles' looks change as the book's do.
   if (!innerSheet) { innerSheet = new CSSStyleSheet(); document.adoptedStyleSheets = [...document.adoptedStyleSheets, innerSheet]; }
   try { innerSheet.replaceSync(typeof msg.css === "string" ? msg.css : ""); } catch {}
@@ -2155,7 +2163,13 @@ function load(msg) {
       transformPasted: (slice, v) => {
         const from = v.state.selection.from;
         const before = from > 1 ? v.state.doc.textBetween(Math.max(0, from - 1), from, "", "\uFFFC") : "";
-        return tidySlice(slice, schema, before);
+        const tidied = tidySlice(slice, schema, before);
+        // The book's draft marking turned into inner text as it comes in (0.146), when the book says to.
+        if (!innerPaste) return tidied;
+        const { slice: out, count } = convertSlice(tidied, schema, innerPaste);
+        if (count) setTimeout(() => notice(count + (count === 1 ? " place" : " places") + " marked with " + innerPaste.label +
+                                           " became " + innerPaste.styleName + ". Ctrl+Z takes back the paste."), 0);
+        return out;
       },
       handlePaste: (v, e) => pastePicture(e),
     });

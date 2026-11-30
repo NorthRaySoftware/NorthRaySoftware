@@ -107,6 +107,19 @@ const check = (ok, what) => { console.log((ok ? 'ok   ' : 'FAIL ') + what); if (
   await page.waitForTimeout(200);
   d = await saved();
   check(d === null || runsWith(d, 'telepathy').length === 1, 'a letter with no style changes nothing');
+  // Converting as it's pasted (0.146): the book's marking (asterisks) becomes a thought; dialogue is left.
+  await page.evaluate(([styles, css]) => window.__send({ type: 'inner', styles, css,
+    paste: { marking: 'asterisks', style: 'thought', styleName: 'Thought', label: '*asterisks*', dialogueSingle: false } }), [styles, css]);
+  await select('the light held');
+  await page.evaluate(() => window.__send({ type: 'pastePlain', text: 'Then *not again,* she thought. "Say *please*," he said.' }));
+  await page.waitForTimeout(300);
+  d = await saved();
+  check(runsWith(d, 'thought').includes('not again,'), 'pasted *asterisks* became a thought');
+  const plain = (n) => (n.text || '') + (n.content || []).map(plain).join('');
+  check(plain(d).includes('"Say *please*," he said.') || plain(d).includes('“Say *please*,” he said.'), 'asterisks inside dialogue were left');
+  check(!plain(d).includes('*not again,*'), 'the converted marks were taken out');
+  const note = await page.evaluate(() => (document.getElementById('notice') || {}).textContent || document.body.innerText);
+  check(/became Thought/.test(note), 'a note says what was converted');
   await b.close();
   srv.close();
   console.log(failed ? failed + ' failed' : 'all passed');

@@ -737,6 +737,45 @@ void StudioApp::drawTypesetSidebar(const Rect& r) {
             saveIt(nb);
         });
         y += 36;
+        // Converting as it's pasted (0.146): the book's draft marking becomes a style as text comes into Writing.
+        label(L"When pasting into Writing");
+        {
+            static const std::pair<const char*, const wchar_t*> marks[] = {
+                {"asterisks", L"*Asterisks*"}, {"underscores", L"_Underscores_"}, {"angle", L"<Angle brackets>"}, {"square", L"[Square brackets]"},
+                {"curly", L"{Curly brackets}"}, {"single quotes", L"\u2018Single quotes\u2019"}, {"italics", L"Italics (three words or more)"},
+                {"note", L"Notes to self (your note marks)"}};
+            std::wstring now = L"Leave the marks as they are";
+            if (ib.pasteConvert)
+                for (auto& [k, l] : marks)
+                    if (ib.pasteMarking == k) {
+                        now = std::wstring(L"Convert ") + l;
+                        if (ib.pasteMarking != "note")
+                            for (auto& st : ib.styles) if (st.id == ib.pasteStyle) now += L" to " + w(st.name);
+                    }
+            menuButton("side:ts:inner:paste", tx0, y, now, [this, ib, saveIt] {
+                std::vector<ToolItem> items;
+                items.push_back(ToolItem::item(L"Leave the marks as they are", [ib, saveIt] { it::Book nb = ib; nb.pasteConvert = false; saveIt(nb); }, !ib.pasteConvert));
+                items.push_back(ToolItem::line());
+                for (auto& [k, l] : marks) {
+                    if (std::string(k) == "note") {
+                        items.push_back(ToolItem::item(l, [ib, saveIt, key = std::string(k)] {
+                            it::Book nb = ib; nb.pasteConvert = true; nb.pasteMarking = key; saveIt(nb);
+                        }, ib.pasteConvert && ib.pasteMarking == k));
+                        continue;
+                    }
+                    std::vector<ToolItem> to;
+                    for (auto& st : ib.styles)
+                        to.push_back(ToolItem::item(w(st.name), [ib, saveIt, key = std::string(k), id = st.id] {
+                            it::Book nb = ib; nb.pasteConvert = true; nb.pasteMarking = key; nb.pasteStyle = id; saveIt(nb);
+                        }, ib.pasteConvert && ib.pasteMarking == k && ib.pasteStyle == st.id));
+                    items.push_back(ToolItem::menu(std::wstring(L"Convert ") + l + L" to", to));
+                }
+                return items;
+            });
+            y += 36;
+            y += gfx_.text(L"Pasted text marked that way becomes the style as it comes in; dialogue and anything that could be read two ways are "
+                           L"left for Review \u203A Inner text. Ctrl+Z takes back the paste.", {tx0, y, cw, 60}, Font::Small, pal_.inkFaint) + 14;
+        }
         label(L"Dialogue in this book");
         segmented("side:ts:inner:dlg", {tx0, y, cw, 28}, {L"As Settings", L"“Double”", L"‘Single’"},
                   ib.dialogue == "double" ? 1 : ib.dialogue == "single" ? 2 : 0, [ib, saveIt](int k) {

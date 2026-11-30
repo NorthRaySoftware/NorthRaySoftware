@@ -415,6 +415,31 @@ with small arrows at the edges instead of scroll bars. Every long pop-up list in
   editor on Windows: the right-click menu, and the editor's keys reaching the app.
 
 
+## 0.146.0: inner text converted as it's pasted (suite 0.235.0, 30 Nov 2026)
+
+The leftover from the inner-text request (the director's list of 30 Nov, item 8).
+- **Editor:**
+  - `innerpaste.js` turns the book's draft marking into the inner mark (or the draft mark, for notes) inside
+    `transformPasted`, after the usual tidying. It's one Transform on the pasted slice, so Ctrl+Z takes back the
+    whole paste.
+  - Text pasted inline is wrapped in a paragraph to work on, then unwrapped.
+  - **Sure cases only:**
+    - The marks sit at word edges, with no doubled marks (`**bold**`).
+    - Nothing inside speech: curly or paired straight double quotes, and single quotes when the book's dialogue uses
+      them (then single-quoted thoughts aren't looked for at all).
+    - Single quotes skip apostrophes.
+    - Italics count only as runs of three words or more.
+  - Everything else is left for Review › Inner text. A notice says how many places were converted.
+- **App:** Typesetting › Inner text › When pasting into Writing chooses the marking and the style. Notes to self use the
+  note marks from Settings, or the book's own. `sendView` sends `paste` with the `inner` message.
+- **Store listing:** `shared/metadata/apps/writing-studio.json` was brought up to date (its description was 0.61's).
+- **Tested:**
+  - Node: `test/innerpaste.test.mjs`, 6 tests: asterisks, dialogue, doubled marks, snake_case, apostrophes, singles as
+    dialogue, inline paste, notes, italics runs. The editor suite now has 50 tests.
+  - Chromium: `tools/editor-inner-check.cjs`, 13 checks. A real paste through `pasteText` turned `*not again,*` into a
+    thought, left `*please*` inside dialogue, and showed the notice.
+  - Wine: the Typesetting chooser and its menu.
+
 ## 0.145.0: book versions on import, and the deck on Share (suite 0.234.0, 30 Nov 2026)
 
 The director's report of 30 Nov, 21:31: an imported `#### Only in book 7: [title]`, whose title was in no book of the
