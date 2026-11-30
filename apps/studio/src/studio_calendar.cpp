@@ -1457,6 +1457,28 @@ void StudioApp::importCalendarText() {
         cjui::messageBox(hwnd(), msg.c_str(), L"Import a calendar", MB_OK | MB_ICONWARNING);
         return;
     }
+    // What it changes (0.123), before anything does.
+    {
+        const cal::Calendar now = scopeCalendar();
+        if (!now.empty()) {
+            const auto diffs = cal::differences(now, c);
+            if (diffs.empty() && warnings.empty()) { flash(L"That calendar is the one the world already has.", 5); return; }
+            std::wstring q = L"Replace the calendar “" + w(now.name) + L"” with “" + w(c.name) + L"”?";
+            if (!diffs.empty()) {
+                q += L"\n\nWhat changes:";
+                for (size_t i = 0; i < diffs.size() && i < 16; ++i) q += L"\n   • " + w(diffs[i]);
+            }
+            if (!warnings.empty()) {
+                q += L"\n\nLines not understood, which are left out:";
+                for (size_t i = 0; i < warnings.size() && i < 8; ++i) q += L"\n   • " + w(warnings[i]);
+            }
+            q += L"\n\nChapters keep their place on the timeline; their dates are written in the new calendar. Undo afterwards puts the old "
+                 L"calendar back.";
+            if (cjui::messageBox(hwnd(), q.c_str(), L"Import a calendar", MB_OKCANCEL | MB_ICONQUESTION) != IDOK) return;
+            startCalendar(c);
+            return;
+        }
+    }
     startCalendar(c);
     if (!warnings.empty()) {
         std::wstring msg = L"The calendar was imported, but some lines weren't understood and were left out:\n";

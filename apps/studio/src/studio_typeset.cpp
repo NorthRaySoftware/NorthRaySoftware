@@ -2,6 +2,9 @@
 // in the middle, contents and PDF export on the right. Pages are set on a
 // worker thread from a snapshot of the book, so editing never waits for it.
 #include "studio_app.hpp"
+#include <fstream>
+#include "studio/fonts.hpp"
+#include "studio/designtext.hpp"
 #include "studio/icons.hpp"
 #include "studio/chapter_dates.hpp"
 #include "cjui/dialog.hpp"
@@ -1085,6 +1088,8 @@ void StudioApp::drawTypesetHead(const Rect& r) {
             std::vector<ToolItem> t;
             t.push_back(ToolItem::item(L"Print-ready PDF and EPUB (Publishing)", [this] { openPublishing(ts_.book); }));
             t.push_back(ToolItem::item(L"Save as Word (.docx)…", [this] { exportDocx(ts_.book); }));
+            t.push_back(ToolItem::item(L"Export this design…", [this] { exportDesignText(); }));
+            t.push_back(ToolItem::item(L"Import a design…", [this] { importDesignText(); }));
             t.push_back(ToolItem::item(L"Read it as an ebook", [this] { openPreview(ts_.book); }));
             t.push_back(ToolItem::item(L"The book's page", [this] { ws_ = Workspace::Library; goTo(View::Book, ts_.book); }));
             if (ts_.result && ts_.result->ok) {
@@ -1136,6 +1141,76 @@ void StudioApp::drawTypesetHead(const Rect& r) {
     right -= ew;
     if (ready) button("ts:head:pdf", {right, by, ew, 32}, L"Export PDF…", [this] { exportPdf(); }, true);
     else disabledButton({right, by, ew, 32}, L"Export PDF…");
+}
+
+// ---------------------------------------------------------------- designs as files (0.123)
+
+static std::vector<ts::FontFamilyInfo> designFonts(const std::string& folderList) {
+    std::vector<ts::FontFamilyInfo> out;
+    for (const std::string& f : studio::fonts::folders(folderList))
+        for (const auto& x : ts::fontFamilies(f)) out.push_back(x);
+    return out;
+}
+
+void StudioApp::exportDesignText() {
+    const studio::Book* b = lib_ ? lib_->book(ts_.book) : nullptr;
+    if (!b) return;
+    commitFields();
+    const std::string text = ts::designText(ts_.design, studio::dates::bookFormat(*lib_, ts_.book), b->title, designFonts(typesetResources(ts_.book).fontsFolder));
+    const std::wstring path = askSavePath(L"Text", L"*.txt", L"txt", w(b->title) + L" - design", L"Export this design");
+    if (path.empty()) return;
+    std::ofstream f(path.c_str(), std::ios::binary);
+    f << "\xEF\xBB\xBF" << text;
+    if (!f) { cjui::messageBox(hwnd(), L"Couldn't save it there.", L"Export this design", MB_OK | MB_ICONWARNING); return; }
+    flash(L"Saved the design. Import it into another book's Typesetting to give it the same look.", 6);
+}
+
+void StudioApp::importDesignText() {
+    const studio::Book* b = lib_ ? lib_->book(ts_.book) : nullptr;
+    if (!b) return;
+    commitFields();
+    const std::wstring path = askOpenPath(L"Text", L"*.txt;*.md", L"Import a design");
+    if (path.empty()) return;
+    std::ifstream f(path.c_str(), std::ios::binary);
+    std::string text((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    if (text.size() > 256 * 1024) { cjui::messageBox(hwnd(), L"That file is too big to be a design.", L"Import a design", MB_OK | MB_ICONWARNING); return; }
+    const studio::dates::Format before = studio::dates::bookFormat(*lib_, ts_.book);
+    const auto r = ts::readDesignText(text, ts_.design, before, designFonts(typesetResources(ts_.book).fontsFolder));
+    if (!r.recognised) {
+        cjui::messageBox(hwnd(), L"No design was found in that file. A design file has lines such as “Typeface: Crimson Text”; Export this design… makes one.",
+                         L"Import a design", MB_OK | MB_ICONINFORMATION);
+        return;
+    }
+    auto list = [](const std::vector<std::string>& v) {
+        std::wstring s;
+        for (size_t i = 0; i < v.size() && i < 24; ++i) s += L"\n   • " + w(v[i]);
+        if (v.size() > 24) s += L"\n   • and " + std::to_wstring(v.size() - 24) + L" more";
+        return s;
+    };
+    if (r.changes.empty()) {
+        std::wstring msg = L"“" + w(b->title) + L"” already has this design; nothing would change.";
+        if (!r.unread.empty()) msg += L"\n\nNot understood, or not allowed, so left as they are:" + list(r.unread);
+        cjui::messageBox(hwnd(), msg, L"Import a design", MB_OK | MB_ICONINFORMATION);
+        return;
+    }
+    std::wstring q = L"Give “" + w(b->title) + L"” this design?\n\nWhat changes:" + list(r.changes);
+    if (!r.unread.empty()) q += L"\n\nNot understood, or not allowed, so left as they are:" + list(r.unread);
+    q += L"\n\nUndo afterwards puts the book's design back.";
+    if (cjui::messageBox(hwnd(), q, L"Import a design", MB_OKCANCEL | MB_ICONQUESTION) != IDOK) return;
+    const std::string savedDesign = lib_->setting("typeset:" + ts_.book), savedDates = lib_->setting("dates:" + ts_.book);
+    ts_.design = r.design;
+    ts_.presetId = "custom";
+    studio::dates::setBookFormat(*lib_, ts_.book, r.dates);
+    designChanged();
+    flashUndo(L"Imported the design.", [this, book = ts_.book, savedDesign, savedDates] {
+        lib_->setSetting("typeset:" + book, savedDesign);
+        lib_->setSetting("dates:" + book, savedDates);
+        if (ts_.book == book) {
+            ts_.book.clear();
+            prepareTypeset(book);
+        }
+        invalidate();
+    }, 12);
 }
 
 }  // namespace nrs

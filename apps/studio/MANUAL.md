@@ -173,6 +173,8 @@ Status labels used in this manual:
 - Spreads with guides.
 - An ebook on a phone, an e-reader and a tablet.
 
+- Designs as files (0.123; Typeset tools › Export this design… / Import a design…): `studio/designtext.hpp`, a `Label: value` line per Design field and the book's chapter date format (`dates:<book>`), headed `Typesetting design: <title>`. The typeface is written by name and read by name or folder id among the book's fonts. Import starts from the book's design, applies the lines it understands, lists every change (`Label: old → new`) and lines it can't use, then saves as a custom design with Undo (both settings put back). A picture scene break isn't carried (a note line says so); a written one in the file replaces it.
+
 **Publishing**
 - Editions (paperback, hardback, large print, ebook) with their own ISBNs.
 - PDF/X-1a:2001 with bleed (validated with qpdf structurally only; **no external PDF/X validator is run**).

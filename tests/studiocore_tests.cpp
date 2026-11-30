@@ -30,6 +30,7 @@
 #include "studio/findreplace.hpp"
 #include "studio/submission.hpp"
 #include "studio/wordreturn.hpp"
+#include "studio/designtext.hpp"
 #include "studio/phono.hpp"
 #include "importutil.hpp"
 #include "sqlite3.h"
@@ -7966,7 +7967,55 @@ static void testTextIo122() {
     CHECK(lib.commentsInBook(b).empty() && lib.nodeContent(c1).find("\"comment\"") == std::string::npos);
 }
 
+static void testDesignsCalendars123() {
+    namespace ts = studio::typeset;
+    namespace dt = studio::dates;
+    const auto fonts = ts::fontFamilies(appFolder("fonts"));
+    ts::Design d = ts::preset("classic").design;
+    d.trim = "5.5x8.5in";
+    d.font = "lora";
+    d.chapterStyle = "number";
+    d.sceneBreak = "~ ~ ~";
+    d.povIcon = true;
+    d.povPlace = "before";
+    dt::Format f;
+    f.style = "long";
+    f.eraSeparator = " | ";
+    f.look.date.bold = true;
+    f.look.align = "left";
+    const std::string text = ts::designText(d, f, "The Lantern", fonts);
+    CHECK(text.find("Typesetting design: The Lantern\n") == 0 && text.find("Typeface: Lora\n") != std::string::npos &&
+          text.find("Scene break: \"~ ~ ~\"\n") != std::string::npos && text.find("Era separator: \" | \"\n") != std::string::npos &&
+          text.find("Date look: bold italic\n") != std::string::npos);
+    // Into another book: every line comes across, and the changes are named.
+    const ts::Design other = ts::preset("ragged").design;
+    const auto r = ts::readDesignText(text, other, dt::Format{}, fonts);
+    CHECK(r.recognised && r.unread.empty());
+    CHECK(ts::designToJson(r.design) == ts::designToJson(d) && r.dates.toJson() == f.toJson());
+    bool namedFont = false;
+    for (auto& c : r.changes) namedFont = namedFont || c.find("Typeface: ") == 0;
+    CHECK(namedFont && !r.changes.empty());
+    CHECK(ts::readDesignText(text, d, f, fonts).changes.empty());   // the same design: nothing changes
+    // A few lines by hand: the rest stay; a value not allowed and an unknown typeface are named, and left.
+    const auto part = ts::readDesignText("Typeface: Nothing Like It\nSize: 12 pt\nChapter openings: sideways\nDrop cap: yes\n", other, dt::Format{}, fonts);
+    CHECK(part.design.fontSize == 12 && part.design.dropCap && part.design.font == other.font && part.design.chapterStyle == other.chapterStyle &&
+          part.unread.size() == 2 && part.changes.size() == 2);
+    CHECK(!ts::readDesignText("Hello there\n", other, dt::Format{}, fonts).recognised);
+    // Calendars: what an import would change.
+    namespace cal = studio::cal;
+    const cal::Calendar g = cal::gregorian();
+    CHECK(cal::differences(g, g).empty());
+    cal::Calendar h = g;
+    h.months.push_back({"Yearsend", 5});
+    h.moons.push_back({});
+    h.moons.back().name = "Kett";
+    const auto diffs = cal::differences(g, h);
+    CHECK(diffs.size() == 2 && diffs[0].find("Months: 12 \xE2\x86\x92 13; adds Yearsend") == 0 && diffs[1].find("adds Kett") != std::string::npos);
+    CHECK(cal::differences(g, cal::fromText(cal::toText(g))).empty());   // its own text changes nothing
+}
+
 int main() {
+    testDesignsCalendars123();
     testTextIo122();
     testBreakMarkExport122();
     testPlanUndo122();

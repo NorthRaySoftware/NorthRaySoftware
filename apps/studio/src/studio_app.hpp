@@ -742,6 +742,8 @@ private:
     void saveSubmissionMarkdown(const Id& docId);
     void exportCommentsText();
     void importCommentsText();
+    void exportDesignText();   // (0.123) Typeset tools
+    void importDesignText();
     // The ebook cover designer and the ebook's look (studio_cover.cpp).
     studio::ebook::Style ebookStyleFor(const Id& book, const Id& edition, std::string* fontId);
     void setEbookLook(const std::string& key, bool value);

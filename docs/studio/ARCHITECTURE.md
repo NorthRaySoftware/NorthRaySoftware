@@ -415,6 +415,15 @@ with small arrows at the edges instead of scroll bars. Every long pop-up list in
   editor on Windows: the right-click menu, and the editor's keys reaching the app.
 
 
+## 0.123.0: designs as files, calendar import preview (suite 0.210.0, 30 Nov 2026)
+
+- **`studio/designtext.hpp`** (`designtext.cpp`): a table of fields, each with a label, a writer and a reader.
+  - It covers trim (id or label, or A4), typeface (by family name or id), size, line spacing, margins ("top … in, bottom …"), indent, the yes/no flags, chapter openings, chapter sink, the scene break (quoted), viewpoint icons, chapter dates, and the `dates::Format` style, pattern, era, era place, era separator (quoted), time, the three part looks, alignment, position and scene dates.
+  - `readDesignText` applies the lines it understands over a base, and computes `changes` by writing every field of the base and the result.
+- **`cal::differences(before, after)`:** months (with lengths), weekdays, leap rule count, eras, moons, seasons, holidays, day length, times of day, else a catch-all from `toText`. Used by `importCalendarText` before `startCalendar` (which already offered Undo).
+- **App:** `exportDesignText` and `importDesignText` (`studio_typeset.cpp`). Undo restores the `typeset:` and `dates:` settings and reloads Typesetting.
+- **Testing:** `testDesignsCalendars123`. 3,161 checks pass. The Windows build compiles; not seen on Windows.
+
 ## 0.122.0: plan Undo, break marks in the bible, synopsis and comments as files (suite 0.209.0, 30 Nov 2026)
 
 - **`Library::planState` / `restorePlanState`** (`planstate.cpp`):

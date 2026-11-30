@@ -1599,4 +1599,45 @@ int rereadPlanDates(Library& lib, const Id& book) {
     return changed;
 }
 
+// ---------------------------------------------------------------- differences (0.123)
+
+std::vector<std::string> differences(const Calendar& before, const Calendar& after) {
+    std::vector<std::string> out;
+    auto names = [](const auto& v) {
+        std::vector<std::string> n;
+        for (const auto& x : v) n.push_back(x.name);
+        return n;
+    };
+    auto list = [&](const char* what, const std::vector<std::string>& a, const std::vector<std::string>& b) {
+        if (a == b) return;
+        std::string line = std::string(what) + ": " + std::to_string(a.size()) + " → " + std::to_string(b.size());
+        std::string adds, drops;
+        for (const auto& x : b) if (std::find(a.begin(), a.end(), x) == a.end()) adds += (adds.empty() ? "" : ", ") + x;
+        for (const auto& x : a) if (std::find(b.begin(), b.end(), x) == b.end()) drops += (drops.empty() ? "" : ", ") + x;
+        if (!adds.empty()) line += "; adds " + adds;
+        if (!drops.empty()) line += "; leaves out " + drops;
+        if (adds.empty() && drops.empty()) line += " (the same names, changed or in another order)";
+        out.push_back(line);
+    };
+    if (before.name != after.name) out.push_back("Name: " + (before.name.empty() ? std::string("none") : before.name) + " → " + after.name);
+    list("Months", names(before.months), names(after.months));
+    if (names(before.months) == names(after.months)) {
+        bool lengths = false;
+        for (size_t i = 0; i < before.months.size(); ++i) lengths = lengths || before.months[i].days != after.months[i].days;
+        if (lengths) out.push_back("Months: the same names, with other lengths");
+    }
+    list("Days of the week", before.weekdays, after.weekdays);
+    if (before.leap.size() != after.leap.size()) out.push_back("Leap rules: " + std::to_string(before.leap.size()) + " → " + std::to_string(after.leap.size()));
+    list("Eras", names(before.eras), names(after.eras));
+    list("Moons", names(before.moons), names(after.moons));
+    list("Seasons", names(before.seasons), names(after.seasons));
+    list("Holidays", names(before.holidays), names(after.holidays));
+    if (before.hoursPerDay != after.hoursPerDay || before.minutesPerHour != after.minutesPerHour)
+        out.push_back("Day: " + std::to_string(before.hoursPerDay) + " hours of " + std::to_string(before.minutesPerHour) + " minutes → " +
+                      std::to_string(after.hoursPerDay) + " hours of " + std::to_string(after.minutesPerHour) + " minutes");
+    list("Times of day", names(before.dayParts), names(after.dayParts));
+    if (out.empty() && toText(before) != toText(after)) out.push_back("Other details (dates of moons, holidays, how dates are written) change");
+    return out;
+}
+
 }  // namespace studio::cal

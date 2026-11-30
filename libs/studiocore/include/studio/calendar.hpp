@@ -215,6 +215,9 @@ Calendar fromJson(const std::string& json);
 // A plain-text form for sharing and for writing by hand (the manual has a template).
 std::string toText(const Calendar& c);
 Calendar fromText(const std::string& text, std::vector<std::string>* warnings = nullptr);
+// What importing `after` over `before` changes, a line each ("Months: 12 → 13, adds Yearsend"), for the question before
+// a calendar is replaced (0.123). Empty when they're the same.
+std::vector<std::string> differences(const Calendar& before, const Calendar& after);
 
 // Dates written on bible entries (0.75): each detail line whose value reads as a date. Born / Birth / Date of birth
 // are births, Died / Death / Date of death deaths; an event's Date / When / Began / Started is its date.
