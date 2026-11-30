@@ -4,6 +4,7 @@
 // relationships and where it appears in the manuscripts; the right-hand panel
 // edits it.
 #include "studio_app.hpp"
+#include "studio/asof.hpp"
 #include "studio/compare.hpp"
 #include "studio/entry_paste.hpp"
 #include "studio/family_tree.hpp"
@@ -605,12 +606,36 @@ void StudioApp::openEntryChoice(const std::vector<Id>& ids) {
 }
 
 // The bible's tools (0.68): what the sidebar listed, in one menu at the top of every bible page.
+StudioApp::ToolItem StudioApp::asOfChoice() {
+    if (wb_.bookOrder.empty()) wb_.bookOrder = booksInReadingOrder(*lib_, wb_.world, wb_.book);
+    std::vector<std::wstring> options{L"All books"};
+    int current = 0;
+    for (size_t k = 0; k < wb_.bookOrder.size(); ++k) {
+        const studio::Book* b = lib_->book(wb_.bookOrder[k]);
+        options.push_back(L"Book " + std::to_wstring(k + 1) + L": " + (b ? w(b->title) : std::wstring()));
+        if (wb_.bookOrder[k] == wb_.asOf) current = (int)k + 1;
+    }
+    return ToolItem::choice(L"Show as of", options[(size_t)current], options, current, [this](int i) {
+        commitFields();
+        if (ie_.field >= 0) endInline(true);
+        wb_.asOf = i <= 0 || i > (int)wb_.bookOrder.size() ? Id{} : wb_.bookOrder[(size_t)i - 1];
+        invalidate();
+    }).withIcon(cjui::Icon::Eye);
+}
+
+std::string StudioApp::summaryShown(const studio::Entry& e) {
+    if (wb_.asOf.empty()) return e.summary;
+    const Entry r = studio::asof::entryIn(e, wb_.asOf, wb_.bookOrder);
+    return r.summary;
+}
+
 std::vector<StudioApp::ToolItem> StudioApp::bibleTools() {
     namespace tb = studio::toolbar;
     using cjui::Icon;
     std::vector<ToolItem> t;
     auto open = [this](std::function<void()> f) { return [this, f] { f(); invalidate(); }; };
     t.push_back(ToolItem::heading(L"The world"));
+    if (wb_.world.size() && booksInReadingOrder(*lib_, wb_.world, wb_.book).size() >= 2) t.push_back(asOfChoice());
     t.push_back(ToolItem::item(L"Glossary", open([this] { openEntry({}); wb_.glossary = true; wb_.scroll = 0; }), wb_.glossary).in("glossary", tb::Organise, Icon::List));
     t.push_back(ToolItem::item(L"Compare two characters", [this] {
         // The character open, against the next one in the bible.
@@ -1311,8 +1336,8 @@ void StudioApp::drawWorldPage(const Rect& r) {
                     const float lx2 = nx + nameW + 14, lw2 = std::min(300.0f, (cr.right() - lx2) * 0.45f);
                     gfx_.text(label, {lx2, cr.y, lw2, cr.h}, Font::Label, kc, {Align::Left, false, true, true});
                     const float sx = lx2 + lw2 + 14;
-                    if (!x->summary.empty() && cr.right() - 14 - sx > 60)
-                        gfx_.text(w(x->summary), {sx, cr.y, cr.right() - 14 - sx, cr.h}, Font::Small, pal_.inkMuted, {Align::Left, false, true, true});
+                    if (const std::string sm = summaryShown(*x); !sm.empty() && cr.right() - 14 - sx > 60)
+                        gfx_.text(w(sm), {sx, cr.y, cr.right() - 14 - sx, cr.h}, Font::Small, pal_.inkMuted, {Align::Left, false, true, true});
                     if (focused(id)) focusRing(cr);
                     y += cardH + gap;
                     continue;
@@ -1370,11 +1395,11 @@ void StudioApp::drawWorldPage(const Rect& r) {
                                       kc.mix(pal_.inkMuted, 0.4f), {Align::Left, false, true});
                             ty += 18;
                         }
-                if (!x->summary.empty()) {
+                if (const std::string sm = summaryShown(*x); !sm.empty()) {
                     // At most two lines (one under a place's "in ..."), cut at a word with an ellipsis, so the
                     // summary can never run under the details whatever the screen's text measures (0.46).
                     const int lines = depth > 0 ? 1 : 2;
-                    const std::wstring s = linesOf(gfx_, w(x->summary), tw, Font::Small, lines);
+                    const std::wstring s = linesOf(gfx_, w(sm), tw, Font::Small, lines);
                     gfx_.pushClip({tx, ty, tw, std::max(18.0f, cr.bottom() - 32 - ty)});
                     gfx_.text(s, {tx, ty, tw, 40}, Font::Small, pal_.inkMuted, {Align::Left, lines > 1, false});
                     gfx_.popClip();
@@ -1452,8 +1477,102 @@ void StudioApp::drawWorldPage(const Rect& r) {
             else if (f == FNotes) startEntryEdit("notes", FNotes);
         }
         const float measure = std::min(cw, 700.0f);
+        // Shown as of a book (0.136): the page as it stands there, read only; All books changes it.
+        if (wb_.bookOrder.empty()) wb_.bookOrder = booksInReadingOrder(*lib_, wb_.world, wb_.book);
+        Entry asOfCopy;
+        const bool asOfView = !wb_.asOf.empty() && lib_->book(wb_.asOf) &&
+                              std::find(wb_.bookOrder.begin(), wb_.bookOrder.end(), wb_.asOf) != wb_.bookOrder.end();
+        const Entry& real = *e;
+        if (asOfView) {
+            asOfCopy = studio::asof::entryIn(real, wb_.asOf, wb_.bookOrder);
+            e = &asOfCopy;
+        }
+        // A part's book versions (0.136), under its text: each with its book, From or Only, Adds or Replaces, and its text.
+        auto versionsUnder = [&](const std::string& part, float x, float yy, float wid) -> float {
+            if (asOfView) return 0;
+            float vy = yy;
+            for (size_t i = 0; i < real.versions.size(); ++i) {
+                const Entry::Version& v = real.versions[i];
+                if (v.part != part) continue;
+                const studio::Book* vb = lib_->book(v.book);
+                int num = 0;
+                for (size_t k = 0; k < wb_.bookOrder.size(); ++k) if (wb_.bookOrder[k] == v.book) num = (int)k + 1;
+                const std::wstring head = (v.only ? L"ONLY IN BOOK " : L"FROM BOOK ") + std::to_wstring(num) + L" · " +
+                                          upper(vb ? w(vb->title) : std::wstring(L"a book that's gone"));
+                const cjui::Color band = pal_.ribbon.withAlpha(0.55f);
+                gfx_.fillRounded({x - 10, vy + 2, 3, 18}, 1.5f, band);
+                gfx_.text(head, {x, vy, wid - 260, 22}, Font::Label, pal_.ribbon, {Align::Left, false, true, true});
+                // The two choices as small segmented chips, and Remove.
+                float cx = x + wid;
+                const std::wstring rm = L"Remove";
+                cx -= gfx_.measureWidth(rm, Font::Small);
+                const Id eid = real.id;
+                linkText("wb:vrm:" + std::to_string(i), cx, vy, rm, [this, eid, i] {
+                    const Entry* xe = lib_->entry(eid);
+                    if (!xe || i >= xe->versions.size()) return;
+                    commitFields();
+                    const Entry before = *xe;
+                    Entry u = *xe;
+                    u.versions.erase(u.versions.begin() + (long)i);
+                    lib_->updateEntry(u);
+                    wb_.version = -1;
+                    loadedFocus_ = {Focus::None, "-", ""};
+                    flashUndo(L"Removed the book version.", [this, before] { lib_->updateEntry(before); loadedFocus_ = {Focus::None, "-", ""}; invalidate(); });
+                    invalidate();
+                });
+                auto toggle = [&](const std::string& id, const std::wstring& a, const std::wstring& b, bool second, std::function<void(Entry::Version&)> flip) {
+                    const float wa = gfx_.measureWidth(a, Font::Small) + 16, wbb = gfx_.measureWidth(b, Font::Small) + 16;
+                    cx -= 14 + wa + wbb;
+                    const Rect r{cx, vy - 1, wa + wbb, 22};
+                    gfx_.fillRounded(r, 11, pal_.sunken);
+                    const Rect on = second ? Rect{r.x + wa, r.y, wbb, r.h} : Rect{r.x, r.y, wa, r.h};
+                    gfx_.fillRounded(on.inset(1, 1), 10, pal_.surface);
+                    gfx_.text(a, {r.x, r.y, wa, r.h}, second ? Font::Small : Font::SmallStrong, second ? pal_.inkMuted : pal_.ink, {Align::Center, false, false, true});
+                    gfx_.text(b, {r.x + wa, r.y, wbb, r.h}, second ? Font::SmallStrong : Font::Small, second ? pal_.ink : pal_.inkMuted, {Align::Center, false, false, true});
+                    addHit(id, r, [this, eid, i, flip] {
+                        commitFields();
+                        const Entry* xe = lib_->entry(eid);
+                        if (!xe || i >= xe->versions.size()) return;
+                        Entry u = *xe;
+                        flip(u.versions[i]);
+                        lib_->updateEntry(u);
+                        invalidate();
+                    });
+                };
+                toggle("wb:vrep:" + std::to_string(i), L"Adds", L"Replaces", v.replaces, [](Entry::Version& x) { x.replaces = !x.replaces; });
+                toggle("wb:vonly:" + std::to_string(i), L"From then on", L"Only that book", v.only, [](Entry::Version& x) { x.only = !x.only; });
+                vy += 26;
+                const std::string key = "ver:" + std::to_string(i);
+                if (editingInline(key)) {
+                    const float h = inlineHeight(70);
+                    inlineBox({x - 8, vy - 4, wid + 8, h});
+                    vy += h + 18;
+                } else {
+                    float& hh = areaH_["wb:" + key];
+                    editableArea("wb:ed:" + key, {x, vy, wid, std::max(hh, 18.0f)}, L"Click to change this book's version",
+                                 [this, key] { startEntryEdit(key, FVersion); });
+                    hh = v.text.empty() ? gfx_.text(part == "details" ? L"Lines such as Title: Admiral…" : L"Write what changes in this book…",
+                                                    {x, vy, wid, 22}, Font::Body, pal_.inkFaint)
+                                        : drawLinkedText(v.text, {x, vy, wid, 0}, Font::Body, pal_.ink, real.id, "wb:lv" + std::to_string(i) + ":");
+                    vy += hh + 16;
+                }
+            }
+            return vy - yy;
+        };
+        if (asOfView) {
+            const studio::Book* ab = lib_->book(wb_.asOf);
+            const std::wstring line = L"As it stands in " + (ab ? w(ab->title) : std::wstring()) + L": its versions for that book, and nothing revealed later.";
+            const Rect band{m.x, y, cw, 38};
+            gfx_.fillRounded(band, 10, pal_.ribbon.withAlpha(pal_.dark ? 0.16f : 0.09f));
+            cjui::drawIcon(gfx_, cjui::Icon::Eye, {band.x + 12, band.y + 11, 16, 16}, pal_.ribbon, 1.4f);
+            gfx_.text(line, {band.x + 36, band.y, band.w - 200, band.h}, Font::Small, pal_.ink, {Align::Left, false, true, true});
+            const std::wstring all = L"Show all books to change it";
+            linkText("wb:asofall", band.right() - gfx_.measureWidth(all, Font::Small) - 14, band.y + 9, all, [this] { wb_.asOf.clear(); invalidate(); });
+            y += band.h + 14;
+        }
         // A piece of text to click and edit: the hover frame (behind it, sized as it was last drawn), then the text.
         auto editable = [&](const std::string& key, int field, float x, float yy, float wid, std::function<float()> drawIt, const std::wstring& tip) {
+            if (asOfView) return drawIt();
             float& h = areaH_["wb:" + key];
             editableArea("wb:ed:" + key, {x, yy, wid, std::max(h, 18.0f)}, tip, [this, key, field] { startEntryEdit(key, field); });
             h = drawIt();
@@ -1627,6 +1746,8 @@ void StudioApp::drawWorldPage(const Rect& r) {
             ty += editable("summary", FDescription, tx, ty, tmeasure,
                            [&] { return drawLinkedText(e->summary, {tx, ty, tmeasure, 0}, Font::Body, pal_.ink, e->id, "wb:ls:"); },
                            L"Click to change the summary") + 12;
+            ty += versionsUnder("summary", tx, ty, tmeasure);
+        } else if (asOfView) {
         } else {
             ty += editable("summary", FDescription, tx, ty, tmeasure,
                            [&] { return gfx_.text(L"Write a summary…", {tx, ty, tmeasure, 22}, Font::Body, pal_.inkFaint); },
@@ -1678,7 +1799,8 @@ void StudioApp::drawWorldPage(const Rect& r) {
                 }
                 return dy - ty;
             }, L"Click to change the details");
-        } else {
+            ty += versionsUnder("details", tx, ty + 8, tmeasure) + 8;
+        } else if (!asOfView) {
             linkText("wb:adddetail", tx, ty, L"+ Detail", [this] { startEntryEdit("details", FSynopsis); });
             ty += 30;
         }
@@ -1791,7 +1913,50 @@ void StudioApp::drawWorldPage(const Rect& r) {
                 y += editable(key, FSection, m.x, y, measure,
                               [&] { return drawLinkedText(text, {m.x, y, measure, 0}, Font::Body, pal_.ink, e->id, "wb:lsec" + title + ":"); },
                               L"Click to change it") + 28;
+                if (const float vh = versionsUnder("section:" + title, m.x, y - 12, measure); vh > 0) y += vh + 4;
             }
+        }
+        // Through the books (0.136): how each part with book versions reads in each book, side by side.
+        if (wb_.timelineOf == real.id && !wb_.bookOrder.empty()) {
+            const auto parts = studio::asof::partsWithVersions(real);
+            gfx_.text(L"THROUGH THE BOOKS", {m.x, y, cw, 18}, Font::Label, pal_.inkFaint, {Align::Left, false});
+            linkText("wb:tlclose", m.x + cw - gfx_.measureWidth(L"Close", Font::Small), y - 2, L"Close", [this] { wb_.timelineOf.clear(); invalidate(); });
+            y += 28;
+            if (parts.empty())
+                y += gfx_.text(L"Nothing on this page changes from book to book yet. Add a version for a book from the panel.", {m.x, y, cw, 40},
+                               Font::Small, pal_.inkMuted) + 16;
+            const size_t nb = wb_.bookOrder.size();
+            const float gap = 10, colW = std::max(150.0f, (cw - gap * (float)(nb - 1)) / (float)nb);
+            for (const std::string& part : parts) {
+                gfx_.text(w(studio::asof::partLabel(part)), {m.x, y, cw, 24}, Font::BodyStrong, pal_.ink, {Align::Left, false, true});
+                y += 28;
+                const auto steps = studio::asof::timeline(real, part, studio::asof::generalText(real, part), wb_.bookOrder);
+                float rowH = 0;
+                for (size_t k = 0; k < steps.size(); ++k) {
+                    const float cx = m.x + (float)k * (colW + gap);
+                    if (cx + colW > m.x + cw + 1) break;
+                    const studio::Book* bk = lib_->book(steps[k].book);
+                    const float th = gfx_.measureHeight(w(steps[k].text.empty() ? std::string("—") : steps[k].text), colW - 20, Font::Small);
+                    const Rect c{cx, y, colW, std::min(240.0f, th + 56)};
+                    rowH = std::max(rowH, c.h);
+                }
+                for (size_t k = 0; k < steps.size(); ++k) {
+                    const float cx = m.x + (float)k * (colW + gap);
+                    if (cx + colW > m.x + cw + 1) break;
+                    const studio::Book* bk = lib_->book(steps[k].book);
+                    const Rect c{cx, y, colW, rowH};
+                    gfx_.fillRounded(c, 10, steps[k].changed ? pal_.ribbon.withAlpha(pal_.dark ? 0.14f : 0.08f) : pal_.surface);
+                    gfx_.strokeRounded(c, 10, steps[k].changed ? pal_.ribbon.withAlpha(0.5f) : pal_.rule);
+                    gfx_.text(L"BOOK " + std::to_wstring(k + 1) + (steps[k].changed && k > 0 ? L" · CHANGES" : L""), {c.x + 10, c.y + 8, c.w - 20, 16},
+                              Font::Label, steps[k].changed ? pal_.ribbon : pal_.inkFaint, {Align::Left, false, true, true});
+                    gfx_.text(bk ? w(bk->title) : std::wstring(), {c.x + 10, c.y + 22, c.w - 20, 16}, Font::Small, pal_.inkMuted, {Align::Left, false, true, true});
+                    gfx_.pushClip({c.x, c.y, c.w, c.h - 6});
+                    gfx_.text(w(steps[k].text.empty() ? std::string("—") : steps[k].text), {c.x + 10, c.y + 40, c.w - 20, c.h - 46}, Font::Small, pal_.ink);
+                    gfx_.popClip();
+                }
+                y += rowH + 18;
+            }
+            y += 10;
         }
 
         // Notes for each book, in reading order: what happens to it there, what it knows.
@@ -2327,6 +2492,7 @@ void StudioApp::startEntryEdit(const std::string& key, int field) {
     commitFields();
     if (key.rfind("sec:", 0) == 0) wb_.section = key.substr(4);
     else if (key.rfind("bn:", 0) == 0) wb_.noteBook = key.substr(3);
+    else if (key.rfind("ver:", 0) == 0) wb_.version = std::atoi(key.substr(4).c_str());
     if (key == "template") wb_.editTemplate = true;
     loadedFocus_ = {Focus::None, "-", ""};
     loadFields();
@@ -2447,6 +2613,39 @@ std::vector<StudioApp::ToolItem> StudioApp::entryTools(const Entry& e) {
             if (!blob.empty()) setBreakMark(id, "blob:" + blob);
         }, pic));
         t.push_back(ToolItem::menu(L"Scene break mark", mk));
+    }
+    // Book versions (0.136): a part as it stands in one book, and the page through the books.
+    if (wb_.bookOrder.empty()) wb_.bookOrder = booksInReadingOrder(*lib_, wb_.world, wb_.book);
+    if (e.bookId.empty() && wb_.bookOrder.size() >= 1) {
+        t.push_back(ToolItem::line());
+        t.push_back(ToolItem::heading(L"Book by book"));
+        if (wb_.bookOrder.size() >= 2) t.push_back(asOfChoice());
+        std::vector<ToolItem> parts;
+        std::vector<std::pair<std::string, std::wstring>> list{{"summary", L"Summary"}, {"details", L"Details"}};
+        for (const auto& [title, text] : e.sections) if (!text.empty()) list.push_back({"section:" + title, w(title)});
+        for (const auto& [part, label] : list) {
+            std::vector<ToolItem> books;
+            for (size_t k = 0; k < wb_.bookOrder.size(); ++k) {
+                const studio::Book* bk = lib_->book(wb_.bookOrder[k]);
+                if (!bk) continue;
+                books.push_back(ToolItem::item(L"Book " + std::to_wstring(k + 1) + L": " + w(bk->title), [this, id = e.id, part, bid = bk->id] {
+                    commitFields();
+                    const Entry* x = lib_->entry(id);
+                    if (!x) return;
+                    Entry u = *x;
+                    u.versions.push_back({part, bid, false, false, std::string()});
+                    lib_->updateEntry(u);
+                    wb_.asOf.clear();
+                    startEntryEdit("ver:" + std::to_string(u.versions.size() - 1), FVersion);
+                }));
+            }
+            parts.push_back(ToolItem::menu(label, books));
+        }
+        t.push_back(ToolItem::menu(L"A version for a book", parts).withIcon(cjui::Icon::Book));
+        t.push_back(ToolItem::item(wb_.timelineOf == e.id ? L"Hide its timeline" : L"Through the books", [this, id = e.id] {
+            wb_.timelineOf = wb_.timelineOf == id ? std::string() : id;
+            invalidate();
+        }, wb_.timelineOf == e.id).withIcon(cjui::Icon::Timeline));
     }
     t.push_back(ToolItem::line());
     t.push_back(ToolItem::heading(L"On the page"));

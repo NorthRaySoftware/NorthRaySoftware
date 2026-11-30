@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "0.136.0",
+      "date": "2026-11-30",
+      "notes": [
+        "Book versions in the bible. A page's summary, details and any section can have a version for a particular book, as well as its general text: From then on (it carries on into later books) or Only that book, and Adds (to what's there) or Replaces (it). Details merge line by line, so a version saying Title: Admiral changes only the Title line. Choose A version for a book in the page's panel; each version shows under its part with its book and two small switches, and its text is changed by clicking it, like the rest of the page.",
+        "Show as of: a choice at the top of the bible's panel and on each page's panel. Choosing a book shows every page as it stands in that book: its versions for that book, and no spoilers from later books. Pages shown that way are read only; All books brings back the general text and every version, to change them.",
+        "While writing, the name cards show each page as of the book being written.",
+        "Through the books, in a page's panel: each part with versions shown book by book, side by side, with the books where it changes marked.",
+        "Exports as of a book: Export as Markdown asks whether to write all books (with each book's versions, which import back exactly) or the bible as it stands in one book. Sharing the bible (website and PDF) follows Show as of, and a reader's guide up to a book shows that book's versions.",
+        "In the Markdown file a version is a #### heading under its part, as the request asked: “#### Book 2: Title” (from that book on) or “#### Only in book 3: Title”, its first word Adds: or Replaces: (Adds when left out). A version's book is found by its title, else by its number."
+      ]
+    },
+    {
       "version": "0.135.0",
       "date": "2026-11-30",
       "notes": [

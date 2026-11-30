@@ -239,6 +239,18 @@ struct Entry {
     // Spoilers: facts revealed in a book, so they're kept out of what readers of earlier books see. The key
     // is "detail:<label>", "section:<title>", "summary" or "entry" (the whole entry); the value a book.
     std::vector<std::pair<std::string, Id>> revealed;
+    // Book versions (0.136): a part as it stands in a book. `part` is "summary", "details" (its "Label: value" lines,
+    // merged by label) or "section:<title>". From that book on (or only in it); added to the text before it, or in its
+    // place. See studio/asof.hpp.
+    struct Version {
+        std::string part;
+        Id book;
+        bool only = false;
+        bool replaces = false;
+        std::string text;
+        bool operator==(const Version&) const = default;
+    };
+    std::vector<Version> versions;
     const Id& revealedIn(const std::string& key) const;   // "" = not a spoiler
     void setRevealedIn(const std::string& key, const Id& book);
     double order = 0;

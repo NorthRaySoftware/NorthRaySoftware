@@ -1323,6 +1323,7 @@ bool clearEntryText(Library& lib, const Id& entryId) {
     x.bookNotes.clear();
     x.notes.clear();
     x.revealed.clear();
+    x.versions.clear();
     if (!lib.updateEntry(x)) return false;
     for (const EntryLink& l : lib.linksOf(entryId))
         if (l.from == entryId) lib.removeLink(l.from, l.to, l.label);   // links from others to it stay (0.110)

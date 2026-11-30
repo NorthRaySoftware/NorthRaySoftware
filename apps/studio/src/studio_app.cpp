@@ -2314,6 +2314,7 @@ void StudioApp::loadFields() {
             setFieldText(FAlt, e->pronunciation);
             setFieldText(FCaption, wb_.picture >= 0 && wb_.picture < (int)e->gallery.size() ? e->gallery[(size_t)wb_.picture].caption : std::string());
             setFieldText(FBookNote, withCrLf(e->bookNote(noteBookFor(*e))));
+            setFieldText(FVersion, wb_.version >= 0 && wb_.version < (int)e->versions.size() ? withCrLf(e->versions[(size_t)wb_.version].text) : std::string());
             setFieldText(FTemplate, withCrLf(entryTemplateText(lib_->entryTemplate(e->worldId, e->kind))));
         }
     } else if (focus_.kind == Focus::Edition) {
@@ -2453,6 +2454,7 @@ void StudioApp::commitFields() {
             n.pronunciation = fieldText(FAlt);
             if (wb_.picture >= 0 && wb_.picture < (int)n.gallery.size()) n.gallery[(size_t)wb_.picture].caption = fieldText(FCaption);
             if (const Id nb = noteBookFor(*x); !nb.empty()) n.setBookNote(nb, fieldText(FBookNote));
+            if (wb_.version >= 0 && wb_.version < (int)n.versions.size()) n.versions[(size_t)wb_.version].text = fieldText(FVersion);
             if (wb_.editTemplate) {
                 const auto t = parseEntryTemplate(fieldText(FTemplate));
                 if (t != lib_->entryTemplate(x->worldId, x->kind)) lib_->setEntryTemplate(x->worldId, x->kind, t);

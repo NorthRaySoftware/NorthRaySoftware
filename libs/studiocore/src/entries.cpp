@@ -419,6 +419,16 @@ std::string entryPageText(const Entry& e) {
     json n = json::object();
     for (auto& b : e.bookNotes) if (!b.second.empty()) n[b.first] = b.second;
     if (!n.empty()) j["bookNotes"] = n;
+    if (!e.versions.empty()) {   // (0.136)
+        json v = json::array();
+        for (auto& x : e.versions) {
+            json o{{"part", x.part}, {"book", x.book}, {"text", x.text}};
+            if (x.only) o["only"] = true;
+            if (x.replaces) o["replaces"] = true;
+            v.push_back(o);
+        }
+        j["versions"] = v;
+    }
     return j.dump();
 }
 
@@ -452,6 +462,11 @@ void readEntryPage(Entry& e, const std::string& text) {
     }
     if (auto n = j.find("bookNotes"); n != j.end() && n->is_object())
         for (auto it = n->begin(); it != n->end(); ++it) if (it->is_string()) e.bookNotes.emplace_back(it.key(), it->get<std::string>());
+    if (auto v = j.find("versions"); v != j.end() && v->is_array())
+        for (auto& x : *v)
+            if (x.is_object() && !x.value("part", std::string()).empty())
+                e.versions.push_back({x.value("part", std::string()), x.value("book", std::string()), x.value("only", false), x.value("replaces", false),
+                                      x.value("text", std::string())});
 }
 
 }  // namespace detail
@@ -931,6 +946,7 @@ bool Library::mergeEntries(const Id& keepId, const Id& otherId) {
     for (auto& p : other->gallery)
         if (std::none_of(k.gallery.begin(), k.gallery.end(), [&](const Entry::Picture& q) { return q.blob == p.blob; })) k.gallery.push_back(p);
     for (auto& n : other->bookNotes) k.setBookNote(n.first, joinText(k.bookNote(n.first), n.second));
+    for (auto& v : other->versions) k.versions.push_back(v);   // (0.136)
     if (k.mapBlob.empty()) { k.mapBlob = other->mapBlob; k.pins = other->pins; }
     if (k.pronunciation.empty()) k.pronunciation = other->pronunciation;
     if (k.symbol.empty()) k.symbol = other->symbol;

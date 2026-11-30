@@ -9,6 +9,7 @@
 #include "studio/typeset.hpp"
 
 #include <map>
+#include <deque>
 #include <string>
 #include <vector>
 
@@ -18,6 +19,9 @@ struct Options {
     Id worldId, bookId;          // the bible: a world's, or an independent book's
     bool readersGuide = false;   // no notes or notes per book; only what's revealed by `upTo`
     Id upTo;                     // a reader's guide: the last book read ("" = every book)
+    // 0.136: every page as it stands in this book (its book versions, no spoilers from later books); a reader's guide
+    // up to a book shows that book's versions too. "" = all books (general text, versions in the Markdown export).
+    Id asOf;
     // What goes in (0.38; both the website and the PDF).
     bool pictures = true;        // entries' pictures, galleries and maps
     bool family = true;          // family and relationships
@@ -71,6 +75,8 @@ std::vector<Id> booksInOrder(const Library& lib, const Id& worldId, const Id& bo
 class View {
 public:
     View(const Library& lib, const Options& options);
+    View(const View&) = delete;   // entries_ may point into owned_
+    View& operator=(const View&) = delete;
     const std::vector<const Entry*>& entries() const { return entries_; }   // by name
     bool shows(const Entry& e, const std::string& key) const;              // a fact ("detail:Age", "section:...", "summary")
     bool shows(const Id& entryId) const;
@@ -83,6 +89,7 @@ private:
     std::vector<Id> books_;
     int upToIndex_ = -1;
     std::vector<const Entry*> entries_;
+    std::deque<Entry> owned_;   // the pages as of a book (0.136)
     bool revealedInTime(const Id& book) const;
 };
 

@@ -31,6 +31,7 @@ struct MarkdownOptions {
     bool generated = false;             // add Appears in, ages and excerpts, for reading (not imported)
     std::string picturesFolder = "pictures";   // where pictures go, beside the file ("" = no pictures)
     Time exportedAt = 0;                // 0.132: the date written in the header ("Exported: …"); 0 = now
+    Id asOf;                            // 0.136: every page as it stands in this book (no versions, no later spoilers)
 };
 struct MarkdownExport {
     std::string text;

@@ -415,6 +415,49 @@ with small arrows at the edges instead of scroll bars. Every long pop-up list in
   editor on Windows: the right-click menu, and the editor's keys reaching the app.
 
 
+## 0.136.0: book versions of bible pages (suite 0.224.0, 30 Nov 2026)
+
+The director's request of 30 Nov, 19:03 (`claude/studio-book-sections-signs-pptx-answers-2026-11-30.md`): both kinds
+of version (from a book on, only in a book), plus all three extras (Details lines, a page's timeline, export as of a
+book).
+
+- **Model.** `Entry::Version {part, book, only, replaces, text}` is kept in the entry's page JSON (`versions`).
+  `mergeEntries` keeps both entries' versions, and `clearEntryText` clears them.
+- **`studio/asof.hpp`.**
+  - **`partIn`** applies the versions in reading order: at one book, "from" comes before "only". Replaces swaps the
+    text, and Adds appends a paragraph. Details merge by label (`merge::nameKey`): Replaces sets the line's value,
+    Adds appends "; value", and a new label is added at the end.
+  - **`entryIn`** resolves the summary, details and sections (including sections that exist only as versions). It
+    drops facts revealed in a later book (`revealed` keys) and book notes for later books, and clears `versions`.
+  - **`timeline`** gives each book's text and whether it changed there.
+- **Bible view.** `bible::Options::asOf` (or a reader's guide's `upTo`) makes `View` hold resolved copies in a deque
+  (`View` is now non-copyable). The website, PDF and other uses of `View::entries()` see the page as of that book.
+- **Markdown.** Versions are written after their part's text as `#### Book N: Title` or `#### Only in book N:
+  Title`, with `Adds:` or `Replaces:` first (on its own line for details, or for text of more than one line).
+  - `readPage` reads a `####` under Summary, Details or a Section as a version when it matches `[only in |from ]book
+    N[: title]`. Any other `####` is a book note, as before.
+  - `importExact` finds the book by title, else by number. A book that isn't there is reported as unread.
+  - `MarkdownOptions::asOf` writes the bible as of a book (resolved, no versions, no entries revealed later).
+- **App.**
+  - `wb_.asOf` is set by `asOfChoice()`, in the bible's panel and the entry panel's "Book by book" group.
+  - When as of a book, the entry page draws `entryIn`'s copy with a band at the top. `editable` draws without its hit
+    area, so the page is read only.
+  - In All books, `versionsUnder(part)` draws each version under its part: its book, From then on / Only that book,
+    Adds / Replaces, Remove, and its text (field `FVersion`, inline key `ver:<i>`, `wb_.version`).
+  - "A version for a book" (a part, then a book) adds an empty version and starts writing it.
+  - **Through the books** (`wb_.timelineOf`) draws a row of book cards per part, marking the books where it changes.
+  - Cards show `summaryShown`. Writing's name cards (`sendView`) use `entryIn` with the book being written.
+  - Export as Markdown asks for all books or one book when the world has two or more. Share the bible follows
+    `wb_.asOf` unless it's a reader's guide.
+- **Not done.** Ordinary pasted pages (not the export format) don't read version headings yet.
+- **Tested:**
+  - `studiocore_tests` now has 3,319 checks (`testBookVersions`). They cover from and only, adds and replaces, details
+    merging, later spoilers, the timeline, the bible view as of a book, the Markdown round trip, a hand-written
+    version found by number, and an export as of book 1.
+  - In Wine, a page with versions was imported on the demo bible. The page showed each version under its part,
+    "Show as of" Book 2 showed it as it stands there (read only), and "Through the books" drew the cards.
+  - **Needs Windows:** typing in a version's text, and name cards in Writing.
+
 ## 0.135.0: less text on the page (suite 0.223.0, 30 Nov 2026)
 
 Release 4 of the five from the director's request of 30 Nov (`claude/studio-panel-visual-import-answers-2026-11-30.md`).

@@ -1,6 +1,7 @@
 // The bible as Markdown that Import many pages reads back exactly (0.95). See studio/bible_markdown.hpp.
 #include "studio/bible_markdown.hpp"
 #include "studio/importmerge.hpp"
+#include "studio/asof.hpp"
 #include <ctime>
 #include "studio/bible_export.hpp"
 #include "internal.hpp"
@@ -107,6 +108,9 @@ struct Exact {
     bool hasPicture = false, hasHeader = false, hasMap = false, hasGallery = false, hasPins = false, hasSymbolPicture = false, hasBreakPicture = false;
     std::vector<std::string> aliases;
     std::vector<std::pair<std::string, std::string>> sections, bookNotes;   // title -> text; book title -> text
+    // Book versions (0.136): under a part, "#### Book 2: Title" (from that book on) or "#### Only in book 3: Title".
+    struct Version { std::string part, bookTitle; int bookNumber = 0; bool only = false, replaces = false; std::string text; };
+    std::vector<Version> versions;
     struct Link { std::string label, name, kind; };
     std::vector<Link> links;
     std::vector<std::pair<std::string, std::string>> revealed;   // key -> book title
@@ -125,6 +129,7 @@ Exact readPage(const std::string& text) {
     std::string buf;
     bool inBuf = false;
     bool afterHeading = false;   // the blank line the writer puts under every heading
+    std::string curPart;         // the part a "####" book version belongs to (0.136)
     auto flush = [&] {
         if (inBuf && target) {
             // The writer puts "\n\n" after each text: take exactly that off.
@@ -143,6 +148,33 @@ Exact readPage(const std::string& text) {
         if (l.rfind("## ", 0) == 0 && p.name.empty()) { p.name = l.substr(3); continue; }
         if (l.rfind("#### ", 0) == 0) {
             flush();
+            // Under a part with text (Summary, Details, a section): a book version (0.136).
+            if (!curPart.empty()) {
+                std::string h = l.substr(5), low;
+                for (char c : h) low += (char)std::tolower((unsigned char)c);
+                Exact::Version v;
+                v.part = curPart;
+                size_t at = 0;
+                if (low.rfind("only in ", 0) == 0) { v.only = true; at = 8; }
+                else if (low.rfind("from ", 0) == 0) at = 5;
+                if (low.compare(at, 5, "book ") == 0) {
+                    at += 5;
+                    size_t e = at;
+                    while (e < low.size() && std::isdigit((unsigned char)low[e])) ++e;
+                    if (e > at) {
+                        v.bookNumber = std::atoi(low.substr(at, e - at).c_str());
+                        size_t c = e;
+                        while (c < h.size() && (h[c] == ' ' || h[c] == ':')) ++c;
+                        v.bookTitle = h.substr(c);
+                        p.versions.push_back(v);
+                        target = &p.versions.back().text;
+                        inBuf = true;
+                        afterHeading = true;
+                        part = Text;
+                        continue;
+                    }
+                }
+            }
             p.bookNotes.emplace_back(l.substr(5), std::string());
             target = &p.bookNotes.back().second;
             inBuf = true;
@@ -153,6 +185,7 @@ Exact readPage(const std::string& text) {
         if (l.rfind("### ", 0) == 0) {
             flush();
             const std::string h = l.substr(4);
+            curPart = h == "Summary" ? "summary" : h == "Details" ? "details" : h.rfind("Section: ", 0) == 0 ? "section:" + h.substr(9) : std::string();
             part = Text;
             afterHeading = true;
             if (h.find("(generated") != std::string::npos) part = Skip;
@@ -220,6 +253,22 @@ Exact readPage(const std::string& text) {
         }
     }
     flush();
+    // A version's first word says how it combines (0.136): "Adds:" (the default) or "Replaces:".
+    for (auto& v : p.versions) {
+        std::string first = v.text.substr(0, v.text.find('\n')), low;
+        for (char c : first) low += (char)std::tolower((unsigned char)c);
+        size_t cut = 0;
+        if (low.rfind("replaces:", 0) == 0) { v.replaces = true; cut = 9; }
+        else if (low.rfind("adds:", 0) == 0) cut = 5;
+        if (cut) {
+            std::string rest = v.text.substr(cut);
+            size_t a = 0;
+            while (a < rest.size() && rest[a] == ' ') ++a;
+            rest = rest.substr(a);
+            if (!rest.empty() && rest[0] == '\n') rest = rest.substr(1);
+            v.text = rest;
+        }
+    }
     return p;
 }
 
@@ -284,6 +333,17 @@ MarkdownExport exportMarkdown(const Library& lib, const Id& world, const Id& boo
         for (const Entry* e : all) {
             if (e->kind != kind || e->deleted) continue;
             if (!o.entries.empty() && std::find(o.entries.begin(), o.entries.end(), e->id) == o.entries.end()) continue;
+            // As of a book (0.136): the page as it stands there, and none revealed in a later book.
+            Entry asOfCopy;
+            if (!o.asOf.empty()) {
+                const Id rb = e->revealedIn("entry");
+                int ri = -1, ai = -1;
+                for (size_t i = 0; i < books.size(); ++i) { if (books[i] == rb) ri = (int)i; if (books[i] == o.asOf) ai = (int)i; }
+                if (ri >= 0 && ai >= 0 && ri > ai) continue;
+                asOfCopy = asof::entryIn(*e, o.asOf, books);
+                asOfCopy.revealed.clear();
+                e = &asOfCopy;
+            }
             if (!heading) { t += "# " + plural(kind) + "\n\n"; heading = true; }
             ++out.entries;
             t += "## " + oneLine(e->name) + "\n\nKind: " + kind + "\n";
@@ -303,10 +363,30 @@ MarkdownExport exportMarkdown(const Library& lib, const Id& world, const Id& boo
             if (const std::string p = pictureFor(e->headerBlob); !p.empty()) t += "Header picture: " + p + "\n";
             if (const std::string p = pictureFor(e->mapBlob); !p.empty()) t += "Map: " + p + "\n";
             t += "\n";
-            if (!e->summary.empty()) t += "### Summary\n\n" + block(e->summary);
-            if (!e->details.empty()) t += "### Details\n\n" + block(e->details);
+            // Book versions under each part (0.136): "#### Book 2: Title" (from that book on) or "#### Only in book 3: Title",
+            // the first line saying "Adds:" or "Replaces:".
+            auto versionsOf = [&](const std::string& part) {
+                std::string v;
+                std::vector<const Entry::Version*> vs;
+                for (const auto& x : e->versions) if (x.part == part) vs.push_back(&x);
+                auto num = [&](const Id& b) { for (size_t i = 0; i < books.size(); ++i) if (books[i] == b) return (int)i + 1; return 0; };
+                std::stable_sort(vs.begin(), vs.end(), [&](auto* a, auto* b) { return num(a->book) < num(b->book); });
+                for (const Entry::Version* x : vs) {
+                    const int n = num(x->book);
+                    const std::string title = bookTitle(lib, x->book);
+                    if (n == 0 && title.empty()) continue;
+                    v += "#### " + std::string(x->only ? "Only in book " : "Book ") + std::to_string(n) + ": " + oneLine(title) + "\n\n";
+                    const std::string mode = x->replaces ? "Replaces:" : "Adds:";
+                    const bool oneLiner = part != "details" && x->text.find('\n') == std::string::npos;
+                    v += block(oneLiner ? mode + " " + x->text : mode + "\n" + x->text);
+                }
+                return v;
+            };
+            const std::string vSummary = versionsOf("summary"), vDetails = versionsOf("details");
+            if (!e->summary.empty() || !vSummary.empty()) t += "### Summary\n\n" + block(e->summary) + vSummary;
+            if (!e->details.empty() || !vDetails.empty()) t += "### Details\n\n" + block(e->details) + vDetails;
             for (const auto& [title, text] : e->sections)   // empty ones too: the page keeps its sections
-                t += "### Section: " + oneLine(title) + "\n\n" + block(text);
+                t += "### Section: " + oneLine(title) + "\n\n" + block(text) + versionsOf("section:" + title);
             {
                 std::string notes;
                 for (const auto& [bid, text] : e->bookNotes) {
@@ -484,6 +564,13 @@ bool importExact(Library& lib, const Id& world, const Id& book, const std::vecto
         e.details = p.details;
         e.notes = p.notes;
         e.sections = p.sections;
+        e.versions.clear();   // book versions (0.136): the book by its title, else by its number in reading order
+        for (const auto& v : p.versions) {
+            Id b = bookByTitle(lib, booksInOrder, v.bookTitle);
+            if (b.empty() && v.bookNumber >= 1 && v.bookNumber <= (int)booksInOrder.size()) b = booksInOrder[(size_t)v.bookNumber - 1];
+            if (b.empty()) { out.unread.push_back(e.name + ": a version for a book that isn't here, " + v.bookTitle); continue; }
+            e.versions.push_back({v.part, b, v.only, v.replaces, v.text});
+        }
         e.bookNotes.clear();
         for (const auto& [title, text] : p.bookNotes) {
             Id b = bookByTitle(lib, booksInOrder, title);
@@ -538,7 +625,7 @@ bool importExact(Library& lib, const Id& world, const Id& book, const std::vecto
         if (now && now->aliases == was.aliases && now->pronunciation == was.pronunciation && now->symbol == was.symbol && now->breakMark == was.breakMark && now->colour == was.colour &&
             now->iconStyle == was.iconStyle &&
             now->summary == was.summary && now->details == was.details && now->notes == was.notes && now->sections == was.sections &&
-            now->bookNotes == was.bookNotes && now->revealed == was.revealed && now->imageBlob == was.imageBlob &&
+            now->bookNotes == was.bookNotes && now->versions == was.versions && now->revealed == was.revealed && now->imageBlob == was.imageBlob &&
             lib.linksOf(out.updated[i]).size() == out.linksBefore[i].size())
             ++out.unchanged;
     }

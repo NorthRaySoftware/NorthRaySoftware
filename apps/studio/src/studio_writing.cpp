@@ -1,5 +1,6 @@
 // The Writing workspace (manuscript outline, editor, details) and the import preview.
 #include "studio_app.hpp"
+#include "studio/asof.hpp"
 #include "studio/chapter_dates.hpp"
 #include <ctime>
 #include "cjui/dialog.hpp"
@@ -24,6 +25,7 @@
 #include <filesystem>
 
 namespace nrs {
+std::vector<Id> booksInReadingOrder(const studio::Library& lib, const Id& world, const Id& book);   // studio_world.cpp
 
 // Base64 (from the editor's pasted pictures); "" if it isn't base64.
 static std::string decodeBase64(const std::string& in) {
@@ -412,7 +414,11 @@ void StudioApp::sendView() {
     json v = json::parse(settings_.writingView, nullptr, false);
     json msg = {{"type", "view"}, {"settings", v.is_object() ? v : json::object()}, {"names", json::array()}};
     if (const Book* b = lib_->book(writingBook_)) {
-        for (const Entry* e : lib_->entriesOf(b->worldId, b->worldId.empty() ? b->id : Id{})) {
+        // As of the book being written (0.136): its versions, and nothing revealed in a later book.
+        const std::vector<Id> order = b->worldId.empty() ? std::vector<Id>{} : booksInReadingOrder(*lib_, b->worldId, {});
+        for (const Entry* real : lib_->entriesOf(b->worldId, b->worldId.empty() ? b->id : Id{})) {
+            const Entry asOf = order.empty() ? *real : studio::asof::entryIn(*real, b->id, order);
+            const Entry* e = &asOf;
             json names = json::array({e->name});
             for (auto& a : e->aliases) names.push_back(a);
             // What the name card shows on hover: the essentials, and the picture (from the library's objects).

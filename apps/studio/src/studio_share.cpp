@@ -515,6 +515,7 @@ void StudioApp::makeSharedBible() {
     o.excerpts = s.excerpts;
     o.dateForm = s.dateForm;
     o.dateEra = s.dateEra;
+    if (!s.guide) o.asOf = wb_.asOf;   // the bible as it's shown (0.136): as of a book, without later spoilers
     // Family trees as pictures (0.45): drawn with the app's fonts; the PDF's are written beside the app's state.
     o.treeFonts = narrow(exeDir() + L"\\fonts");
     o.treeFolder = narrow(stateDir() + L"\\family-trees");

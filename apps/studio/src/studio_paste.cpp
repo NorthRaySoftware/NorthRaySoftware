@@ -389,6 +389,23 @@ void StudioApp::exportBibleMarkdown() {
         }
         o.kinds = picked;
     }
+    // As of a book (0.136): every page as it stands there, with nothing revealed later, for sharing without spoilers.
+    {
+        const auto order = booksInReadingOrder(*lib_, wb_.world, wb_.book);
+        if (order.size() >= 2) {
+            std::vector<cjui::MenuItem> items;
+            items.push_back(cjui::MenuItem::item(L"All books, with each book's versions", 1, {}, true, wb_.asOf.empty()));
+            for (size_t k = 0; k < order.size(); ++k)
+                if (const Book* bk = lib_->book(order[k]))
+                    items.push_back(cjui::MenuItem::item(L"As it stands in book " + std::to_wstring(k + 1) + L": " + w(bk->title), 2 + (UINT)k, {}, true,
+                                                         wb_.asOf == order[k]));
+            POINT pt;
+            GetCursorPos(&pt);
+            const UINT c = cjui::showMenu(hwnd(), items, pt, pal_);
+            if (!c) return;
+            if (c >= 2 && c - 2 < order.size()) o.asOf = order[c - 2];
+        }
+    }
     const int gen = cjui::choiceBox(hwnd(),
                                     L"Only what you wrote imports back exactly. The parts the app works out (Appears in, ages, "
                                     L"excerpts from the books) can be added for reading; importing the file skips them.",

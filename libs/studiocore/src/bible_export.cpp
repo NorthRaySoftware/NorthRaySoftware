@@ -1,5 +1,6 @@
 // Sharing a world bible as a website or a printable book (see studio/bible_export.hpp).
 #include "studio/bible_export.hpp"
+#include "studio/asof.hpp"
 #include "studio/fonts.hpp"
 #include "studio/family_tree.hpp"
 
@@ -42,10 +43,17 @@ std::vector<Id> booksInOrder(const Library& lib, const Id& worldId, const Id& bo
 
 View::View(const Library& lib, const Options& options) : lib_(lib), options_(options) {
     books_ = booksInOrder(lib, options.worldId, options.bookId);
-    if (options_.readersGuide && !options_.upTo.empty())
-        for (size_t i = 0; i < books_.size(); ++i) if (books_[i] == options_.upTo) upToIndex_ = (int)i;
-    for (const Entry* e : lib.entriesOf(options.worldId, options.worldId.empty() ? options.bookId : Id{}))
-        if (revealedInTime(e->revealedIn("entry"))) entries_.push_back(e);
+    const Id asOf = !options_.asOf.empty() ? options_.asOf : options_.readersGuide ? options_.upTo : Id{};
+    if (!asOf.empty())
+        for (size_t i = 0; i < books_.size(); ++i) if (books_[i] == asOf) upToIndex_ = (int)i;
+    for (const Entry* e : lib.entriesOf(options.worldId, options.worldId.empty() ? options.bookId : Id{})) {
+        if (!revealedInTime(e->revealedIn("entry"))) continue;
+        if (asOf.empty()) entries_.push_back(e);
+        else {
+            owned_.push_back(asof::entryIn(*e, asOf, books_));
+            entries_.push_back(&owned_.back());
+        }
+    }
 }
 
 bool View::revealedInTime(const Id& book) const {

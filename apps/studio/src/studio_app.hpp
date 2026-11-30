@@ -91,10 +91,10 @@ struct Focus {
 enum Field {
     FName, FSubtitle, FAuthor, FPenName, FGenre, FLanguage, FIsbn, FEdition, FTags, FAccent, FNumber,
     FCaption, FAlt, FDescription, FNotes, FSynopsis, FSearch, FTarget, FStoryDay, FWhen,
-    FSection, FBookNote, FTemplate, FFind, FRepo, FToken, FTopSearch, FTimeOfDay, FieldCount
+    FSection, FBookNote, FTemplate, FFind, FRepo, FToken, FTopSearch, FTimeOfDay, FVersion, FieldCount
 };
 // The fields that take several lines.
-inline bool isMultiField(int f) { return f == FDescription || f == FNotes || f == FSynopsis || f == FSection || f == FBookNote || f == FTemplate; }
+inline bool isMultiField(int f) { return f == FDescription || f == FNotes || f == FSynopsis || f == FSection || f == FBookNote || f == FTemplate || f == FVersion; }
 
 struct Settings {
     std::string libraryFolder;
@@ -733,6 +733,8 @@ private:
     ChoiceCapture* capture_ = nullptr;
     int choose(const std::vector<std::wstring>& items, int checked, int pick);
     ToolItem choiceFrom(std::wstring label, std::wstring value, std::function<void(int)> run);
+    ToolItem asOfChoice();                              // 0.136: "Show as of" a book, for the bible
+    std::string summaryShown(const studio::Entry& e);           // its summary as of the book the bible shows
     std::vector<ToolItem> addSectionTools();
     void entrySpoilerChoice(const std::string& key);
     void entryNoteBookChoice();
@@ -1244,6 +1246,9 @@ private:
         std::set<std::string> relHidden;
         std::string section;       // the page section being written in the panel
         Id noteBook;               // whose notes the panel shows ("" = the book open in Writing, or the first)
+        Id asOf;                   // 0.136: the bible shown as of this book ("" = all books, with their versions)
+        int version = -1;          // the book version being written (an index into Entry::versions)
+        std::string timelineOf;    // the entry whose page shows its timeline through the books
         bool editTemplate = false; // the panel edits the kind's page template
         Id boardEntry;             // the board open belongs to this entry (back goes to it)
         int picture = -1;          // the gallery picture selected on the entry's page

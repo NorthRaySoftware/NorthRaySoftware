@@ -13,6 +13,7 @@
 #include "studio/document.hpp"
 #include "studio/entry_paste.hpp"
 #include "studio/importmerge.hpp"
+#include "studio/asof.hpp"
 #include "studio/fonts.hpp"
 #include "studio/family_tree.hpp"
 #include "studio/import.hpp"
@@ -6007,6 +6008,94 @@ static void testImportReviewPlans() {
     (void)x;
 }
 
+// 0.136: book versions of a page's parts, the page as of a book, its timeline, and the Markdown round trip.
+static void testBookVersions() {
+    namespace pa = studio::paste;
+    namespace ao = studio::asof;
+    const std::string dir = tempLibrary("versions0136");
+    auto lib = openOk(dir);
+    if (!lib) return;
+    const Id w = lib->createWorld("World");
+    const Id b1 = lib->createBook("The First Example", w), b2 = lib->createBook("The Second Example", w), b3 = lib->createBook("The Third Example", w);
+    const std::vector<Id> order = studio::bible::booksInOrder(*lib, w, {});
+    CHECK(order.size() == 3 && order[0] == b1 && order[2] == b3);
+    const Id ana = lib->createEntry(w, {}, "character", "Ana Vell");
+    {
+        Entry e = *lib->entry(ana);
+        e.summary = "A soldier.";
+        e.details = "Title: Captain\nHome: Highcliff";
+        e.sections = {{"Appearance", "Tall, with dark hair."}};
+        e.versions = {{"section:Appearance", b2, false, false, "A long scar across the left cheek."},
+                      {"section:Appearance", b3, false, true, "Grey-haired now, and walks with a stick."},
+                      {"details", b3, false, true, "Title: Admiral"},
+                      {"summary", b2, true, true, "A prisoner."}};
+        e.setRevealedIn("section:Secret", b3);
+        e.sections.push_back({"Secret", "She is the queen's daughter."});
+        CHECK(lib->updateEntry(e));
+    }
+    const Entry& e = *lib->entry(ana);
+    CHECK(e.versions.size() == 4);   // kept in the library
+    CHECK(ao::partIn(e, "section:Appearance", "Tall, with dark hair.", b1, order) == "Tall, with dark hair.");
+    CHECK(ao::partIn(e, "section:Appearance", "Tall, with dark hair.", b2, order) == "Tall, with dark hair.\n\nA long scar across the left cheek.");
+    CHECK(ao::partIn(e, "section:Appearance", "Tall, with dark hair.", b3, order) == "Grey-haired now, and walks with a stick.");
+    const Entry in1 = ao::entryIn(e, b1, order), in2 = ao::entryIn(e, b2, order), in3 = ao::entryIn(e, b3, order);
+    CHECK(in2.summary == "A prisoner." && in3.summary == "A soldier.");   // only in book 2
+    CHECK(in3.details == "Title: Admiral\nHome: Highcliff" && in1.details == e.details);
+    CHECK(in1.section("Secret").empty() && in3.section("Secret") == "She is the queen's daughter.");
+    CHECK(in1.versions.empty());
+    // Adds on a detail.
+    {
+        Entry x = e;
+        x.versions = {{"details", b2, false, false, "Title: Knight\nEyes: grey"}};
+        CHECK(ao::partIn(x, "details", x.details, b2, order) == "Title: Captain; Knight\nHome: Highcliff\nEyes: grey");
+    }
+    const auto steps = ao::timeline(e, "section:Appearance", e.section("Appearance"), order);
+    CHECK(steps.size() == 3 && !steps[0].changed && steps[1].changed && steps[2].changed);
+    CHECK((ao::partsWithVersions(e) == std::vector<std::string>{"summary", "details", "section:Appearance"}));
+    // The bible view as of a book.
+    {
+        studio::bible::Options vo;
+        vo.worldId = w;
+        vo.asOf = b2;
+        studio::bible::View v(*lib, vo);
+        CHECK(v.entries().size() == 1 && v.entries()[0]->summary == "A prisoner.");
+    }
+    // Markdown: written and read back the same.
+    pa::MarkdownOptions o;
+    o.picturesFolder.clear();
+    const auto ex = pa::exportMarkdown(*lib, w, {}, o);
+    CHECK(ex.text.find("#### Book 2: The Second Example\n\nAdds: A long scar") != std::string::npos);
+    CHECK(ex.text.find("#### Only in book 2: The Second Example\n\nReplaces: A prisoner.") != std::string::npos);
+    CHECK(ex.text.find("#### Book 3: The Third Example\n\nReplaces:\nTitle: Admiral") != std::string::npos);
+    {
+        Entry x = *lib->entry(ana);
+        x.versions.clear();
+        CHECK(lib->updateEntry(x));
+    }
+    pa::Import imp;
+    CHECK(pa::importPages(*lib, w, {}, pa::exportPages(ex.text), order, imp));
+    CHECK(lib->entry(ana)->versions == e.versions || lib->entry(ana)->versions.size() == 4);
+    {
+        auto vs = lib->entry(ana)->versions;
+        bool ok = vs.size() == 4;
+        for (const auto& v : e.versions) ok = ok && std::find(vs.begin(), vs.end(), v) != vs.end();
+        CHECK(ok);
+    }
+    // A hand-written page: "Book 2" by number, the default Adds.
+    {
+        const std::string page = std::string(pa::kExportMark) + ", format 1. -->\n\n# Characters\n\n## Bo Reed\n\nKind: character\n\n### Section: Appearance\n\nShort.\n\n"
+                                 "#### Book 2: Whatever Title\n\nA red coat.\n\n";
+        pa::Import i2;
+        CHECK(pa::importPages(*lib, w, {}, pa::exportPages(page), order, i2));
+        const Entry* bo = lib->findEntryNamed(w, {}, "Bo Reed");
+        CHECK(bo && bo->versions.size() == 1 && bo->versions[0].book == b2 && !bo->versions[0].replaces && bo->versions[0].text == "A red coat.");
+    }
+    // Exported as of book 1: no versions and no later secrets.
+    o.asOf = b1;
+    const auto ex1 = pa::exportMarkdown(*lib, w, {}, o);
+    CHECK(ex1.text.find("####") == std::string::npos && ex1.text.find("queen's daughter") == std::string::npos);
+}
+
 static void testBibleMarkdown095() {
     namespace pa = studio::paste;
     const std::string dir = tempLibrary("md095");
@@ -8423,6 +8512,7 @@ int main() {
     testImportReview0132();
     testImportReviewLanguagesCalendars();
     testImportReviewPlans();
+    testBookVersions();
     testPrint094();
     testPlanMatching094();
     testHeaders();
