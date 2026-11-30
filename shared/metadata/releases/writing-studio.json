@@ -1,6 +1,14 @@
 {
   "releases": [
     {
+      "version": "0.125.0",
+      "date": "2026-11-30",
+      "notes": [
+        "Name ideas (bible tools › Name ideas): names for people or places made from your world's own sounds. From a language, they're made of its sounds and syllable shapes, or put together from its words with what they mean (\"lantern + river\"); with no language yet, they follow the letter patterns of the names already in the bible. Choose short, medium or long and the letters they start or end with; More ideas gives another set.",
+        "Click a name to make a character or place with it (its pronunciation and meaning filled in), copy it, or keep it on a list for later. Names the bible already has are never suggested."
+      ]
+    },
+    {
       "version": "0.124.0",
       "date": "2026-11-30",
       "notes": [

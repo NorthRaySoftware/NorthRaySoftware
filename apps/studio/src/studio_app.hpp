@@ -15,6 +15,7 @@
 #include "studio/findreplace.hpp"
 #include "studio/submission.hpp"
 #include "studio/wordreturn.hpp"
+#include "studio/namegen.hpp"
 #include "studio/chapter_dates.hpp"
 #include "glyph/glyph.hpp"
 #include "studio/glyphlink.hpp"
@@ -742,6 +743,9 @@ private:
     void saveSubmissionMarkdown(const Id& docId);
     void exportCommentsText();
     void importCommentsText();
+    void openNames();          // (0.125) name ideas, in the bible's tools
+    void drawNames(const Rect& r);
+    void ideaMenu(const studio::namegen::Idea& idea);
     void exportDesignText();   // (0.123) Typeset tools
     void importDesignText();
     // The ebook cover designer and the ebook's look (studio_cover.cpp).
@@ -1205,6 +1209,12 @@ private:
         bool comparePage = false;
         Id compareA, compareB;
         std::map<Id, std::pair<std::string, std::vector<studio::Mention>>> compareMentions;   // by entry: its names key, mentions
+        // Name ideas (0.125): from a language ("" = the names already in the bible), cached by their options.
+        bool namesPage = false;
+        std::string nameSource, nameKind = "person", nameStarts, nameEnds, nameKey;
+        int nameLength = 1;
+        std::uint32_t nameSeed = 1;
+        std::vector<studio::namegen::Idea> nameIdeas;
         bool glossary = false;     // the Glossary page
         bool languages = false;    // the Languages page (constructed languages)
         bool calendarPage = false; // the Calendar page (0.74)

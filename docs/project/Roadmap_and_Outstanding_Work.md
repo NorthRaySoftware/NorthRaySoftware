@@ -52,15 +52,18 @@ This document consolidates what's planned, as of suite 0.186.0 (29 November 2026
 | Scenes from in-text breaks on Planning's timeline | Proposed (0.108 keeps a scene's date on its break) |
 | Viewpoint scene-break marks, a scene's own viewpoint, named scenes | Built (0.109); Writing's display fixed and its Aa option added (0.111). Print and Writing not run on Windows |
 | Symbols from NorthRay Glyph in choosers, text, interface and print | Built (0.109), not run on Windows |
-| Ambience sounds while writing | Not confirmed built |
-| Name generator from the world's sounds (rule-based) | Not confirmed built |
-| Goal with a deadline; writing heatmap | Not confirmed built |
-| Set-ups and pay-offs; revision checklist per chapter | Not confirmed built |
-| Compare two characters; charts (scenes per viewpoint, sentence length, name frequency) | Not confirmed built |
-| Standard manuscript format export; query letter and synopsis templates | Not confirmed built |
-| USB export and import for a laptop | Not confirmed built (GitHub sync is built and covers multi-PC use) |
-| iPad sketch import; Word round trip (comments and tracked changes back) | Not confirmed built (Word import accepts tracked changes) |
-| Split view; scratchpad per book; series-wide find and replace with preview | Not confirmed built (rename a name everywhere exists in Review) |
+| Ambience sounds while writing | Not built (not chosen, 29 Nov) |
+| Name generator from the world's sounds (rule-based) | Built (0.125), not run on Windows |
+| Goal with a deadline; writing heatmap | Built (0.116), not run on Windows |
+| Set-ups and pay-offs; revision checklist per chapter | Built (0.116–0.117); in the plan file (0.121). Not run on Windows |
+| Compare two characters; charts (scenes per viewpoint, sentence length, name frequency) | Built (0.117–0.118), not run on Windows |
+| Standard manuscript format export; query letter and synopsis templates | Built (0.119); in and out as files (0.122). Not run on Windows |
+| USB export and import for a laptop | Not built (not chosen, 29 Nov; GitHub sync covers multi-PC use) |
+| Word round trip (comments and tracked changes back) | Built (0.120), not run on Windows |
+| iPad sketch import | Not built |
+| Series-wide find and replace with preview | Built (0.118), not run on Windows |
+| Split view; scratchpad per book | Not built (not chosen, 29 Nov) |
+| Import-friendly content: set-ups, goals, checklist, break marks, synopsis, comments, calendars, designs, languages | Built (0.121–0.124), not run on Windows |
 | Milestone 10: accessibility, performance and recovery testing | Not done |
 | AI features, dictation, read aloud, dramatis personae | Decided against |
 

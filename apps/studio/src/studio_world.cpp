@@ -400,6 +400,7 @@ void StudioApp::openEntry(const Id& id) {
     wb_.mapView.clear();
     wb_.checks = false;
     wb_.comparePage = false;
+    wb_.namesPage = false;
     wb_.glossary = false;
     wb_.languages = false;
     wb_.calendarPage = false;
@@ -621,6 +622,7 @@ std::vector<StudioApp::ToolItem> StudioApp::bibleTools() {
             }
         openCompare(a, b);
     }, wb_.comparePage).in("compare", tb::Check, Icon::People));
+    t.push_back(ToolItem::item(L"Name ideas", [this] { openNames(); }, wb_.namesPage).in("names", tb::Organise, Icon::Spark));
     {
         const size_t n = conlangs(wb_.world, wb_.world.empty() ? wb_.book : Id{}).size();
         t.push_back(ToolItem::item(n ? L"Languages  (" + std::to_wstring(n) + L")" : L"Languages", [this] { openLanguages(); }, wb_.languages).in("languages", tb::Organise, Icon::Speech));
@@ -764,6 +766,7 @@ void StudioApp::drawWorldPage(const Rect& r) {
     if (wb_.fontsPage) { drawFonts(r); return; }
     if (wb_.checks) { drawChecks(r); return; }
     if (wb_.comparePage) { drawCompare(r); return; }
+    if (wb_.namesPage) { drawNames(r); return; }
     if (wb_.glossary) { drawGlossary(r); return; }
     if (wb_.languages) { drawLanguages(r); return; }
     if (wb_.calendarPage) { drawCalendar(r); return; }
@@ -4863,6 +4866,215 @@ void StudioApp::drawCompare(const Rect& r) {
     y += 40;
     wb_.content = y + wb_.scroll - r.y + 40;
     wb_.scroll = std::clamp(wb_.scroll, 0.0f, std::max(0.0f, wb_.content - r.h));
+    clearHitClip();
+    gfx_.popClip();
+}
+
+// ---------------------------------------------------------------- name ideas (0.125)
+
+void StudioApp::openNames() {
+    openEntry({});
+    wb_.namesPage = true;
+    wb_.scroll = 0;
+    // The first language that can make names, else the bible's own names.
+    if (wb_.nameSource.empty() || wb_.nameSource == "-")
+        for (const auto& l : conlangs(wb_.world, wb_.world.empty() ? wb_.book : Id{}))
+            if (studio::namegen::languageCanMakeNames(l)) { wb_.nameSource = l.id; break; }
+    invalidate();
+}
+
+static std::string keptKey(const Id& world, const Id& book) { return "names:kept:" + (world.empty() ? "book:" + book : world); }
+
+void StudioApp::ideaMenu(const studio::namegen::Idea& idea) {
+    const std::string kept = lib_->setting(keptKey(wb_.world, wb_.book));
+    const bool isKept = ("\n" + kept + "\n").find("\n" + idea.name + "\n") != std::string::npos;
+    std::vector<cjui::MenuItem> items = {
+        cjui::MenuItem::item(L"Make a character called " + w(idea.name), 1),
+        cjui::MenuItem::item(L"Make a place called " + w(idea.name), 2),
+        cjui::MenuItem::item(isKept ? L"Take it off the kept list" : L"Keep it on the list", 3),
+        cjui::MenuItem::item(L"Copy", 4),
+    };
+    POINT pt;
+    GetCursorPos(&pt);
+    const UINT c = cjui::showMenu(hwnd(), items, pt, pal_);
+    if (c == 1 || c == 2) {
+        const Id id = lib_->createEntry(wb_.world, wb_.world.empty() ? wb_.book : Id{}, c == 1 ? "character" : "place", idea.name);
+        if (id.empty()) { flash(w("Couldn't make it: " + lib_->lastError()), 6); return; }
+        if (!idea.meaning.empty() || !idea.sayIt.empty()) {
+            if (const Entry* e = lib_->entry(id)) {
+                Entry x = *e;
+                if (!idea.sayIt.empty()) x.pronunciation = idea.sayIt;
+                if (!idea.meaning.empty()) x.summary = "Their name means “" + idea.meaning + "”.";
+                if (c == 2 && !idea.meaning.empty()) x.summary = "Its name means “" + idea.meaning + "”.";
+                lib_->updateEntry(x);
+            }
+        }
+        openEntry(id);
+        flash(L"Made " + w(idea.name) + L".", 4);
+    } else if (c == 3) {
+        std::string next;
+        bool removed = false;
+        size_t at = 0;
+        const std::string all = kept + "\n";
+        while (at < all.size()) {
+            const size_t e = all.find('\n', at);
+            const std::string line = all.substr(at, e - at);
+            at = e + 1;
+            if (line.empty()) continue;
+            if (line == idea.name) { removed = true; continue; }
+            next += (next.empty() ? "" : "\n") + line;
+        }
+        if (!removed) next += (next.empty() ? "" : "\n") + idea.name;
+        lib_->setSetting(keptKey(wb_.world, wb_.book), next);
+    } else if (c == 4) {
+        if (OpenClipboard(hwnd())) {
+            EmptyClipboard();
+            const std::wstring t = w(idea.name);
+            const size_t bytes = (t.size() + 1) * sizeof(wchar_t);
+            if (HGLOBAL h = GlobalAlloc(GMEM_MOVEABLE, bytes)) {
+                memcpy(GlobalLock(h), t.c_str(), bytes);
+                GlobalUnlock(h);
+                if (!SetClipboardData(CF_UNICODETEXT, h)) GlobalFree(h);
+            }
+            CloseClipboard();
+            flash(L"Copied " + t + L".", 3);
+        }
+    }
+    invalidate();
+}
+
+void StudioApp::drawNames(const Rect& r) {
+    namespace ng = studio::namegen;
+    gfx_.pushClip(r);
+    setHitClip(r);
+    const float pad = r.w > 900 ? 40 : 28;
+    const float cw = std::min(r.w - pad * 2, 1000.0f);
+    const Rect m{r.x + pad, r.y + 26 - wb_.scroll, cw, 0};
+    float y = m.y;
+    gfx_.text(L"Name ideas", {m.x, y, cw, 40}, Font::SerifTitle, pal_.ink, {Align::Left, false});
+    y += 46;
+    y += gfx_.text(L"Names made from your world's own sounds: a language's sounds and syllable shapes (with its words put together, and what "
+                   L"they mean), or the letter patterns of the names already in the bible. Click a name to make a character or place "
+                   L"with it, or keep it for later.",
+                   {m.x, y, cw, 80}, Font::Body, pal_.inkMuted) + 18;
+    // Where the names come from.
+    const auto& langs = conlangs(wb_.world, wb_.world.empty() ? wb_.book : Id{});
+    const conlang::Language* lang = nullptr;
+    for (const auto& l : langs) if (l.id == wb_.nameSource) lang = &l;
+    std::vector<std::string> bibleNames, taken;
+    for (const Entry* e : lib_->entriesOf(wb_.world, wb_.world.empty() ? wb_.book : Id{})) {
+        if (e->deleted) continue;
+        taken.push_back(e->name);
+        for (const auto& a : e->aliases) taken.push_back(a);
+        if (e->kind == "character" || e->kind == "place" || e->kind == "group" || e->kind == "realm") bibleNames.push_back(e->name);
+    }
+    const float lw = 110;
+    gfx_.text(L"From", {m.x, y + 7, lw, 22}, Font::Body, pal_.ink, {Align::Left, false});
+    {
+        const std::wstring label = lang ? L"The language " + w(lang->name) : std::wstring(L"The names in the bible");
+        const float bw = std::min(cw - lw, buttonWidth(label + L"  ▾") + 28);
+        button("wb:names:src", {m.x + lw, y, bw, 34}, label + L"  ▾", [this, langs] {
+            std::vector<cjui::MenuItem> items;
+            items.push_back(cjui::MenuItem::item(L"The names in the bible", 1));
+            for (size_t i = 0; i < langs.size(); ++i) {
+                auto it = cjui::MenuItem::item(L"The language " + w(langs[i].name) + (ng::languageCanMakeNames(langs[i]) ? L"" : L" (no sounds or words yet)"), (UINT)(i + 2));
+                items.push_back(it);
+            }
+            POINT pt;
+            GetCursorPos(&pt);
+            const UINT c = cjui::showMenu(hwnd(), items, pt, pal_);
+            if (c == 1) wb_.nameSource = "-";
+            else if (c >= 2 && c - 2 < langs.size()) wb_.nameSource = langs[c - 2].id;
+            invalidate();
+        });
+    }
+    y += 44;
+    gfx_.text(L"For", {m.x, y + 7, lw, 22}, Font::Body, pal_.ink, {Align::Left, false});
+    segmented("wb:names:kind", {m.x + lw, y, 220, 34}, {L"People", L"Places"}, wb_.nameKind == "place" ? 1 : 0, [this](int i) {
+        wb_.nameKind = i ? "place" : "person";
+        invalidate();
+    });
+    y += 44;
+    gfx_.text(L"Length", {m.x, y + 7, lw, 22}, Font::Body, pal_.ink, {Align::Left, false});
+    segmented("wb:names:len", {m.x + lw, y, 300, 34}, {L"Short", L"Medium", L"Long"}, wb_.nameLength, [this](int i) { wb_.nameLength = i; invalidate(); });
+    y += 44;
+    gfx_.text(L"Letters", {m.x, y + 7, lw, 22}, Font::Body, pal_.ink, {Align::Left, false});
+    {
+        float bx = m.x + lw;
+        auto ask = [&](const std::string& id, const std::wstring& label, std::string& value, const wchar_t* title, const wchar_t* text) {
+            const std::wstring t = value.empty() ? label + L"…" : label + L": " + w(value);
+            const float bw = buttonWidth(t) + 28;
+            button(id, {bx, y, bw, 34}, t, [this, &value, title, text] {
+                std::wstring v = w(value);
+                if (cjui::askText(hwnd(), title, text, v, L"OK")) { value = narrow(v); invalidate(); }
+            });
+            bx += bw + 10;
+        };
+        ask("wb:names:start", L"Starts with", wb_.nameStarts, L"Starts with", L"Letters the names start with (blank: any).");
+        ask("wb:names:end", L"Ends with", wb_.nameEnds, L"Ends with", L"Letters the names end with (blank: any).");
+    }
+    y += 50;
+    // The ideas: made again when anything they depend on changes.
+    ng::Options o;
+    o.kind = wb_.nameKind;
+    o.length = wb_.nameLength;
+    o.startsWith = wb_.nameStarts;
+    o.endsWith = wb_.nameEnds;
+    o.count = 24;
+    o.seed = wb_.nameSeed;
+    std::string key = (lang ? lang->id : std::string("-")) + "|" + std::to_string(lib_->changesMade()) + "|" + o.kind + "|" +
+                      std::to_string(o.length) + "|" + o.startsWith + "|" + o.endsWith + "|" + std::to_string(o.seed) + "|" + std::to_string(taken.size());
+    if (key != wb_.nameKey) {
+        wb_.nameKey = key;
+        wb_.nameIdeas = lang ? ng::fromLanguage(*lang, o, taken) : ng::fromNames(bibleNames, o, taken);
+    }
+    button("wb:names:more", {m.x, y, 160, 36}, L"More ideas", [this] { ++wb_.nameSeed; invalidate(); }, true);
+    y += 52;
+    if (wb_.nameIdeas.empty()) {
+        std::wstring why = lang ? (ng::languageCanMakeNames(*lang)
+                                       ? L"No names fit these letters and this length. Try other letters, or another length."
+                                       : L"This language has no sounds and syllable shapes yet (set them in NorthRay Conlang), or too few words to put together.")
+                                : (bibleNames.size() < 3 ? L"The bible needs three names at least (characters, places, groups or realms) to learn their patterns from."
+                                                         : L"No names fit these letters and this length. Try other letters, or another length.");
+        y += gfx_.text(why, {m.x, y, cw, 60}, Font::Body, pal_.inkFaint) + 12;
+    } else {
+        const int cols = cw > 760 ? 3 : 2;
+        const float gap = 12, cardW = (cw - gap * (cols - 1)) / cols, cardH = 74;
+        for (size_t i = 0; i < wb_.nameIdeas.size(); ++i) {
+            const auto& idea = wb_.nameIdeas[i];
+            const Rect c{m.x + (i % cols) * (cardW + gap), y + (i / cols) * (cardH + gap), cardW, cardH};
+            const std::string id = "wb:names:i:" + std::to_string(i);
+            addHit(id, c, [this, idea] { ideaMenu(idea); });
+            card(c, 10, 0.5f + 0.4f * hoverAmount(id));
+            gfx_.text(w(idea.name), {c.x + 16, c.y + 10, c.w - 32, 28}, Font::Heading, pal_.ink, {Align::Left, false, true, true});
+            std::wstring sub = idea.meaning.empty() ? (idea.sayIt.empty() ? L"" : L"say it " + w(idea.sayIt)) : L"“" + w(idea.meaning) + L"”";
+            gfx_.text(sub, {c.x + 16, c.y + 42, c.w - 32, 20}, Font::Small, pal_.inkMuted, {Align::Left, false, true});
+            if (focused(id)) focusRing(c);
+        }
+        y += ((wb_.nameIdeas.size() + cols - 1) / cols) * (cardH + gap) + 10;
+    }
+    // Kept for later.
+    const std::string kept = lib_->setting(keptKey(wb_.world, wb_.book));
+    if (!kept.empty()) {
+        y += 10;
+        gfx_.text(L"KEPT FOR LATER", {m.x, y, cw, 18}, Font::Label, pal_.inkFaint, {Align::Left, false});
+        y += 28;
+        float x = m.x;
+        size_t at = 0, k = 0;
+        const std::string all = kept + "\n";
+        while (at < all.size()) {
+            const size_t e = all.find('\n', at);
+            const std::string name = all.substr(at, e - at);
+            at = e + 1;
+            if (name.empty()) continue;
+            const float bw = buttonWidth(w(name)) + 28;
+            if (x + bw > m.right()) { x = m.x; y += 44; }
+            button("wb:names:kept:" + std::to_string(k++), {x, y, bw, 34}, w(name), [this, name] { ideaMenu({name, "", ""}); });
+            x += bw + 8;
+        }
+        y += 50;
+    }
+    wb_.content = y + wb_.scroll - r.y + 40;
     clearHitClip();
     gfx_.popClip();
 }

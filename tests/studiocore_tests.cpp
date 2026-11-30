@@ -7,6 +7,7 @@
 #include "studio/icons.hpp"
 #include "studio/chapter_dates.hpp"
 #include "studio/conlang.hpp"
+#include "studio/namegen.hpp"
 #include "studio/cover.hpp"
 #include "studio/ebook.hpp"
 #include "studio/document.hpp"
@@ -8072,7 +8073,52 @@ static void testLanguageFiles124() {
           d[2] == "Words: 2 \xE2\x86\x92 3 (1 added, 1 changed, 0 left out)");
 }
 
+static void testNameIdeas125() {
+    namespace ng = studio::namegen;
+    namespace cl = studio::conlang;
+    CHECK(ng::capitalised("kalari") == "Kalari" && ng::capitalised("\xC3\xA9lan") == "\xC3\x89lan" && ng::capitalised("") == "");
+    cl::Language l;
+    l.name = "Telvani";
+    for (const char* c : {"p", "t", "k", "s", "n", "r", "l", "m"}) l.consonants.push_back({c, {}, 0, {}});
+    for (const char* v : {"a", "e", "i", "o", "u"}) l.vowels.push_back({v, {}, 0, {}});
+    l.shapes = {"CV", "CVC", "V"};
+    l.words = {{"kalar", "lantern", "noun", "", ""}, {"orro", "river", "noun", "", ""}, {"vesta", "bright", "adjective", "", ""},
+               {"-is", "of the", "", "", ""}, {"tama", "stone", "noun", "", ""}};
+    CHECK(ng::languageCanMakeNames(l));
+    ng::Options o;
+    o.count = 20;
+    const auto a = ng::fromLanguage(l, o, {"Kalarorro"});
+    CHECK(a.size() == 20);
+    std::set<std::string> seen;
+    bool anyCompound = false;
+    for (const auto& i : a) {
+        CHECK(!i.name.empty() && std::isupper((unsigned char)i.name[0]) && seen.insert(i.name).second && i.name != "Kalarorro");
+        if (!i.meaning.empty()) anyCompound = true;
+    }
+    CHECK(anyCompound);
+    if (std::getenv("NR_SHOW_NAMES")) { for (auto& i : a) std::printf("%s [%s] %s\n", i.name.c_str(), i.sayIt.c_str(), i.meaning.c_str()); }
+    o.seed = 7;
+    CHECK(ng::fromLanguage(l, o, {}) != a);   // another seed: other ideas
+    o.startsWith = "ka";
+    o.kind = "place";
+    for (const auto& i : ng::fromLanguage(l, o, {})) CHECK(i.name.rfind("Ka", 0) == 0);
+    // No language yet: from the names in the bible.
+    const std::vector<std::string> names = {"Arannis", "Belora", "Corrian", "Delyth", "Elandra", "Farolin", "Gwenna", "Halloran", "Isolde", "Jorran"};
+    ng::Options p;
+    p.count = 15;
+    const auto b = ng::fromNames(names, p, {});
+    CHECK(b.size() >= 10);
+    if (std::getenv("NR_SHOW_NAMES")) for (auto& i : b) std::printf("  %s\n", i.name.c_str());
+    for (const auto& i : b) {
+        CHECK(std::find(names.begin(), names.end(), i.name) == names.end() && i.name.size() >= 5 && i.name.size() <= 8);
+    }
+    CHECK(ng::fromNames({"Ann", "Bo"}, p, {}).empty());
+    cl::Language bare;
+    CHECK(!ng::languageCanMakeNames(bare) && ng::fromLanguage(bare, o, {}).empty());
+}
+
 int main() {
+    testNameIdeas125();
     testLanguageFiles124();
     testDesignsCalendars123();
     testTextIo122();

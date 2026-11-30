@@ -415,6 +415,16 @@ with small arrows at the edges instead of scroll bars. Every long pop-up list in
   editor on Windows: the right-click menu, and the editor's keys reaching the app.
 
 
+## 0.125.0: name ideas (suite 0.212.0, 30 Nov 2026)
+
+- **`studio/namegen.hpp`** (`namegen.cpp`):
+  - `fromLanguage` (the phono generator plus compounds and endings, interleaved: a compound every 4th for people and every 2nd for places), `fromNames` (an order-2 character Markov chain over the lower-cased single words of the names), `languageCanMakeNames`, and `capitalised` (ASCII, Latin-1 and Latin Extended-A).
+  - A `Picker` drops anything taken, repeated or outside the start and end letters.
+- **App** (`studio_world.cpp`):
+  - `wb_.namesPage`, `openNames` (the first language that can make names), `drawNames` (source menu; People/Places; Short/Medium/Long; letters; More ideas bumps the seed; cards; KEPT FOR LATER).
+  - `ideaMenu` makes a character or place, keeps or unkeeps a name, or copies it.
+- **Testing:** `testNameIdeas125`. 3,218 checks pass. The Windows build compiles; not seen on Windows.
+
 ## 0.124.0: whole languages in and out (suite 0.211.0, 30 Nov 2026)
 
 - **`conlang::Language::parentName` / `recordingData`** are file-only fields (never in settings). `exportJson` writes them via `fileExtras` (version 2 when present); `importFile` reads them (base64 via `sync::base64Decode`, up to 8 MB a recording) and keeps languages with sounds but no words.
