@@ -307,8 +307,9 @@ void StudioApp::drawReviewSidebar(const Rect& r) {
                           {L"Revision", L"Your checklist, chapter by chapter"},
                           {L"Set-ups", L"What's planted, and where it pays off"},
                           {L"Find and replace", L"In this book, or the whole series"},
-                          {L"Charts", L"Viewpoints, sentences, names"}};
-    for (int i : {0, 1, 2, 5, 8, 6, 7, 9, 4, 3}) {
+                          {L"Charts", L"Viewpoints, sentences, names"},
+                          {L"Editor's changes", L"Tracked changes from Word"}};
+    for (int i : {0, 1, 2, 5, 8, 6, 7, 9, 10, 4, 3}) {
         const std::string id = "side:rv:s" + std::to_string(i);
         const Rect rr{x, y, wd, 48};
         addHit(id, rr, [this, i] { showReviewSection(i); });
@@ -917,6 +918,133 @@ void StudioApp::drawReviewPage(const Rect& r) {
                 y += gfx_.text(w(h.snippet), {m.x + 28, y, cw - 28, 60}, Font::Small, on ? pal_.ink : pal_.inkFaint) + 12;
             }
         }
+    } else if (rv_.section == 10) {
+        // ---- Editor's changes (0.120): tracked changes from a Word file, accepted or rejected one by one.
+        namespace wr = studio::wordreturn;
+        y += reviewHeader(m, L"The tracked changes in a Word file your editor sent back, in the order of the book. Accept one to make it in your "
+                             L"text (the text before is kept as a version) or reject it to leave your words as they are.");
+        const std::string key = lib_->setting("wordchanges:" + b->id);
+        if (key != rv_.wrKey) { rv_.wrKey = key; rv_.wrList = wr::pending(*lib_, b->id); }
+        auto done = [this](bool ok, const Id& node) {
+            if (!ok) { flash(L"That change's words can't be found any more: the text has changed since. Reject it, or make it by hand.", 7); return; }
+            if (node == currentNode_) sendLoad();
+            rv_.wrKey.clear();
+            invalidate();
+        };
+        if (rv_.wrList.empty()) {
+            y += gfx_.text(L"No changes waiting. Review tools ▾ › Import an editor's Word file… brings in a file your editor sent back "
+                           L"with tracked changes and comments (from Save as Word or the manuscript format, or any file whose chapter headings "
+                           L"are your chapter titles).",
+                           {m.x, y, cw, 120}, Font::Body, pal_.inkMuted) + 12;
+        } else {
+            const int total = (int)rv_.wrList.size();
+            gfx_.text(std::to_wstring(total) + (total == 1 ? L" change waiting" : L" changes waiting"), {m.x, y + 6, cw - 380, 22}, Font::BodyStrong, pal_.ink,
+                      {Align::Left, false});
+            button("rv:wr:all", {m.right() - 370, y, 180, 34}, L"Accept them all", [this, bid = b->id] {
+                const auto list = studio::wordreturn::pending(*lib_, bid);
+                if (cjui::messageBox(hwnd(), (L"Accept all " + std::to_wstring(list.size()) + L" changes? Each chapter keeps its text before as a version.").c_str(),
+                                     L"Editor's changes", MB_OKCANCEL | MB_ICONQUESTION) != IDOK) return;
+                int made = 0, lost = 0;
+                bool reload = false;
+                for (const auto& c : list) {
+                    if (studio::wordreturn::accept(*lib_, bid, c.id)) { ++made; reload = reload || c.nodeId == currentNode_; }
+                    else ++lost;
+                }
+                if (reload) sendLoad();
+                rv_.wrKey.clear();
+                flash(L"Made " + std::to_wstring(made) + (made == 1 ? L" change." : L" changes.") +
+                          (lost ? L" " + std::to_wstring(lost) + L" couldn't be found and are still listed." : L""), 7);
+                invalidate();
+            });
+            button("rv:wr:none", {m.right() - 180, y, 180, 34}, L"Reject them all", [this, bid = b->id] {
+                if (cjui::messageBox(hwnd(), L"Reject every change that's left? Your text stays as it is.", L"Editor's changes",
+                                     MB_OKCANCEL | MB_ICONQUESTION) != IDOK) return;
+                studio::wordreturn::setPending(*lib_, bid, {});
+                rv_.wrKey.clear();
+                invalidate();
+            });
+            y += 50;
+            // Words laid out in a line that wraps: before (muted), removed (struck through), added (shaded), after (muted).
+            auto flowLine = [&](const std::vector<std::pair<std::wstring, int>>& parts, float x0, float width) {
+                float x = 0, ly = 0;
+                const float lineH = 24, spaceW = gfx_.measureWidth(L" ", Font::Serif);
+                for (const auto& [text, kind] : parts) {
+                    size_t i = 0;
+                    while (i < text.size()) {
+                        if (text[i] == L' ' || text[i] == L'\n') { ++i; continue; }
+                        size_t j = i;
+                        while (j < text.size() && text[j] != L' ' && text[j] != L'\n') ++j;
+                        const std::wstring word = text.substr(i, j - i);
+                        const float ww = gfx_.measureWidth(word, Font::Serif);
+                        if (x > 0 && x + ww > width) { x = 0; ly += lineH; }
+                        const Rect wr2{x0 + x, y + ly, ww + 4, lineH};
+                        if (kind == 2) {
+                            gfx_.fill({wr2.x - 2, wr2.y + 1, ww + 4, 22}, pal_.ribbon.withAlpha(0.18f));
+                            gfx_.text(word, wr2, Font::Serif, pal_.ink, {Align::Left, false});
+                        } else if (kind == 1) gfx_.text(word, wr2, Font::Serif, pal_.live, {Align::Left, false, false, false, true});
+                        else gfx_.text(word, wr2, Font::Serif, pal_.inkMuted, {Align::Left, false});
+                        x += ww + spaceW;
+                        i = j;
+                    }
+                }
+                return ly + lineH;
+            };
+            std::string lastChapter = "\x01";
+            int shown = 0;
+            for (const auto& c : rv_.wrList) {
+                if (++shown > 300) {
+                    y += gfx_.text(std::to_wstring(total - 300) + L" more below these; accept or reject some to see them.", {m.x, y, cw, 24}, Font::Small,
+                                   pal_.inkFaint) + 8;
+                    break;
+                }
+                if (c.nodeId + c.chapter != lastChapter) {
+                    lastChapter = c.nodeId + c.chapter;
+                    y += 6;
+                    gfx_.text(w(c.chapter.empty() ? std::string("Untitled") : c.chapter), {m.x, y, cw - 220, 22}, Font::Heading, pal_.ink,
+                              {Align::Left, false, true, true});
+                    linkButton("rv:wr:ch:" + c.id, m.right() - 200, y, L"Accept all in this chapter", [this, bid = b->id, nid = c.nodeId] {
+                        int made = 0;
+                        for (const auto& x : studio::wordreturn::pending(*lib_, bid))
+                            if (x.nodeId == nid && studio::wordreturn::accept(*lib_, bid, x.id)) ++made;
+                        if (nid == currentNode_) sendLoad();
+                        rv_.wrKey.clear();
+                        flash(L"Made " + std::to_wstring(made) + (made == 1 ? L" change" : L" changes") + L" in this chapter.", 5);
+                        invalidate();
+                    });
+                    y += 32;
+                }
+                const float top = y;
+                std::wstring what = c.paragraph == 1 ? L"Added a paragraph" : c.paragraph == 2 ? L"Deleted a paragraph"
+                                    : c.removed.empty() ? L"Added" : c.added.empty() ? L"Deleted" : L"Changed";
+                gfx_.text(what + (c.author.empty() ? L"" : L" · " + w(c.author)), {m.x + 14, y + 10, cw - 220, 18}, Font::Small, pal_.inkFaint,
+                          {Align::Left, false, true});
+                y += 32;
+                std::vector<std::pair<std::wstring, int>> parts;
+                if (c.paragraph == 1) parts = {{L"…" + w(c.before), 0}, {w(c.added), 2}};
+                else if (c.paragraph == 2) parts = {{w(c.removed), 1}};
+                else parts = {{(c.before.size() >= 40 ? L"…" : L"") + w(c.before), 0}, {w(c.removed), 1}, {w(c.added), 2},
+                              {w(c.after) + (c.after.size() >= 40 ? L"…" : L""), 0}};
+                y += flowLine(parts, m.x + 14, cw - 28 - 200) + 12;
+                const float rowH = std::max(y - top, 74.0f);
+                gfx_.strokeRounded({m.x, top, cw, rowH}, 10, pal_.rule);
+                float bx = m.right() - 190;
+                button("rv:wr:yes:" + c.id, {bx, top + 12, 86, 32}, L"Accept", [this, bid = b->id, id = c.id, nid = c.nodeId, done] {
+                    done(studio::wordreturn::accept(*lib_, bid, id), nid);
+                }, true);
+                button("rv:wr:no:" + c.id, {bx + 94, top + 12, 86, 32}, L"Reject", [this, bid = b->id, id = c.id] {
+                    studio::wordreturn::reject(*lib_, bid, id);
+                    rv_.wrKey.clear();
+                    invalidate();
+                });
+                linkButton("rv:wr:show:" + c.id, bx, top + 50, L"Show it", [this, bid = b->id, c] {
+                    std::vector<std::string> words;
+                    if (!c.removed.empty() && c.paragraph != 1) words.push_back(c.removed);
+                    else if (!c.before.empty()) words.push_back(c.before.size() > 30 ? c.before.substr(c.before.size() - 30) : c.before);
+                    showInWriting(bid, c.nodeId, words);
+                });
+                y = top + rowH + 10;
+            }
+        }
     } else if (rv_.section == 9) {
         // ---- Charts (0.118): viewpoints, sentence length, names; worked out again when the library changes.
         namespace ch = studio::charts;
@@ -1341,6 +1469,12 @@ void StudioApp::drawReviewPanel(const Rect& r) {
         panelHeading(c, y, L"FIND AND REPLACE", true);
         y += gfx_.text(L"Untick a chapter to leave it as it is. Words are found within text that has the same look: a word half in italics isn't "
                        L"found. Names are safer changed from Names, which also updates the bible.", {c.x, y, c.w, 300}, Font::Small, pal_.inkMuted) + 14;
+    } else if (rv_.section == 10) {
+        panelHeading(c, y, L"EDITOR'S CHANGES", true);
+        y += gfx_.text(L"Struck-through words are what the editor took out; shaded words are what they put in. A change is found again by "
+                       L"the words around it, so it still works after other edits nearby; if those words have changed too, it says so and "
+                       L"you can reject it and make it by hand. The editor's comments are with the book's other comments.",
+                       {c.x, y, c.w, 300}, Font::Small, pal_.inkMuted) + 14;
     } else if (rv_.section == 9) {
         panelHeading(c, y, L"CHARTS", true);
         y += gfx_.text(L"Worked out again whenever the book changes. A viewpoint is set on each chapter or scene in Planning or from its scene break.",

@@ -256,6 +256,55 @@ void StudioApp::importReaderComments() {
     cjui::messageBox(hwnd(), msg, L"Comments imported", MB_OK | MB_ICONINFORMATION);
 }
 
+// An editor's Word file (0.120): their comments on the same words now, their tracked changes listed in Review to accept or
+// reject one by one.
+void StudioApp::importEditorWord() {
+    if (!lib_ || !lib_->book(rv_.book)) return;
+    commitFields();
+    if (editor_.ready()) editor_.send(R"({"type":"flush"})");
+    IFileOpenDialog* dlg = nullptr;
+    if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dlg)))) return;
+    COMDLG_FILTERSPEC spec[] = {{L"Word document", L"*.docx"}};
+    dlg->SetFileTypes(1, spec);
+    dlg->SetTitle(L"Import an editor's Word file");
+    std::wstring path;
+    if (SUCCEEDED(dlg->Show(hwnd()))) {
+        IShellItem* item = nullptr;
+        if (SUCCEEDED(dlg->GetResult(&item))) {
+            PWSTR p = nullptr;
+            if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &p))) { path = p; CoTaskMemFree(p); }
+            item->Release();
+        }
+    }
+    dlg->Release();
+    if (path.empty()) return;
+    std::string bytes;
+    if (!readAll(path, bytes)) { cjui::messageBox(hwnd(), L"Couldn't read that file.", L"Import a Word file", MB_OK | MB_ICONWARNING); return; }
+    SetCursor(LoadCursorW(nullptr, IDC_WAIT));
+    const auto r = studio::wordreturn::importWord(*lib_, rv_.book, bytes);
+    if (!r.ok) { cjui::messageBox(hwnd(), w(r.error), L"Import a Word file", MB_OK | MB_ICONWARNING); return; }
+    std::wstring who;
+    for (size_t i = 0; i < r.authors.size(); ++i) who += (i ? (i + 1 == r.authors.size() ? L" and " : L", ") : L"") + w(r.authors[i]);
+    std::wstring msg = L"Matched " + std::to_wstring(r.chapters) + (r.chapters == 1 ? L" chapter" : L" chapters") + (who.empty() ? L"." : L", with notes from " + who + L".");
+    const int comments = r.commentsPlaced + r.commentsUnplaced;
+    msg += L"\n\n" + std::to_wstring(comments) + (comments == 1 ? L" comment" : L" comments") + L" added";
+    if (r.commentsUnplaced) msg += L" (" + std::to_wstring(r.commentsUnplaced) + L" on whole chapters, where the words have changed since)";
+    msg += L".\n" + std::to_wstring(r.changes) + (r.changes == 1 ? L" tracked change" : L" tracked changes") +
+           L" to look at in Review › Editor's changes. Nothing in your text has changed yet.";
+    if (!r.unmatched.empty()) {
+        msg += L"\n\nNot matched to a chapter (nothing under them was taken): ";
+        for (size_t i = 0; i < r.unmatched.size() && i < 6; ++i) msg += (i ? L", " : L"") + (L"“" + w(r.unmatched[i]) + L"”");
+        if (r.unmatched.size() > 6) msg += L" and " + std::to_wstring(r.unmatched.size() - 6) + L" more";
+        msg += L".";
+    }
+    if (std::find(r.nodes.begin(), r.nodes.end(), currentNode_) != r.nodes.end()) sendLoad();
+    rv_.allComments = false;
+    rv_.wrKey.clear();
+    if (r.changes) showReviewSection(10);
+    invalidate();
+    cjui::messageBox(hwnd(), msg, L"Word file imported", MB_OK | MB_ICONINFORMATION);
+}
+
 // Review: every comment in the book, chapter by chapter.
 float StudioApp::drawReviewComments(const Rect& m, float y) {
     const float cw = m.w;

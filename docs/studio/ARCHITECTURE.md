@@ -415,6 +415,21 @@ with small arrows at the edges instead of scroll bars. Every long pop-up list in
   editor on Windows: the right-click menu, and the editor's keys reaching the app.
 
 
+## 0.120.0: the Word round trip (suite 0.207.0, 30 Nov 2026)
+
+- **`studio/wordreturn.hpp`** (studiocore):
+  - `importWord(lib, book, docxBytes)` reads `word/document.xml`, `comments.xml` and `styles.xml` with the import `Zip` and `markup::tokenize`. It splits paragraphs into segments (as they were, inserted, deleted; `w:ins`/`w:moveTo` and `w:del`/`w:moveFrom` outside `w:rPr`) and notes comment range starts and ends as (paragraph, offset in the original text).
+  - Headings are styles with outline level 0, Heading 1, `MsHeading`, and the chapter-number lines (`MsChapter`, `ChapterNumber`, `ChapterNumeral`) paired with the title after them. A paragraph's own outline level 9 isn't a heading. They're matched with `titlesMatch`, chapters not yet matched first.
+  - Comments are placed with `review::markQuote` in the chapter or its scene pages, with the body "Author: text".
+  - Tracked changes become `Change{removed, added, before, after (40 bytes each side), author, date, paragraph}`. `paragraph` is 1 for an added paragraph (placed after the one ending in `before`) and 2 for a deleted one. They're appended to the setting `wordchanges:<book>` (`pending`/`setPending`).
+  - `apply(docJson, change)` finds before+removed+after inside one text block (with fallbacks at the paragraph's edges and with one side only). It rewrites the text nodes, keeping the marks of the node the change starts in, drops hard breaks inside removed words, and removes emptied nodes.
+  - `accept` tries the chapter and then its scene pages, saving with `restoreNodeText` (the text before becomes a version). `reject` takes the change off the list.
+  - Test `testWordReturn120`: synthetic Word XML with a replacement, a comment, an added and a deleted paragraph, an untitled chapter by its number line, and an unmatched heading. The Studio's own book and manuscript Word files come back matched with no changes.
+- **App:**
+  - `importEditorWord()` (`studio_comments.cpp`) is in Review tools.
+  - Review section 10, Editor's changes (`studio_review.cpp`): cached by the setting's text in `rv_.wrKey`/`wrList`; word-flow drawing of each change; Accept, Reject, Show it; per chapter and all at once.
+- **Testing:** studiocore 3,086 checks pass and the Windows build compiles. It hasn't been tried with a file edited in Word itself, or on Windows.
+
 ## 0.119.0: manuscript format, query letter and synopsis (suite 0.206.0, 30 Nov 2026)
 
 - **`studio/submission.hpp`** (studiocore): `Contact` (name, address, email, phone, agent; JSON in the app's settings, never the library) and `contactLines`; `aboutWords`; `surnameOf`; `Format{paper, face, doubleSpaced}` (a book setting `manuscript:<book>`); `manuscriptDesign(format, cover)`; `wordFontName`; `manuscriptSource` (a snapshot without front and back matter except prologue, epilogue and interlude, with `Source::contact`, `surname` and `wordsAbout` filled in); `documentSource` (one submission document on its own); `documentsOf`, `isSubmissionDocument`, `ensureDocument`; `queryLetterTemplate`, `synopsisTemplate` (advice as draft notes). Test `testSubmission119`, which also checks the files by text and dumps them when `NR_DUMP_MANUSCRIPT` is set.

@@ -14,6 +14,7 @@
 #include "studio/plants.hpp"
 #include "studio/findreplace.hpp"
 #include "studio/submission.hpp"
+#include "studio/wordreturn.hpp"
 #include "studio/chapter_dates.hpp"
 #include "glyph/glyph.hpp"
 #include "studio/glyphlink.hpp"
@@ -450,6 +451,7 @@ private:
     float drawReviewComments(const Rect& m, float y);
     void makeReviewCopy();
     void importReaderComments();
+    void importEditorWord();   // (0.120) comments and tracked changes from an editor's Word file
     bool focusCommentField_ = false;
     bool showResolvedComments_ = false;
     Id pendingComment_;
@@ -1107,6 +1109,9 @@ private:
         int chSentences = 0, chLongest = 0;
         std::vector<std::pair<std::wstring, int>> chNames;
         std::string chKey;
+        // 10 editor's changes (0.120): the tracked changes waiting, cached by the setting's text.
+        std::string wrKey;
+        std::vector<studio::wordreturn::Change> wrList;
         float scroll = 0, content = 0, sideScroll = 0, sideContent = 0;
     } rv_;
     // Planning

@@ -29,6 +29,7 @@
 #include "studio/compare.hpp"
 #include "studio/findreplace.hpp"
 #include "studio/submission.hpp"
+#include "studio/wordreturn.hpp"
 #include "studio/phono.hpp"
 #include "importutil.hpp"
 #include "sqlite3.h"
@@ -7649,7 +7650,126 @@ static void testSubmission119() {
     CHECK(one.error.empty() && !one.pages.empty() && one.pages[0].kind != typeset::Page::Title);
 }
 
+static std::string zipOf(const std::vector<std::pair<std::string, std::string>>& files) {
+    mz_zip_archive za{};
+    if (!mz_zip_writer_init_heap(&za, 0, 0)) return {};
+    for (auto& [name, data] : files) mz_zip_writer_add_mem(&za, name.c_str(), data.data(), data.size(), MZ_DEFAULT_COMPRESSION);
+    void* buf = nullptr;
+    size_t n = 0;
+    mz_zip_writer_finalize_heap_archive(&za, &buf, &n);
+    std::string out(static_cast<const char*>(buf), n);
+    mz_zip_writer_end(&za);
+    return out;
+}
+
+static void testWordReturn120() {
+    namespace wr = studio::wordreturn;
+    CHECK(wr::titlesMatch("Chapter One", "Chapter 1") && wr::titlesMatch("The Road", "Chapter 3: The Road") && wr::titlesMatch("THE ROAD", "The road") &&
+          wr::titlesMatch("\xE2\x80\x9CHome\xE2\x80\x9D", "Home") && !wr::titlesMatch("Chapter Two", "Chapter 1") && !wr::titlesMatch("", "x"));
+    // Applying changes to a document.
+    auto doc = [](const std::string& t) { return R"({"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":")" + t + R"("}]}]})"; };
+    {
+        std::string d = R"({"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"The road was "},{"type":"text","marks":[{"type":"em"}],"text":"long"},{"type":"text","text":" and cold."}]}]})";
+        wr::Change c;
+        c.before = "The road was ";
+        c.removed = "long";
+        c.added = "endless";
+        c.after = " and cold.";
+        CHECK(wr::apply(d, c) && studio::doc::plainText(d) == "The road was endless and cold." && d.find("\"em\"") != std::string::npos);   // keeps the italics
+        wr::Change ins;
+        ins.before = "endless";
+        ins.added = ", dark";
+        ins.after = " and cold.";
+        CHECK(wr::apply(d, ins) && studio::doc::plainText(d) == "The road was endless, dark and cold.");
+        wr::Change gone;
+        gone.before = "dark";
+        gone.removed = " and cold";
+        gone.after = ".";
+        CHECK(wr::apply(d, gone) && studio::doc::plainText(d) == "The road was endless, dark.");
+        wr::Change missing = c;
+        CHECK(!wr::apply(d, missing));   // the words have changed since
+        wr::Change para;
+        para.paragraph = 1;
+        para.before = "dark.";
+        para.added = "A new line.";
+        CHECK(wr::apply(d, para) && studio::doc::plainText(d) == "The road was endless, dark.\n\nA new line.");
+        wr::Change cut;
+        cut.paragraph = 2;
+        cut.removed = "A new line.";
+        CHECK(wr::apply(d, cut) && studio::doc::plainText(d) == "The road was endless, dark.");
+    }
+    // A Word file back from an editor.
+    auto libp = openOk(tempLibrary("wr120"));
+    Library& lib = *libp;
+    const Id wd = lib.createWorld("World");
+    const Id b = lib.createBook("The Lantern", wd);
+    const Id c1 = lib.createNode(b, {}, NodeKind::Chapter, "The Road");
+    const Id c2 = lib.createNode(b, {}, NodeKind::Chapter, "Chapter 2");
+    const std::string two = R"({"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"The road was long and the night was cold."}]},{"type":"paragraph","content":[{"type":"text","text":"Morning came."}]}]})";
+    CHECK(lib.saveNodeContent(c1, two) && lib.saveNodeContent(c2, doc("They reached the town at noon.")));
+    auto run = [](const std::string& t) { return "<w:r><w:t xml:space=\"preserve\">" + t + "</w:t></w:r>"; };
+    const std::string w = "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"";
+    const std::string body =
+        "<w:p><w:pPr><w:pStyle w:val=\"Title\"/></w:pPr>" + run("The Lantern") + "</w:p>"
+        "<w:p><w:pPr><w:pStyle w:val=\"Heading1\"/></w:pPr>" + run("The Road") + "</w:p>"
+        "<w:p>" + run("The road was ") +
+        "<w:del w:id=\"1\" w:author=\"Jo Editor\" w:date=\"2026-11-30T10:00:00Z\"><w:r><w:delText>long</w:delText></w:r></w:del>"
+        "<w:ins w:id=\"2\" w:author=\"Jo Editor\" w:date=\"2026-11-30T10:00:00Z\">" + run("endless") + "</w:ins>" + run(" and the ") +
+        "<w:commentRangeStart w:id=\"0\"/>" + run("night was cold") + "<w:commentRangeEnd w:id=\"0\"/><w:r><w:commentReference w:id=\"0\"/></w:r>" + run(".") + "</w:p>"
+        "<w:p><w:pPr><w:rPr><w:del w:id=\"5\" w:author=\"Jo Editor\" w:date=\"x\"/></w:rPr></w:pPr><w:del w:id=\"3\" w:author=\"Jo Editor\" w:date=\"x\"><w:r><w:delText>Morning came.</w:delText></w:r></w:del></w:p>"
+        "<w:p><w:pPr><w:rPr><w:ins w:id=\"6\" w:author=\"Jo Editor\" w:date=\"x\"/></w:rPr></w:pPr><w:ins w:id=\"4\" w:author=\"Jo Editor\" w:date=\"x\">" + run("Dawn broke.") + "</w:ins></w:p>"
+        "<w:p><w:pPr><w:pStyle w:val=\"MsChapter\"/></w:pPr>" + run("Chapter Two") + "</w:p>"
+        "<w:p><w:commentRangeStart w:id=\"7\"/>" + run("They reached the town at noon.") + "<w:commentRangeEnd w:id=\"7\"/></w:p>"
+        "<w:p><w:pPr><w:pStyle w:val=\"Heading1\"/></w:pPr>" + run("Acknowledgements") + "</w:p>";
+    const std::string document = "<?xml version=\"1.0\"?><w:document " + w + "><w:body>" + body + "</w:body></w:document>";
+    const std::string comments = "<?xml version=\"1.0\"?><w:comments " + w + "><w:comment w:id=\"0\" w:author=\"Jo Editor\"><w:p>" + run("Too familiar?") +
+                                 "</w:p></w:comment><w:comment w:id=\"7\" w:author=\"Sam Reader\"><w:p>" + run("Which town?") + "</w:p><w:p>" + run("Name it.") +
+                                 "</w:p></w:comment></w:comments>";
+    const std::string file = zipOf({{"[Content_Types].xml", "<Types/>"}, {"word/document.xml", document}, {"word/comments.xml", comments}});
+    const auto r = wr::importWord(lib, b, file);
+    CHECK(r.ok && r.chapters == 2 && r.commentsPlaced == 2 && r.commentsUnplaced == 0 && r.changes == 3);
+    CHECK(r.unmatched == std::vector<std::string>{"Acknowledgements"} && r.authors.size() == 2);
+    const auto cs = lib.commentsInBook(b);
+    CHECK(cs.size() == 2);
+    bool sawFamiliar = false, sawTown = false;
+    for (const Comment* c : cs) {
+        if (c->body == "Jo Editor: Too familiar?" && c->quote == "night was cold" && c->nodeId == c1) sawFamiliar = true;
+        if (c->body == "Sam Reader: Which town?\nName it." && c->nodeId == c2) sawTown = true;
+    }
+    CHECK(sawFamiliar && sawTown);
+    CHECK(lib.nodeContent(c1).find("\"comment\"") != std::string::npos);
+    CHECK(studio::doc::plainText(lib.nodeContent(c1)) == "The road was long and the night was cold.\n\nMorning came.");   // not changed yet
+    auto list = wr::pending(lib, b);
+    CHECK(list.size() == 3 && list[0].removed == "long" && list[0].added == "endless" && list[0].before == "The road was " &&
+          list[0].after == " and the night was cold." && list[0].author == "Jo Editor" && list[0].chapter == "The Road");
+    CHECK(list.size() == 3 && list[1].paragraph == 2 && list[1].removed == "Morning came." && list[2].paragraph == 1 && list[2].added == "Dawn broke." &&
+          list[2].before == "Morning came.");   // added after the paragraph the editor deleted
+    if (list.size() == 3) {
+        CHECK(wr::accept(lib, b, list[0].id) && wr::pending(lib, b).size() == 2);
+        CHECK(studio::doc::plainText(lib.nodeContent(c1)) == "The road was endless and the night was cold.\n\nMorning came.");
+        CHECK(lib.nodeContent(c1).find("\"comment\"") != std::string::npos);   // the comment stays on its words
+        CHECK(!lib.nodeVersions(c1).empty());                                   // the text before is kept
+        CHECK(wr::accept(lib, b, list[2].id) && wr::reject(lib, b, list[1].id) && wr::pending(lib, b).empty());
+        CHECK(studio::doc::plainText(lib.nodeContent(c1)) == "The road was endless and the night was cold.\n\nMorning came.\n\nDawn broke.");
+        CHECK(!wr::accept(lib, b, list[1].id) && !wr::reject(lib, b, "nope"));
+    }
+    // The Studio's own Word files come back matched: the book format and the manuscript format.
+    for (int manuscript = 0; manuscript < 2; ++manuscript) {
+        studio::publish::DocxOptions o;
+        o.design = manuscript ? studio::submission::manuscriptDesign(studio::submission::Format{}) : studio::typeset::preset("classic").design;
+        o.resources = {appFolder("fonts"), appFolder("hyphenation")};
+        const auto src = manuscript ? studio::submission::manuscriptSource(lib, b, {}) : studio::typeset::snapshot(lib, b);
+        const auto dx = studio::publish::buildDocx(src, o);
+        const auto back = wr::importWord(lib, b, dx.bytes);
+        CHECK(dx.ok && back.ok && back.chapters == 2 && back.changes == 0 && back.unmatched.empty());
+    }
+    // Nothing to match.
+    CHECK(!wr::importWord(lib, b, zipOf({{"word/document.xml", "<w:document " + w + "><w:body><w:p>" + run("Hi") + "</w:p></w:body></w:document>"}})).ok);
+    CHECK(!wr::importWord(lib, b, "not a zip").ok);
+}
+
 int main() {
+    testWordReturn120();
     testSubmission119();
     testFindReplace118();
     testCompare117();

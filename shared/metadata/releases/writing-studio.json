@@ -1,6 +1,14 @@
 {
   "releases": [
     {
+      "version": "0.120.0",
+      "date": "2026-11-30",
+      "notes": [
+        "The Word round trip: Review tools › Import an editor's Word file… takes a Word file back from an editor. Its chapters are matched to yours by their titles (files from Save as Word or the manuscript format, or any file with your chapter titles as headings), and the editor's comments go on the same words with their name.",
+        "Review › Editor's changes lists their tracked changes in context, struck-through words out and shaded words in, with Accept, Reject, Accept all in this chapter, and Accept or Reject them all. Accepting makes the change in your text and keeps the text before as a version; nothing changes until you accept."
+      ]
+    },
+    {
       "version": "0.119.0",
       "date": "2026-11-30",
       "notes": [
