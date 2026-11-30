@@ -666,7 +666,7 @@ void StudioApp::drawCalendar(const Rect& r) {
                       });
             y += 36;
             if (c.eraStyle == "none")
-                y += gfx_.text(L"A date written with no era is a year of the latest era. A date can still be typed with its era: 3 Frostmoon 1204 | AE.",
+                y += gfx_.text(L"A date written with no era is a year of the latest era. A date can still be typed with its era: 3 Saltfrost 1204 | SL.",
                                {cxL, y, cwL, 40}, Font::Small, pal_.inkFaint) + 6;
         }
         y += 4;

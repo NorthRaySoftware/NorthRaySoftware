@@ -2464,7 +2464,7 @@ void StudioApp::commitFields() {
                         } else {
                             t = old;   // not a date: keep what it was
                             if (d != narrow(old.placed ? storyDayText(n.bookId, old.day) : std::wstring()))
-                                flash(L"That isn't a date in the world's calendar (try 3 Frostmoon 1204).", 5);
+                                flash(L"That isn't a date in the world's calendar (try 3 Saltfrost 1204).", 5);
                         }
                     }
                     const std::string tm = fieldText(FTimeOfDay);

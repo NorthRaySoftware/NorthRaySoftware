@@ -324,7 +324,7 @@ void CaptureWindow::libraryItemMenu(const std::string& id) {
             if (library_.rename(id, narrow(v))) done();
         });
     } else if (cmd == Tag) {
-        askText(L"A tag (like alvora, cover or holding)", L"", [this, id, done](const std::wstring& v) {
+        askText(L"A tag (like lantern-coast, cover or holding)", L"", [this, id, done](const std::wstring& v) {
             if (library_.addTag(id, narrow(v))) done();
         });
     } else if (cmd >= Untag0 && cmd < Untag0 + it->tags.size()) {

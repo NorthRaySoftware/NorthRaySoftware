@@ -527,7 +527,7 @@ void StudioApp::commitBreakFields() {
                 b.day = (double)(studio::cal::toDay(c, *dt) - studio::cal::storySpan(*lib_, n->bookId).start);
             } else if (number) { b.dated = true; b.day = v; }
             else if (!breakAt_.dated || d != narrow(storyDayText(n->bookId, breakAt_.day)))
-                flash(L"That isn't a date in the world's calendar (try 3 Frostmoon 1204).", 5);
+                flash(L"That isn't a date in the world's calendar (try 3 Saltfrost 1204).", 5);
             if (tm.empty()) { b.minutes = -1; b.part.clear(); }
             else if (const auto tt = studio::cal::parseTimeOfDay(c, tm)) { b.minutes = tt->minutes; b.part = tt->part; }
             else if (tm != studio::cal::timeOfDayText(c, {breakAt_.minutes, breakAt_.part}))

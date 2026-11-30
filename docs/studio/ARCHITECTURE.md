@@ -415,6 +415,14 @@ with small arrows at the edges instead of scroll bars. Every long pop-up list in
   editor on Windows: the right-click menu, and the editor's keys reaching the app.
 
 
+## 0.125.1: examples from the demo world (suite 0.213.0, 30 Nov 2026)
+
+- **Rule (the director, 30 Nov):** examples in the user manual, this manual and the app's own hints, templates and placeholders come from the invented Lantern Coast world of `studio_seed_demo` (Isla Merrow, Tomas Reed, Harrow Point, Saltmarket, the Coast Reckoning calendar with Saltfrost and the eras FL and SL) or are generic. Never from a user's library.
+- Changed user-facing strings: the "try 3 … 1204" flashes (`studio_app.cpp`, `studio_headers.cpp`), the era hint in `studio_calendar.cpp`, the timeline's fallback example in `studio_plot.cpp`, the two calendar import warnings in `calendar.cpp`, the pasted-page title example in `studio_paste.cpp`, and Capture's tag prompt.
+- The user guide (Claude Doc): about forty examples swapped for the demo world, including the calendar, language, plan, bible-page and Markdown samples.
+- Not changed: code comments and test data that use older example names. They aren't shown to anyone; replace them when the code around them is touched.
+- Tested: `studiocore_tests` 3,218 checks pass, `ctest` 7 of 7, editor `npm test` 39; Writing Studio and Capture cross-compile. The strings were not looked at on Windows.
+
 ## 0.125.0: name ideas (suite 0.212.0, 30 Nov 2026)
 
 - **`studio/namegen.hpp`** (`namegen.cpp`):

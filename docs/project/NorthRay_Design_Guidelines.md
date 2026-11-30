@@ -93,3 +93,4 @@ This summarises the design language as built, at suite 0.169.0. It supersedes th
 - Never invent people, staff or company history.
 - Don't use the director's personal creative works or brands in NorthRay materials. Use generic examples.
 - Screenshots come from the invented demo library (`studio_seed_demo`), never from anyone's real books.
+- Examples in the manuals and in the apps' own templates, hints and placeholders come from the same demo world (the Lantern Coast: Isla Merrow, Tomas Reed, Harrow Point, Saltmarket, the Coast Reckoning calendar) or are generic. They never come from a user's library, the director's included.

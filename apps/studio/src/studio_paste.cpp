@@ -518,7 +518,7 @@ void StudioApp::importPagesText(const std::string& text, const std::wstring& fro
     if (pages.empty()) {
         cjui::messageBox(hwnd(),
                          (L"No pages were found in " + from +
-                          L".\n\nEach page needs to start with a “Name:” line (or a title line such as “# Tom Smith”). A heading such as "
+                          L".\n\nEach page needs to start with a “Name:” line (or a title line such as “# Isla Merrow”). A heading such as "
                           L"“# Characters” or a “Kind: Place” line says what kind the pages are. The manual has a template for every kind.")
                              .c_str(),
                          L"Import many pages", MB_OK | MB_ICONINFORMATION);

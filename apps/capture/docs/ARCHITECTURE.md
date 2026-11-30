@@ -2046,3 +2046,6 @@ Also: the catalogue was rebuilt and checked by the parser (see below), and the a
 
 **Tested:** capturecore (`base` parsed, kept and refused when not https or not ending in /); three tracks downloaded from the raw address matched their size and SHA-256; cross-compiled.
 
+## 81. 0.28.2: a generic tag example (suite 0.213.0, 30 Nov 2026)
+
+- The new-tag prompt in the library (`capture_library.cpp`) now reads "like lantern-coast, cover or holding". Examples in the apps never come from a user's own work (the director, 30 Nov). Cross-compiled; not looked at on Windows.

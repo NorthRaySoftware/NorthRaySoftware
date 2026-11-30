@@ -1101,7 +1101,7 @@ void StudioApp::planPanelExtras(const Rect& c, float& y) {
                 // An example in this calendar's own way of writing dates (0.80: words or numbers).
                 const cal::Calendar cc = cal::calendarOfBook(*lib_, pl_.book);
                 const std::int64_t y0 = cc.eras.empty() ? 1204 : cc.eras.back().start + 203;
-                const std::wstring ex = cc.empty() ? L"3 Frostmoon 1204" : w(cal::formatDate(cc, {y0, std::min(1, (int)cc.months.size() - 1), 3}));
+                const std::wstring ex = cc.empty() ? L"3 Saltfrost 1204" : w(cal::formatDate(cc, {y0, std::min(1, (int)cc.months.size() - 1), 3}));
                 y = panelField(c, y, L"Date (" + ex + L"; blank: not on the timeline)", FStoryDay);
             }
             y = panelField(c, y, L"Time of day (14:30, dawn, evening; optional)", FTimeOfDay);

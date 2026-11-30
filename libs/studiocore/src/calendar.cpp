@@ -1335,7 +1335,7 @@ Calendar fromText(const std::string& text, std::vector<std::string>* warnings) {
             const size_t bar = val.find('|');
             const size_t i = (size_t)std::atoi(val.substr(0, bar).c_str());
             if (i < c.moons.size() && !parseAnchor(c, val.substr(bar + 1), c.moons[i]))
-                warn("A moon's anchor wasn't understood (like \"full on 15 of every month\" or \"new on 1 Frostmoon every year\"): " + val.substr(bar + 1));
+                warn("A moon's anchor wasn't understood (like \"full on 15 of every month\" or \"new on 1 Saltfrost every year\"): " + val.substr(bar + 1));
             continue;
         }
         if (key == "moon pause" || key == "moon eclipse") {
@@ -1349,7 +1349,7 @@ Calendar fromText(const std::string& text, std::vector<std::string>* warnings) {
             } else {
                 Eclipse e;
                 if (parseEclipse(c, val.substr(bar + 1), e)) c.moons[i].eclipses.push_back(e);
-                else warn("An eclipse wasn't understood (like \"lunar eclipse on 3 Frostmoon every year\"): " + val.substr(bar + 1));
+                else warn("An eclipse wasn't understood (like \"lunar eclipse on 3 Saltfrost every year\"): " + val.substr(bar + 1));
             }
             continue;
         }

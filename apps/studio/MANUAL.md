@@ -3,14 +3,14 @@
 | | |
 |---|---|
 | Application | NorthRay Writing Studio (`WritingStudio.exe`) |
-| Version at the time of writing | 0.117.0 (last checked against it on 29 November 2026). The latest entry in `shared/metadata/releases/writing-studio.json`; the installer carries the suite version, 0.204.0 |
+| Version at the time of writing | 0.125.1 (last checked against it on 30 November 2026). The latest entry in `shared/metadata/releases/writing-studio.json`; the installer carries the suite version, 0.213.0 |
 | Status | **Preview**, released. The suite's most developed app |
 | Source | `apps/studio/` (the Windows app), `apps/studio/editor/` (the ProseMirror editor, bundled to `apps/studio/web/editor.js`), `libs/studiocore/` (the portable core) |
 | Architecture notes | `docs/studio/ARCHITECTURE.md`: decisions, then a section per release, newest near the top |
 | Library format | `docs/studio/FORMAT.md` |
 | World bible roadmap | `docs/studio/BIBLE-ROADMAP.md` |
 | User guide | A separate user manual is kept as a Claude Doc. Its PDF is in `02_Application_Manuals` of the project archive (see the note there) |
-| Manual last checked against code | 26 November 2026 |
+| Manual last checked against code | 30 November 2026 |
 
 Status labels used in this manual:
 - **Implemented**: in the code and released.
@@ -208,22 +208,19 @@ Status labels used in this manual:
 - Viewpoint marks, scene names and Glyph's symbols (0.109): the menus, the Typesetting switch, Planning's scene cards and the symbols in the interface are built and cross-compiled, not yet run on Windows. The marks and names on the breaks were run in the editor in Chromium; printing (the book, ebook and Word, and a Glyph symbol embedded in a typeset book) is checked in the tests. The editor's Glyph fonts (the symbols host) need Windows. Glyph symbols in ebooks (0.112) are checked in the tests (the font inside the EPUB and each symbol's spoken name); a real ebook reader hasn't opened one yet. Books' copies of Glyph's sets, keeping and missing sets (0.113) are tested in the core; the short codes and their list were run in the editor in Chromium; the chooser's Edit in NorthRay Glyph, Insert symbol and the Typesetting section are cross-compiled, not yet run on Windows.
 - Scene dates (0.108): the right-click item Set this scene's date…, the scene's details card, the outline's scene rows and the ask-once box are built and cross-compiled, not yet run on Windows. The date under the break, clicking it, the break ids and going to a scene were run in the editor in Chromium; the printing in the book, ebook and Word was checked in the tests. "Also scale the top bar, rail, menus and messages" (0.108) is cross-compiled, not yet run on Windows.
 - The named-button boxes of Import many pages (0.94) and Export as Markdown (0.95) and PDF copy and read-aloud in Acrobat, Edge and Narrator.
+- Find and replace (0.118), Submission (0.119), the Word round trip (0.120), the plan file's extras and its Undo (0.121, 0.122), design, calendar and language files (0.123, 0.124) and Name ideas (0.125): the core of each is unit-tested and the pages are cross-compiled; they haven't been run on a Windows PC yet.
 - PDF import: experimental.
 - PDF/X conformance is by construction plus a qpdf check. It has not been run through a preflight validator such as Acrobat's or callas pdfToolbox.
 - Ornament and emoji glyphs in Wine's UI font show as boxes. On Windows the symbol fonts cover them in typeset output; the UI depends on Windows' fonts.
 
 ### Planned (the director's answers; not in the release notes yet)
 
-From 26 Nov 2026 (the combined request; phase 1 shipped in 0.94, the Markdown export in 0.95, interface zoom in 0.96, page zoom in 0.97):
-
 From 15 and 18 Nov 2026:
 - Ambience sounds while writing.
-- A name generator from the world's sounds.
 - USB export and import for a laptop.
 - Import sketches from an iPad.
 - A split view.
 - A scratchpad per book.
-- Series-wide find and replace with preview.
 
 ### Decided against
 - AI features of any kind.
@@ -361,7 +358,7 @@ Licences: `CREDITS.md` and `apps/studio/licenses/`.
 
 ## 5. Development
 
-**Status:** preview, 122 releases (0.1 to 0.93).
+**Status:** preview, 0.1 to 0.125 (154 entries in the release notes).
 
 **Milestones**
 
@@ -387,6 +384,11 @@ Since then:
 - 0.87 and 0.88: visuals and drawing speed.
 - 0.89 to 0.92: chapter headers, the chapter page, scene breaks, openings in Writing.
 - 0.93: scrolling confirmations.
+- 0.94 to 0.99: Import many pages, Markdown export, interface size, page zoom, layouts that follow the window.
+- 0.100 to 0.107: visible toolbars, character icons, viewpoints over the text and in print, Save as Word, chapter date lines.
+- 0.108 to 0.113: scene dates, viewpoint scene breaks, paste fixes, NorthRay Glyph symbols in books and ebooks.
+- 0.114 to 0.117: NorthRay Conlang and Drawing, goals with deadlines, set-ups and pay-offs.
+- 0.118 to 0.125: series-wide find and replace, manuscript submission, the Word round trip, import-friendly files (plans, comments, designs, calendars, languages) and name ideas.
 
 **Outstanding**
 - Verify the editor features on Windows.
@@ -413,10 +415,10 @@ timeout 1500 cmake --build build/windows --target WritingStudio -j6   # after to
 
 **Test**
 
-| Suite | How to run | Result on 26 Nov 2026 |
+| Suite | How to run | Result on 30 Nov 2026 |
 |---|---|---|
-| Core | `ninja -C build/native studiocore_tests && ASAN_OPTIONS=detect_leaks=0 build/native/studiocore_tests` | 2,384 checks, all passing |
-| Editor | `cd apps/studio/editor && npm test` | 28 tests, all passing |
+| Core | `ninja -C build/native studiocore_tests && ASAN_OPTIONS=detect_leaks=0 build/native/studiocore_tests` | 3,218 checks, all passing (`ctest` in `build/native`: 7 of 7) |
+| Editor | `cd apps/studio/editor && npm test` | 39 tests, all passing |
 
 **Inspection tools** (built with the native tests)
 
