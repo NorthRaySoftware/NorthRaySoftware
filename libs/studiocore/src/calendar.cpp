@@ -194,8 +194,10 @@ EraYear eraYear(const Calendar& c, std::int64_t year) {
     if (e) {
         std::int64_t next = 0;
         // Counting down (0.80): its last year, the one before the next era, is 1.
-        if (e->countDown && nextEraStart(c, *e, next)) return {next - year, e->abbr, e->name, true};
-        return {year - e->start + 1, e->abbr, e->name, false};
+        // From zero (0.148): one less either way, so its first year (or, counting down, its last) is 0.
+        const std::int64_t base = e->fromZero ? 0 : 1;
+        if (e->countDown && nextEraStart(c, *e, next)) return {next - year - 1 + base, e->abbr, e->name, true};
+        return {year - e->start + base, e->abbr, e->name, false};
     }
     std::int64_t first = c.eras.front().start;
     for (auto& x : c.eras) first = std::min(first, x.start);
@@ -208,8 +210,9 @@ std::int64_t plainYear(const Calendar& c, std::int64_t year, const std::string& 
     for (auto& x : c.eras)
         if ((!x.abbr.empty() && lower(x.abbr) == l) || lower(x.name) == l) {
             std::int64_t next = 0;
-            if (x.countDown && nextEraStart(c, x, next)) return next - year;
-            return x.start + year - 1;
+            const std::int64_t base = x.fromZero ? 0 : 1;
+            if (x.countDown && nextEraStart(c, x, next)) return next - year - 1 + base;
+            return x.start + year - base;
         }
     if (!c.eras.empty() && (lower(c.beforeAbbr) == l || lower(c.beforeName) == l)) {
         std::int64_t first = c.eras.front().start;
@@ -1001,6 +1004,7 @@ std::string toJson(const Calendar& c) {
     for (auto& e : c.eras) {
         json ej{{"name", e.name}, {"abbr", e.abbr}, {"start", e.start}};
         if (e.countDown) ej["countDown"] = true;
+        if (e.fromZero) ej["fromZero"] = true;
         j["eras"].push_back(ej);
     }
     j["before"] = {{"name", c.beforeName}, {"abbr", c.beforeAbbr}};
@@ -1068,7 +1072,8 @@ Calendar fromJson(const std::string& text) {
         for (auto& e : j["eras"])
             if (e.is_object())
                 c.eras.push_back({str(e, "name"), str(e, "abbr"), (std::int64_t)num(e, "start", 1),
-                                  e.contains("countDown") && e["countDown"].is_boolean() && e["countDown"].get<bool>()});
+                                  e.contains("countDown") && e["countDown"].is_boolean() && e["countDown"].get<bool>(),
+                                  e.contains("fromZero") && e["fromZero"].is_boolean() && e["fromZero"].get<bool>()});
     if (j.contains("before") && j["before"].is_object()) { c.beforeName = str(j["before"], "name"); c.beforeAbbr = str(j["before"], "abbr"); }
     if (j.contains("moons") && j["moons"].is_array())
         for (auto& m : j["moons"]) {
@@ -1169,7 +1174,8 @@ std::string toText(const Calendar& c) {
         o << "\n";
     }
     for (auto& e : c.eras)
-        o << "Era: " << e.name << (e.abbr.empty() ? "" : " (" + e.abbr + ")") << " from year " << e.start << (e.countDown ? ", counting down" : "") << "\n";
+        o << "Era: " << e.name << (e.abbr.empty() ? "" : " (" + e.abbr + ")") << " from year " << e.start << (e.countDown ? ", counting down" : "")
+          << (e.fromZero ? (e.countDown ? " to 0" : ", counting from 0") : "") << "\n";
     if (!c.beforeName.empty() || !c.beforeAbbr.empty())
         o << "Before the first era: " << c.beforeName << (c.beforeAbbr.empty() ? "" : " (" + c.beforeAbbr + ")") << "\n";
     for (auto& m : c.moons) {
@@ -1266,6 +1272,11 @@ Calendar fromText(const std::string& text, std::vector<std::string>* warnings) {
         } else if (key == "era") {
             Era e;
             std::string v = val;
+            // 0.148: "…, counting from 0" (up from year 0) and "…, counting down to 0".
+            for (const char* w : {", counting from 0", " counting from 0", ", counts from 0", " counts from 0", ", from 0", " to 0"}) {
+                const std::string ws = w;
+                if (lower(v).size() > ws.size() && lower(v).compare(v.size() - ws.size(), ws.size(), ws) == 0) { e.fromZero = true; v = trim(v.substr(0, v.size() - ws.size())); break; }
+            }
             for (const char* w : {", counting down", " counting down", ", counts down", " counts down"}) {
                 const std::string ws = w;
                 if (lower(v).size() > ws.size() && lower(v).compare(v.size() - ws.size(), ws.size(), ws) == 0) { e.countDown = true; v = trim(v.substr(0, v.size() - ws.size())); break; }

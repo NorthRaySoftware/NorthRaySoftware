@@ -8816,6 +8816,47 @@ static void testVersionsBySeries() {
     fs::remove_all(dir);
 }
 
+// 0.148: eras whose years count from 0, up or down, in dates, the reverse, and the calendar's file and JSON.
+static void testErasFromZero() {
+    namespace cal = studio::cal;
+    cal::Calendar c = cal::blank();
+    c.eras = {{"First Lamp", "FL", 0, false, true}, {"Second Lamp", "SL", 500, false, true}};
+    CHECK(cal::eraYear(c, 0).year == 0 && cal::eraYear(c, 0).abbr == "FL");
+    CHECK(cal::eraYear(c, 499).year == 499 && cal::eraYear(c, 499).abbr == "FL");
+    CHECK(cal::eraYear(c, 500).year == 0 && cal::eraYear(c, 500).abbr == "SL");
+    CHECK(cal::eraYear(c, 501).year == 1);
+    CHECK(cal::plainYear(c, 0, "SL") == 500 && cal::plainYear(c, 3, "SL") == 503 && cal::plainYear(c, 0, "FL") == 0);
+    CHECK(cal::formatYear(c, 500).find("0 SL") != std::string::npos);
+    // Counting down to 0: the year before the next era is 0.
+    cal::Calendar d = cal::blank();
+    d.eras = {{"Before the Flood", "BF", 1, true, true}, {"After", "AF", 101, false, false}};
+    CHECK(cal::eraYear(d, 100).year == 0 && cal::eraYear(d, 1).year == 99 && cal::eraYear(d, 101).year == 1);
+    CHECK(cal::plainYear(d, 0, "BF") == 100 && cal::plainYear(d, 99, "BF") == 1);
+    // As before for an era from 1.
+    cal::Calendar e = c;
+    e.eras[1].fromZero = false;
+    CHECK(cal::eraYear(e, 500).year == 1 && cal::plainYear(e, 1, "SL") == 500);
+    // The file and JSON keep it.
+    const std::string txt = cal::toText(c);
+    CHECK(txt.find("Era: Second Lamp (SL) from year 500, counting from 0") != std::string::npos);
+    const cal::Calendar back = cal::fromText(txt);
+    CHECK(back.eras.size() == 2 && back.eras[1].fromZero && !back.eras[1].countDown && back.eras[1].start == 500 && back.eras[1].abbr == "SL");
+    const cal::Calendar bd = cal::fromText(cal::toText(d));
+    CHECK(bd.eras.size() == 2 && bd.eras[0].fromZero && bd.eras[0].countDown && !bd.eras[1].fromZero);
+    CHECK(cal::toText(d).find("counting down to 0") != std::string::npos);
+    const cal::Calendar j = cal::fromJson(cal::toJson(c));
+    CHECK(j.eras.size() == 2 && j.eras[0].fromZero && j.eras[1].fromZero);
+    CHECK(!cal::fromJson(cal::toJson(e)).eras[1].fromZero);
+    // eraYear and plainYear are inverses in every era and count.
+    bool round = true;
+    for (const cal::Calendar* k : {&c, &d, &e})
+        for (std::int64_t y = 1; y <= 1020; ++y) {
+            const cal::EraYear ey = cal::eraYear(*k, y);
+            if (!ey.before && cal::plainYear(*k, ey.year, ey.abbr) != y) round = false;
+        }
+    CHECK(round);
+}
+
 int main() {
     testNameIdeas125();
     testLanguageFiles124();
@@ -8904,6 +8945,7 @@ int main() {
     testAges();
     testImportLinesAndPreview();
     testCalendarTimes();
+    testErasFromZero();
     testExcerpts();
     testPlanCalendarDates();
     testPlanReplacesThreads();

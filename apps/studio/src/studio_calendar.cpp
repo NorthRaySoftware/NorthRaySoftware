@@ -837,24 +837,33 @@ void StudioApp::drawCalendar(const Rect& r) {
             gfx_.text(L"from year", {m.x + nw + 96, y, 74, 34}, Font::Small, pal_.inkMuted, {Align::Left, false, true, true});
             cell(p + ":start", {m.x + nw + 170, y, 80, 34}, std::to_wstring(c.eras[i].start));
             // Counting up from 1, or down to the next era (0.80).
-            chooserBox("cal:ecount:" + std::to_string(i), {m.x + nw + 258, y, 150, 34}, c.eras[i].countDown ? L"Counts down" : L"Counts up", [this, i] {
+            // From 0 or from 1 (0.148): some calendars start every age at year 0.
+            const std::wstring countLabel = std::wstring(c.eras[i].countDown ? L"Down to " : L"Up from ") + (c.eras[i].fromZero ? L"0" : L"1");
+            chooserBox("cal:ecount:" + std::to_string(i), {m.x + nw + 258, y, 150, 34}, countLabel, [this, i] {
                 std::vector<ToolItem> t;
-                t.push_back(ToolItem::item(L"Counts up from 1", [this, i] { changeCalendar([i](cal::Calendar& x) { x.eras[i].countDown = false; }); },
-                                           !scopeCalendar().eras[i].countDown));
-                t.push_back(ToolItem::item(L"Counts down to the next era (its last year is 1)", [this, i] {
-                    changeCalendar([i](cal::Calendar& x) { x.eras[i].countDown = true; });
-                }, scopeCalendar().eras[i].countDown));
+                const cal::Era& now = scopeCalendar().eras[i];
+                auto set = [this, i](bool down, bool zero) {
+                    return [this, i, down, zero] { changeCalendar([i, down, zero](cal::Calendar& x) { x.eras[i].countDown = down; x.eras[i].fromZero = zero; }); };
+                };
+                t.push_back(ToolItem::item(L"Counts up from 1 (its first year is 1)", set(false, false), !now.countDown && !now.fromZero));
+                t.push_back(ToolItem::item(L"Counts up from 0 (its first year is 0)", set(false, true), !now.countDown && now.fromZero));
+                t.push_back(ToolItem::item(L"Counts down to the next era (its last year is 1)", set(true, false), now.countDown && !now.fromZero));
+                t.push_back(ToolItem::item(L"Counts down to 0 (its last year is 0)", set(true, true), now.countDown && now.fromZero));
                 showTools(t, mouseX(), mouseY());
             });
             removeX("cal:ex:" + std::to_string(i), m.x + nw + 418, y + 6, [i](cal::Calendar& cc) { cc.eras.erase(cc.eras.begin() + i); });
             y += 42;
+            const std::wstring tagE = w(c.eras[i].abbr.empty() ? c.eras[i].name : c.eras[i].abbr);
             if (c.eras[i].countDown) {
                 std::int64_t next = 0;
                 for (auto& e : c.eras) if (e.start > c.eras[i].start && (next == 0 || e.start < next)) next = e.start;
-                std::wstring note = next ? L"Its years count down: year " + std::to_wstring(next - 1) + L" is 1 " +
-                                               w(c.eras[i].abbr.empty() ? c.eras[i].name : c.eras[i].abbr) + L", the year before the next era."
+                std::wstring note = next ? L"Its years count down: year " + std::to_wstring(next - 1) + L" is " + (c.eras[i].fromZero ? L"0 " : L"1 ") +
+                                               tagE + L", the year before the next era."
                                          : L"It counts down to the next era, but none comes after it, so its years count up.";
                 y += gfx_.text(note, {m.x + 20, y - 4, m.w - 20, 20}, Font::Small, pal_.inkFaint) + 8;
+            } else if (c.eras[i].fromZero) {
+                y += gfx_.text(L"Its years count from 0: year " + std::to_wstring(c.eras[i].start) + L" is 0 " + tagE + L", the next 1 " + tagE + L".",
+                               {m.x + 20, y - 4, m.w - 20, 20}, Font::Small, pal_.inkFaint) + 8;
             }
         }
         smallButton("cal:e:add", m.x, y + 2, L"+ Add an era", [this] {
@@ -870,7 +879,7 @@ void StudioApp::drawCalendar(const Rect& r) {
             cell("before:name", {cxL, y, 220, 34}, w(c.beforeName), L"Before Light");
             cell("before:abbr", {cxL + 228, y, 80, 34}, w(c.beforeAbbr), L"BL");
             y += 42;
-            y += gfx_.text(L"Years before it count back: the year before year 1 of the first era is 1 " +
+            y += gfx_.text(L"Years before it count back: the year before the first era begins is 1 " +
                            (c.beforeAbbr.empty() ? std::wstring(L"before it") : w(c.beforeAbbr)) + L".",
                            {m.x, y, m.w, 20}, Font::Small, pal_.inkFaint) + 10;
         } else {

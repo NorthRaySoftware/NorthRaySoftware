@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.148.0",
+      "date": "2026-11-30",
+      "notes": [
+        "Calendar eras can count from year 0. Each era's chooser in Make the calendar › Years and eras now offers Up from 1, Up from 0, Down to 1 and Down to 0, with a note under the era showing what its first (or last) year is called.",
+        "The calendar text file has matching lines: “Era: Second Lamp (SL) from year 500, counting from 0” and “Era: …, counting down to 0”. Files without them read as before (counting from 1).",
+        "Dates, ages, timelines, the bible's exports and Show as of all use the era's own count."
+      ]
+    },
+    {
       "version": "0.147.0",
       "date": "2026-11-30",
       "notes": [

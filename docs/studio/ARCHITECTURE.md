@@ -415,6 +415,15 @@ with small arrows at the edges instead of scroll bars. Every long pop-up list in
   editor on Windows: the right-click menu, and the editor's keys reaching the app.
 
 
+## 0.148.0: eras that count from year 0 (suite 0.237.0, 30 Nov 2026)
+
+The director's outstanding list, item 2, answered "each era": a choice per era, not one for the whole calendar.
+
+- `cal::Era` gains `bool fromZero` (default false, so every saved calendar reads as before). `eraYear` and `plainYear` use a base of 0 or 1: counting up, an era starting at plain year S calls S "year 0" instead of "year 1"; counting down, the era's last year (the one before the next era) is "0" instead of "1". The two functions stay exact inverses (`testErasFromZero` round-trips every year from 1 to 1,020 through three calendars: up from 0, down to 0 beside up from 1, and up from 1).
+- JSON: `"fromZero": true`, written only when set. Text file: `Era: Second Lamp (SL) from year 500, counting from 0` and `…, counting down to 0`. The reader also accepts `counts from 0`, `from 0` and ` to 0`, and strips them before the existing counting-down check.
+- UI: the era's count chooser (`studio_calendar.cpp`) has four choices, "Up from 1/0", "Down to 1/0", and the note under the era names its first or last year. "Before the first era" now says "the year before the first era begins", which is true for both counts.
+- Tested: core tests 3,412 pass. In Wine: Make the calendar › Add an era, opened the chooser (four choices shown), picked "Up from 0", and the note read "Its years count from 0: year 1 is 0 New era". Nothing here needs Windows beyond the usual.
+
 ## 0.147.0: book versions numbered by series (suite 0.236.0, 30 Nov 2026)
 
 The director's request of 30 Nov, 21:58: numbers counted through the whole world mean nothing to a writer, and change

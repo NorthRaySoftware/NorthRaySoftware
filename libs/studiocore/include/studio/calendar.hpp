@@ -36,6 +36,8 @@ struct Era {
     std::string abbr;
     std::int64_t start = 1;
     bool countDown = false;
+    // 0.148: its first year is year 0 (counting up), or its last is (counting down), as some calendars count every age.
+    bool fromZero = false;
 };
 
 // A named time of day (0.80): it runs from `start` (minutes into the day) until the next one starts; the last runs on
