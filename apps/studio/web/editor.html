@@ -127,7 +127,7 @@
   <label class="vm-check"><input type="checkbox" name="typewriter"> Typewriter scrolling <span class="vm-key">Ctrl+Shift+T</span>
     <span class="vm-note">Keeps the line you're typing in the middle of the window.</span></label>
   <label class="vm-check"><input type="checkbox" name="spellcheck"> Check spelling
-    <span class="vm-note">Uses Windows' own spelling dictionaries. Right-click a word for suggestions.</span></label>
+    <span class="vm-note">British or American, as the book's language is set, with your world's own words. Hover a word for suggestions.</span></label>
   <div class="vm-label">Style hints</div>
   <div class="vm-row">
     <button data-set="hints" data-value="off">Off</button>
@@ -145,7 +145,10 @@
     <span class="vm-note" id="vm-povnote"></span>
     <a href="#" class="vm-link" id="vm-povfollow" hidden>Follow Typesetting again</a></label>
   <label class="vm-check"><input type="checkbox" name="names"> Link names to the bible
-    <span class="vm-note">Names from Worldbuilding are underlined; Ctrl+click one to open its page.</span></label>
+    <span class="vm-note">Rest the pointer on a name from Worldbuilding to see who or what it is; Ctrl+click it to open its page.</span></label>
+  <label class="vm-check"><input type="checkbox" name="nameColour"> Colour bible names
+    <span class="vm-note">Each name in its entry's colour, made dark or light enough to read. A name two entries share is grey with a dotted line. Only here, never in print.</span></label>
+  <div id="vm-kinds" class="vm-kinds" hidden></div>
 </div>
 <div id="hintlist" role="dialog" aria-label="Style hints" hidden></div>
 <div id="hintcard" role="tooltip" hidden></div>

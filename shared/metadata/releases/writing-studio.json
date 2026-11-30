@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.127.0",
+      "date": "2026-11-30",
+      "notes": [
+        "Bible names in colour: in Writing, each name from the world's bible shows in its entry's colour (the one chosen on its page, else its kind's) instead of a dotted underline, made just dark or light enough to read clearly on the page, in light, dark and warm night paper. Aa › Colour bible names turns it off, and each kind (Characters, Places, Groups…) has its own switch under it. Names are never coloured in print, ebooks, Word or review copies.",
+        "A name two entries share is grey with a dotted line, and its card shows both. A surname on its own that several characters share (Reed, for two Reeds) is left plain. An entry's other names are matched whole and no longer split into first and last names.",
+        "Style and spelling hints still show their underline on a coloured name."
+      ]
+    },
+    {
       "version": "0.126.0",
       "date": "2026-11-30",
       "notes": [

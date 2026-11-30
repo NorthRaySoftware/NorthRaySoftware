@@ -415,6 +415,18 @@ with small arrows at the edges instead of scroll bars. Every long pop-up list in
   editor on Windows: the right-click menu, and the editor's keys reaching the app.
 
 
+## 0.127.0: bible names in colour (suite 0.215.0, 30 Nov 2026)
+
+The director's answers: `claude/studio-dictionary-names-sounds-answers-2026-11-30.md` (bible names 1–10).
+
+- **What shows.** Name decorations keep their `wl` class, `data-entry` and kind class (hover card, Ctrl+click), and add `wl-col wlc-<n>` (n = the entry's index in the names message). The dotted underline is gone; hovering tints the name's background.
+- **Colours.** The app already sends `icon.colour` per entry (`iconJson`: the entry's colour, or its lane or kind colour when automatic). Without one, the kind's `--k` from editor.css is read through a hidden probe. `colour.js` `readableOn(rgb, bg)` returns the colour unchanged when it reaches 4.5:1 on the page's background (read from the computed style above `.ProseMirror`), else steps its HSL lightness towards black (light pages) or white (dark pages) until it does, keeping hue and saturation. The rules go in a constructed stylesheet (`document.adoptedStyleSheets`; CSSOM, so the page's CSP allows it), rewritten on names, theme and paper changes; the decorations don't change.
+- **Shared names.** A name with several entries gets `wl-shared wl-col`: a neutral grey (also made readable) with a dotted underline. A surname alone shared only as a surname (`nameSurnames`: the last real word of each character's main name) isn't decorated at all. Only the main name is split into parts (`nameParts`); other names match whole.
+- **Settings.** `nameColour` (default on) and `nameKindsOff` (kind labels) in the writing view settings, saved by the app as before. Aa gains "Colour bible names" and `#vm-kinds`, a switch per kind in this bible, greyed while colour or linking is off. `syncViewMenu` now only sets named checkboxes.
+- **Hints.** Hint and spelling underlines are `text-decoration` on their own spans, so they still show on coloured names.
+- **Also fixed:** Aa's spelling note said "Windows' own spelling dictionaries"; it now describes the Studio's own.
+- **Tested:** `npm test` 41 of 41 (new `colour.test.mjs`: 8 colours on light and dark reach 4.5:1 with their hue kept; a readable colour is unchanged). `node tools/editor-names-check.cjs <folder>` runs the real editor in Chromium with demo-world entries: 19 checks (pale yellow darkened; first name and unshared surname coloured; shared surname plain; other names whole; kind colour when none is sent; shared name grey and dotted; no other underlines; 4.5:1 on light, dark and warm night paper; Places switched off; Aa's switches; colour off). Not run inside WebView2 on Windows.
+
 ## 0.126.0: a size-70 British-first dictionary (suite 0.214.0, 30 Nov 2026)
 
 The director's answers: `claude/studio-dictionary-names-sounds-answers-2026-11-30.md` (dictionary 1–10).

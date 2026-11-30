@@ -37,6 +37,7 @@ import { dropCursor } from "prosemirror-dropcursor";
 import { gapCursor } from "prosemirror-gapcursor";
 import { analyse } from "./hints.js";
 import * as spell from "./spell.js";
+import { hexRgb, cssRgb, luminance, readableOn } from "./colour.js";
 import { initStyleUi, renderList, renderRules, imported as styleImported, otherWords } from "./style_ui.js";
 import { initNameCard, setEntries, showNameCard, kindClass } from "./namecard.js";
 import { iconFor } from "./icon.js";
@@ -736,7 +737,7 @@ const rules = inputRules({
 
 // -------------------------------------------------------------- writing view
 
-const VIEW_DEFAULTS = { v: 3, zoom: 1, font: "serif", size: 1, width: "normal", focus: false, typewriter: false, spellcheck: true, hints: "quiet", hintCats: {}, names: true, paper: "usual", spacing: "normal", heads: true, povName: true, dates: true, povMarks: "auto" };
+const VIEW_DEFAULTS = { v: 3, zoom: 1, font: "serif", size: 1, width: "normal", focus: false, typewriter: false, spellcheck: true, hints: "quiet", hintCats: {}, names: true, nameColour: true, nameKindsOff: [], paper: "usual", spacing: "normal", heads: true, povName: true, dates: true, povMarks: "auto" };
 const hintMode = () => (viewSettings.hints === true ? "full" : viewSettings.hints === false ? "off" : ["off", "quiet", "full"].includes(viewSettings.hints) ? viewSettings.hints : "quiet");
 let viewSettings = { ...VIEW_DEFAULTS };
 const FONTS = {
@@ -764,6 +765,8 @@ function applyView() {
   if (view) {
     // The Studio's own checker once its dictionary is loaded (it knows the bible's names); the browser's until then.
     view.dom.setAttribute("spellcheck", v.spellcheck && !spell.ready() ? "true" : "false");
+    nameColourRules();   // the paper may have changed (0.127)
+    renderNameKinds();
     view.dispatch(view.state.tr.setMeta("view", true));
     keepCaretCentred();
   }
@@ -913,6 +916,10 @@ let namePattern = null;   // one regular expression for all of them
 let nameIds = new Map();  // lower-cased name -> entry id
 let nameWords = new Set(); // every word of every name, lower-cased (echo hints leave them alone)
 let nameKinds = new Map(); // entry id -> its kind's class (k-place, ...), for the link's colour
+let nameKindLabel = new Map(); // entry id -> its kind ("Character"), for Aa's per-kind switches (0.127)
+let nameColourOf = new Map();  // entry id -> its colour as the bible shows it ("#3E7BD6"), 0.127
+let nameSurnames = new Map();  // lower-cased surname on its own -> ids it's the surname of (0.127)
+let nameIndex = new Map();     // entry id -> n, for its colour class wlc-n
 // The parts of a character's full name that also stand for them: the first name and the
 // last name on their own, and runs that include one of them. "Snarf Jill Grave" gives
 // Snarf, Grave, Snarf Jill, Jill Grave and Snarf Grave, but not Jill alone (a middle
@@ -951,11 +958,94 @@ function nameParts(full) {
   return [...out].filter((p) => p.length >= 2);
 }
 
+// The last real name of a full name ("Tomas Reed" -> "Reed"), or "" for a single word.
+function surnameOf(full) {
+  const words = String(full).trim().split(/\s+/).filter(Boolean);
+  if (words.length < 2) return "";
+  for (let i = words.length - 1; i > 0; i--) {
+    const w = words[i], low = w.toLocaleLowerCase();
+    if (/^[\p{Lu}]/u.test(w) && !PARTICLES.has(low) && !TITLES.has(low.replace(/\.$/, ""))) return w;
+  }
+  return "";
+}
+
+// ------------------------------------------------ names in colour (0.127)
+// Each bible name shows in its entry's colour (the bible's, else its kind's), made dark or light enough to read
+// on this page (WCAG AA, 4.5:1) without changing its hue. The colours live in a stylesheet of their own (one class
+// per entry), so a theme or paper change only rewrites the sheet.
+const nameSheet = (() => { try { const sh = new CSSStyleSheet(); document.adoptedStyleSheets = [...document.adoptedStyleSheets, sh]; return sh; } catch { return null; } })();
+function pageBackground() {
+  for (let el = document.querySelector(".ProseMirror"); el; el = el.parentElement) {
+    const c = cssRgb(getComputedStyle(el).backgroundColor);
+    if (c && !/rgba\(.*,\s*0\)$/.test(getComputedStyle(el).backgroundColor)) return c;
+  }
+  return document.documentElement.dataset.theme === "dark" ? [20, 27, 44] : [255, 255, 255];
+}
+function nameColourRules() {
+  if (!nameSheet) return;
+  const bg = pageBackground();
+  const kindVar = (id) => {
+    // An entry with no colour of its own sent takes its kind's (the CSS --k for its kind class).
+    const probe = document.createElement("span");
+    probe.className = nameKinds.get(id) || "";
+    probe.style.display = "none";
+    document.body.append(probe);
+    const v = getComputedStyle(probe).getPropertyValue("--k").trim();
+    probe.remove();
+    return v;
+  };
+  const rules = [];
+  for (const [id, n] of nameIndex) {
+    const rgb = hexRgb(nameColourOf.get(id)) || hexRgb(kindVar(id));
+    if (!rgb) continue;
+    const [r, g, b] = readableOn(rgb, bg);
+    rules.push(`.ProseMirror .wlc-${n} { color: rgb(${r}, ${g}, ${b}); }`);
+  }
+  // A name two entries share: neutral, with a dotted underline (its card lists both).
+  const [r, g, b] = readableOn(luminance(bg) > 0.18 ? [100, 108, 124] : [170, 178, 194], bg);
+  rules.push(`.ProseMirror .wl-shared.wl-col { color: rgb(${r}, ${g}, ${b}); text-decoration: underline dotted rgba(${r}, ${g}, ${b}, 0.8); text-decoration-thickness: 1.5px; text-underline-offset: 3px; }`);
+  try { nameSheet.replaceSync(rules.join("\n")); } catch { /* older engines: names keep the page's ink */ }
+}
+
+// Aa's switches for each kind of entry in this book's bible.
+function renderNameKinds() {
+  const box = document.getElementById("vm-kinds");
+  if (!box) return;
+  const kinds = [...new Set(nameList.map((e) => String(e.kind || "Character")))].sort();
+  box.replaceChildren();
+  box.hidden = !kinds.length;
+  const off = new Set(Array.isArray(viewSettings.nameKindsOff) ? viewSettings.nameKindsOff : []);
+  for (const k of kinds) {
+    const lab = document.createElement("label");
+    lab.className = "vm-kind " + kindClass(k);
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.checked = !off.has(k);
+    cb.disabled = !viewSettings.nameColour || !viewSettings.names;
+    cb.addEventListener("change", () => {
+      const now = new Set(Array.isArray(viewSettings.nameKindsOff) ? viewSettings.nameKindsOff : []);
+      if (cb.checked) now.delete(k); else now.add(k);
+      changeView({ nameKindsOff: [...now] });
+    });
+    lab.append(cb, " " + plural(k));
+    box.append(lab);
+  }
+}
+function plural(k) {
+  const m = { Character: "Characters", Creature: "Creatures", Place: "Places", Group: "Groups", Thing: "Things", Race: "Races",
+    Realm: "Realms", Lore: "Lore", Magic: "Magic", Event: "Events" };
+  return m[k] || k;
+}
+
 function setNames(list) {
   nameList = Array.isArray(list) ? list : [];
   nameIds = new Map();   // lower-cased name -> [entry ids]: two characters can share a name
   nameWords = new Set();
   nameKinds = new Map(nameList.map((e) => [e.id, kindClass(e.kind)]));
+  nameKindLabel = new Map(nameList.map((e) => [e.id, String(e.kind || "Character")]));
+  nameColourOf = new Map(nameList.map((e) => [e.id, e.icon && typeof e.icon.colour === "string" ? e.icon.colour : ""]));
+  nameIndex = new Map(nameList.map((e, i) => [e.id, i]));
+  nameSurnames = new Map();
   const all = new Set();
   const add = (t, id) => {
     t = String(t).trim();
@@ -971,8 +1061,20 @@ function setNames(list) {
   const addBoth = (t, id) => { add(t, id); if (/['’]/.test(t)) { add(t.replace(/’/g, "'"), id); add(t.replace(/'/g, "’"), id); } };
   for (const e of nameList) {
     for (const n of e.names || []) addBoth(n, e.id);
-    if (e.kind === "Character") for (const n of e.names || []) for (const p of nameParts(n)) addBoth(p, e.id);
+    // Only the main name is split into first and last (0.127): an entry's other names stand as they're written.
+    if (e.kind === "Character" && (e.names || []).length) {
+      const main = String(e.names[0]);
+      for (const p of nameParts(main)) addBoth(p, e.id);
+      const last = surnameOf(main);
+      if (last) {
+        const k = last.toLocaleLowerCase();
+        if (!nameSurnames.has(k)) nameSurnames.set(k, new Set());
+        nameSurnames.get(k).add(e.id);
+      }
+    }
   }
+  nameColourRules();
+  renderNameKinds();
   const sorted = [...all].sort((a, b) => b.length - a.length);   // "Maren Holt" before "Maren"
   const esc = sorted.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
   namePattern = esc.length ? new RegExp("(?<![\\p{L}\\p{N}])(" + esc.join("|") + ")(?![\\p{L}\\p{N}])", "gu") : null;
@@ -981,15 +1083,22 @@ function setNames(list) {
 function nameDecorations(doc) {
   if (!namePattern) return DecorationSet.empty;
   const decos = [];
+  const colour = viewSettings.nameColour !== false;
+  const kindsOff = new Set(Array.isArray(viewSettings.nameKindsOff) ? viewSettings.nameKindsOff : []);
   doc.descendants((node, pos) => {
     if (!node.isTextblock) return true;
     const text = node.textBetween(0, node.content.size, " ", " ");
     for (const m of text.matchAll(namePattern)) {
-      const ids = nameIds.get(m[1].toLocaleLowerCase());
+      const key = m[1].toLocaleLowerCase();
+      const ids = nameIds.get(key);
       if (!ids || !ids.length) continue;
+      // A surname on its own that several characters share (Reed for Tomas and Ada Reed) isn't a name here (0.127).
+      if (ids.length > 1 && nameSurnames.has(key) && ids.every((id) => nameSurnames.get(key).has(id))) continue;
       // Hovering shows its card (every one, when characters share the name); Ctrl+click opens it.
-      decos.push(Decoration.inline(pos + 1 + m.index, pos + 1 + m.index + m[0].length,
-        { class: (ids.length > 1 ? "wl wl-shared " : "wl ") + (nameKinds.get(ids[0]) || ""), "data-entry": ids.join(" ") }));
+      let cls = (ids.length > 1 ? "wl wl-shared " : "wl ") + (nameKinds.get(ids[0]) || "");
+      if (colour && (ids.length > 1 || !kindsOff.has(nameKindLabel.get(ids[0]))))
+        cls += ids.length > 1 ? " wl-col" : " wl-col wlc-" + nameIndex.get(ids[0]);
+      decos.push(Decoration.inline(pos + 1 + m.index, pos + 1 + m.index + m[0].length, { class: cls, "data-entry": ids.join(" ") }));
     }
     return false;
   });
@@ -1197,7 +1306,8 @@ function syncViewMenu() {
     const v = viewSettings[el.dataset.set];
     el.setAttribute("aria-pressed", String(v) === el.dataset.value ? "true" : "false");
   });
-  menu.querySelectorAll("input[type=checkbox]").forEach((el) => { el.checked = !!viewSettings[el.name]; });
+  menu.querySelectorAll("input[type=checkbox][name]").forEach((el) => { el.checked = !!viewSettings[el.name]; });
+  renderNameKinds();   // each kind's switch, and greyed while colour is off (0.127)
   // Viewpoint marks (0.111): ticked as they show now; "Follow Typesetting" when set here rather than following the book.
   const pm = menu.querySelector("input[name=povMarks]");
   if (pm) pm.checked = showPovMarks(chapterHead && chapterHead.breakMarks);
@@ -1994,7 +2104,7 @@ function placeCaret(composing) {
 }
 window.addEventListener("resize", () => placeCaret());
 
-function setTheme(dark) { document.documentElement.dataset.theme = dark ? "dark" : "light"; }
+function setTheme(dark) { document.documentElement.dataset.theme = dark ? "dark" : "light"; nameColourRules(); }
 
 // ------------------------------------------------------------------ toolbar
 
