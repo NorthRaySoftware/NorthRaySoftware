@@ -939,6 +939,11 @@ ul.list{list-style:none;padding:0;columns:3 220px;margin:0}ul.list li{padding:3p
 /* entry */
 .layout{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:44px;align-items:start}
 .main>p.lead{font-size:1.16em;color:var(--ink)}
+.ver{margin:.4em 0 1em 1.1em;padding-left:.8em;border-left:2px solid var(--rule);color:var(--muted)}
+.ver .vlabel{font-style:italic;font-size:.9em;margin-bottom:.2em}
+.ver p{margin:.25em 0}
+tr.ver td{padding:.5em 0 .2em .7em}
+tr.ver div{margin:.1em 0}
 .main h2{font-size:1.45em;margin:1.7em 0 .5em;padding-bottom:6px;border-bottom:1px solid var(--rule)}
 .main ul{padding-left:1.2em}
 .infobox{background:var(--card);border:1px solid var(--rule);border-radius:16px;overflow:hidden;position:sticky;top:76px;font-size:15px;border-top:4px solid var(--k,var(--accent))}
@@ -1181,10 +1186,25 @@ struct Site {
             for (auto& x : e.aliases) a += (a.empty() ? "" : ", ") + std::string("\xE2\x80\x9C") + esc(x) + "\xE2\x80\x9D";
             head += "<div class=\"also\">Also known as " + a + "</div>";
         }
-        if (!e.summary.empty() && view.shows(e, "summary")) main += "<p class=\"lead\">" + linked(e.summary, shown, e.id) + "</p>";
+        // Book versions (0.142): in an all-books bible, under their part, labelled and set apart.
+        const bool labelVersions = view.options().asOf.empty() && view.options().versions && !(view.options().readersGuide && !view.options().upTo.empty());
+        const std::vector<Id> order = labelVersions ? booksInOrder(lib, view.options().worldId, view.options().bookId) : std::vector<Id>{};
+        auto versionsHtml = [&](const std::string& part) {
+            std::string v;
+            if (!labelVersions) return v;
+            for (const auto& x : asof::labelledVersions(lib, e, part, order))
+                v += "<div class=\"ver\"><div class=\"vlabel\">" + esc(x.label) + "</div>" + prose(x.text, shown, e.id) + "</div>";
+            return v;
+        };
+        if (view.shows(e, "summary")) {
+            if (!e.summary.empty()) main += "<p class=\"lead\">" + linked(e.summary, shown, e.id) + "</p>";
+            main += versionsHtml("summary");
+        }
         for (auto& [t, text] : lib.entrySections(e)) {
-            if (text.empty() || !view.shows(e, "section:" + t)) continue;
-            main += "<h2>" + esc(t) + "</h2>" + prose(text, shown, e.id);
+            if (!view.shows(e, "section:" + t)) continue;
+            const std::string vh = versionsHtml("section:" + t);
+            if (text.empty() && vh.empty()) continue;
+            main += "<h2>" + esc(t) + "</h2>" + (text.empty() ? std::string() : prose(text, shown, e.id)) + vh;
         }
         if (!view.options().readersGuide)
             for (const Id& bk : booksInOrder(lib, view.options().worldId, view.options().bookId)) {
@@ -1258,6 +1278,13 @@ struct Site {
             rows += label.empty() ? "<tr><td colspan=\"2\">" + linked(value, shown, e.id) + "</td></tr>"
                                   : "<tr><td>" + esc(label) + "</td><td>" + linked(value, shown, e.id) + "</td></tr>";
         }
+        if (labelVersions)   // the details' book versions, under the general lines
+            for (const auto& x : asof::labelledVersions(lib, e, "details", order)) {
+                rows += "<tr class=\"ver\"><td colspan=\"2\"><div class=\"vlabel\">" + esc(x.label) + "</div>";
+                for (auto& [label, value] : detailLines(x.text))
+                    rows += "<div>" + (label.empty() ? std::string() : "<b>" + esc(label) + ":</b> ") + linked(value, shown, e.id) + "</div>";
+                rows += "</td></tr>";
+            }
         if (!rows.empty()) aside += "<table>" + rows + "</table>";
         if (view.options().family) {
             if (e.kind == "character" || e.kind == "creature") {
@@ -1711,7 +1738,36 @@ typeset::Source printableSource(const Library& lib, const Options& options, cons
                 d.text("Also known as " + a, doc::Builder::Em);
                 d.endBlock();
             }
-            if (!e->summary.empty() && view.shows(*e, "summary")) para(e->summary);
+            // Book versions (0.142): in an all-books bible, each under its part, indented with its label in italics.
+            const bool labelVersions = options.asOf.empty() && options.versions && !(options.readersGuide && !options.upTo.empty());
+            const std::vector<Id> order = labelVersions ? booksInOrder(lib, options.worldId, options.bookId) : std::vector<Id>{};
+            auto versionsOf = [&](const std::string& part) {
+                if (!labelVersions) return false;
+                const auto vs = asof::labelledVersions(lib, *e, part, order);
+                for (const auto& x : vs) {
+                    d.beginQuote();
+                    d.paragraph("first");
+                    d.text(x.label + ":", doc::Builder::Em);
+                    d.endBlock();
+                    if (part == "details") {
+                        for (auto& [label, value] : detailLines(x.text)) {
+                            d.paragraph("first");
+                            if (!label.empty()) d.text(label + ": ", doc::Builder::Strong);
+                            d.text(value);
+                            d.endBlock();
+                        }
+                    } else {
+                        bool first = true;
+                        for (auto& p : paragraphs(x.text)) { para(p, first ? "first" : "body"); first = false; }
+                    }
+                    d.endQuote();
+                }
+                return !vs.empty();
+            };
+            if (view.shows(*e, "summary")) {
+                if (!e->summary.empty()) para(e->summary);
+                versionsOf("summary");
+            }
             for (auto& [label, value] : detailLines(e->details)) {
                 if (!label.empty() && !view.shows(*e, "detail:" + label)) continue;
                 d.paragraph("first");
@@ -1719,13 +1775,17 @@ typeset::Source printableSource(const Library& lib, const Options& options, cons
                 d.text(value);
                 d.endBlock();
             }
+            versionsOf("details");
             for (auto& [t, text] : lib.entrySections(*e)) {
-                if (text.empty() || !view.shows(*e, "section:" + t)) continue;
+                if (!view.shows(*e, "section:" + t)) continue;
+                const bool hasVersions = labelVersions && !asof::labelledVersions(lib, *e, "section:" + t, order).empty();
+                if (text.empty() && !hasVersions) continue;
                 d.heading(2);
                 d.text(t);
                 d.endBlock();
                 bool first = true;
                 for (auto& p : paragraphs(text)) { para(p, first ? "first" : "body"); first = false; }
+                versionsOf("section:" + t);
             }
             if ((e->kind == "character" || e->kind == "creature") && options.family) {
                 std::vector<std::pair<std::string, std::string>> fam;

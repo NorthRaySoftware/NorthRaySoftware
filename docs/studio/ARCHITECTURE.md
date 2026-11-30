@@ -415,6 +415,34 @@ with small arrows at the edges instead of scroll bars. Every long pop-up list in
   editor on Windows: the right-click menu, and the editor's keys reaching the app.
 
 
+## 0.142.0: book versions in the shared bible (suite 0.231.0, 30 Nov 2026)
+
+The director's request of 30 Nov, 21:01: an all-books bible's PDF and website showed only the general text, so book
+versions dropped out silently.
+- **Core:**
+  - `asof::labelledVersions(lib, e, part, order)`:
+    - Labels: "In book N: Title (adds)" for one book, "From book N on: Title (replaces)" for one that carries on.
+    - Book-only versions with the same words in consecutive books become one: "In books 1 and 2 (adds)". Within a
+      book, the book-only versions are sorted first so they can join.
+    - Versions whose book is gone are left out.
+  - `bible::Options::versions` (default on) prints them when there's no `asOf` and it isn't a reader's guide up to a
+    book.
+  - **Website:** `.ver` blocks under the summary and each section; the details' versions as `tr.ver` rows in the box.
+    They're set in, with a rule and the muted colour.
+  - **PDF:** each version is a blockquote, with its label in italics and the details as labelled lines.
+  - A section that is empty in general but has versions now gets its heading.
+- **App:** Share the bible › Book versions (own bible, two or more books) offers all books labelled, as it stands in
+  book N, or the general text only. It's kept in the share setting (`versions`, `versionsBook`). Share no longer
+  follows `wb_.asOf` silently.
+- **Markdown:** unchanged. An all-books export already wrote `####` versions, which the import reads back (tested since
+  0.136).
+- **Tested:**
+  - `testBookVersions` gained 0.142 checks: labels, the joined run, the PDF source and website HTML containing the
+    labelled versions, none with general text only, and as of book 2 with no labels and nothing from book 3.
+    3,371 checks.
+  - A demo-world PDF and website were made natively with two versions on Harrow Point and looked at.
+  - In Wine: Share the bible's Book versions row and its menu.
+
 ## 0.141.0: the name card's badge (suite 0.230.0, 30 Nov 2026)
 
 The director's screenshot after 0.140: on a character with a picture, the Glyph symbol's badge showed only a dot.

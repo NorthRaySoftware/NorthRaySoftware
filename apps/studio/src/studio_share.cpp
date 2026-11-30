@@ -50,6 +50,9 @@ void StudioApp::loadShare() {
         s.pdf = j.value("pdf", false);
         s.upTo = j.value("upTo", std::string());
         s.guide = j.value("guide", false);
+        s.versions = j.value("versions", std::string("all"));
+        if (s.versions != "asof" && s.versions != "general") s.versions = "all";
+        s.versionsBook = j.value("versionsBook", std::string());
         s.pictures = j.value("pictures", true);
         s.family = j.value("family", true);
         s.languages = j.value("languages", true);
@@ -67,7 +70,7 @@ void StudioApp::loadShare() {
 
 void StudioApp::saveShare() {
     const ShareState& s = wb_.shareState;
-    json j{{"pdf", s.pdf}, {"upTo", s.upTo}, {"guide", s.guide}, {"pictures", s.pictures}, {"family", s.family}, {"languages", s.languages},
+    json j{{"pdf", s.pdf}, {"upTo", s.upTo}, {"guide", s.guide}, {"versions", s.versions}, {"versionsBook", s.versionsBook}, {"pictures", s.pictures}, {"family", s.family}, {"languages", s.languages},
            {"glossary", s.glossary}, {"plans", s.plans}, {"excerpts", s.excerpts}, {"dateForm", s.dateForm}, {"dateEra", s.dateEra}, {"preset", s.preset}, {"font", s.font}, {"look", json::parse(bible::toJson(s.look))}};
     lib_->setSetting(wb_.shareKey, j.dump());
     invalidate();
@@ -256,6 +259,40 @@ void StudioApp::drawShare(const Rect& r) {
         });
         if (s.guide) y += gfx_.text(L"A reader's guide leaves out your notes and notes per book, and anything marked as a spoiler from a later book.",
                                    {col.x, y - 4, col.w, 40}, Font::Small, pal_.inkFaint) + 12;
+        // Book versions (0.142): your own bible has every book's, labelled, or stands as of one book, or has the
+        // general text only. A reader's guide is always as of its book.
+        if (!s.guide && books.size() >= 2) {
+            std::wstring vnow = L"All books, each book's versions labelled";
+            if (s.versions == "general") vnow = L"The general text only";
+            else if (s.versions == "asof") {
+                vnow = L"All books, each book's versions labelled";
+                for (size_t i = 0; i < books.size(); ++i)
+                    if (books[i] == s.versionsBook)
+                        if (const studio::Book* b = lib_->book(books[i])) vnow = L"As it stands in book " + std::to_wstring(i + 1) + L": " + w(b->title);
+            }
+            chooser("share:versions", L"Book versions", vnow, [this, books] {
+                std::vector<std::wstring> items{L"All books, each book's versions labelled"};
+                int cur = wb_.shareState.versions == "all" ? 0 : -1;
+                for (size_t i = 0; i < books.size(); ++i)
+                    if (const studio::Book* b = lib_->book(books[i])) {
+                        items.push_back(L"As it stands in book " + std::to_wstring(i + 1) + L": " + w(b->title));
+                        if (wb_.shareState.versions == "asof" && books[i] == wb_.shareState.versionsBook) cur = (int)i + 1;
+                    }
+                items.push_back(L"The general text only");
+                if (wb_.shareState.versions == "general") cur = (int)items.size() - 1;
+                const int i = popupAt(hwnd(), items, cur);
+                if (i < 0) return;
+                if (i == 0) wb_.shareState.versions = "all";
+                else if (i == (int)items.size() - 1) wb_.shareState.versions = "general";
+                else { wb_.shareState.versions = "asof"; wb_.shareState.versionsBook = books[(size_t)i - 1]; }
+                saveShare();
+            });
+            y += gfx_.text(s.versions == "general" ? L"Each page's general text, without what's written for particular books."
+                           : s.versions == "asof"  ? L"Each page as it reads in that book: its versions applied, nothing from later books, no labels."
+                                                   : L"Each page's general text, with what's written for particular books under it, labelled with the book "
+                                                     L"and whether it adds or replaces.",
+                           {col.x, y - 4, col.w, 60}, Font::Small, pal_.inkFaint) + 12;
+        }
     }
 
     label(L"WHAT GOES IN");
@@ -515,7 +552,11 @@ void StudioApp::makeSharedBible() {
     o.excerpts = s.excerpts;
     o.dateForm = s.dateForm;
     o.dateEra = s.dateEra;
-    if (!s.guide) o.asOf = wb_.asOf;   // the bible as it's shown (0.136): as of a book, without later spoilers
+    // Book versions (0.142): labelled, as of a book, or the general text only.
+    if (!s.guide) {
+        if (s.versions == "asof" && lib_->book(s.versionsBook)) o.asOf = s.versionsBook;
+        o.versions = s.versions != "general";
+    }
     // Family trees as pictures (0.45): drawn with the app's fonts; the PDF's are written beside the app's state.
     o.treeFonts = narrow(exeDir() + L"\\fonts");
     o.treeFolder = narrow(stateDir() + L"\\family-trees");

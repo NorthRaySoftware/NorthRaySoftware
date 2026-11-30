@@ -1,6 +1,16 @@
 {
   "releases": [
     {
+      "version": "0.142.0",
+      "date": "2026-11-30",
+      "notes": [
+        "Book versions in the shared bible. The PDF and the website of your own bible print every book version under its part (the summary, the details, a section), set in from the general text with a label saying which book and whether it adds or replaces: “From book 2 on: The Second Example (adds)”, “In book 1: … (replaces)”. The same words written for books next to each other read “In books 1 and 2”.",
+        "Share the bible › Book versions chooses: All books, each book's versions labelled (the usual); As it stands in one book (its versions applied, nothing from later books, no labels); or The general text only. A reader's guide is always as it stands in its book.",
+        "Share the bible no longer quietly follows Show as of; the choice is made there, and kept with the world.",
+        "Markdown exports of all books already wrote each version under its part; that's unchanged, so a bible exported and imported again keeps them."
+      ]
+    },
+    {
       "version": "0.141.0",
       "date": "2026-11-30",
       "notes": [

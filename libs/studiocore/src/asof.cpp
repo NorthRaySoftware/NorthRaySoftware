@@ -148,4 +148,36 @@ std::string partLabel(const std::string& part) {
     return part;
 }
 
+std::vector<Labelled> labelledVersions(const Library& lib, const Entry& e, const std::string& part, const std::vector<Id>& order) {
+    auto num = [&](const Id& b) { for (std::size_t i = 0; i < order.size(); ++i) if (order[i] == b) return (int)i + 1; return 0; };
+    std::vector<const Entry::Version*> vs;
+    for (const auto& v : e.versions)
+        if (v.part == part && !v.text.empty() && num(v.book) > 0 && lib.book(v.book)) vs.push_back(&v);
+    // By book; within a book, its own-only versions first, so they can join a run of the same words book after book.
+    std::stable_sort(vs.begin(), vs.end(), [&](auto* a, auto* b) { return num(a->book) != num(b->book) ? num(a->book) < num(b->book) : a->only > b->only; });
+    std::vector<Labelled> out;
+    for (std::size_t i = 0; i < vs.size();) {
+        const Entry::Version* v = vs[i];
+        std::vector<int> books = {num(v->book)};
+        std::size_t j = i + 1;
+        // One book's alone, the same words in the next book's too: "In books 1 and 2".
+        while (v->only && j < vs.size() && vs[j]->only && vs[j]->text == v->text && vs[j]->replaces == v->replaces && num(vs[j]->book) == books.back() + 1) {
+            books.push_back(num(vs[j]->book));
+            ++j;
+        }
+        std::string label;
+        if (!v->only) label = "From book " + std::to_string(books[0]) + " on: " + lib.book(v->book)->title;
+        else if (books.size() == 1) label = "In book " + std::to_string(books[0]) + ": " + lib.book(v->book)->title;
+        else {
+            label = "In books ";
+            for (std::size_t k = 0; k < books.size(); ++k)
+                label += (k == 0 ? "" : k + 1 == books.size() ? " and " : ", ") + std::to_string(books[k]);
+        }
+        label += v->replaces ? " (replaces)" : " (adds)";
+        out.push_back({label, v->text, v->replaces});
+        i = j;
+    }
+    return out;
+}
+
 }  // namespace studio::asof

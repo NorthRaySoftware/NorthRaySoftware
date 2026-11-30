@@ -20,8 +20,11 @@ struct Options {
     bool readersGuide = false;   // no notes or notes per book; only what's revealed by `upTo`
     Id upTo;                     // a reader's guide: the last book read ("" = every book)
     // 0.136: every page as it stands in this book (its book versions, no spoilers from later books); a reader's guide
-    // up to a book shows that book's versions too. "" = all books (general text, versions in the Markdown export).
+    // up to a book shows that book's versions too. "" = all books (the general text, and the versions labelled).
     Id asOf;
+    // 0.142: with no `asOf`, print each part's book versions under it, labelled ("In book 2: Title (adds)"). Off: the
+    // general text only (as before 0.142).
+    bool versions = true;
     // What goes in (0.38; both the website and the PDF).
     bool pictures = true;        // entries' pictures, galleries and maps
     bool family = true;          // family and relationships

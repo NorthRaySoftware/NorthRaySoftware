@@ -6095,6 +6095,60 @@ static void testBookVersions() {
     o.asOf = b1;
     const auto ex1 = pa::exportMarkdown(*lib, w, {}, o);
     CHECK(ex1.text.find("####") == std::string::npos && ex1.text.find("queen's daughter") == std::string::npos);
+
+    // 0.142: the labels, and the versions in an all-books PDF and website; none as of a book or with general text only.
+    {
+        Entry x = *lib->entry(ana);
+        x.versions.push_back({"section:Appearance", b1, true, false, "Freckled."});
+        x.versions.push_back({"section:Appearance", b2, true, false, "Freckled."});
+        CHECK(lib->updateEntry(x));
+    }
+    {
+        const Entry& en = *lib->entry(ana);
+        const auto ls = studio::asof::labelledVersions(*lib, en, "summary", order);
+        CHECK(ls.size() == 1 && ls[0].label == "In book 2: The Second Example (replaces)" && ls[0].text == "A prisoner.");
+        const auto la = studio::asof::labelledVersions(*lib, en, "section:Appearance", order);
+        CHECK(la.size() == 3 && la[0].label == "In books 1 and 2 (adds)" && la[1].label == "From book 2 on: The Second Example (adds)" &&
+              la[2].label == "From book 3 on: The Third Example (replaces)");
+        CHECK(studio::asof::labelledVersions(*lib, en, "details", order).size() == 1);
+    }
+    {
+        studio::bible::Options bo;
+        bo.worldId = w;
+        const auto src = studio::bible::printableSource(*lib, bo, "World", "");
+        std::string all;
+        for (auto& sec : src.sections) all += sec.content;
+        CHECK(all.find("In book 2: The Second Example (replaces):") != std::string::npos && all.find("A prisoner.") != std::string::npos);
+        CHECK(all.find("From book 3 on: The Third Example (replaces):") != std::string::npos && all.find("Admiral") != std::string::npos);
+        CHECK(all.find("In books 1 and 2 (adds):") != std::string::npos && all.find("blockquote") != std::string::npos);
+        std::string err;
+        int pages = 0;
+        CHECK(studio::bible::exportWebsite(*lib, bo, dir + "/site142", err, &pages));
+        std::string html;
+        for (auto& f : std::filesystem::recursive_directory_iterator(dir + "/site142")) {
+            if (!f.is_regular_file() || f.path().extension() != ".html") continue;
+            std::ifstream in(f.path());
+            std::stringstream ss;
+            ss << in.rdbuf();
+            if (ss.str().find("class=\"vlabel\"") != std::string::npos) html += ss.str();   // her page (any page with versions)
+        }
+        CHECK(html.find("In book 2: The Second Example (replaces)") != std::string::npos && html.find("Grey-haired now") != std::string::npos);
+        CHECK(html.find("<b>Title:</b> Admiral") != std::string::npos);
+        // General text only: no versions at all.
+        bo.versions = false;
+        const auto g = studio::bible::printableSource(*lib, bo, "World", "");
+        std::string gen;
+        for (auto& sec : g.sections) gen += sec.content;
+        CHECK(gen.find("A prisoner.") == std::string::npos && gen.find("(replaces)") == std::string::npos && gen.find("A soldier.") != std::string::npos);
+        // As of book 2: that book's versions applied, no labels, nothing from book 3.
+        bo.versions = true;
+        bo.asOf = b2;
+        const auto a2 = studio::bible::printableSource(*lib, bo, "World", "");
+        std::string as2;
+        for (auto& sec : a2.sections) as2 += sec.content;
+        CHECK(as2.find("A prisoner.") != std::string::npos && as2.find("(replaces)") == std::string::npos && as2.find("(adds)") == std::string::npos &&
+              as2.find("Admiral") == std::string::npos && as2.find("Grey-haired") == std::string::npos);
+    }
 }
 
 // 0.137: the bible as PowerPoint: a title slide, a divider per kind, a slide per entry (with its picture).

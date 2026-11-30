@@ -26,4 +26,11 @@ std::string partLabel(const std::string& part);
 // The general text of a part.
 std::string generalText(const Entry& e, const std::string& part);
 
+// A part's book versions for an all-books export (0.142), in reading order, each with its label: "In book 2: Title
+// (adds)" for one book's alone, "From book 2 on: Title (replaces)" for one that carries on. Book-only versions with
+// the same text next to each other in reading order are one: "In books 1 and 2: …". Versions for a book that's
+// gone are left out.
+struct Labelled { std::string label, text; bool replaces = false; };
+std::vector<Labelled> labelledVersions(const Library& lib, const Entry& e, const std::string& part, const std::vector<Id>& order);
+
 }  // namespace studio::asof

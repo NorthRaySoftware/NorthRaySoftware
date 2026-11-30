@@ -1238,6 +1238,10 @@ private:
     struct ShareState {
         bool pdf = false, guide = false;
         Id upTo;
+        // Book versions in your own bible (0.142): "all" (each book's versions under their part, labelled), "asof" (as
+        // the page stands in `versionsBook`, no labels, nothing from later books) or "general" (the general text only).
+        std::string versions = "all";
+        Id versionsBook;
         bool pictures = true, family = true, languages = true, glossary = true, plans = true, excerpts = true;   // excerpts (0.81)
         std::string dateForm, dateEra;   // how dates are written (0.85): "" = as the calendar writes them
         // plans (0.76): never in a reader's guide
