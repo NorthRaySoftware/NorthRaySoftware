@@ -363,6 +363,11 @@ MarkdownExport exportMarkdown(const Library& lib, const Id& world, const Id& boo
     const Id scopeBook = world.empty() ? book : Id{};
     const std::vector<Id> books = bible::booksInOrder(lib, world, scopeBook);
     const asof::Shelf shelf = asof::shelfOf(lib, world, scopeBook);   // 0.147: books by series
+    if (const auto own = lib.customRelations(world, scopeBook); !own.empty()) {   // (0.150) the world's own wordings
+        t += "# Kinds of relationship\n\n";
+        for (const CustomRelation& r : own) t += "- " + oneLine(relationWordsLine(r)) + "\n";
+        t += "\n";
+    }
     std::map<std::string, std::string> picturePath;   // blob -> path
     auto pictureFor = [&](const std::string& blob) -> std::string {
         if (blob.empty() || o.picturesFolder.empty()) return {};
@@ -718,7 +723,11 @@ bool importExact(Library& lib, const Id& world, const Id& book, const std::vecto
         // The relationships this entry starts: exactly the page's.
         std::vector<std::tuple<Id, std::string>> want;
         for (const auto& k : p.links)
-            if (const Id to = entryFor(k.name, k.kind); !to.empty()) want.emplace_back(to, k.label);
+            if (const Id to = entryFor(k.name, k.kind); !to.empty()) {
+                // A wording the bible doesn't know becomes one of the world's own, with its other side (0.150; was copied).
+                const std::string label = reverseRelation(k.label).empty() ? lib.ensureRelation(e.worldId, e.worldId.empty() ? e.bookId : Id{}, k.label) : k.label;
+                want.emplace_back(to, label.empty() ? k.label : label);
+            }
         for (const EntryLink& l : lib.linksOf(e.id)) {
             if (l.from != e.id) continue;
             if (std::find(want.begin(), want.end(), std::make_tuple(l.to, l.label)) == want.end()) {
@@ -747,6 +756,158 @@ bool importExact(Library& lib, const Id& world, const Id& book, const std::vecto
             ++out.unchanged;
     }
     return true;
+}
+
+// ------------------------------------------------------------------ relationship wordings (0.150)
+
+namespace {
+std::string lowerWords(std::string s) { for (auto& c : s) c = (char)std::tolower((unsigned char)c); return s; }
+std::string trimWords(const std::string& s) {
+    const size_t a = s.find_first_not_of(" \t\r");
+    if (a == std::string::npos) return {};
+    return s.substr(a, s.find_last_not_of(" \t\r") - a + 1);
+}
+std::string cap(std::string s) { if (!s.empty()) s[0] = (char)std::toupper((unsigned char)s[0]); return s; }
+}  // namespace
+
+std::string relationWordsLine(const CustomRelation& r) {
+    if (r.same) return r.label + " | same both ways";
+    return r.label + " | other side: " + (r.reverse.empty() ? std::string("not set") : r.reverse);
+}
+
+std::vector<CustomRelation> relationWordsIn(const std::string& text) {
+    std::vector<CustomRelation> out;
+    bool in = false;
+    for (std::string l : linesOf(text)) {
+        if (!l.empty() && l.back() == '\r') l.pop_back();
+        if (l.rfind("# ", 0) == 0) { in = lowerWords(trimWords(l.substr(2))) == "kinds of relationship"; continue; }
+        if (!in || l.rfind("## ", 0) == 0) { if (l.rfind("## ", 0) == 0) in = false; continue; }
+        std::string t = trimWords(l);
+        if (t.rfind("- ", 0) == 0) t = trimWords(t.substr(2));
+        if (t.empty()) continue;
+        CustomRelation r;
+        if (const size_t bar = t.find('|'); bar != std::string::npos) {
+            r.label = cap(trimWords(t.substr(0, bar)));
+            std::string rest = trimWords(t.substr(bar + 1));
+            const std::string low = lowerWords(rest);
+            if (low == "same both ways" || low == "same" || low == "reads the same both ways") r.same = true;
+            else {
+                if (low.rfind("other side:", 0) == 0) rest = trimWords(rest.substr(11));
+                if (lowerWords(rest) != "not set" && lowerWords(rest) != "not known") r.reverse = cap(rest);
+            }
+        } else if (const size_t sl = t.find(" / "); sl != std::string::npos) {
+            r.label = cap(trimWords(t.substr(0, sl)));
+            r.reverse = cap(trimWords(t.substr(sl + 3)));
+            r.same = lowerWords(r.reverse) == lowerWords(r.label);
+        } else continue;
+        if (r.same) r.reverse = r.label;
+        if (!r.label.empty()) out.push_back(r);
+    }
+    return out;
+}
+
+RelationCheck checkRelations(const Library& lib, const Id& world, const Id& book, const std::vector<Batch>& pages,
+                             const std::vector<CustomRelation>& given) {
+    RelationCheck out;
+    const Id scope = world.empty() ? book : Id{};
+    const auto own = lib.customRelations(world, scope);
+    auto known = [&](const std::string& label) {
+        if (!reverseRelation(label).empty()) return true;
+        for (auto& r : relations()) if (lowerWords(r.label) == lowerWords(label)) return true;
+        for (auto& c : own) if (lowerWords(c.label) == lowerWords(label) || (!c.reverse.empty() && lowerWords(c.reverse) == lowerWords(label))) return true;
+        return false;
+    };
+    auto givenFor = [&](const std::string& label) -> const CustomRelation* {
+        for (auto& g : given) if (lowerWords(g.label) == lowerWords(label)) return &g;
+        return nullptr;
+    };
+    // The pages' links: (page name, label, other name).
+    struct L { std::string from, label, to; };
+    std::vector<L> links;
+    for (const Batch& b : pages) {
+        if (b.kindHeading) continue;
+        if (b.exact) {
+            const Exact p = readPage(b.text);
+            for (const auto& k : p.links) links.push_back({b.name, k.label, k.name});
+        } else {
+            const Page p = parse(b.text);
+            for (const auto& [label, value] : p.relations) {
+                std::string rel = relationFor(b.kind, label);
+                if (rel.empty()) rel = cap(trimWords(label));
+                for (const std::string& nm : [&] {
+                         std::vector<std::string> v;
+                         std::string cur;
+                         for (char c : value) { if (c == ',' || c == ';') { if (!trimWords(cur).empty()) v.push_back(trimWords(cur)); cur.clear(); } else cur += c; }
+                         if (!trimWords(cur).empty()) v.push_back(trimWords(cur));
+                         return v;
+                     }())
+                    links.push_back({p.name.empty() ? b.name : p.name, rel, nm});
+            }
+        }
+    }
+    // Labels not known yet.
+    for (const L& l : links) {
+        if (known(l.label) || std::any_of(out.fresh.begin(), out.fresh.end(), [&](const CustomRelation& f) { return lowerWords(f.label) == lowerWords(l.label); }))
+            continue;
+        CustomRelation r;
+        if (const CustomRelation* g = givenFor(l.label)) r = *g;
+        else {
+            r.label = cap(trimWords(l.label));
+            r.reverse = guessReverseRelation(r.label);
+            r.same = !r.reverse.empty() && lowerWords(r.reverse) == lowerWords(r.label);
+        }
+        out.fresh.push_back(r);
+    }
+    // The other side's wording, with the file's and the guesses' too.
+    auto reverseOf = [&](const std::string& label) -> std::string {
+        if (const CustomRelation* g = givenFor(label)) return g->same ? g->label : g->reverse;
+        for (auto& f : out.fresh) if (lowerWords(f.label) == lowerWords(label)) return f.same ? f.label : f.reverse;
+        return lib.relationReverse(world, scope, label);
+    };
+    auto nameKey = [](const std::string& s) { return lowerWords(trimWords(s.substr(0, s.find(" ("))));  };
+    std::set<std::string> said;
+    for (size_t i = 0; i < links.size(); ++i) {
+        const L& l = links[i];
+        const std::string rev = reverseOf(l.label);
+        if (rev.empty()) continue;
+        // Said by another page of the file (the earlier one keeps it)...
+        bool covered = false;
+        std::string as;
+        for (size_t j = 0; j < i && !covered; ++j)
+            if (nameKey(links[j].from) == nameKey(l.to) && nameKey(links[j].to) == nameKey(l.from) && lowerWords(links[j].label) == lowerWords(rev)) {
+                covered = true;
+                as = links[j].label;
+            }
+        // ...or by the bible, on the other entry, when that entry isn't a page of the file.
+        if (!covered) {
+            const Entry* a = lib.findEntryNamed(world, scope, nameKey(l.from).empty() ? l.from : l.from.substr(0, l.from.find(" (")));
+            const Entry* o = lib.findEntryNamed(world, scope, l.to.substr(0, l.to.find(" (")));
+            const bool otherIsPage = std::any_of(pages.begin(), pages.end(), [&](const Batch& b) { return nameKey(b.name) == nameKey(l.to); });
+            if (a && o && !otherIsPage)
+                for (const EntryLink& x : lib.linksOf(o->id))
+                    if (x.from == o->id && x.to == a->id && lowerWords(x.label) == lowerWords(rev)) { covered = true; as = x.label; }
+        }
+        if (!covered) continue;
+        const std::string line = l.from + ": " + l.label + " \xE2\x86\x92 " + l.to + ", already said on " + l.to.substr(0, l.to.find(" (")) + " as " + as;
+        if (said.insert(line).second) out.covered.push_back(line);
+    }
+    return out;
+}
+
+void applyRelationWords(Library& lib, const Id& world, const Id& book, const std::vector<CustomRelation>& words) {
+    const Id scope = world.empty() ? book : Id{};
+    auto list = lib.customRelations(world, scope);
+    bool changed = false;
+    for (const CustomRelation& w0 : words) {
+        CustomRelation w = w0;
+        w.label = cap(trimWords(w.label));
+        if (w.label.empty() || !reverseRelation(w.label).empty()) continue;   // built in: its own wording stands
+        if (w.same) w.reverse = w.label;
+        auto it = std::find_if(list.begin(), list.end(), [&](const CustomRelation& c) { return lowerWords(c.label) == lowerWords(w.label); });
+        if (it == list.end()) { list.push_back(w); changed = true; }
+        else if (!(*it == w)) { *it = w; changed = true; }
+    }
+    if (changed) lib.setCustomRelations(world, scope, list);
 }
 
 }  // namespace studio::paste

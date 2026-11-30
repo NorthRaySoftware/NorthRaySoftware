@@ -1635,9 +1635,8 @@ bool previewImport(Library& lib, const Id& world, const Id& book, const std::vec
                     const Entry* me = lib.entry(side);
                     const bool mine = x.from == side;
                     const Id wid = me->worldId, bid = me->worldId.empty() ? me->bookId : Id{};
-                    const std::string label = mine ? x.label : lib.relationReverse(wid, bid, x.label);
                     const Entry* other = lib.entry(mine ? x.to : x.from);
-                    const std::string line = me->name + ": loses the link " + label + " " + (other ? other->name : std::string("?"));
+                    const std::string line = me->name + ": loses the link " + readLinkWords(lib.readLink(wid, bid, x, side), other ? other->name : std::string("?"));
                     if (said.insert(line).second) out.linksElsewhere.push_back(line);
                 }
             }
@@ -1657,12 +1656,11 @@ bool previewImport(Library& lib, const Id& world, const Id& book, const std::vec
             return v;
         };
         auto linkWords = [&](Library& l, const Id& self, const EntryLink& x) {
-            const bool mine = x.from == self;
             const Entry* me = l.entry(self);
             const Id wid = me ? me->worldId : Id{};
             const Id bid = me && me->worldId.empty() ? me->bookId : Id{};
-            const std::string label = mine ? x.label : l.relationReverse(wid, bid, x.label);
-            return label + " " + nameOf(l, mine ? x.to : x.from);
+            const ReadLink r = l.readLink(wid, bid, x, self);
+            return readLinkWords(r, nameOf(l, r.other));
         };
         for (const Id& id : ids) {
             const Entry* was = lib.entry(id);

@@ -415,6 +415,16 @@ with small arrows at the edges instead of scroll bars. Every long pop-up list in
   editor on Windows: the right-click menu, and the editor's keys reaching the app.
 
 
+## 0.150.0: relationships that read correctly from the other page (suite 0.239.0, 30 Nov 2026)
+
+The director's request "two-way relationship labels (bug and request)", from a bible PDF where a link written from A showed on B in the same words. Answers: an arrow line as the fallback, and ask for new labels with a guess filled in (`claude/studio-relationship-reverses-answers-2026-11-30.md`).
+
+- **Cause:** `reverseRelation`, `guessReverseRelation` and `relationReverse` returned the label itself for anything unknown, and nothing checked whether the other page already said it.
+- **Core:** more built-in pairs; unknown is now "" (`CustomRelation::same` marks kinds that read the same both ways; `looksSymmetric` decides for old and new ones; kinds stored before with reverse == label become unknown, or same if their words say so). `Library::readLinks` gives an entry's links as read from it, each once, with `arrow` for an unknown other side; `linkCovered` finds a line already said from either side.
+- **Display:** `relationsOf` (website, PDF, PowerPoint) and the page's list use `readLinks`; an arrow line reads "Lantern → Made from → this page".
+- **App:** `askRelationWords` ("On the other page, this reads as…": Use this, Reads the same both ways, Not sure yet) when a new kind is made or first typed; `cjui::askTextChoice`. Import many pages and pasted pages list new kinds with their guessed reverse and note lines already covered.
+- **Tests:** core 3,486 checks (3,448 before). Checked under Wine: the Relationships page with the new built-in pairs. The new box wasn't driven through a real Windows file or key session.
+
 ## 0.149.0: colour palettes on bible pages (suite 0.238.0, 30 Nov 2026)
 
 The director's outstanding list, item 5 ("NorthRay - request - colour palettes in the bible.md" was summarised there; the full file wasn't in this session's uploads, so this follows the summary and the Drawing suggestions 15–22). This release is the Writing Studio side; two-way sync with NorthRay Drawing comes next.

@@ -309,17 +309,33 @@ struct EntryLink {
 struct Relation { const char* label; const char* reverse; };
 const std::vector<Relation>& relations();
 // A relationship the author made (0.38.2), kept with the world: "Admires" / "Admired by".
+// `reverse` "" = not known yet (0.150): the other page shows it with an arrow ("Lantern → Made from → this page") rather
+// than copying the words, which would read backwards. `same` = it reads the same both ways ("Similar to").
 struct CustomRelation {
     std::string label, reverse;
+    bool same = false;
     bool operator==(const CustomRelation&) const = default;
 };
 // The other side's wording for a made-up relationship ("Admires" -> "Admired by", "Haunted by" -> "Haunts",
-// "Guardian of" -> "Guarded by"... best guesses, which the author can change).
+// "Guardian of" -> "Has guardian"... best guesses, which the author can change). The label itself when it reads the same
+// both ways ("Neighbour of", "Lives with"); "" when there's no sure guess (0.150; was the label itself).
 std::string guessReverseRelation(const std::string& label);
+// Whether a label reads the same both ways by its words ("Similar to", "Cousin of", anything "… with") (0.150).
+bool looksSymmetric(const std::string& label);
 // What an entry of `kind` can be linked as, with the kinds each usually points at ("place group"; "" = any).
 struct RelationChoice { const char* label; const char* targets; };
 const std::vector<RelationChoice>& relationsFor(const std::string& kind);
-std::string reverseRelation(const std::string& label);
+std::string reverseRelation(const std::string& label);   // a built-in one's other side; "" for any other label (0.150)
+// A link read from one of its entries (0.150): the words as they read from there, or, when the other side's wording isn't
+// known, the link's own words with `arrow` set, to be shown "Other → label → this page".
+struct ReadLink {
+    EntryLink link;
+    Id other;
+    std::string label;
+    bool arrow = false;
+};
+// How it's written in a sentence from its entry: "Made from Glass", or "Lantern → Made from → this page" for an arrow.
+std::string readLinkWords(const ReadLink& r, const std::string& otherName);
 // Whether a relationship is one of the family's: parents, children, partners (married, engaged, former), brothers and
 // sisters of every kind (0.57). These show under Family rather than among an entry's other relationships.
 bool isFamilyRelation(const std::string& label);
@@ -549,7 +565,14 @@ public:
     // Adds one if no relationship (built-in or the world's) has that label already; returns the label as kept.
     std::string ensureRelation(const Id& worldId, const Id& bookId, const std::string& label);
     // How a link reads from its other side: the world's own kinds first, then the built-in ones.
+    // "" when it isn't known (0.150): neither built in, nor the world's own with a reverse, nor a sure guess.
     std::string relationReverse(const Id& worldId, const Id& bookId, const std::string& label) const;
+    // An entry's links as they read from it (0.150), each once: an incoming link that says what one of its own already
+    // says ("Includes A" here and "Part of" this on A; a same-both-ways label on both) is left out. In the stored order.
+    std::vector<ReadLink> readLinks(const Id& worldId, const Id& bookId, const Id& entryId) const;
+    ReadLink readLink(const Id& worldId, const Id& bookId, const EntryLink& link, const Id& from) const;   // one, as is
+    // Whether `from` already holds a link to `to` that says `label`, either way round (0.150).
+    bool linkCovered(const Id& worldId, const Id& bookId, const Id& from, const Id& to, const std::string& label) const;
     // Renames a kind of relationship in every link of the world's entries (and the list), in one go.
     bool renameRelation(const Id& worldId, const Id& bookId, const std::string& from, const CustomRelation& to);
     // How many of the world's links use a label.

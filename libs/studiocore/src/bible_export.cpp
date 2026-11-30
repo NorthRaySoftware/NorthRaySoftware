@@ -455,16 +455,17 @@ std::vector<std::string> paragraphs(const std::string& text) {
     return out;
 }
 
-// The relationships an entry has with shown entries, read from its side ("Lives in" Highcliff).
-std::vector<std::pair<std::string, const Entry*>> relationsOf(const Library& lib, const View& v, const Entry& e) {
-    std::vector<std::pair<std::string, const Entry*>> out;
-    for (const EntryLink& l : lib.linksOf(e.id)) {
-        const bool mine = l.from == e.id;
-        const Entry* o = lib.entry(mine ? l.to : l.from);
+// The relationships an entry has with shown entries, read from its side ("Lives in" Highcliff), each once (0.150: an
+// incoming link whose other side isn't known is marked `arrow`, shown "Lantern → Made from → this page").
+struct RelLine { std::string label; const Entry* other; bool arrow; };
+std::vector<RelLine> relationsOf(const Library& lib, const View& v, const Entry& e) {
+    std::vector<RelLine> out;
+    for (const ReadLink& r : lib.readLinks(v.options().worldId, v.options().bookId, e.id)) {
+        const Entry* o = lib.entry(r.other);
         if (!o || !v.shows(o->id)) continue;
         // In the family list: characters' and creatures' family of their own kind (0.59: creatures too).
-        if (isFamilyRelation(l.label) && (e.kind == "character" || e.kind == "creature") && o->kind == e.kind) continue;
-        out.push_back({mine ? l.label : lib.relationReverse(v.options().worldId, v.options().bookId, l.label), o});
+        if (isFamilyRelation(r.link.label) && (e.kind == "character" || e.kind == "creature") && o->kind == e.kind) continue;
+        out.push_back({r.label, o, r.arrow});
     }
     return out;
 }
@@ -1305,15 +1306,17 @@ struct Site {
             if (const auto rel = relationsOf(lib, view, e); !rel.empty()) {
                 // One row per relationship, names together.
                 std::vector<std::pair<std::string, std::string>> grouped;
-                for (auto& [label, o] : rel) {
+                std::string arrows;   // (0.150) "Lantern → Made from → this page", a line each
+                for (auto& [label, o, arrow] : rel) {
                     const std::string link = "<a href=\"" + pageName(o->id) + "\">" + esc(o->name) + "</a>";
+                    if (arrow) { arrows += "<tr><td colspan=\"2\" class=\"rarrow\">" + link + " \xE2\x86\x92 " + esc(label) + " \xE2\x86\x92 this page</td></tr>"; continue; }
                     auto it = std::find_if(grouped.begin(), grouped.end(), [&](auto& g) { return g.first == label; });
                     if (it == grouped.end()) grouped.push_back({label, link});
                     else it->second += ", " + link;
                 }
                 aside += "<h4>Relationships</h4><table>";
                 for (auto& [l, names] : grouped) aside += "<tr><td>" + esc(l) + "</td><td>" + names + "</td></tr>";
-                aside += "</table>";
+                aside += arrows + "</table>";
             }
         }
         aside += "</div>";
@@ -1811,10 +1814,16 @@ typeset::Source printableSource(const Library& lib, const Options& options, cons
                 d.heading(2);
                 d.text("Relationships");
                 d.endBlock();
-                for (auto& [l, o] : rel) {
+                for (auto& [l, o, arrow] : rel) {
                     d.paragraph("first");
-                    d.text(l + " ", doc::Builder::Em);
-                    d.text(o->name);
+                    if (arrow) {   // (0.150) the other side's wording isn't known: said from the side that made it
+                        d.text(o->name + " \xE2\x86\x92 ");
+                        d.text(l, doc::Builder::Em);
+                        d.text(" \xE2\x86\x92 this page");
+                    } else {
+                        d.text(l + " ", doc::Builder::Em);
+                        d.text(o->name);
+                    }
                     d.endBlock();
                 }
             }

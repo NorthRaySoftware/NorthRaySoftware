@@ -3186,7 +3186,7 @@ static void testWorldbuilding() {
         // Relationships, read from either side.
         CHECK(lib->addLink(ada, town, "Lives in") && lib->addLink(ada, town, "Lives in"));
         CHECK(!lib->addLink(ada, ada, "Friend of"));
-        CHECK(lib->linksOf(town).size() == 1 && reverseRelation("Lives in") == "Home of" && reverseRelation("Custom") == "Custom");
+        CHECK(lib->linksOf(town).size() == 1 && reverseRelation("Lives in") == "Home of" && reverseRelation("Custom").empty());
         // The Trash.
         CHECK(lib->trashEntry(town) && lib->entriesOf(world).size() == 2 && lib->linksOf(ada).empty());
         CHECK(lib->trashCounts().entries == 1 && lib->trashedEntries().size() == 1);
@@ -6416,6 +6416,7 @@ static void testBibleMarkdown095() {
         CHECK(lib->updateEntry(e));
     }
     CHECK(lib->addLink(ana, bram, "Sibling of") && lib->addLink(bram, city, "Lives in") && lib->addLink(ana, bram, "Admires"));
+    CHECK(lib->ensureRelation(world, {}, "Admires") == "Admires");   // 0.150: a world's own wording, as an import keeps it
     auto snapshot = [&](Library& l, const Id& w) {
         std::string o;
         for (const Entry* e : l.entriesOf(w)) {
@@ -6458,7 +6459,9 @@ static void testBibleMarkdown095() {
         const std::string after = snapshot(*lib, world);
         if (after != before) std::printf("  before:\n%s  after:\n%s", before.c_str(), after.c_str());
         CHECK(after == before);
-        CHECK(pa::exportMarkdown(*lib, world, {}).text == ex.text);
+        const std::string again = pa::exportMarkdown(*lib, world, {}).text;
+        if (again != ex.text) { size_t k = 0; while (k < again.size() && k < ex.text.size() && again[k] == ex.text[k]) ++k; std::printf("  differs at %zu: [%s] vs [%s]\n", k, again.substr(k, 120).c_str(), ex.text.substr(k, 120).c_str()); }
+        CHECK(again == ex.text);
     }
     // An edit in the file comes in; the rest stays.
     {
@@ -8933,6 +8936,110 @@ static void testPalettes() {
     }
 }
 
+// 0.150: every relationship reads the right way from both pages: more built-in pairs, a world's own label with no known
+// reverse shown with an arrow, labels the same both ways, pairs said on both pages shown once, wordings in the Markdown,
+// and an import's new labels and covered lines.
+static void testRelationReverses() {
+    namespace pa = studio::paste;
+    namespace fs = std::filesystem;
+    CHECK(reverseRelation("Made from") == "Made into" && reverseRelation("Given to") == "Received from" && reverseRelation("Uses") == "Used by" &&
+          reverseRelation("Teacher of") == "Taught by" && reverseRelation("Carved from").empty());
+    CHECK(guessReverseRelation("Carved from").empty() && guessReverseRelation("Lives with") == "Lives with" && guessReverseRelation("Forges") == "Forged by");
+    CHECK(looksSymmetric("Similar to") && looksSymmetric("fights with") && !looksSymmetric("Made from") && !looksSymmetric("Carved from"));
+    const std::string dir = tempLibrary("reverse0150");
+    auto lib = openOk(dir);
+    if (!lib) return;
+    const Id w = lib->createWorld("The Lantern Coast");
+    // Kept before 0.150: a label given itself as its reverse. Same both ways only when its words say so.
+    CHECK(lib->setSetting("relations:world:" + w, R"([{"label":"Carved from","reverse":"Carved from"},{"label":"Kin to","reverse":"Kin to"},{"label":"Admires","reverse":"Admired by"}])"));
+    {
+        const auto own = lib->customRelations(w, {});
+        CHECK(own.size() == 3 && own[0].reverse.empty() && !own[0].same && own[1].same && own[1].reverse == "Kin to" && own[2].reverse == "Admired by");
+        CHECK(lib->relationReverse(w, {}, "Carved from").empty() && lib->relationReverse(w, {}, "Kin to") == "Kin to" && lib->relationReverse(w, {}, "Admired by") == "Admires");
+    }
+    const Id lantern = lib->createEntry(w, {}, "thing", "Lantern"), glass = lib->createEntry(w, {}, "thing", "Glass");
+    const Id harbour = lib->createEntry(w, {}, "place", "Harrow Point"), house = lib->createEntry(w, {}, "place", "The Keeper's House");
+    const Id isla = lib->createEntry(w, {}, "character", "Isla Merrow"), wren = lib->createEntry(w, {}, "character", "Wren Calloway");
+    CHECK(lib->addLink(lantern, glass, "Carved from") && lib->addLink(lantern, glass, "Made from"));
+    CHECK(lib->addLink(house, harbour, "Part of") && lib->addLink(harbour, house, "Includes"));
+    CHECK(lib->addLink(isla, wren, "Similar to") && lib->addLink(wren, isla, "Similar to"));
+    {
+        const auto g = lib->readLinks(w, {}, glass);
+        CHECK(g.size() == 2 && g[0].arrow && g[0].label == "Carved from" && !g[1].arrow && g[1].label == "Made into");
+        CHECK(readLinkWords(g[0], "Lantern") == "Lantern \xE2\x86\x92 Carved from \xE2\x86\x92 this page" && readLinkWords(g[1], "Lantern") == "Made into Lantern");
+        const auto h = lib->readLinks(w, {}, harbour);
+        CHECK(h.size() == 1 && h[0].label == "Includes" && h[0].other == house);
+        CHECK(lib->readLinks(w, {}, house).size() == 1 && lib->readLinks(w, {}, isla).size() == 1 && lib->readLinks(w, {}, wren).size() == 1);
+        CHECK(lib->linkCovered(w, {}, harbour, house, "Includes") && lib->linkCovered(w, {}, house, harbour, "Part of") && !lib->linkCovered(w, {}, glass, lantern, "Carved from"));
+    }
+    // The website and the PDF: the arrow, and the pair once.
+    {
+        bible::Options o;
+        o.worldId = w;
+        std::string err;
+        CHECK(bible::exportWebsite(*lib, o, dir + "/site", err));
+        std::ifstream f(fs::path(dir) / "site" / ("e-" + glass + ".html"));
+        const std::string html((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+        CHECK(html.find("Lantern</a> \xE2\x86\x92 Carved from \xE2\x86\x92 this page") != std::string::npos && html.find("<td>Made into</td>") != std::string::npos);
+        CHECK(html.find("<td>Carved from</td>") == std::string::npos);
+        std::ifstream f2(fs::path(dir) / "site" / ("e-" + harbour + ".html"));
+        const std::string h2((std::istreambuf_iterator<char>(f2)), std::istreambuf_iterator<char>());
+        const size_t at = h2.find("<td>Includes</td>");
+        CHECK(at != std::string::npos && h2.find("<td>Includes</td>", at + 1) == std::string::npos);
+        bool pdf = false;
+        for (auto& sec : bible::printableSource(*lib, o, "Lantern Coast", "").sections)
+            if (sec.title == "Glass" && sec.content.find("this page") != std::string::npos) pdf = true;
+        CHECK(pdf);
+    }
+    // The Markdown keeps the world's wordings, and reads them back.
+    pa::MarkdownOptions mo;
+    mo.picturesFolder.clear();
+    const std::string md = pa::exportMarkdown(*lib, w, {}, mo).text;
+    CHECK(md.find("# Kinds of relationship\n\n- Carved from | other side: not set\n- Kin to | same both ways\n- Admires | other side: Admired by\n") != std::string::npos);
+    {
+        const auto words = pa::relationWordsIn(md + "\n# Kinds of relationship\n\n- Hewn from / Hewn into\n- Similar in | same\n");
+        CHECK(words.size() == 5 && words[0].reverse.empty() && words[1].same && words[3].reverse == "Hewn into" && words[4].same && words[4].reverse == "Similar in");
+        CHECK(!pa::exportPages(md).empty());   // the section isn't a page
+        for (const auto& b : pa::exportPages(md)) CHECK(b.name != "Kinds of relationship");
+    }
+    // An import: a new label, the file's own wording for one, and a pair said on both pages.
+    {
+        std::string t = md;
+        t = t.replace(t.find("- Carved from | other side: not set"), 35, "- Carved from | other side: Carved into");
+        const std::string extra = "\n# Things\n\n## Bellows\n\nKind: thing\n\n### Relationships\n\n- Forged in \xE2\x86\x92 The Keeper's House (place)\n\n";
+        t += extra;
+        const auto pages = pa::exportPages(t);
+        const auto given = pa::relationWordsIn(t);
+        const auto rc = pa::checkRelations(*lib, w, {}, pages, given);
+        CHECK(rc.fresh.size() == 1 && rc.fresh[0].label == "Forged in" && rc.fresh[0].reverse.empty() && !rc.fresh[0].same);
+        bool cov = false;
+        for (auto& c : rc.covered) cov = cov || (c.find("The Keeper's House: Part of") == 0 && c.find("on Harrow Point as Includes") != std::string::npos);   // the later page is the second
+        CHECK(cov && rc.covered.size() == 2);   // Harrow Point's Includes, and Wren's Similar to
+        auto words = given;
+        words.push_back({"Forged in", "Forge of", false});
+        pa::applyRelationWords(*lib, w, {}, words);
+        pa::Import imp;
+        CHECK(pa::importPages(*lib, w, {}, pages, {}, imp));
+        CHECK(lib->relationReverse(w, {}, "Carved from") == "Carved into" && lib->relationReverse(w, {}, "Forged in") == "Forge of");
+        const Entry* bel = lib->findEntryNamed(w, {}, "Bellows");
+        CHECK(bel && lib->readLinks(w, {}, house).size() == 2);
+    }
+    // A Markdown import without the wordings still keeps an unknown label as the world's own (not copied).
+    {
+        const std::string page = std::string(pa::kExportMark) + ", format 1. -->\n\n# Things\n\n## Anvil\n\nKind: thing\n\n### Relationships\n\n- Quenched in \xE2\x86\x92 Glass (thing)\n\n";
+        pa::Import imp;
+        CHECK(pa::importPages(*lib, w, {}, pa::exportPages(page), {}, imp));
+        bool there = false;
+        for (auto& c : lib->customRelations(w, {})) there = there || (c.label == "Quenched in" && c.reverse.empty());
+        CHECK(there);
+        bool arrow = false;
+        for (auto& r : lib->readLinks(w, {}, glass)) arrow = arrow || (r.arrow && r.label == "Quenched in");
+        CHECK(arrow);
+    }
+    // Renaming with "same both ways".
+    CHECK(lib->renameRelation(w, {}, "Kin to", {"Kin of", "", true}) && lib->relationReverse(w, {}, "Kin of") == "Kin of");
+}
+
 static void testErasFromZero() {
     namespace cal = studio::cal;
     cal::Calendar c = cal::blank();
@@ -9063,6 +9170,7 @@ int main() {
     testCalendarTimes();
     testErasFromZero();
     testPalettes();
+    testRelationReverses();
     testExcerpts();
     testPlanCalendarDates();
     testPlanReplacesThreads();

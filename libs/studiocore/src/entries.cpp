@@ -99,6 +99,20 @@ const std::vector<Relation>& relations() {
         {"Took part in", "Involved"},  {"Involved", "Took part in"},    {"Took place in", "Scene of"}, {"Scene of", "Took place in"},
         {"Caused", "Caused by"},       {"Caused by", "Caused"},         {"Led to", "Followed from"},   {"Followed from", "Led to"},
         {"Related to", "Related to"},
+        // 0.150: more pairs, so fewer labels are left without a reverse.
+        {"Made from", "Made into"},    {"Made into", "Made from"},      {"Uses", "Used by"},
+        {"Given to", "Received from"}, {"Received from", "Given to"},   {"Gave", "Given by"},          {"Given by", "Gave"},
+        {"Teacher of", "Taught by"},   {"Taught by", "Teacher of"},     {"Teaches", "Taught by"},
+        {"Created", "Created by"},     {"Created by", "Created"},       {"Built", "Built by"},         {"Built by", "Built"},
+        {"Wields", "Wielded by"},      {"Wielded by", "Wields"},        {"Carries", "Carried by"},     {"Carried by", "Carries"},
+        {"Worships", "Worshipped by"}, {"Worshipped by", "Worships"},   {"Protects", "Protected by"},  {"Protected by", "Protects"},
+        {"Employs", "Works for"},      {"Works for", "Employs"},        {"Heir of", "Has heir"},       {"Has heir", "Heir of"},
+        {"Successor of", "Predecessor of"}, {"Predecessor of", "Successor of"},
+        {"Descended from", "Ancestor of"}, {"Ancestor of", "Descended from"},
+        {"Inspired", "Inspired by"},   {"Inspired by", "Inspired"},     {"Killed", "Killed by"},       {"Killed by", "Killed"},
+        {"Destroyed", "Destroyed by"}, {"Destroyed by", "Destroyed"},   {"Betrayed", "Betrayed by"},   {"Betrayed by", "Betrayed"},
+        {"Sold to", "Bought from"},    {"Bought from", "Sold to"},      {"Stolen from", "Lost to"},    {"Lost to", "Stolen from"},
+        {"Similar to", "Similar to"},  {"Neighbour of", "Neighbour of"}, {"Cousin of", "Cousin of"},  {"Colleague of", "Colleague of"},
     };
     return r;
 }
@@ -193,7 +207,7 @@ bool isFamilyRelation(const std::string& l) {
 
 std::string reverseRelation(const std::string& label) {
     for (auto& r : relations()) if (label == r.label) return r.reverse;
-    return label;
+    return {};
 }
 
 // ----------------------------------------------------------------- entry pages
@@ -728,6 +742,7 @@ std::string guessReverseRelation(const std::string& labelIn) {
         for (std::string w; in >> w;) words.push_back(w);
     }
     const std::string first = lowerAscii(words[0]), last = lowerAscii(words.back());
+    if (looksSymmetric(label)) return label;   // "Lives with", "Similar to" (0.150)
     // "Haunted by" -> "Haunts"; "Guided by" -> "Guides".
     if (words.size() >= 2 && last == "by") {
         std::string out = capitalised(thirdPerson(first));
@@ -751,7 +766,19 @@ std::string guessReverseRelation(const std::string& labelIn) {
         for (size_t i = 1; i < words.size(); ++i) out += " " + words[i];
         return out + " by";
     }
-    return label;   // the same both ways ("Rivals", "Twin")
+    return looksSymmetric(label) ? label : std::string();   // 0.150: no sure guess is "" (it was the label itself)
+}
+
+bool looksSymmetric(const std::string& labelIn) {
+    const std::string l = lowerAscii(capitalised(labelIn));
+    if (l.empty()) return false;
+    for (auto& r : relations()) if (lowerAscii(r.label) == l) return r.label == std::string(r.reverse);
+    static const char* words[] = {"similar to", "like", "same as", "neighbour of", "neighbor of", "cousin of", "colleague of", "classmate of",
+                                  "companion of", "comrade of", "peer of", "counterpart of", "equal of", "opposite of", "twin", "rivals",
+                                  "friends", "allies", "enemies", "linked to", "connected to", "related to", "close to", "near",
+                                  "bonded to", "kin of", "kin to", "next to", "beside", "paired with", "partnered with"};
+    for (const char* w : words) if (l == w) return true;
+    return l.size() > 5 && l.compare(l.size() - 5, 5, " with") == 0;   // "Lives with", "Fights with", "At peace with"
 }
 
 std::vector<CustomRelation> Library::customRelations(const Id& worldId, const Id& bookId) const {
@@ -762,9 +789,17 @@ std::vector<CustomRelation> Library::customRelations(const Id& worldId, const Id
         if (r.is_object() && r.contains("label") && r["label"].is_string()) {
             CustomRelation c{capitalised(r["label"].get<std::string>()), r.contains("reverse") && r["reverse"].is_string() ? capitalised(r["reverse"].get<std::string>()) : std::string()};
             if (c.label.empty() || c.label.size() > 60) continue;
-            // One the bible has come to know itself (0.57: "Used by") is no longer the world's own.
+            // One the bible has come to know itself (0.57: "Used by"; 0.150: "Made from") is no longer the world's own.
             if (std::any_of(relations().begin(), relations().end(), [&](const Relation& b) { return lowerAscii(b.label) == lowerAscii(c.label); })) continue;
-            if (c.reverse.empty()) c.reverse = guessReverseRelation(c.label);
+            if (r.contains("same") && r["same"].is_boolean()) c.same = r["same"].get<bool>();
+            else if (!r.contains("reverse")) c.reverse = guessReverseRelation(c.label);   // kept before it had a reverse
+            else if (lowerAscii(c.reverse) == lowerAscii(c.label)) {
+                // Before 0.150 a label with no reverse was given itself: same both ways only when its words say so, else
+                // not known (shown with an arrow until the writer says).
+                c.same = looksSymmetric(c.label);
+                c.reverse.clear();
+            }
+            if (c.same) c.reverse = c.label;
             if (std::none_of(out.begin(), out.end(), [&](const CustomRelation& x) { return lowerAscii(x.label) == lowerAscii(c.label); })) out.push_back(c);
         }
     return out;
@@ -772,7 +807,9 @@ std::vector<CustomRelation> Library::customRelations(const Id& worldId, const Id
 
 bool Library::setCustomRelations(const Id& worldId, const Id& bookId, const std::vector<CustomRelation>& list) {
     json j = json::array();
-    for (auto& c : list) if (!capitalised(c.label).empty()) j.push_back({{"label", capitalised(c.label)}, {"reverse", capitalised(c.reverse)}});
+    for (auto& c : list)
+        if (!capitalised(c.label).empty())
+            j.push_back({{"label", capitalised(c.label)}, {"reverse", c.same ? capitalised(c.label) : capitalised(c.reverse)}, {"same", c.same}});
     return setSetting(relKey(worldId, bookId), j.empty() ? std::string() : j.dump());
 }
 
@@ -787,17 +824,66 @@ std::string Library::ensureRelation(const Id& worldId, const Id& bookId, const s
         if (lowerAscii(c.label) == lowerAscii(label)) return c.label;
         if (lowerAscii(c.reverse) == lowerAscii(label)) return c.reverse;   // its other side, already known
     }
-    list.push_back({label, guessReverseRelation(label)});
+    const std::string guess = guessReverseRelation(label);
+    list.push_back({label, guess, !guess.empty() && lowerAscii(guess) == lowerAscii(label)});
     setCustomRelations(worldId, bookId, list);
     return label;
 }
 
 std::string Library::relationReverse(const Id& worldId, const Id& bookId, const std::string& label) const {
     for (auto& c : customRelations(worldId, bookId)) {
-        if (c.label == label) return c.reverse;
-        if (c.reverse == label) return c.label;
+        if (c.label == label) return c.same ? c.label : c.reverse;
+        if (!c.reverse.empty() && c.reverse == label) return c.label;
     }
-    return reverseRelation(label);
+    if (std::string r = reverseRelation(label); !r.empty()) return r;
+    return guessReverseRelation(label);   // a label no list has (an old link): only a sure guess
+}
+
+std::vector<ReadLink> Library::readLinks(const Id& worldId, const Id& bookId, const Id& entryId) const {
+    std::vector<ReadLink> out;
+    const auto links = linksOf(entryId);
+    std::set<std::pair<std::string, Id>> said;   // (words as read from here, other entry), for its own links
+    for (const EntryLink& l : links)
+        if (l.from == entryId) said.insert({lowerAscii(l.label), l.to});
+    std::set<std::pair<std::string, Id>> shown;
+    for (const EntryLink& l : links) {
+        ReadLink r;
+        r.link = l;
+        const bool mine = l.from == entryId;
+        r.other = mine ? l.to : l.from;
+        if (mine) r.label = l.label;
+        else {
+            r.label = relationReverse(worldId, bookId, l.label);
+            if (r.label.empty()) { r.label = l.label; r.arrow = true; }
+            else if (said.count({lowerAscii(r.label), r.other})) continue;   // its own link says it already
+        }
+        if (!shown.insert({(r.arrow ? "\x01" : "") + lowerAscii(r.label), r.other}).second) continue;
+        out.push_back(r);
+    }
+    return out;
+}
+
+ReadLink Library::readLink(const Id& worldId, const Id& bookId, const EntryLink& l, const Id& from) const {
+    ReadLink r;
+    r.link = l;
+    const bool mine = l.from == from;
+    r.other = mine ? l.to : l.from;
+    r.label = mine ? l.label : relationReverse(worldId, bookId, l.label);
+    if (r.label.empty()) { r.label = l.label; r.arrow = true; }
+    return r;
+}
+
+std::string readLinkWords(const ReadLink& r, const std::string& otherName) {
+    return r.arrow ? otherName + " \xE2\x86\x92 " + r.label + " \xE2\x86\x92 this page" : r.label + " " + otherName;
+}
+
+bool Library::linkCovered(const Id& worldId, const Id& bookId, const Id& from, const Id& to, const std::string& label) const {
+    const std::string rev = relationReverse(worldId, bookId, label);
+    for (const EntryLink& l : linksOf(from)) {
+        if (l.from == from && l.to == to && lowerAscii(l.label) == lowerAscii(label)) return true;
+        if (l.from == to && l.to == from && !rev.empty() && lowerAscii(l.label) == lowerAscii(rev)) return true;
+    }
+    return false;
 }
 
 int Library::relationUses(const Id& worldId, const Id& bookId, const std::string& label) const {
@@ -817,8 +903,8 @@ bool Library::renameRelation(const Id& worldId, const Id& bookId, const std::str
     auto list = customRelations(worldId, bookId);
     bool found = false;
     for (auto& c : list)
-        if (c.label == from) { c = {label, capitalised(to.reverse).empty() ? guessReverseRelation(label) : capitalised(to.reverse)}; found = true; }
-    if (!found) list.push_back({label, capitalised(to.reverse).empty() ? guessReverseRelation(label) : capitalised(to.reverse)});
+        if (c.label == from) { c = {label, to.same ? label : capitalised(to.reverse), to.same}; found = true; }   // "" stays not known (0.150)
+    if (!found) list.push_back({label, to.same ? label : capitalised(to.reverse), to.same});
     if (!setCustomRelations(worldId, bookId, list)) { rollback(); return false; }
     if (label != from) {
         for (auto& l : links_) {

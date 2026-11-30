@@ -986,6 +986,11 @@ private:
     bool closing_ = false;
     // The world's own kinds of relationship (studio_relations.cpp).
     void openRelations(const std::string& select);
+    // How a kind of relationship reads on the other page (0.150): the guess filled in, Reads the same both ways, or Not sure
+    // yet (shown with an arrow). False on Cancel.
+    bool askRelationWords(studio::CustomRelation& r, const std::wstring& context);
+    // Labels pasted or imported that the world doesn't know yet: each asked about, then kept (0.150).
+    bool askNewRelations(std::vector<studio::CustomRelation>& fresh);
     void newRelation();
     void drawRelations(const Rect& r);
     void drawRelationsPanel(const Rect& r);

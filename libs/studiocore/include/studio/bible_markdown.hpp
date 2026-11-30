@@ -69,4 +69,21 @@ struct VersionBook {
 };
 std::vector<VersionBook> versionBooks(const Library& lib, const std::vector<Batch>& pages, const std::vector<Id>& booksInOrder);
 
+// Relationship wordings (0.150). An export starts with the world's own kinds of relationship, a line each, under
+// "# Kinds of relationship": "- Admires | other side: Admired by", "- Similar to | same both ways", "- Haunts | other side:
+// not set". Also read: "- Admires / Admired by".
+std::vector<CustomRelation> relationWordsIn(const std::string& text);
+std::string relationWordsLine(const CustomRelation& r);
+// What an import does to relationships: each label its pages use that the world doesn't know yet (the file's own other side
+// when it gives one, else a guess, else not known), and each line already said from the other side, by the file's other
+// pages or by the bible ("Harbour: Includes → Isla's House, already said there as Part of").
+struct RelationCheck {
+    std::vector<CustomRelation> fresh;
+    std::vector<std::string> covered;
+};
+RelationCheck checkRelations(const Library& lib, const Id& world, const Id& book, const std::vector<Batch>& pages,
+                             const std::vector<CustomRelation>& given);
+// Puts wordings into the world's own kinds (a built-in label is left as it is), the given ones winning.
+void applyRelationWords(Library& lib, const Id& world, const Id& book, const std::vector<CustomRelation>& words);
+
 }  // namespace studio::paste

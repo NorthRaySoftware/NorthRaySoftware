@@ -665,6 +665,10 @@ int reviewBox(HWND owner, const std::wstring& title, const std::wstring& summary
 }
 
 bool askText(HWND owner, const std::wstring& title, const std::wstring& text, std::wstring& value, const std::wstring& okLabel) {
+    return askTextChoice(owner, title, text, value, {okLabel}) == 0;
+}
+
+int askTextChoice(HWND owner, const std::wstring& title, const std::wstring& text, std::wstring& value, const std::vector<std::wstring>& choices) {
     static bool registered = false;
     if (!registered) {
         WNDCLASSEXW wc{sizeof wc};
@@ -681,9 +685,11 @@ bool askText(HWND owner, const std::wstring& title, const std::wstring& text, st
     d.title = title;
     d.text = text;
     d.w = 520;
-    d.buttons = {{okLabel, IDOK, {}}, {L"Cancel", IDCANCEL, {}}};
+    d.buttons.clear();
+    for (size_t i = 0; i < choices.size(); ++i) d.buttons.push_back({choices[i], i == 0 ? IDOK : (int)(1000 + i), {}});
+    d.buttons.push_back({L"Cancel", IDCANCEL, {}});
     d.hwnd = CreateWindowExW(0, L"CJUIAskText", title.c_str(), WS_POPUP, 0, 0, 10, 10, d.owner, nullptr, GetModuleHandleW(nullptr), nullptr);
-    if (!d.hwnd || !d.gfx.init(d.hwnd)) { if (d.hwnd) DestroyWindow(d.hwnd); return false; }
+    if (!d.hwnd || !d.gfx.init(d.hwnd)) { if (d.hwnd) DestroyWindow(d.hwnd); return -1; }
     SetWindowLongPtrW(d.hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(&d));
     UINT dpi = d.owner ? uiDpiOf(d.owner) : 96;   // (0.185)
     if (!dpi) dpi = 96;
@@ -720,7 +726,8 @@ bool askText(HWND owner, const std::wstring& title, const std::wstring& text, st
         TranslateMessage(&msg);
         DispatchMessageW(&msg);
     }
-    if (d.result == IDOK) {
+    const int picked = d.result == IDOK ? 0 : d.result >= 1000 && d.result < 1000 + (int)choices.size() ? d.result - 1000 : -1;
+    if (picked >= 0) {
         const int n = GetWindowTextLengthW(d.edit);
         std::wstring t((size_t)n, L'\0');
         if (n) GetWindowTextW(d.edit, t.data(), n + 1);
@@ -732,7 +739,7 @@ bool askText(HWND owner, const std::wstring& title, const std::wstring& text, st
     if (d.font) DeleteObject(d.font);
     if (d.editBrush) DeleteObject(d.editBrush);
     if (d.owner) SetForegroundWindow(d.owner);
-    return d.result == IDOK;
+    return picked;
 }
 
 }  // namespace cjui

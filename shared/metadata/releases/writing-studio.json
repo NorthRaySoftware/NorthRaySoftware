@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "0.150.0",
+      "date": "2026-11-30",
+      "notes": [
+        "Relationships now read correctly from the other page. Many more kinds come with their other side built in (Made from / Made into, Uses / Used by, Given to / Received from, Teacher of / Taught by, Created / Created by and more).",
+        "A kind of relationship whose other side isn't known no longer copies its words. The other page shows it with an arrow, “Lantern → Made from → this page”, so it can't read backwards.",
+        "Say how a new kind reads from the other page: a box asks “On the other page, this reads as…” with a guess filled in, a Reads the same both ways choice (Similar to, Neighbour of), and Not sure yet. Kinds marked as reading the same both ways show once on each page.",
+        "A pair written on both pages (A “Part of” B, and B “Includes” A) shows as one line on the page, in the bible's website, PDF and PowerPoint, and in imports.",
+        "Import many pages and pasted pages ask for the other side of any new kind in their preview, with the guess filled in, and say which lines the other page already covers. Markdown can give the other side too.",
+        "User manual: the header's checked-against version now matches the text."
+      ]
+    },
+    {
       "version": "0.149.0",
       "date": "2026-11-30",
       "notes": [

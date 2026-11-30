@@ -17,6 +17,9 @@ int choiceBox(HWND owner, const std::wstring& text, const std::wstring& title, c
 
 // The same box with a line to type in (0.91): returns true with `value` changed on OK (or Enter), false on Cancel (or Esc).
 bool askText(HWND owner, const std::wstring& title, const std::wstring& text, std::wstring& value, const std::wstring& okLabel = L"OK");
+// The same with buttons of its own (suite 0.239): `choices` left to right (the first for Enter), then Cancel. Returns the
+// choice's index with `value` changed, or -1 for Cancel or Esc.
+int askTextChoice(HWND owner, const std::wstring& title, const std::wstring& text, std::wstring& value, const std::vector<std::wstring>& choices);
 
 // An import's preview (suite 0.220): a line of what it does, then a list to look through, each row with a tick box.
 // Clicking a row (or Space on it) flips its tick; `tag` is a short word drawn as a chip ("New", "Replaced", "Rename?"),

@@ -2259,8 +2259,12 @@ void StudioApp::drawWorldPage(const Rect& r) {
         segmented("wb:relview", {m.x + 150, y - 6, 150, 26}, {L"List", L"Web"}, wb_.relView, [this](int i) { wb_.relView = i; invalidate(); });
         y += 28;
         std::vector<EntryLink> links;
+        const Id scope = wb_.world.empty() ? wb_.book : Id{};
         // A character's parents, partners, brothers and sisters and children are under Family, not again here (0.48.4).
-        for (const EntryLink& l : lib_->linksOf(e->id)) {
+        // 0.150: each relationship once (a pair said on both pages, a same-both-ways label on both), as readLinks gives them.
+        std::vector<EntryLink> once;
+        for (const ReadLink& r : lib_->readLinks(wb_.world, scope, e->id)) once.push_back(r.link);
+        for (const EntryLink& l : once) {
             if ((e->kind == "group" || e->kind == "race") && isMembership(l)) continue;   // listed under Members
             if ((e->kind == "character" || e->kind == "creature") && isFamilyRelation(l.label)) {
                 const Entry* o = lib_->entry(l.from == e->id ? l.to : l.from);
@@ -2269,8 +2273,12 @@ void StudioApp::drawWorldPage(const Rect& r) {
             links.push_back(l);
         }
         // Grouped by how they read from here (all the "Friend of" together), A to Z within each (0.48.4).
-        const Id scope = wb_.world.empty() ? wb_.book : Id{};
-        auto readAs = [&](const EntryLink& l) { return l.from == e->id ? l.label : lib_->relationReverse(wb_.world, scope, l.label); };
+        // An incoming link whose other side isn't known (0.150) reads "← Made from" in the web, and in the list
+        // "Lantern → Made from → this page".
+        auto readAs = [&](const EntryLink& l) {
+            const ReadLink r = lib_->readLink(wb_.world, scope, l, e->id);
+            return r.arrow ? std::string("\xE2\x86\x90 ") + r.label : r.label;
+        };
         std::stable_sort(links.begin(), links.end(), [&](const EntryLink& a, const EntryLink& b) {
             const std::string la = readAs(a), lb = readAs(b);
             if (la != lb) return la < lb;
@@ -2379,7 +2387,28 @@ void StudioApp::drawWorldPage(const Rect& r) {
             const bool mine = l.from == e->id;
             const Entry* other = lib_->entry(mine ? l.to : l.from);
             if (!other) continue;
-            const std::string readLabel = mine ? l.label : lib_->relationReverse(wb_.world, scope, l.label);
+            const ReadLink rl = lib_->readLink(wb_.world, scope, l, e->id);
+            if (rl.arrow) {   // (0.150) said from the other page, its other side not known: "Lantern → Made from → this page"
+                if (!lastLabel.empty()) { y += 6; gfx_.line(m.x, y - 4.5f, m.right(), y - 4.5f, pal_.rule.withAlpha(0.6f)); }
+                lastLabel = "\x01";
+                const float rp = std::round(26 * iconScale());
+                drawPortrait(*other, {m.x, y + 12 - rp / 2, rp, rp}, rp / 2);
+                float lx = m.x + rp + 8;
+                linkText("wb:rel:" + other->id + l.label, lx, y + 4, w(other->name), [this, oid = other->id] { openEntry(oid); }, Font::Body);
+                lx += gfx_.measureWidth(w(other->name), Font::Body) + 6;
+                const std::wstring words = L"\u2192 " + w(l.label) + L" \u2192 this page";
+                gfx_.text(words, {lx, y, cw - (lx - m.x) - 260, 24}, Font::Body, pal_.inkMuted, {Align::Left, false, true, true});
+                lx += std::min(gfx_.measureWidth(words, Font::Body), cw - (lx - m.x) - 260) + 14;
+                const std::wstring set = L"Say how it reads here\u2026";
+                linkText("wb:relset:" + other->id + l.label, lx, y + 4, set, [this, lab = l.label] { openRelations(lab); });
+                tooltip("wb:relset:" + other->id + l.label, L"\u201C" + w(l.label) + L"\u201D has no wording for this side yet, so it's shown as "
+                                                            L"written on " + w(other->name) + L"\u2019s page.");
+                linkText("wb:unrel:" + other->id + l.label, m.right() - gfx_.measureWidth(L"Remove", Font::Small), y + 4, L"Remove",
+                         [this, l] { lib_->removeLink(l.from, l.to, l.label); invalidate(); });
+                y += std::max(28.0f, rp + 6);
+                continue;
+            }
+            const std::string readLabel = rl.label;
             if (readLabel != lastLabel) {   // the label once, over the names that share it; a rule between groups
                 if (!lastLabel.empty()) { y += 6; gfx_.line(m.x, y - 4.5f, m.right(), y - 4.5f, pal_.rule.withAlpha(0.6f)); }
                 gfx_.text(w(readLabel), {m.x, y, 160, 24}, Font::Small, pal_.inkMuted, {Align::Left, false, true, true});
@@ -5038,12 +5067,11 @@ void StudioApp::drawCompare(const Rect& r) {
     heading(L"RELATIONSHIPS");
     auto linksText = [&](const Entry* e, std::set<Id>& who) {
         std::wstring out;
-        for (const EntryLink& l : lib_->linksOf(e->id)) {
-            const bool from = l.from == e->id;
-            const Entry* other = lib_->entry(from ? l.to : l.from);
+        for (const ReadLink& r : lib_->readLinks(wb_.world, wb_.world.empty() ? wb_.book : Id{}, e->id)) {   // each once (0.150)
+            const Entry* other = lib_->entry(r.other);
             if (!other || other->deleted) continue;
             who.insert(other->id);
-            out += (out.empty() ? L"" : L"\n") + w(from ? l.label : lib_->relationReverse(wb_.world, wb_.world.empty() ? wb_.book : Id{}, l.label)) + L" " + w(other->name);
+            out += (out.empty() ? L"" : L"\n") + w(readLinkWords(r, other->name));
         }
         return out;
     };
