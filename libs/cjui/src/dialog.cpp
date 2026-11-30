@@ -11,6 +11,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <cwctype>
 #include <functional>
 #include <vector>
 
@@ -19,6 +21,12 @@ namespace cjui {
 namespace {
 
 const wchar_t* kDialogClass = L"CJUIDialog";
+std::string hexOf(const Color& c) {
+    char b[8];
+    std::snprintf(b, sizeof b, "#%02X%02X%02X", (int)std::lround(std::clamp(c.r, 0.0f, 1.0f) * 255), (int)std::lround(std::clamp(c.g, 0.0f, 1.0f) * 255),
+                  (int)std::lround(std::clamp(c.b, 0.0f, 1.0f) * 255));
+    return b;
+}
 
 struct Btn { std::wstring label; int result; Rect r; };
 
@@ -55,9 +63,95 @@ struct Dialog {
     HFONT font = nullptr;
     HBRUSH editBrush = nullptr;
     Rect editR{};
+    // colourBox (suite 0.226): hue, saturation, brightness; the wheel, slider, swatches and hex box laid out.
+    struct Colour {
+        float h = 0, s = 0, v = 1;
+        std::vector<std::pair<std::wstring, Color>> swatches;
+        std::vector<Rect> swatchR;
+        Rect wheel{}, slider{}, preview{}, hexR{};
+        std::wstring hex;
+        bool typing = false;
+        int drag = 0;          // 1 the wheel, 2 the slider
+        int swatchHover = -1;
+    };
+    Colour* colour = nullptr;
+    static void hsvToRgb(float h, float s, float v, float& r, float& g, float& b) {
+        const float c = v * s, hp = std::fmod(h, 360.0f) / 60.0f, x = c * (1 - std::fabs(std::fmod(hp, 2.0f) - 1)), m = v - c;
+        float r1 = 0, g1 = 0, b1 = 0;
+        if (hp < 1) { r1 = c; g1 = x; } else if (hp < 2) { r1 = x; g1 = c; } else if (hp < 3) { g1 = c; b1 = x; }
+        else if (hp < 4) { g1 = x; b1 = c; } else if (hp < 5) { r1 = x; b1 = c; } else { r1 = c; b1 = x; }
+        r = r1 + m; g = g1 + m; b = b1 + m;
+    }
+    static void rgbToHsv(const Color& c, float& h, float& s, float& v) {
+        const float mx = std::max({c.r, c.g, c.b}), mn = std::min({c.r, c.g, c.b}), d = mx - mn;
+        v = mx;
+        s = mx > 0 ? d / mx : 0;
+        if (d <= 0) h = 0;
+        else if (mx == c.r) h = 60 * std::fmod((c.g - c.b) / d, 6.0f);
+        else if (mx == c.g) h = 60 * ((c.b - c.r) / d + 2);
+        else h = 60 * ((c.r - c.g) / d + 4);
+        if (h < 0) h += 360;
+    }
+    Color current() const {
+        Color c;
+        if (colour) hsvToRgb(colour->h, colour->s, colour->v, c.r, c.g, c.b);
+        return c;
+    }
+    void setFrom(const Color& c) {
+        rgbToHsv(c, colour->h, colour->s, colour->v);
+        colour->hex = [&] { const std::string h = hexOf(c); return std::wstring(h.begin(), h.end()); }();
+    }
+    void syncHex() {
+        const std::string h = hexOf(current());
+        colour->hex = std::wstring(h.begin(), h.end());
+    }
+    void pickAt(float x, float y) {
+        if (colour->drag == 1) {
+            const Rect& wr = colour->wheel;
+            const float cx = wr.x + wr.w / 2, cy = wr.y + wr.h / 2, rad = wr.w / 2;
+            const float dx = x - cx, dy = y - cy;
+            float a = std::atan2(dy, dx) * 180.0f / 3.14159265f;
+            if (a < 0) a += 360;
+            colour->h = a;
+            colour->s = std::min(1.0f, std::sqrt(dx * dx + dy * dy) / rad);
+        } else if (colour->drag == 2) {
+            colour->v = std::clamp((x - colour->slider.x) / colour->slider.w, 0.0f, 1.0f);
+        }
+        colour->typing = false;
+        syncHex();
+        InvalidateRect(hwnd, nullptr, FALSE);
+    }
 
     void layout() {
         const float pad = 24;
+        if (colour) {
+            w = 470;
+            const float titleH = title.empty() ? 0 : 30;
+            float y = pad + 6 + titleH;
+            colour->wheel = {pad, y, 220, 220};
+            colour->preview = {pad + 220 + 28, y + 6, w - pad - (pad + 248), 70};
+            colour->hexR = {colour->preview.x, y + 6 + 70 + 34, colour->preview.w, 34};
+            y += 220 + 18;
+            colour->slider = {pad, y, w - 2 * pad, 16};
+            y += 16 + 22;
+            colour->swatchR.clear();
+            float sx = pad;
+            for (size_t i = 0; i < colour->swatches.size(); ++i) {
+                if (sx + 30 > w - pad + 1) { sx = pad; y += 36; }
+                colour->swatchR.push_back({sx, y, 30, 30});
+                sx += 35.6f;
+            }
+            if (!colour->swatches.empty()) y += 30 + 10;
+            h = y + 24 + 38 + pad;
+            float bx = w - pad;
+            for (int i = (int)buttons.size() - 1; i >= 0; --i) {
+                const float bw = std::max(92.0f, gfx.measureWidth(buttons[(size_t)i].label, Font::BodyStrong) + 36);
+                bx -= bw;
+                buttons[(size_t)i].r = {bx, h - pad - 38, bw, 38};
+                bx -= 10;
+            }
+            return;
+        }
         if (rows) {   // reviewBox: the summary, then the list in its own scrolling area
             w = 640;
             const float titleH = title.empty() ? 0 : 30;
@@ -132,7 +226,60 @@ struct Dialog {
             gfx.text(title, {tx, y, w - tx - pad, 26}, Font::Heading, pal.ink, {Align::Left, false, true});
             y += 30;
         }
-        if (rows) {
+        if (colour) {
+            // The wheel: hue round it, saturation out from the middle, at the slider's brightness.
+            const int n = 220;
+            static std::vector<std::uint8_t> px;
+            px.assign((size_t)n * n * 4, 0);
+            const float rad = n / 2.0f;
+            for (int yy = 0; yy < n; ++yy)
+                for (int xx = 0; xx < n; ++xx) {
+                    const float dx = xx + 0.5f - rad, dy = yy + 0.5f - rad, dist = std::sqrt(dx * dx + dy * dy);
+                    if (dist > rad) continue;
+                    float a = std::atan2(dy, dx) * 180.0f / 3.14159265f;
+                    if (a < 0) a += 360;
+                    float r, g, b;
+                    hsvToRgb(a, std::min(1.0f, dist / rad), colour->v, r, g, b);
+                    const float edge = std::clamp(rad - dist, 0.0f, 1.0f);   // a soft rim
+                    std::uint8_t* p = &px[((size_t)yy * n + xx) * 4];
+                    p[0] = (std::uint8_t)(r * 255); p[1] = (std::uint8_t)(g * 255); p[2] = (std::uint8_t)(b * 255); p[3] = (std::uint8_t)(edge * 255);
+                }
+            gfx.drawPixels(L"cjui:colourwheel:" + std::to_wstring((int)(colour->v * 100)), n, n, px.data(), colour->wheel, true);
+            {
+                const Rect& wr = colour->wheel;
+                const float a = colour->h * 3.14159265f / 180.0f, d = colour->s * wr.w / 2;
+                const float mx = wr.x + wr.w / 2 + std::cos(a) * d, my = wr.y + wr.h / 2 + std::sin(a) * d;
+                gfx.circle(mx, my, 8, hexColor("#FFFFFF"), false, 3);
+                gfx.circle(mx, my, 8, hexColor("#10213A"), false, 1);
+            }
+            // The brightness slider: dark to the colour at full brightness.
+            {
+                const Rect& sr = colour->slider;
+                const int steps = 64;
+                for (int i = 0; i < steps; ++i) {
+                    Color c;
+                    hsvToRgb(colour->h, colour->s, (i + 0.5f) / steps, c.r, c.g, c.b);
+                    gfx.fill({sr.x + sr.w * i / steps, sr.y, sr.w / steps + 1, sr.h}, c);
+                }
+                gfx.strokeRounded(sr, 4, pal.rule, 1);
+                const float kx = sr.x + colour->v * sr.w;
+                gfx.fillRounded({kx - 5, sr.y - 4, 10, sr.h + 8}, 4, hexColor("#FFFFFF"));
+                gfx.strokeRounded({kx - 5, sr.y - 4, 10, sr.h + 8}, 4, hexColor("#10213A"), 1.2f);
+            }
+            // The colour itself, and its #RRGGBB.
+            gfx.fillRounded(colour->preview, 10, current());
+            gfx.strokeRounded(colour->preview, 10, pal.rule, 1);
+            gfx.text(L"#RRGGBB", {colour->hexR.x, colour->hexR.y - 20, colour->hexR.w, 18}, Font::Small, pal.inkMuted, {Align::Left, false});
+            gfx.fillRounded(colour->hexR, 7, pal.paper);
+            gfx.strokeRounded(colour->hexR, 7, colour->typing ? pal.ribbon : pal.rule, colour->typing ? 1.5f : 1);
+            gfx.text(colour->hex + (colour->typing ? L"|" : L""), colour->hexR.inset(10, 0), Font::Body, pal.ink, {Align::Left, false, false, true});
+            for (size_t i = 0; i < colour->swatchR.size(); ++i) {
+                const Rect& r = colour->swatchR[i];
+                gfx.circle(r.x + 15, r.y + 15, 13, colour->swatches[i].second, true);
+                const bool same = hexOf(colour->swatches[i].second) == hexOf(current());
+                if (same || (int)i == colour->swatchHover) gfx.circle(r.x + 15, r.y + 15, 15, same ? pal.ink : pal.inkFaint, false, 2);
+            }
+        } else if (rows) {
             gfx.text(text, {pad, y, w - 2 * pad, textR.y - y - 8}, Font::Body, pal.inkMuted.mix(pal.ink, 0.45f));
             const Rect box = textR.inset(-6, -4);
             gfx.fillRounded(box, 8, pal.paper);
@@ -243,6 +390,15 @@ LRESULT CALLBACK dialogProc(HWND hw, UINT msg, WPARAM wp, LPARAM lp) {
                 const int rh = d->rowAt(x, y);
                 if (rh != d->rowHover) { d->rowHover = rh; InvalidateRect(hw, nullptr, FALSE); }
             }
+            if (d->colour) {
+                if (d->colour->drag) d->pickAt(x, y);
+                int sh = -1;
+                for (size_t i = 0; i < d->colour->swatchR.size(); ++i) if (d->colour->swatchR[i].contains(x, y)) sh = (int)i;
+                if (sh != d->colour->swatchHover) {
+                    d->colour->swatchHover = sh;
+                    InvalidateRect(hw, nullptr, FALSE);
+                }
+            }
             TRACKMOUSEEVENT t{sizeof t, TME_LEAVE, hw, 0};
             TrackMouseEvent(&t);
             return 0;
@@ -252,6 +408,16 @@ LRESULT CALLBACK dialogProc(HWND hw, UINT msg, WPARAM wp, LPARAM lp) {
             if (d->scrolls) d->scrollBy(-(float)GET_WHEEL_DELTA_WPARAM(wp) / WHEEL_DELTA * 60);
             return 0;
         case WM_LBUTTONDOWN:
+            if (d->colour) {
+                auto& c = *d->colour;
+                const float cx = c.wheel.x + c.wheel.w / 2, cy = c.wheel.y + c.wheel.h / 2;
+                if (std::hypot(x - cx, y - cy) <= c.wheel.w / 2 + 2) { c.drag = 1; SetCapture(hw); d->pickAt(x, y); return 0; }
+                if (c.slider.inset(-2, -8).contains(x, y)) { c.drag = 2; SetCapture(hw); d->pickAt(x, y); return 0; }
+                for (size_t i = 0; i < c.swatchR.size(); ++i)
+                    if (c.swatchR[i].contains(x, y)) { d->setFrom(c.swatches[i].second); c.typing = false; InvalidateRect(hw, nullptr, FALSE); return 0; }
+                if (c.hexR.contains(x, y)) { c.typing = true; c.hex.clear(); InvalidateRect(hw, nullptr, FALSE); return 0; }
+                c.typing = false;
+            }
             if (d->rows) {
                 const int r = d->rowAt(x, y);
                 if (r >= 0) { (*d->rows)[(size_t)r].ticked = !(*d->rows)[(size_t)r].ticked; d->rowFocus = r; InvalidateRect(hw, nullptr, FALSE); return 0; }
@@ -259,13 +425,27 @@ LRESULT CALLBACK dialogProc(HWND hw, UINT msg, WPARAM wp, LPARAM lp) {
             d->pressed = d->buttonAt(x, y); SetCapture(hw); InvalidateRect(hw, nullptr, FALSE); return 0;
         case WM_LBUTTONUP: {
             ReleaseCapture();
+            if (d->colour && d->colour->drag) { d->colour->drag = 0; return 0; }
             const int b = d->buttonAt(x, y);
             if (b >= 0 && b == d->pressed) d->finish(d->buttons[(size_t)b].result);
             d->pressed = -1;
             InvalidateRect(hw, nullptr, FALSE);
             return 0;
         }
+        case WM_CHAR:
+            if (d->colour && d->colour->typing) {
+                auto& c = *d->colour;
+                const wchar_t ch = (wchar_t)wp;
+                if (ch == 8) { if (!c.hex.empty()) c.hex.pop_back(); }
+                else if (std::iswxdigit(ch) && c.hex.size() < 7) { if (c.hex.empty()) c.hex = L"#"; c.hex += (wchar_t)std::towupper(ch); }
+                else if (ch == L'#' && c.hex.empty()) c.hex = L"#";
+                if (c.hex.size() == 7) d->setFrom(hexColor(std::string(c.hex.begin(), c.hex.end())));
+                InvalidateRect(hw, nullptr, FALSE);
+                return 0;
+            }
+            return 0;
         case WM_KEYDOWN:
+            if (d->colour && d->colour->typing && wp != VK_RETURN && wp != VK_ESCAPE) return 0;   // typed as characters
             if (d->rows && !d->rows->empty() && (wp == VK_DOWN || wp == VK_UP || wp == VK_SPACE)) {
                 if (wp == VK_SPACE) (*d->rows)[(size_t)d->rowFocus].ticked = !(*d->rows)[(size_t)d->rowFocus].ticked;
                 else d->rowFocus = std::clamp(d->rowFocus + (wp == VK_DOWN ? 1 : -1), 0, (int)d->rows->size() - 1);
@@ -429,6 +609,30 @@ int choiceBox(HWND owner, const std::wstring& text, const std::wstring& title, c
         return a == IDYES || a == IDOK ? 1000 : a == IDNO ? 1001 : IDCANCEL;
     });
     return r >= 1000 && r < 1000 + (int)choices.size() ? r - 1000 : -1;
+}
+
+bool colourBox(HWND owner, const std::wstring& title, ColourChoice& choice, const std::vector<std::pair<std::wstring, std::string>>& swatches,
+               const std::wstring& automaticLabel) {
+    registerDialogClass();
+    Dialog d;
+    d.owner = owner ? GetAncestor(owner, GA_ROOT) : nullptr;
+    d.pal = menuPalette();
+    d.title = title;
+    Dialog::Colour c;
+    for (const auto& [name, hx] : swatches) c.swatches.push_back({name, hexColor(hx)});
+    d.colour = &c;
+    d.setFrom(hexColor(choice.colour, hexColor("#3B7DD8")));
+    d.buttons.push_back({L"Use this colour", IDOK, {}});
+    if (!automaticLabel.empty()) d.buttons.push_back({automaticLabel, IDIGNORE, {}});
+    d.buttons.push_back({L"Cancel", IDCANCEL, {}});
+    d.cancelResult = IDCANCEL;
+    d.def = 0;
+    const int r = runBox(d, owner, L"", title, 0, [&] { return IDCANCEL; });
+    if (r == IDIGNORE) { choice.automatic = true; return true; }
+    if (r != IDOK) return false;
+    choice.automatic = false;
+    choice.colour = hexOf(d.current());
+    return true;
 }
 
 int reviewBox(HWND owner, const std::wstring& title, const std::wstring& summary, std::vector<ReviewRow>& rows,

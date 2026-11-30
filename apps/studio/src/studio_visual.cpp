@@ -201,29 +201,18 @@ void StudioApp::chooseEntryColour(const Id& entryId) {
     static const std::pair<const wchar_t*, const char*> swatches[] = {
         {L"Blue", "#3B7DD8"}, {L"Red", "#D2513A"}, {L"Green", "#2E9E6B"}, {L"Purple", "#9B59B6"}, {L"Amber", "#D48A1F"}, {L"Teal", "#1F9CA8"},
         {L"Rose", "#C2417E"}, {L"Olive", "#6C7A2E"}, {L"Indigo", "#5B5FD6"}, {L"Brown", "#A0522D"}, {L"Slate", "#5E6878"}, {L"Gold", "#C9A227"}};
-    std::vector<cjui::MenuItem> items;
-    items.push_back(cjui::MenuItem::item(e->kind == "character" || e->kind == "creature" ? L"Automatic (as on the timeline)" : L"Automatic (its kind's)",
-                                         1, {}, true, e->colour.empty()));
-    for (size_t i = 0; i < sizeof swatches / sizeof *swatches; ++i)
-        items.push_back(cjui::MenuItem::item(std::wstring(L"\u25CF  ") + swatches[i].first, 10 + (UINT)i, {}, true, e->colour == swatches[i].second));
-    items.push_back(cjui::MenuItem::item(L"Another colour (#RRGGBB)…", 2));
-    POINT pt;
-    GetCursorPos(&pt);
-    const UINT c = cjui::showMenu(hwnd(), items, pt, pal_);
-    if (!c) return;
-    std::string hex;
-    if (c >= 10) hex = swatches[c - 10].second;
-    else if (c == 2) {
-        std::wstring v = w(e->colour);
-        if (!cjui::askText(hwnd(), L"A colour of its own", L"A colour as #RRGGBB, such as #3B7DD8.", v)) return;
-        std::string t = narrow(v);
-        t.erase(std::remove_if(t.begin(), t.end(), [](char ch) { return std::isspace((unsigned char)ch); }), t.end());
-        if (!t.empty() && t[0] != '#') t = "#" + t;
-        const bool ok = t.size() == 7 && std::all_of(t.begin() + 1, t.end(), [](char ch) { return std::isxdigit((unsigned char)ch); });
-        if (!ok) { flash(L"That isn't a colour as #RRGGBB, so nothing changed."); return; }
-        for (auto& ch : t) ch = (char)std::toupper((unsigned char)ch);
-        hex = t;
+    // A colour wheel with the swatches under it and a #RRGGBB box (0.138; was a menu of names).
+    std::vector<std::pair<std::wstring, std::string>> sw;
+    for (const auto& [name, hx] : swatches) sw.push_back({name, hx});
+    cjui::ColourChoice choice;
+    {
+        const cjui::Color kc = entryKindColor(e->kind, false);
+        char b[8];
+        std::snprintf(b, sizeof b, "#%02X%02X%02X", (int)(kc.r * 255), (int)(kc.g * 255), (int)(kc.b * 255));
+        choice.colour = e->colour.empty() ? std::string(b) : e->colour;
     }
+    if (!cjui::colourBox(hwnd(), L"The colour of " + w(e->name), choice, sw, L"Automatic")) return;
+    const std::string hex = choice.automatic ? std::string() : choice.colour;
     const Entry* x0 = lib_->entry(entryId);
     if (!x0 || x0->colour == hex) return;
     const Entry before = *x0;

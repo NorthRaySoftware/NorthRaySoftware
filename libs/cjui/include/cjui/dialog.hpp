@@ -31,4 +31,15 @@ struct ReviewRow {
 int reviewBox(HWND owner, const std::wstring& title, const std::wstring& summary, std::vector<ReviewRow>& rows,
               const std::vector<std::wstring>& choices, int defaultChoice = 0);
 
+// A colour picker (suite 0.226): a hue and saturation wheel, a brightness slider, the given swatches as real colours
+// and a #RRGGBB box to type in. `automaticLabel` adds a button for "no colour of its own". Returns false on Cancel;
+// otherwise `automatic` says whether that button was chosen, else `colour` holds the colour.
+// Colours are "#RRGGBB".
+struct ColourChoice {
+    bool automatic = false;
+    std::string colour = "#3B7DD8";
+};
+bool colourBox(HWND owner, const std::wstring& title, ColourChoice& choice, const std::vector<std::pair<std::wstring, std::string>>& swatches,
+               const std::wstring& automaticLabel = {});
+
 }  // namespace cjui

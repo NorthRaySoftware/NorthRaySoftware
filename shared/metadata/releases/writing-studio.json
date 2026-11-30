@@ -1,6 +1,14 @@
 {
   "releases": [
     {
+      "version": "0.138.0",
+      "date": "2026-11-30",
+      "notes": [
+        "A bible page's Colour… opens a colour wheel instead of a list of names: drag round the wheel for the hue and out from the middle for strength, set the brightness on the slider under it, pick one of the twelve colours shown as real swatches, or type a #RRGGBB. Automatic goes back to the colour it takes by itself.",
+        "World on the left rail always opens the world bible's main page (the cards of Everything), whichever page of the bible was open. Show as of is kept."
+      ]
+    },
+    {
       "version": "0.137.0",
       "date": "2026-11-30",
       "notes": [

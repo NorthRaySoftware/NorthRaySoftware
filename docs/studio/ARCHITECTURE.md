@@ -415,6 +415,26 @@ with small arrows at the edges instead of scroll bars. Every long pop-up list in
   editor on Windows: the right-click menu, and the editor's keys reaching the app.
 
 
+## 0.138.0: the colour wheel; World on the rail (suite 0.226.0, 30 Nov 2026)
+
+The director's request of 30 Nov, 19:49 (`claude/studio-inner-text-colour-animations-answers-2026-11-30.md`), part 1.
+- **`cjui::colourBox`** (shared, so other apps can use it):
+  - A colour mode of the cjui dialog. The hue and saturation wheel is drawn as pixels (`Gfx::drawPixels`, keyed by
+    brightness) with a soft rim and a ring marking the choice.
+  - A brightness slider is drawn as 64 steps of the chosen hue.
+  - Swatches are real colours, ringed when they're the current one. A #RRGGBB box takes typed hex (WM_CHAR,
+    Backspace).
+  - The buttons are "Use this colour", an optional automatic button, and Cancel.
+  - `ColourChoice` holds "#RRGGBB" strings, so `dialog.hpp` needs no `gfx.hpp`.
+  - The director's screenshot showed the old menu's "●" swatches drawn in white. That menu is gone.
+- **World on the rail:** `openTab` resets `wb_` (keeping the world, book and `asOf`) before `openWorldbuilding`, so
+  it opens the cards of Everything every time.
+- **Tested in Wine at 1366×768:**
+  - The wheel opened from Isla Merrow's panel, and a click on the wheel's red edge gave #D61F02 in the preview and
+    the slider.
+  - World on the rail from an entry page went back to the cards.
+  - **Needs Windows:** dragging on the wheel and the slider, and typing a hex.
+
 ## 0.137.0: the bible as PowerPoint (suite 0.225.0, 30 Nov 2026)
 
 The director chose "Kinds and entries" (`claude/studio-book-sections-signs-pptx-answers-2026-11-30.md`).

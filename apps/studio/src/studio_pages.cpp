@@ -700,7 +700,17 @@ else openReview(book);
     else if (t.milestone == 8) {
 Id world, book;
 if (!worldbuildingScope(world, book)) flash(L"Make a world or a book in the Library first, then open Worldbuilding.", 5);
-else openWorldbuilding(world, book);
+else {
+    // World on the rail always opens the bible's main page, the cards of Everything (0.138), whatever page of it was open.
+    commitFields();
+    if (ie_.field >= 0) endInline(true);
+    const Id asOf = wb_.world == world && wb_.book == book ? wb_.asOf : Id{};
+    wb_ = {};
+    wb_.world = world;
+    wb_.book = book;
+    wb_.asOf = asOf;
+    openWorldbuilding(world, book);
+}
     }
     else if (t.milestone >= 5 && t.milestone <= 7) {
 Id book = ws_ == Workspace::Writing && lib_->book(writingBook_) ? writingBook_

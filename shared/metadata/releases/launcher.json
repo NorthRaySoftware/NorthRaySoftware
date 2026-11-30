@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.226.0",
+      "date": "2026-11-30",
+      "notes": [
+        "Brings NorthRay Writing Studio 0.138.0: a colour wheel for bible pages, and World on the rail going back to the bible's main page."
+      ]
+    },
+    {
       "version": "0.225.0",
       "date": "2026-11-30",
       "notes": [
