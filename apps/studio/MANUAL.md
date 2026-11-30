@@ -233,6 +233,13 @@ Status labels used in this manual:
 
 ### Planned (the director's answers; not in the release notes yet)
 
+From 30 Nov 2026 (the director's outstanding list, in his chosen order):
+- Inner text: offer to convert a book's draft marking as text is pasted.
+- Calendars: eras whose years count from 0, chosen per era, in the calendar file too.
+- Colour palettes on bible pages (named swatches, an eyedropper, `.gpl`/`.ase` export, an artist sheet, shared with NorthRay Drawing).
+- Signs in NorthRay Conlang (a 2D signer first; Writing Studio's Signed inner-text style is built).
+- Sixteen features across the suite; Writing Studio's: name clash finder, timeline clash check, travel calculator, relationship web, chapter balance chart, beta reader pack, publishing checklist, a dyslexia-friendly option.
+
 From 15 and 18 Nov 2026:
 - Ambience sounds while writing (typing sounds are built, 0.128).
 - USB export and import for a laptop.
@@ -406,8 +413,9 @@ Since then:
 - 0.100 to 0.107: visible toolbars, character icons, viewpoints over the text and in print, Save as Word, chapter date lines.
 - 0.108 to 0.113: scene dates, viewpoint scene breaks, paste fixes, NorthRay Glyph symbols in books and ebooks.
 - 0.114 to 0.117: NorthRay Conlang and Drawing, goals with deadlines, set-ups and pay-offs.
-- 0.126 to 0.145: the size-70 British-first dictionary, bible names in colour, typing sounds (recorded from 0.131), reopening exactly where you left off, the side panel on bible pages and then every page, and one import that adds or replaces with a preview (bible pages, languages, calendars and plans), less text on the page, book versions of bible pages, the bible as PowerPoint, a colour wheel, and inner-text styles with Convert marked text.
 - 0.118 to 0.125: series-wide find and replace, manuscript submission, the Word round trip, import-friendly files (plans, comments, designs, calendars, languages) and name ideas.
+- 0.126 to 0.135: the size-70 British-first dictionary, bible names in colour, typing sounds (recorded from 0.131), reopening exactly where you left off, the side panel on bible pages and then every page, one import that adds or replaces with a preview (bible pages, languages, calendars and plans), and less text on the page.
+- 0.136 to 0.145: book versions of bible pages (in every export from 0.142 and 0.143, imported by title from 0.145), the bible as PowerPoint, a colour wheel, inner-text styles with Convert marked text, Glyph symbols on name cards, and animations at the display's rate.
 
 **Outstanding**
 - Verify the editor features on Windows.
@@ -419,7 +427,7 @@ Since then:
 **Technical debt**
 - `studio_app.cpp` and `studio_world.cpp` are very large.
 - `docs/studio/FORMAT.md` says "schema version 3" in its title and 7 in its table, while the code is 8 plus added columns. It needs a refresh.
-- `shared/metadata/apps/writing-studio.json` still has the 0.61 description, features and version fallback.
+- `shared/metadata/apps/writing-studio.json`'s description and features were brought up to date on 30 Nov 2026 (0.145); keep them in step when big features land.
 
 ## 6. Maintenance
 
@@ -437,7 +445,7 @@ timeout 1500 cmake --build build/windows --target WritingStudio -j6   # after to
 | Suite | How to run | Result on 30 Nov 2026 |
 |---|---|---|
 | Core | `ninja -C build/native studiocore_tests && ASAN_OPTIONS=detect_leaks=0 build/native/studiocore_tests` | 3,380 checks, all passing (`ctest` in `build/native`: 7 of 7) |
-| Editor | `cd apps/studio/editor && npm test` | 44 tests, all passing; in Chromium, `node tools/editor-names-check.cjs <folder>` (19 checks) and `node tools/editor-sounds-check.cjs <folder>` (7 checks) |
+| Editor | `cd apps/studio/editor && npm test` | 44 tests, all passing; in Chromium, `node tools/editor-names-check.cjs <folder>` (19 checks), `node tools/editor-sounds-check.cjs <folder>` (7 checks), `node tools/editor-inner-check.cjs <folder>` (9 checks) and `node tools/editor-symbol-card-check.cjs <folder>` (5 checks) |
 
 **Inspection tools** (built with the native tests)
 
