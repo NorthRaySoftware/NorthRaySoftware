@@ -2,7 +2,7 @@
 
 NorthRay Glyph is a symbol designer for Windows, and the first step towards a full font editor. You draw symbols, ornaments, scene-break marks and character symbols. Each set of symbols becomes a font, and the other NorthRay apps pick it up as you draw.
 
-**Status:** in development (0.3.1). 0.3.1 fixes Glyph starting without showing its window. Built and cross-compiled; **not yet run on Windows**. Its core (outlines, joining and cutting, tracing, SVG import, the print check, the font it writes, the shared folder) is tested on Linux, where FreeType reads the fonts back.
+**Status:** in development (0.4.0). 0.4 picks shapes with a dragged box and scales them by their handles. Built and cross-compiled, and checked in Wine; **the director's first Windows report (0.3.1) was the window not showing, fixed then; the rest is not yet confirmed on Windows**. Its core (outlines, joining and cutting, tracing, SVG import, the print check, the font it writes, the shared folder) is tested on Linux, where FreeType reads the fonts back.
 
 ## The window
 
@@ -35,7 +35,7 @@ NorthRay Glyph is a symbol designer for Windows, and the first step towards a fu
 
 | Tool | Key | How |
 |---|---|---|
-| Select | V | Click inside a shape to pick it; Shift+click picks more (or takes one back). Drag what's picked to move it; arrow keys nudge it (Shift: 10 units); Delete removes it. Drag a point to move it; double-click a point to turn a corner into a curve's control point, or back. Delete removes a point; Shift+Delete removes its whole outline. |
+| Select | V | Click inside a shape to pick it; Shift+click picks more (or takes one back). Drag a box on an empty part of the canvas to pick every shape and line wholly inside it; hold Alt to pick whatever it touches, Shift to add to what's picked. Ctrl+A picks everything. Drag what's picked to move it; arrow keys nudge it (Shift: 10 units); Delete removes it. Drag one of the eight handles round what's picked to scale it: Shift keeps its shape, Alt scales from the middle, and dragging past the far side flips it. Drag a point to move it; double-click a point to turn a corner into a curve's control point, or back. Delete removes a point; Shift+Delete removes its whole outline. |
 | Pen | P | Click to place corners; Shift+click places a curve's control point. Two control points in a row make a smooth S-curve. Click the first point, double-click or press Enter to close the outline. Backspace takes the last point back, Esc stops. |
 | Line | L | Click the line's points (Shift+click for a curve). Double-click or Enter ends it; clicking its first point makes a loop. Its width and ends (round or square) are under Lines on the right, for new lines or the picked one. |
 | Rectangle | R | Drag. Shift keeps it square. |
@@ -45,6 +45,7 @@ NorthRay Glyph is a symbol designer for Windows, and the first step towards a fu
 - **Cut a hole** (H): the next shape or outline cuts a hole in the shapes under it. This works whichever way you drew it; Glyph turns the outline the right way.
 - **Snap to grid** (G): points land on every 10 units. It's on at first.
 - **Join** (Ctrl+J), **Cut out** and **Overlap** work on the shapes you've picked with Select: Join makes them one outline, Cut out takes the one on top (drawn last) out of the others, and Overlap keeps only where they all overlap. The edges are refitted as curves; shapes that don't touch anything stay exactly as drawn. Ctrl+Z undoes it.
+- **Scale…** (shown when something is picked) makes it bigger or smaller by a percentage: 50 is half, 200 twice, and two numbers such as 150 100 scale across and up separately. It keeps its middle. A line's width scales with what's picked.
 - **Outline lines** turns the picked line (or every line) into a solid shape with editable edges. You don't have to: the font, SVG and PNG always get lines outlined, so they print cleanly.
 - **Moving around the canvas:** Ctrl+wheel zooms about the pointer, the wheel scrolls (with Shift, sideways), Space+drag moves, and 0 fits the symbol again.
 - **Undo and redo:** Ctrl+Z and Ctrl+Y (or Ctrl+Shift+Z).

@@ -545,6 +545,65 @@ static void testStudioLink03() {
     fs::remove_all(dir);
 }
 
+// 0.4: picking with a box, and scaling what's picked by its handles.
+static void testPartsAndScaling04() {
+    glyph::Glyph g;
+    g.contours.push_back(glyph::rect(100, 100, 200, 200));     // 0: 100..300
+    g.contours.push_back(glyph::ellipse(700, 200, 100, 100));  // 1: 600..800
+    glyph::Line ln;
+    ln.points = {{100, 600, true}, {300, 600, true}};
+    ln.width = 40;
+    g.lines.push_back(ln);                                     // 0: y 600
+    // Wholly inside, or touching.
+    glyph::Part a = glyph::partIn(g, 50, 50, 350, 350);
+    CHECK(a.contours == std::vector<int>{0} && a.lines.empty());
+    a = glyph::partIn(g, 350, 350, 50, 50);                    // any two corners
+    CHECK(a.contours == std::vector<int>{0});
+    CHECK(glyph::partIn(g, 50, 50, 650, 350).contours == std::vector<int>{0});           // the circle is only half in
+    CHECK((glyph::partIn(g, 50, 50, 650, 350, true).contours == std::vector<int>{0, 1}));
+    CHECK(glyph::partIn(g, 150, 150, 250, 250, true).contours == std::vector<int>{});     // inside the square, no edge in it
+    CHECK(glyph::partIn(g, 0, 550, 400, 650).lines == std::vector<int>{0});
+    CHECK(glyph::partIn(g, 0, 0, 1000, 1000).contours.size() == 2);
+    // Bounds of a part: curves only, a line's half-width added.
+    glyph::Bounds b = glyph::boundsOf(g, {{0}, {}});
+    CHECK(!b.empty && b.xMin == 100 && b.xMax == 300 && b.yMin == 100 && b.yMax == 300);
+    b = glyph::boundsOf(g, {{}, {0}});
+    CHECK(b.xMin == 80 && b.xMax == 320 && b.yMin == 580 && b.yMax == 620);
+    CHECK(glyph::boundsOf(g, {}).empty);
+    // The bottom-right handle dragged out: the top left stays put.
+    b = glyph::boundsOf(g, {{0}, {}});
+    glyph::Scaling sc = glyph::scalingFor(b, 4, 500, 0, false, false);
+    CHECK(sc.cx == 100 && sc.cy == 300 && std::fabs(sc.sx - 2) < 1e-9 && std::fabs(sc.sy - 1.5) < 1e-9);
+    // Keep its shape: the larger scale both ways. A side handle with keepShape scales the other way too.
+    sc = glyph::scalingFor(b, 4, 500, 0, true, false);
+    CHECK(std::fabs(sc.sx - 2) < 1e-9 && std::fabs(sc.sy - 2) < 1e-9);
+    sc = glyph::scalingFor(b, 3, 400, 200, true, false);
+    CHECK(std::fabs(sc.sx - 1.5) < 1e-9 && std::fabs(sc.sy - 1.5) < 1e-9);
+    // From the centre: the right handle at 400 makes it twice as wide about 200.
+    sc = glyph::scalingFor(b, 3, 400, 200, false, true);
+    CHECK(sc.cx == 200 && std::fabs(sc.sx - 2) < 1e-9 && sc.sy == 1);
+    // Past the fixed side: a flip; never thinner than a unit.
+    sc = glyph::scalingFor(b, 3, 0, 200, false, false);
+    CHECK(sc.sx < 0);
+    sc = glyph::scalingFor(b, 3, 100, 200, false, false);
+    CHECK(std::fabs(sc.sx * 200) >= 1 - 1e-9);
+    // Scaling the part: only it changes; a flip keeps it filled; the line's width follows the area.
+    glyph::Glyph h = g;
+    glyph::scale(h, glyph::Part{{0}, {}}, 2, 1.5, 100, 300);
+    glyph::Bounds hb = glyph::boundsOf(h, {{0}, {}});
+    CHECK(hb.xMin == 100 && hb.xMax == 500 && hb.yMin == 0 && hb.yMax == 300);
+    CHECK(h.contours[1] == g.contours[1] && h.lines[0] == g.lines[0]);
+    CHECK(glyph::clockwise(h.contours[0]) == glyph::clockwise(g.contours[0]));
+    h = g;
+    glyph::scale(h, glyph::Part{{0}, {}}, -1, 1, 200, 200);
+    CHECK(glyph::clockwise(h.contours[0]) == glyph::clockwise(g.contours[0]));
+    h = g;
+    glyph::scale(h, glyph::Part{{}, {0}}, 2, 2, 200, 600);
+    CHECK(h.lines[0].width == 80 && h.lines[0].points[0].x == 0 && h.lines[0].points[1].x == 400);
+    glyph::scale(h, glyph::Part{{}, {0}}, 0.001, 0.001, 200, 600);
+    CHECK(h.lines[0].width >= 1);
+}
+
 int main() {
     testShapes();
     testStorage();
@@ -559,6 +618,7 @@ int main() {
     testPrintCheck();
     testStorage02();
     testStudioLink03();
+    testPartsAndScaling04();
     std::printf("%d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }

@@ -1,6 +1,17 @@
 {
   "releases": [
     {
+      "version": "0.4.0",
+      "date": "2026-11-30",
+      "notes": [
+        "Drag a box on the canvas with Select to pick every shape and line inside it; hold Alt to pick whatever the box touches, and Shift to add to what's already picked. Ctrl+A picks everything.",
+        "What's picked has a box with eight handles round it: drag a corner or a side to make it bigger or smaller. Shift keeps its shape, Alt scales it from the middle, and dragging past the far side flips it. The edge you drag lands on the grid when Snap to grid is on.",
+        "Scale… in the tools makes what's picked bigger or smaller by a percentage (one number, or two for across and up). A line's width scales with it.",
+        "Moving, nudging and deleting work on several lines at once, and a click on a picked shape keeps the others picked so they move together.",
+        "Letting go of Alt after an Alt+drag no longer opens the window menu."
+      ]
+    },
+    {
       "version": "0.3.1",
       "date": "2026-11-29",
       "notes": [

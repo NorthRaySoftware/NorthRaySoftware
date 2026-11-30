@@ -116,6 +116,26 @@ void scale(Glyph& g, double sx, double sy, double cx, double cy);
 struct Bounds { double xMin = 0, yMin = 0, xMax = 0, yMax = 0; bool empty = true; };
 Bounds bounds(const Glyph& g);
 
+// ---- a part of a symbol: some of its outlines and lines (0.4, picking with a box and scaling what's picked)
+struct Part {
+    std::vector<int> contours, lines;     // indices into the glyph's
+    bool empty() const { return contours.empty() && lines.empty(); }
+};
+// What a box (font units, any two corners) takes in: outlines and lines lying wholly inside it, or with `touching`,
+// any whose drawn curve reaches into it.
+Part partIn(const Glyph& g, double x0, double y0, double x1, double y1, bool touching = false);
+// The box round a part's drawn curves (control points don't stretch it); a line's half-width is added.
+Bounds boundsOf(const Glyph& g, const Part& part);
+// A part scaled about (cx, cy). Outlines turned over by a flip are turned back so they stay filled; a line's width
+// scales with the part's area (the square root of |sx·sy|), at least 1 unit.
+void scale(Glyph& g, const Part& part, double sx, double sy, double cx, double cy);
+// The new scales for dragging handle `handle` of box `b` to (u, v): handles 0..7 go round from the top left (0 top
+// left, 1 top, 2 top right, 3 right, 4 bottom right, 5 bottom, 6 bottom left, 7 left). The opposite side stays put,
+// or the middle with `fromCentre`; `keepShape` gives a corner the same scale both ways. `cx`, `cy`: the fixed point.
+// A box can't go below 1 unit; dragging past the fixed side flips it.
+struct Scaling { double sx = 1, sy = 1, cx = 0, cy = 0; };
+Scaling scalingFor(const Bounds& b, int handle, double u, double v, bool keepShape, bool fromCentre);
+
 // ---- export
 std::string svgPathData(const Glyph& g, const Set& s);              // "M.. Q.. Z", y down, the em's top at 0
 std::string svg(const Glyph& g, const Set& s);                      // a whole SVG file, the em square as its box

@@ -287,6 +287,110 @@ Bounds bounds(const Glyph& g) {
     return b;
 }
 
+// ------------------------------------------------------------------ parts (0.4)
+
+namespace {
+void grow(Bounds& b, double x, double y) {
+    if (b.empty) { b = {x, y, x, y, false}; return; }
+    b.xMin = std::min(b.xMin, x); b.yMin = std::min(b.yMin, y);
+    b.xMax = std::max(b.xMax, x); b.yMax = std::max(b.yMax, y);
+}
+bool inBox(const Poly& p, double x0, double y0, double x1, double y1, bool touching) {
+    if (p.empty()) return false;
+    bool all = true, any = false;
+    for (const auto& q : p) {
+        const bool in = q.x >= x0 && q.x <= x1 && q.y >= y0 && q.y <= y1;
+        all = all && in;
+        any = any || in;
+    }
+    if (!touching) return all;
+    if (any) return true;
+    // A curve crossing the box without a point inside it: any edge crossing one of the box's sides.
+    auto cross = [](double ax, double ay, double bx, double by, double cx, double cy, double dx, double dy) {
+        auto side = [](double px, double py, double qx, double qy, double rx, double ry) { return (qx - px) * (ry - py) - (qy - py) * (rx - px); };
+        const double d1 = side(cx, cy, dx, dy, ax, ay), d2 = side(cx, cy, dx, dy, bx, by);
+        const double d3 = side(ax, ay, bx, by, cx, cy), d4 = side(ax, ay, bx, by, dx, dy);
+        return ((d1 > 0) != (d2 > 0)) && ((d3 > 0) != (d4 > 0));
+    };
+    const double bx[5] = {x0, x1, x1, x0, x0}, by[5] = {y0, y0, y1, y1, y0};
+    for (std::size_t i = 0; i + 1 < p.size(); ++i)
+        for (int k = 0; k < 4; ++k)
+            if (cross(p[i].x, p[i].y, p[i + 1].x, p[i + 1].y, bx[k], by[k], bx[k + 1], by[k + 1])) return true;
+    return false;
+}
+}  // namespace
+
+Part partIn(const Glyph& g, double x0, double y0, double x1, double y1, bool touching) {
+    if (x0 > x1) std::swap(x0, x1);
+    if (y0 > y1) std::swap(y0, y1);
+    Part out;
+    for (std::size_t c = 0; c < g.contours.size(); ++c) {
+        Poly p = flatten(g.contours[c], 1);
+        if (touching && !p.empty()) p.push_back(p.front());   // its closing edge
+        if (inBox(p, x0, y0, x1, y1, touching)) out.contours.push_back((int)c);
+    }
+    for (std::size_t l = 0; l < g.lines.size(); ++l)
+        if (inBox(flattenOpen(g.lines[l].points, 1), x0, y0, x1, y1, touching)) out.lines.push_back((int)l);
+    return out;
+}
+
+Bounds boundsOf(const Glyph& g, const Part& part) {
+    Bounds b;
+    for (int c : part.contours)
+        if (c >= 0 && c < (int)g.contours.size())
+            for (const auto& q : flatten(g.contours[(std::size_t)c], 1)) grow(b, q.x, q.y);
+    for (int l : part.lines)
+        if (l >= 0 && l < (int)g.lines.size()) {
+            const double h = g.lines[(std::size_t)l].width / 2;
+            for (const auto& q : flattenOpen(g.lines[(std::size_t)l].points, 1)) { grow(b, q.x - h, q.y - h); grow(b, q.x + h, q.y + h); }
+        }
+    return b;
+}
+
+void scale(Glyph& g, const Part& part, double sx, double sy, double cx, double cy) {
+    for (int c : part.contours) {
+        if (c < 0 || c >= (int)g.contours.size()) continue;
+        Contour& k = g.contours[(std::size_t)c];
+        for (Point& p : k.points) { p.x = cx + (p.x - cx) * sx; p.y = cy + (p.y - cy) * sy; }
+        if ((sx < 0) != (sy < 0)) k = reverse(k);
+    }
+    for (int l : part.lines) {
+        if (l < 0 || l >= (int)g.lines.size()) continue;
+        Line& ln = g.lines[(std::size_t)l];
+        for (Point& p : ln.points) { p.x = cx + (p.x - cx) * sx; p.y = cy + (p.y - cy) * sy; }
+        ln.width = std::max(1.0, ln.width * std::sqrt(std::fabs(sx * sy)));
+    }
+}
+
+Scaling scalingFor(const Bounds& b, int handle, double u, double v, bool keepShape, bool fromCentre) {
+    Scaling s;
+    if (b.empty) return s;
+    const double w = std::max(1e-9, b.xMax - b.xMin), h = std::max(1e-9, b.yMax - b.yMin);
+    // Which sides the handle moves: -1 the left or bottom, +1 the right or top, 0 neither.
+    static const int hx[8] = {-1, 0, 1, 1, 1, 0, -1, -1}, hy[8] = {1, 1, 1, 0, -1, -1, -1, 0};
+    const int ix = hx[std::clamp(handle, 0, 7)], iy = hy[std::clamp(handle, 0, 7)];
+    const double midX = (b.xMin + b.xMax) / 2, midY = (b.yMin + b.yMax) / 2;
+    s.cx = fromCentre ? midX : ix < 0 ? b.xMax : b.xMin;
+    s.cy = fromCentre ? midY : iy < 0 ? b.yMax : b.yMin;
+    // The handle's place now, and where it is dragged to, measured from the fixed point.
+    auto factor = [](double from, double to, double size) {
+        double f = std::fabs(from) < 1e-9 ? 1 : to / from;
+        if (std::fabs(f * size) < 1) f = f < 0 ? -1 / size : 1 / size;   // never thinner than a unit
+        return f;
+    };
+    if (ix != 0) s.sx = factor((ix < 0 ? b.xMin : b.xMax) - s.cx, u - s.cx, fromCentre ? w / 2 : w);
+    if (iy != 0) s.sy = factor((iy < 0 ? b.yMin : b.yMax) - s.cy, v - s.cy, fromCentre ? h / 2 : h);
+    if (keepShape) {
+        if (ix != 0 && iy != 0) {
+            const double m = std::max(std::fabs(s.sx), std::fabs(s.sy));
+            s.sx = s.sx < 0 ? -m : m;
+            s.sy = s.sy < 0 ? -m : m;
+        } else if (ix != 0) s.sy = std::fabs(s.sx);
+        else if (iy != 0) s.sx = std::fabs(s.sy);
+    }
+    return s;
+}
+
 // ------------------------------------------------------------------ SVG
 
 namespace {

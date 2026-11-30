@@ -236,3 +236,37 @@ Everything on Windows: launching from Writing Studio, `WM_COPYDATA`, `SetForegro
 ## 0.3.1: the window shown (suite 0.191.0, 29 Nov 2026)
 
 The director: Glyph "starts as a background process but not the app itself". Cause: cjui's `createWindow` doesn't show the window (each app calls `ShowWindow(hwnd(), show)` after creating it; Writing Studio, Capture, Files, Browser and the Launcher do), and `GlyphWindow::create` never did, from 0.1 on. Now it calls `ShowWindow` and `UpdateWindow` at the end of `create`. A second launch that finds an unseen copy (from 0.3.0 or before) shows it rather than exiting silently. Not caught before because nothing of Glyph has run on Windows (Wine crashes on start here); the other apps' start-up was the pattern to check against.
+
+## 0.4.0: picking with a box, and scaling (suite 0.229.0, 30 Nov 2026)
+
+The director's request of 30 Nov, 20:10: "click and drag selection and scaling".
+- **Core (glyphcore):**
+  - `Part` holds the outlines and lines picked.
+  - `partIn(g, box, touching)` finds what's wholly inside a box, or anything whose flattened curve crosses or enters
+    it.
+  - `boundsOf(g, part)` measures the drawn curves; control points don't count, and a line's half-width is added.
+  - `scale(g, part, sx, sy, cx, cy)`: a flip reverses the outlines so they stay filled, and a line's width scales by
+    √|sx·sy| (at least 1 unit).
+  - `scalingFor(bounds, handle, u, v, keepShape, fromCentre)` works out the scales and fixed point for a handle
+    dragged to (u, v). The opposite side, or the middle, stays put; a corner keeps its shape with the larger scale; the
+    box is never thinner than a unit, and going past the far side flips it.
+  - Tested in `testPartsAndScaling04`. glyphcore: 161 checks.
+- **Window:**
+  - Select on empty canvas starts a box. The box is dashed for "wholly inside" and solid with Alt, which picks
+    whatever it touches; Shift keeps what was picked.
+  - `selLines_` holds several picked lines beside `selLine_`, which is the one the Lines panel edits. `picked()` joins
+    them, and moving, nudging, deleting and drawing all use it.
+  - The handles: `handleRects`/`handleAt`, with resize cursors through `WM_SETCURSOR`. A drag always rescales from
+    `scaleFrom_`, the symbol as it was when the drag started, so it never drifts. The dragged edge snaps to the grid,
+    and the whole drag is one undo step.
+  - `selectAll` (Ctrl+A) and `scalePicked` (Scale…, a percentage or two).
+  - Alt released after an Alt+drag is swallowed (`WM_SYSKEYUP`). Without that, Windows opened the window menu and
+    the next key went to it: Wine showed Ctrl+A doing nothing.
+- **Tested in Wine at 1366×900** (Glyph runs there now with a clean environment):
+  - Boxing the rectangle.
+  - The corner handle, and Shift for keeping the shape.
+  - Undo twice.
+  - Alt-boxing half of a circle.
+  - Ctrl+A after an Alt drag.
+  - Scale… at 50%, which halved the line's width to 20, then Undo.
+- **Needs a real Windows PC:** the resize cursors, touch dragging, and how it feels.

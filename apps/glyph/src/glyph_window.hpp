@@ -78,7 +78,21 @@ private:
     // ---- shapes: selecting, moving, joining
     std::vector<int> selShapes_;  // whole outlines picked with the Select tool (in the order picked)
     int selLine_ = -1;            // an open line picked
+    std::vector<int> selLines_;   // more lines, picked with a box (0.4)
     bool movingShapes_ = false;
+    // 0.4: picking with a box dragged on the canvas, and scaling what's picked by the handles round it.
+    bool boxing_ = false;
+    std::vector<int> boxKeepShapes_, boxKeepLines_;   // what was picked before (Shift adds to it)
+    int scaleHandle_ = -1;        // the handle being dragged (0..7 round from the top left), or -1
+    glyph::Glyph scaleFrom_;      // the symbol as it was when the drag started
+    glyph::Bounds scaleBox_;
+    bool altUsed_ = false;        // Alt held for the drag: its release mustn't open the window menu
+    glyph::Part picked() const;   // the outlines and lines picked
+    bool hasPicked() const { return !selShapes_.empty() || selLine_ >= 0 || !selLines_.empty(); }
+    std::vector<cjui::Rect> handleRects() const;   // the eight handles, on screen (none when nothing is picked)
+    int handleAt(float x, float y) const;
+    void selectAll();
+    void scalePicked();           // Scale…: by a percentage typed
     int shapeAt(float x, float y) const;
     int lineAt(float x, float y) const;
     void combineSelected(glyph::Combine op);

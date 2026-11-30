@@ -355,6 +355,7 @@ void GlyphWindow::clearSelection() {
     selPoint_ = {};
     selShapes_.clear();
     selLine_ = -1;
+    selLines_.clear();
     pen_ = {};
     lineDraft_ = {};
 }
@@ -782,8 +783,76 @@ void GlyphWindow::deleteSelectedShapes() {
     sel.erase(std::unique(sel.begin(), sel.end()), sel.end());
     for (auto it = sel.rbegin(); it != sel.rend(); ++it)
         if (*it < (int)current()->contours.size()) current()->contours.erase(current()->contours.begin() + *it);
-    if (selLine_ >= 0 && selLine_ < (int)current()->lines.size()) current()->lines.erase(current()->lines.begin() + selLine_);
+    const std::vector<int> lines = picked().lines;
+    std::vector<int> ls = lines;
+    std::sort(ls.rbegin(), ls.rend());
+    for (int l : ls)
+        if (l >= 0 && l < (int)current()->lines.size()) current()->lines.erase(current()->lines.begin() + l);
     clearSelection();
+    changed();
+}
+
+// ------------------------------------------------------------------ picking with a box, and scaling (0.4)
+
+glyph::Part GlyphWindow::picked() const {
+    glyph::Part p;
+    p.contours = selShapes_;
+    p.lines = selLines_;
+    if (selLine_ >= 0 && std::find(p.lines.begin(), p.lines.end(), selLine_) == p.lines.end()) p.lines.push_back(selLine_);
+    std::sort(p.contours.begin(), p.contours.end());
+    p.contours.erase(std::unique(p.contours.begin(), p.contours.end()), p.contours.end());
+    return p;
+}
+
+std::vector<Rect> GlyphWindow::handleRects() const {
+    const glyph::Glyph* g = const_cast<GlyphWindow*>(this)->current();
+    if (!g || tool_ != Tool::Select || !hasPicked() || trace_.active) return {};
+    const glyph::Bounds b = glyph::boundsOf(*g, picked());
+    if (b.empty) return {};
+    const float x0 = toX(b.xMin), x1 = toX(b.xMax), y0 = toY(b.yMax), y1 = toY(b.yMin), mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+    const float xs[8] = {x0, mx, x1, x1, x1, mx, x0, x0}, ys[8] = {y0, y0, y0, my, y1, y1, y1, my};
+    std::vector<Rect> out;
+    for (int i = 0; i < 8; ++i) out.push_back({xs[i] - 5, ys[i] - 5, 10, 10});
+    return out;
+}
+
+int GlyphWindow::handleAt(float x, float y) const {
+    const auto hs = handleRects();
+    // Corners first: on a small box they overlap the sides' handles.
+    for (int i : {0, 2, 4, 6, 1, 3, 5, 7})
+        if (i < (int)hs.size() && hs[(size_t)i].inset(-3).contains(x, y)) return i;
+    return -1;
+}
+
+void GlyphWindow::selectAll() {
+    glyph::Glyph* g = current();
+    if (!g) return;
+    tool_ = Tool::Select;
+    selPoint_ = {};
+    selShapes_.clear();
+    for (int c = 0; c < (int)g->contours.size(); ++c) selShapes_.push_back(c);
+    selLines_.clear();
+    for (int l = 0; l < (int)g->lines.size(); ++l) selLines_.push_back(l);
+    selLine_ = selLines_.size() == 1 ? selLines_[0] : -1;
+    invalidate();
+}
+
+void GlyphWindow::scalePicked() {
+    glyph::Glyph* g = current();
+    if (!g || !hasPicked()) return;
+    const glyph::Bounds b = glyph::boundsOf(*g, picked());
+    if (b.empty) return;
+    std::wstring v = L"100";
+    if (!cjui::askText(hwnd(), L"Scale", L"How big to make what's picked, as a percentage of its size now (50 is half, 200 twice). "
+                                         L"Two numbers, such as 150 100, scale across and up separately. It keeps its middle.", v, L"Scale"))
+        return;
+    double a = 0, c = 0;
+    const int n = swscanf(v.c_str(), L"%lf %lf", &a, &c);
+    if (n < 1 || a <= 0 || (n == 2 && c <= 0)) return;
+    if (n == 1) c = a;
+    if (a > 5000 || c > 5000) return;
+    remember();
+    glyph::scale(*g, picked(), a / 100, c / 100, (b.xMin + b.xMax) / 2, (b.yMin + b.yMax) / 2);
     changed();
 }
 
@@ -1096,6 +1165,14 @@ bool GlyphWindow::onMouseDown(float x, float y) {
                 const float dx = toX(g.symmetry.cx) - x, dy = toY(g.symmetry.cy) - y;
                 if (dx * dx + dy * dy < 100) { draggingCentre_ = true; dragPushed_ = false; return true; }
             }
+            // A handle round what's picked: scale it (0.4).
+            if (const int hnd = handleAt(x, y); hnd >= 0) {
+                scaleHandle_ = hnd;
+                scaleFrom_ = g;
+                scaleBox_ = glyph::boundsOf(g, picked());
+                dragPushed_ = false;
+                return true;
+            }
             selPoint_ = pointAt(x, y);
             if (selPoint_.valid()) {
                 if (dbl) {   // a corner becomes a control point, and back
@@ -1106,8 +1183,8 @@ bool GlyphWindow::onMouseDown(float x, float y) {
                     changed();
                     return true;
                 }
-                if (selPoint_.line) { selLine_ = selPoint_.contour; selShapes_.clear(); }
-                else { selLine_ = -1; if (!shift) selShapes_ = {selPoint_.contour}; }
+                if (selPoint_.line) { selLine_ = selPoint_.contour; selShapes_.clear(); selLines_.clear(); }
+                else { selLine_ = -1; selLines_.clear(); if (!shift) selShapes_ = {selPoint_.contour}; }
                 dragging_ = true;
                 dragPushed_ = false;
                 invalidate();
@@ -1115,18 +1192,30 @@ bool GlyphWindow::onMouseDown(float x, float y) {
             }
             // Inside a line or a shape: pick it (Shift adds or takes away), and drag to move what's picked.
             if (const int l = lineAt(x, y); l >= 0) {
-                selLine_ = l;
-                selShapes_.clear();
-                movingShapes_ = true;
+                const glyph::Part was = picked();
+                const bool already = std::find(was.lines.begin(), was.lines.end(), l) != was.lines.end();
+                if (shift) {   // added to what's picked, or taken back
+                    std::vector<int> ls = was.lines;
+                    if (already) ls.erase(std::find(ls.begin(), ls.end(), l)); else ls.push_back(l);
+                    selLines_ = ls;
+                    selLine_ = ls.size() == 1 && selShapes_.empty() ? ls[0] : -1;
+                } else if (!already) {
+                    selLine_ = l;
+                    selLines_.clear();
+                    selShapes_.clear();
+                }
+                movingShapes_ = hasPicked();
             } else if (const int c = shapeAt(x, y); c >= 0) {
-                selLine_ = -1;
                 auto it = std::find(selShapes_.begin(), selShapes_.end(), c);
                 if (shift) { if (it == selShapes_.end()) selShapes_.push_back(c); else selShapes_.erase(it); }
-                else if (it == selShapes_.end()) selShapes_ = {c};
-                movingShapes_ = !selShapes_.empty();
+                else if (it == selShapes_.end()) { selShapes_ = {c}; selLine_ = -1; selLines_.clear(); }
+                movingShapes_ = hasPicked();
             } else {
-                selShapes_.clear();
-                selLine_ = -1;
+                // Empty canvas: drag a box to pick what's in it (Shift adds to what's picked).
+                boxKeepShapes_ = shift ? selShapes_ : std::vector<int>{};
+                boxKeepLines_ = shift ? picked().lines : std::vector<int>{};
+                if (!shift) { selShapes_.clear(); selLine_ = -1; selLines_.clear(); }
+                boxing_ = true;
             }
             moveU_ = u;
             moveV_ = v;
@@ -1181,6 +1270,25 @@ void GlyphWindow::onMouseMove(float x, float y, bool leftDown) {
         p.x = snapped(toU(x));
         p.y = snapped(toV(y));
         invalidate();
+    } else if (scaleHandle_ >= 0) {
+        // From the symbol as it was, so the drag never drifts; the dragged edge lands on the grid.
+        const bool keep = (GetKeyState(VK_SHIFT) & 0x8000) != 0, centre = (GetKeyState(VK_MENU) & 0x8000) != 0;
+        if (centre) altUsed_ = true;
+        const glyph::Scaling sc = glyph::scalingFor(scaleBox_, scaleHandle_, snapped(toU(x)), snapped(toV(y)), keep, centre);
+        if (!dragPushed_) {
+            if (std::fabs(x - downX_) < 3 && std::fabs(y - downY_) < 3) return;
+            glyph::Glyph now = *current();
+            *current() = scaleFrom_;
+            remember();
+            *current() = now;
+            dragPushed_ = true;
+        }
+        glyph::Glyph g = scaleFrom_;
+        glyph::scale(g, picked(), sc.sx, sc.sy, sc.cx, sc.cy);
+        *current() = g;
+        invalidate();
+    } else if (boxing_) {
+        invalidate();
     } else if (movingShapes_) {
         const double u = snapped(toU(x)), v = snapped(toV(y)), du = u - moveU_, dv = v - moveV_;
         if (du == 0 && dv == 0) return;
@@ -1188,7 +1296,8 @@ void GlyphWindow::onMouseMove(float x, float y, bool leftDown) {
         glyph::Glyph& g = *current();
         for (int c : selShapes_)
             if (c >= 0 && c < (int)g.contours.size()) for (auto& p : g.contours[(size_t)c].points) { p.x += du; p.y += dv; }
-        if (selLine_ >= 0 && selLine_ < (int)g.lines.size()) for (auto& p : g.lines[(size_t)selLine_].points) { p.x += du; p.y += dv; }
+        for (int l : picked().lines)
+            if (l >= 0 && l < (int)g.lines.size()) for (auto& p : g.lines[(size_t)l].points) { p.x += du; p.y += dv; }
         moveU_ = u;
         moveV_ = v;
         invalidate();
@@ -1209,6 +1318,25 @@ bool GlyphWindow::onMouseUp(float, float) {
     if (draggingCentre_) { draggingCentre_ = false; if (dragPushed_) changed(); return true; }
     if (dragging_) { dragging_ = false; if (dragPushed_) changed(); return true; }
     if (movingShapes_) { movingShapes_ = false; if (dragPushed_) changed(); return true; }
+    if (scaleHandle_ >= 0) { scaleHandle_ = -1; if (dragPushed_) changed(); invalidate(); return true; }
+    if (boxing_) {
+        boxing_ = false;
+        if (current() && (std::fabs(lastX_ - downX_) >= 4 || std::fabs(lastY_ - downY_) >= 4)) {
+            const bool touching = (GetKeyState(VK_MENU) & 0x8000) != 0;
+            if (touching) altUsed_ = true;
+            const glyph::Part in = glyph::partIn(*current(), toU(downX_), toV(downY_), toU(lastX_), toV(lastY_), touching);
+            selShapes_ = boxKeepShapes_;
+            for (int c : in.contours) if (std::find(selShapes_.begin(), selShapes_.end(), c) == selShapes_.end()) selShapes_.push_back(c);
+            std::vector<int> ls = boxKeepLines_;
+            for (int l : in.lines) if (std::find(ls.begin(), ls.end(), l) == ls.end()) ls.push_back(l);
+            selLines_ = ls;
+            selLine_ = ls.size() == 1 && selShapes_.empty() ? ls[0] : -1;   // one line alone: its width under Lines
+            if (selLine_ >= 0) selLines_.clear();
+            selPoint_ = {};
+        }
+        invalidate();
+        return true;
+    }
     if (shaping_) {
         shaping_ = false;
         if (std::fabs(shapeX1_ - shapeX0_) >= 10 && std::fabs(shapeY1_ - shapeY0_) >= 10) addContour(shapeContour());
@@ -1229,6 +1357,17 @@ LRESULT GlyphWindow::onMessage(UINT msg, WPARAM wp, LPARAM lp, bool& handled) {
         }
         handled = true;
         return TRUE;
+    }
+    // Alt let go after an Alt+drag (picking what a box touches, or scaling from the middle): not the window menu.
+    if (msg == WM_SYSKEYUP && wp == VK_MENU && altUsed_) { altUsed_ = false; handled = true; return 0; }
+    if (msg == WM_SETCURSOR && LOWORD(lp) == HTCLIENT) {   // a handle shows which way it stretches (0.4)
+        const int h = scaleHandle_ >= 0 ? scaleHandle_ : handleAt(lastX_, lastY_);
+        if (h >= 0) {
+            static const LPCWSTR cur[8] = {IDC_SIZENWSE, IDC_SIZENS, IDC_SIZENESW, IDC_SIZEWE, IDC_SIZENWSE, IDC_SIZENS, IDC_SIZENESW, IDC_SIZEWE};
+            SetCursor(LoadCursorW(nullptr, cur[h]));
+            handled = true;
+            return TRUE;
+        }
     }
     if (msg == WM_CHAR && searchFocused_) {
         handled = true;
@@ -1252,6 +1391,7 @@ bool GlyphWindow::onKeyDown(WPARAM vk, bool ctrl, bool shift) {
     if (ctrl && vk == 'E') { exportFont(); return true; }
     if (ctrl && vk == 'F') { searchFocused_ = true; invalidate(); return true; }
     if (ctrl && vk == 'J') { combineSelected(glyph::Combine::Join); return true; }
+    if (ctrl && vk == 'A' && !trace_.active) { selectAll(); return true; }
     if (ctrl) return false;
     if (trace_.active) {
         if (vk == VK_ESCAPE) { cancelTrace(); return true; }
@@ -1293,10 +1433,10 @@ bool GlyphWindow::onKeyDown(WPARAM vk, bool ctrl, bool shift) {
             changed();
             return true;
         }
-        if (!selShapes_.empty() || selLine_ >= 0) { deleteSelectedShapes(); return true; }
+        if (hasPicked()) { deleteSelectedShapes(); return true; }
         return false;
     }
-    if ((vk == VK_LEFT || vk == VK_RIGHT || vk == VK_UP || vk == VK_DOWN) && current() && (selPoint_.valid() || !selShapes_.empty() || selLine_ >= 0)) {
+    if ((vk == VK_LEFT || vk == VK_RIGHT || vk == VK_UP || vk == VK_DOWN) && current() && (selPoint_.valid() || hasPicked())) {
         remember();
         const double d = shift ? 10 : 1;
         const double dx = vk == VK_LEFT ? -d : vk == VK_RIGHT ? d : 0, dy = vk == VK_UP ? d : vk == VK_DOWN ? -d : 0;
@@ -1308,7 +1448,8 @@ bool GlyphWindow::onKeyDown(WPARAM vk, bool ctrl, bool shift) {
         } else {
             for (int c : selShapes_)
                 if (c >= 0 && c < (int)g.contours.size()) for (auto& p : g.contours[(size_t)c].points) { p.x += dx; p.y += dy; }
-            if (selLine_ >= 0 && selLine_ < (int)g.lines.size()) for (auto& p : g.lines[(size_t)selLine_].points) { p.x += dx; p.y += dy; }
+            for (int l : picked().lines)
+                if (l >= 0 && l < (int)g.lines.size()) for (auto& p : g.lines[(size_t)l].points) { p.x += dx; p.y += dy; }
         }
         changed();
         return true;
@@ -1687,6 +1828,10 @@ void GlyphWindow::drawCanvas(const Rect& r) {
         toggle("tool:join", L"Join", false, [this] { combineSelected(glyph::Combine::Join); }, two ? L"Make the picked shapes one   Ctrl+J" : L"Pick two or more shapes with Select (Shift+click), then join them");
         toggle("tool:cut", L"Cut out", false, [this] { combineSelected(glyph::Combine::CutOut); }, L"Take the picked shape on top (drawn last) out of the others");
         toggle("tool:overlap", L"Overlap", false, [this] { combineSelected(glyph::Combine::Overlap); }, L"Keep only where the picked shapes overlap");
+        // Scaling what's picked (0.4): the handles, or a percentage.
+        if (g && hasPicked())
+            toggle("tool:scale", L"Scale\u2026", false, [this] { scalePicked(); },
+                   L"Make what's picked bigger or smaller by a percentage. Or drag the handles round it: Shift keeps its shape, Alt scales from the middle");
         if (g && !g->lines.empty())
             toggle("tool:outline", L"Outline lines", false, [this] { outlineLines(selLine_ < 0); },
                    L"Turn the picked line (or every line) into a solid shape. Lines are outlined in the font anyway; this lets you edit their edges");
@@ -1749,10 +1894,12 @@ void GlyphWindow::drawCanvas(const Rect& r) {
     drawGlyph(*g, *s, {left, top, rightX - left, bottom - top}, pal_.ink.withAlpha(trace_.active ? 0.25f : 0.85f));
     for (int c : selShapes_)
         if (c >= 0 && c < (int)g->contours.size()) drawContours({g->contours[(size_t)c]}, pal_.ribbon, false, 2.5f);
+    const std::vector<int> pickedLines = picked().lines;
+    auto linePicked = [&](int l) { return std::find(pickedLines.begin(), pickedLines.end(), l) != pickedLines.end(); };
     for (size_t l = 0; l < g->lines.size(); ++l) {   // a line's middle, faint, so it reads as a line
         const glyph::Poly p = glyph::flattenOpen(g->lines[l].points, 1);
         for (size_t i = 0; i + 1 < p.size(); ++i)
-            gfx_.line(toX(p[i].x), toY(p[i].y), toX(p[i + 1].x), toY(p[i + 1].y), (int)l == selLine_ ? pal_.ribbon : pal_.paper.withAlpha(0.6f), (int)l == selLine_ ? 2.0f : 1.0f);
+            gfx_.line(toX(p[i].x), toY(p[i].y), toX(p[i + 1].x), toY(p[i + 1].y), linePicked((int)l) ? pal_.ribbon : pal_.paper.withAlpha(0.6f), linePicked((int)l) ? 2.0f : 1.0f);
     }
     auto handles = [&](const std::vector<glyph::Point>& pts, int index, bool isLine) {
         for (size_t i = 0; i < pts.size(); ++i) {   // a control point joined to its neighbours
@@ -1774,6 +1921,23 @@ void GlyphWindow::drawCanvas(const Rect& r) {
     if (!trace_.active) {
         for (size_t c = 0; c < g->contours.size(); ++c) handles(g->contours[c].points, (int)c, false);
         for (size_t l = 0; l < g->lines.size(); ++l) handles(g->lines[l].points, (int)l, true);
+    }
+    // What's picked: its box and the eight handles to scale it by (0.4).
+    if (const auto hs = handleRects(); !hs.empty() && !movingShapes_) {
+        const Rect box{hs[0].x + 5, hs[0].y + 5, hs[4].x - hs[0].x, hs[4].y - hs[0].y};
+        dashedRect(box, pal_.ribbon.withAlpha(0.8f), 1.0f);
+        for (int i = 0; i < 8; ++i) {
+            const Rect h = hs[(size_t)i];
+            gfx_.fill(h, i == scaleHandle_ ? pal_.ribbon : pal_.paper);
+            gfx_.stroke(h, pal_.ribbon, 1.5f);
+        }
+    }
+    // The box being dragged to pick (0.4): dashed for "wholly inside", solid with Alt for "touching".
+    if (boxing_) {
+        const Rect br{std::min(downX_, lastX_), std::min(downY_, lastY_), std::fabs(lastX_ - downX_), std::fabs(lastY_ - downY_)};
+        gfx_.fill(br, pal_.ribbon.withAlpha(0.08f));
+        if (GetKeyState(VK_MENU) & 0x8000) gfx_.stroke(br, pal_.ribbon, 1.2f);
+        else dashedRect(br, pal_.ribbon, 1.2f);
     }
     // A trace being tried: its outlines over the faded drawing.
     if (trace_.active) {
@@ -1819,8 +1983,10 @@ void GlyphWindow::drawCanvas(const Rect& r) {
     // What the tool does, at the foot.
     const wchar_t* hint =
         trace_.active ? L"Tracing: change how it reads the picture on the right, then Replace the drawing or Add to it. Esc cancels."
-        : tool_ == Tool::Select ? L"Click a shape to pick it (Shift+click picks more) and drag to move it. Drag a point to move it; double-click a point to "
-                                  L"make it a curve's control point, or a corner again. Delete removes what's picked. Arrow keys nudge it."
+        : tool_ == Tool::Select ? L"Click a shape to pick it (Shift+click picks more), or drag a box round shapes to pick them (Alt: whatever it touches); "
+                                  L"Ctrl+A picks everything. Drag what's picked to move it, or a handle round it to scale it (Shift keeps its shape, "
+                                  L"Alt scales from the middle). Drag a point to move it; double-click a point to make it a curve's control point, "
+                                  L"or a corner again. Delete removes what's picked. Arrow keys nudge it."
         : tool_ == Tool::Pen ? L"Click to place corners; Shift+click places a curve's control point. Click the first point, double-click or "
                                L"press Enter to close the outline. Backspace takes the last point back, Esc stops."
         : tool_ == Tool::Line ? L"Click to place the line's points (Shift+click for a curve). Double-click or Enter ends it; clicking its first point makes a loop. "
