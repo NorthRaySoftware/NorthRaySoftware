@@ -415,6 +415,23 @@ with small arrows at the edges instead of scroll bars. Every long pop-up list in
   editor on Windows: the right-click menu, and the editor's keys reaching the app.
 
 
+## 0.122.0: plan Undo, break marks in the bible, synopsis and comments as files (suite 0.209.0, 30 Nov 2026)
+
+- **`Library::planState` / `restorePlanState`** (`planstate.cpp`):
+  - A snapshot holds the book record, every node of the book with its content, the memberships of every series the book is in, every setting whose key contains the book's or one of its nodes' ids, and given keys (the structures scope).
+  - Restoring leaves series joined since, deletes settings made since and nodes made since, writes the nodes back parents first, and puts back the content, book and memberships. It then calls `load()` and recounts the book's words.
+  - The app takes one before every Import planning. Undo runs `plan::undoExtras` (the comments), then the restore.
+- **Bible Markdown** (`bible_markdown.cpp`): `Scene break mark:` and `Scene break mark picture:` (an exported picture path) after `Symbol:`. On import a picture mark stays when the file names none. The preview's `other` change now also compares symbol, break mark and colour.
+- **`submission::documentMarkdown` / `documentAsMarkdown` / `importDocument`:**
+  - It reads `import::readDocx` or `readText` (Markdown unless .txt) and merges the sections. A first heading that only names the document is dropped.
+  - It saves with `restoreNodeText` (the old text becomes a version) and returns `before` for Undo.
+- **`review::commentsText` / `importCommentsText` / `undoCommentsImport`** (`comments_text.cpp`): chapters are matched with `wordreturn::titlesMatch`; plants are excluded; duplicates are found by squeezed body and quote.
+- **`review::markWords`:** `markQuote`, then the same words found case-insensitively in the plain text. Plan set-ups and text comments use it.
+- **App:**
+  - `askOpenPath` and the imports in `studio_submission.cpp`.
+  - Review tools entries; Submission page links (Import a file…, Save as Markdown…).
+- **Testing:** `testPlanUndo122`, `testBreakMarkExport122` and `testTextIo122` (including a Word file of the synopsis read back as the query letter). 3,151 checks pass. The Windows build compiles; not seen on Windows.
+
 ## 0.121.0: goals, revision checklist and set-ups in the plan (suite 0.208.0, 30 Nov 2026)
 
 - **`studio/planning.hpp`:**

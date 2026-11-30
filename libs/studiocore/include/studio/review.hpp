@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -122,6 +123,26 @@ struct ImportReport {
 // on the words it was about (found by the words and what's around them).
 ImportReport importReviewComments(Library& lib, const Id& bookId, const std::string& fileText);
 
+// ------------------------------------------------- comments as text (0.122)
+
+// The book's comments (not its set-ups and pay-offs, which go in the plan) as blocks of text, one each:
+//   Comment: Jo Editor | Is this too much?      ("who | what they said", or just what was said)
+//   Chapter: The Cellar
+//   Words: the lock had been forced from the inside   (none: on the whole chapter)
+//   Resolved: yes                                      (only when it is)
+// Further lines after the Comment: line carry on its text. In Markdown, "## Comment: …".
+std::string commentsText(const Library& lib, const Id& bookId);
+struct CommentsImport {
+    int added = 0, already = 0;            // made; the same comment on the same words already there
+    std::vector<std::string> notFound;     // what couldn't be placed, and why (nothing is made for them)
+    std::vector<Id> nodes;                 // chapters that got comments
+    std::vector<std::string> commentIds;   // for Undo
+    std::map<Id, std::string> before;      // chapters' text before (the comments mark the words)
+};
+// `dryRun`: only says what would happen.
+bool importCommentsText(Library& lib, const Id& bookId, const std::string& text, CommentsImport& out, bool dryRun);
+void undoCommentsImport(Library& lib, const CommentsImport& done);
+
 // ------------------------------------------------- straight quotes (0.110)
 
 // Straight quotes and apostrophes, "--" and "..." left in a book's text (pasted from elsewhere, or imported), as typing
@@ -144,5 +165,8 @@ std::vector<std::pair<Id, std::string>> fixStraightQuotes(Library& lib, const Id
 // Marks `quote` (whitespace-insensitive; the occurrence that best matches `prefix`/`suffix`) in a
 // document with a comment mark `id`. False if it isn't there.
 bool markQuote(std::string& docJson, const std::string& quote, const std::string& prefix, const std::string& suffix, const std::string& id);
+// markQuote, and when the words aren't there as typed, the same words in any case (0.122: "the lock" at the start of a
+// sentence is "The lock"). For words typed by hand in an imported file.
+bool markWords(std::string& docJson, const std::string& words, const std::string& id);
 
 }  // namespace studio::review

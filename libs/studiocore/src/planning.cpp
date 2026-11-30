@@ -2041,7 +2041,7 @@ bool importExtras(Library& lib, const Id& book, const std::string& text, ExtrasI
             if (!ch) { why = chapter.empty() ? "no chapter given" : "no chapter called “" + chapter + "”"; return {}; }
             for (const Id& node : withScenePages(lib, book, ch->id)) {
                 std::string doc = lib.nodeContent(node);
-                if (!review::markQuote(doc, words, "", "", id)) continue;
+                if (!review::markWords(doc, words, id)) continue;
                 if (dryRun) return node;
                 keepNode(node);
                 if (!lib.saveNodeContent(node, doc)) { why = lib.lastError(); return {}; }

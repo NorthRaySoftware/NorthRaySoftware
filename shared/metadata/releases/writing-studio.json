@@ -1,6 +1,17 @@
 {
   "releases": [
     {
+      "version": "0.122.0",
+      "date": "2026-11-30",
+      "notes": [
+        "Import planning has one Undo for everything it changed: chapters added, moved, filled in or put in the Trash, plot threads, the structure, the book's type and series, the goal, the checklist and the set-ups.",
+        "The bible export and import carry each character's scene break mark (Scene break mark: ~ ~ ~, or Scene break mark picture:), so marks can be set for many characters at once.",
+        "The query letter and synopsis import from Word, Markdown or text (replacing the old text, which is kept as a version, with Undo) and save as Markdown, from Publishing › Submission.",
+        "Comments go in and out as text: Review tools › Export the comments as text… and Import comments from a text file… (Comment: who | what, Chapter:, Words:, Resolved: yes). Each is pinned to its words; anything that can't be placed is listed and not added; the same comment on the same words isn't added twice; Undo takes them off again.",
+        "Words typed in an imported file are found whatever their case, so a set-up's or comment's words at the start of a sentence still match."
+      ]
+    },
+    {
       "version": "0.121.0",
       "date": "2026-11-30",
       "notes": [

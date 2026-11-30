@@ -1675,7 +1675,8 @@ bool previewImport(Library& lib, const Id& world, const Id& book, const std::vec
                 }
                 c.other = now->summary != was->summary || now->details != was->details || now->notes != was->notes ||
                           now->sections != was->sections || now->aliases != was->aliases || now->bookNotes != was->bookNotes ||
-                          now->pronunciation != was->pronunciation || now->imageBlob != was->imageBlob || now->gallery.size() != was->gallery.size() ||
+                          now->pronunciation != was->pronunciation || now->imageBlob != was->imageBlob || now->symbol != was->symbol ||
+                          now->breakMark != was->breakMark || now->colour != was->colour || now->gallery.size() != was->gallery.size() ||
                           linksNow.size() != lib.linksOf(id).size();
                 if (!c.other && c.renamedTo.empty() && c.linksRemoved.empty()) { ++out.unchanged; continue; }
             }

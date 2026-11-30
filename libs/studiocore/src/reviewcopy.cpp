@@ -171,6 +171,17 @@ bool markQuote(std::string& docJson, const std::string& quote, const std::string
     return true;
 }
 
+bool markWords(std::string& docJson, const std::string& words, const std::string& id) {
+    if (markQuote(docJson, words, "", "", id)) return true;
+    // The words as they are in the text, found whatever their case (ASCII letters).
+    auto low = [](std::string x) { for (auto& c : x) c = (char)std::tolower((unsigned char)c); return x; };
+    const std::string text = doc::plainText(docJson), lt = low(text), lw = low(words);
+    if (lw.empty()) return false;
+    const size_t at = lt.find(lw);
+    if (at == std::string::npos) return false;
+    return markQuote(docJson, text.substr(at, words.size()), "", "", id);
+}
+
 std::string makeReviewCopy(const Library& lib, const Id& bookId, const std::string& templateHtml, std::string& error) {
     const Book* b = lib.book(bookId);
     if (!b) { error = "That book no longer exists."; return {}; }

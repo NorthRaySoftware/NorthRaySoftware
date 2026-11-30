@@ -394,6 +394,23 @@ public:
     bool updateBook(const Book& b);
     bool updateMembership(const Membership& m);
 
+    // A book's plan as it is (0.122), so a plan import can be undone: the book's record, its parts, chapters and scenes
+    // (place, details and text), its places in series, and every setting that names the book or one of its nodes (and
+    // `alsoSettings`, by key).
+    struct PlanState {
+        bool valid = false;
+        Book book;
+        std::vector<ManuscriptNode> nodes;
+        std::map<Id, std::string> contents;
+        std::vector<Membership> memberships;              // of every series the book was in
+        std::map<std::string, std::string> settings;      // key -> value
+        std::vector<std::string> alsoSettings;
+    };
+    PlanState planState(const Id& bookId, const std::vector<std::string>& alsoSettings = {}) const;
+    // Puts it back: nodes made since are removed, nodes changed or trashed since are as they were, and settings made
+    // since are cleared.
+    bool restorePlanState(const PlanState& s);
+
     // Book types (0.73): the built-in ones, then the author's own.
     std::vector<BookType> bookTypes() const;
     std::optional<BookType> bookType(const std::string& id) const;

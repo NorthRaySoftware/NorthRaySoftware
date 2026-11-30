@@ -736,6 +736,12 @@ private:
     void saveSubmissionDocument(const Id& docId, bool pdf);
     void openSubmissionDocument(const Id& bookId, const std::string& which);
     void copySubmissionText(const Id& docId);
+    // 0.122: files in and out.
+    std::wstring askOpenPath(const wchar_t* kind, const wchar_t* pattern, const wchar_t* title);
+    void importSubmissionDocument(const Id& bookId, const std::string& which);
+    void saveSubmissionMarkdown(const Id& docId);
+    void exportCommentsText();
+    void importCommentsText();
     // The ebook cover designer and the ebook's look (studio_cover.cpp).
     studio::ebook::Style ebookStyleFor(const Id& book, const Id& edition, std::string* fontId);
     void setEbookLook(const std::string& key, bool value);

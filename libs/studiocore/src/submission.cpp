@@ -2,6 +2,7 @@
 #include "studio/submission.hpp"
 
 #include "studio/document.hpp"
+#include "studio/import.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -273,6 +274,128 @@ std::string synopsisTemplate(const Library& lib, const Id& bookId) {
         }
     }
     return d.toJson();
+}
+
+// ---------------------------------------------------------------- files (0.122)
+
+namespace {
+
+std::string inlineMarkdown(const json& content) {
+    std::string out;
+    if (!content.is_array()) return out;
+    for (const json& n : content) {
+        const std::string t = n.value("type", "");
+        if (t == "hard_break") { out += "  \n"; continue; }
+        if (t != "text") continue;
+        std::string text = n.value("text", "");
+        // Characters Markdown would read as marks.
+        std::string esc;
+        for (char c : text) {
+            if (c == '*' || c == '_' || c == '\\' || c == '`') esc += '\\';
+            esc += c;
+        }
+        bool em = false, strong = false;
+        if (n.contains("marks") && n["marks"].is_array())
+            for (const json& m : n["marks"]) {
+                const std::string mt = m.value("type", "");
+                if (mt == "em" || mt == "italic") em = true;
+                if (mt == "strong" || mt == "bold") strong = true;
+            }
+        // Spaces stay outside the marks, as Markdown needs.
+        size_t a = 0, b = esc.size();
+        while (a < b && esc[a] == ' ') ++a;
+        while (b > a && esc[b - 1] == ' ') --b;
+        const std::string mark = std::string(strong ? "**" : "") + (em ? "*" : "");
+        std::string closing(mark.rbegin(), mark.rend());
+        out += a == b || mark.empty() ? esc : esc.substr(0, a) + mark + esc.substr(a, b - a) + closing + esc.substr(b);
+    }
+    return out;
+}
+
+void blocksMarkdown(const json& content, std::string& out, const std::string& prefix) {
+    if (!content.is_array()) return;
+    for (const json& b : content) {
+        const std::string t = b.value("type", "");
+        if (t == "paragraph") out += prefix + inlineMarkdown(b.value("content", json::array())) + "\n" + prefix + "\n";
+        else if (t == "heading") {
+            const int level = std::clamp(b.contains("attrs") && b["attrs"].is_object() ? b["attrs"].value("level", 1) : 1, 1, 5);
+            out += prefix + std::string((size_t)level + 1, '#') + " " + inlineMarkdown(b.value("content", json::array())) + "\n" + prefix + "\n";
+        } else if (t == "scene_break") out += prefix + "* * *\n" + prefix + "\n";
+        else if (t == "blockquote") blocksMarkdown(b.value("content", json::array()), out, prefix + "> ");
+        else if (t == "bullet_list" || t == "ordered_list") {
+            int k = 0;
+            for (const json& item : b.value("content", json::array())) {
+                std::string inner;
+                blocksMarkdown(item.value("content", json::array()), inner, "");
+                while (!inner.empty() && inner.back() == '\n') inner.pop_back();
+                out += prefix + (t == "ordered_list" ? std::to_string(++k) + ". " : std::string("- ")) + inner + "\n";
+            }
+            out += prefix + "\n";
+        } else if (b.contains("content")) blocksMarkdown(b["content"], out, prefix);
+    }
+}
+
+}  // namespace
+
+std::string documentMarkdown(const std::string& docJson) {
+    const json d = json::parse(doc::withoutDraftNotes(docJson), nullptr, false);
+    std::string out;
+    if (d.is_object()) blocksMarkdown(d.value("content", json::array()), out, "");
+    while (out.size() >= 2 && out[out.size() - 1] == '\n' && out[out.size() - 2] == '\n') out.pop_back();
+    return out;
+}
+
+std::string documentAsMarkdown(const Library& lib, const Id& docId) {
+    const ManuscriptNode* n = lib.node(docId);
+    if (!n) return {};
+    const Book* b = lib.book(n->bookId);
+    std::string head = "# " + n->title;
+    if (b && !b->title.empty()) head += ": " + b->title;
+    return head + "\n\n" + documentMarkdown(lib.nodeContent(docId));
+}
+
+DocumentImport importDocument(Library& lib, const Id& bookId, const std::string& which, const std::string& bytes, const std::string& fileName,
+                              const Contact& contact) {
+    DocumentImport r;
+    const size_t dot = fileName.find_last_of('.');
+    const std::string ext = dot == std::string::npos ? std::string() : lower(fileName.substr(dot));
+    import::Plan plan;
+    if (ext == ".docx") plan = import::readDocx(bytes, fileName);
+    else if (ext == ".md" || ext == ".markdown" || ext == ".txt" || ext == ".text") plan = import::readText(bytes, fileName, ext != ".txt" && ext != ".text");
+    else { r.error = "Choose a Word document (.docx), a Markdown file (.md) or a text file (.txt)."; return r; }
+    if (!plan.ok) { r.error = plan.error.empty() ? std::string("That file couldn't be read.") : plan.error; return r; }
+    const std::string title = which == "query" ? "Query letter" : "Synopsis";
+    const Book* book = lib.book(bookId);
+    auto plainTitle = [&](const std::string& t) {
+        const std::string k = lower(trim(t));
+        return k.empty() || k == lower(title) || k == "query" || k == "synopsis" || (book && (k == lower(book->title) || k.find(lower(title)) != std::string::npos));
+    };
+    // Every section of the file, one after another; a section's title as a heading unless it only names the document.
+    json merged = json::array();
+    for (const import::Section& s : plan.sections) {
+        if (!s.include) continue;
+        json d = json::parse(s.content, nullptr, false);
+        if (!d.is_object() || !d.contains("content") || !d["content"].is_array()) continue;
+        json content = d["content"];
+        // A heading at the top that only names the document ("# Synopsis: The Lantern") goes.
+        if (!content.empty() && content[0].value("type", "") == "heading") {
+            std::string h;
+            for (const json& t : content[0].value("content", json::array())) h += t.value("text", "");
+            if (plainTitle(h) || lower(h).find(lower(title)) != std::string::npos) content.erase(content.begin());
+        }
+        if (!plainTitle(s.title) && plan.sections.size() > 1)
+            merged.push_back({{"type", "heading"}, {"attrs", {{"level", 1}}}, {"content", json::array({json{{"type", "text"}, {"text", s.title}}})}});
+        for (json& b : content) merged.push_back(std::move(b));
+    }
+    if (merged.empty()) { r.error = "There's no text in that file."; return r; }
+    r.docId = ensureDocument(lib, bookId, which, contact);
+    if (r.docId.empty()) { r.error = "The book isn't there any more."; return r; }
+    r.before = lib.nodeContent(r.docId);
+    const std::string next = doc::sanitise(json{{"type", "doc"}, {"content", merged}}.dump());
+    if (!lib.restoreNodeText(r.docId, next)) { r.error = lib.lastError(); return r; }
+    r.words = doc::wordCount(next);
+    r.ok = true;
+    return r;
 }
 
 }  // namespace studio::submission

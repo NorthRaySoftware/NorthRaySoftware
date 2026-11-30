@@ -7838,7 +7838,138 @@ static void testPlanExtras121() {
     CHECK(lib.nodeContent(cellar).find("\"comment\"") == std::string::npos && lib.setting("revision:ticks:" + cellar).empty() && lib.setting("revision:list:" + b).empty());
 }
 
+static void testPlanUndo122() {
+    namespace pl = studio::plan;
+    auto libp = openOk(tempLibrary("planundo122"));
+    Library& lib = *libp;
+    const Id wd = lib.createWorld("World");
+    const Id b = lib.createBook("The Lantern", wd);
+    const Id c1 = lib.createNode(b, {}, NodeKind::Chapter, "The Road");
+    const Id c2 = lib.createNode(b, {}, NodeKind::Chapter, "Empty One");
+    const Id c3 = lib.createNode(b, {}, NodeKind::Chapter, "The Town");
+    {
+        ManuscriptNode n = *lib.node(c1);
+        n.synopsis = "They set out.";
+        lib.updateNode(n);
+    }
+    CHECK(lib.saveNodeContent(c1, R"({"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Off they went."}]}]})"));
+    auto titles = [&] {
+        std::vector<std::string> t;
+        for (const ManuscriptNode* n : lib.manuscriptOf(b)) t.push_back(n->title + "|" + n->synopsis);
+        return t;
+    };
+    const auto was = titles();
+    const std::string scope = pl::structureScope(lib, b);
+    const auto state = lib.planState(b, {"structures:" + scope});
+    CHECK(state.valid && state.nodes.size() == 3);
+    pl::PlanningImport r;
+    CHECK(pl::importPlanning(lib, b, scope,
+                             "Goal: 50,000 words\n\nPart: One\n\nChapter: The Town\nThreads: The hunt\nThey arrive.\n\nChapter: The Road\nA new synopsis.\n\n"
+                             "Chapter: Brand New\n\nThread: The hunt\n",
+                             r));
+    CHECK(r.outline.chapters == 1 && r.outline.parts == 1 && r.outline.trashed == 1);
+    CHECK(titles() != was && !lib.setting("threads:" + b).empty() && !lib.setting("plan:" + b).empty());
+    pl::undoExtras(lib, r.undo);
+    CHECK(lib.restorePlanState(state));
+    CHECK(titles() == was);
+    CHECK(lib.setting("plan:" + b).empty() && lib.setting("threads:" + b).empty());
+    CHECK(lib.node(c2) && !lib.node(c2)->deleted && lib.manuscriptOf(b).size() == 3);
+    CHECK(studio::doc::plainText(lib.nodeContent(c1)) == "Off they went." && lib.bookWordCount(b) == 3);
+    // And it holds once the library is opened again.
+    auto again = openOk(lib.folder());
+    CHECK(again->manuscriptOf(b).size() == 3);
+}
+
+static void testBreakMarkExport122() {
+    namespace pa = studio::paste;
+    auto lib = openOk(tempLibrary("bm122"));
+    const Id world = lib->createWorld("World");
+    const Id ana = lib->createEntry(world, {}, "character", "Ana");
+    const Id bram = lib->createEntry(world, {}, "character", "Bram");
+    {
+        Entry e = *lib->entry(ana);
+        e.symbol = "\xE2\x9C\xA6";
+        e.breakMark = "~ ~ ~";
+        lib->updateEntry(e);
+    }
+    const pa::MarkdownExport ex = pa::exportMarkdown(*lib, world, {});
+    CHECK(ex.text.find("Symbol: \xE2\x9C\xA6\nScene break mark: ~ ~ ~\n") != std::string::npos);
+    // Marks for many characters at once: Bram gains one, Ana's changes.
+    std::string edited = ex.text;
+    edited.replace(edited.find("Scene break mark: ~ ~ ~"), 23, "Scene break mark: * * *");
+    const size_t at = edited.find("## Bram\n\nKind: character\n");
+    CHECK(at != std::string::npos);
+    if (at == std::string::npos) return;
+    edited.insert(at + std::string("## Bram\n\nKind: character\n").size(), "Scene break mark: \xE2\x9D\xA7\n");
+    const auto pages = pa::splitPages(edited, "character");
+    pa::Preview pv;
+    CHECK(pa::previewImport(*lib, world, {}, pages, {}, pv, false, ""));
+    CHECK(pv.changes.size() == 2);
+    pa::Import im;
+    CHECK(pa::importPages(*lib, world, {}, pages, {}, im, false, ""));
+    CHECK(lib->entry(ana)->breakMark == "* * *" && lib->entry(bram)->breakMark == "\xE2\x9D\xA7" && lib->entry(ana)->symbol == "\xE2\x9C\xA6");
+}
+
+static void testTextIo122() {
+    namespace sub = studio::submission;
+    namespace rv = studio::review;
+    auto libp = openOk(tempLibrary("io122"));
+    Library& lib = *libp;
+    const Id wd = lib.createWorld("World");
+    const Id b = lib.createBook("The Lantern", wd);
+    const Id c1 = lib.createNode(b, {}, NodeKind::Chapter, "The Cellar");
+    CHECK(lib.saveNodeContent(c1, R"({"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"The lock had been forced from the inside. Nobody spoke."}]}]})"));
+    // Markdown out.
+    CHECK(sub::documentMarkdown(R"({"type":"doc","content":[{"type":"heading","attrs":{"level":1},"content":[{"type":"text","text":"Act one"}]},{"type":"paragraph","content":[{"type":"text","text":"She "},{"type":"text","marks":[{"type":"em"}],"text":"runs "},{"type":"text","text":"at 5*3."}]},{"type":"scene_break"},{"type":"paragraph","attrs":{"style":"draft"},"content":[{"type":"text","text":"note"}]}]})") ==
+          "## Act one\n\nShe *runs* at 5\\*3.\n\n* * *\n");
+    // A synopsis from Markdown: replaces the template, the heading naming it dropped, the old text kept as a version.
+    const auto r = sub::importDocument(lib, b, "synopsis", "# Synopsis: The Lantern\n\nANN finds a *lantern* in the cellar.\n\nShe keeps it.\n", "synopsis.md", {});
+    CHECK(r.ok && !r.docId.empty() && r.words == 10 && !r.before.empty());
+    CHECK(studio::doc::plainText(lib.nodeContent(r.docId)) == "ANN finds a lantern in the cellar.\n\nShe keeps it." && !lib.nodeVersions(r.docId).empty());
+    CHECK(sub::documentAsMarkdown(lib, r.docId) == "# Synopsis: The Lantern\n\nANN finds a *lantern* in the cellar.\n\nShe keeps it.\n");
+    // Read back, the export is the same text.
+    const auto again = sub::importDocument(lib, b, "synopsis", sub::documentAsMarkdown(lib, r.docId), "s.md", {});
+    CHECK(again.ok && again.docId == r.docId && studio::doc::plainText(lib.nodeContent(r.docId)) == "ANN finds a lantern in the cellar.\n\nShe keeps it.");
+    // From the Studio's own Word file of it.
+    {
+        studio::publish::DocxOptions o;
+        o.design = sub::manuscriptDesign(sub::Format{}, false);
+        o.resources = {appFolder("fonts"), appFolder("hyphenation")};
+        const auto dx = studio::publish::buildDocx(sub::documentSource(lib, r.docId, {}), o);
+        const auto q = sub::importDocument(lib, b, "query", dx.bytes, "letter.docx", {});
+        CHECK(dx.ok && q.ok && q.docId != r.docId && studio::doc::plainText(lib.nodeContent(q.docId)).find("ANN finds a lantern") != std::string::npos);
+    }
+    CHECK(!sub::importDocument(lib, b, "query", "x", "letter.pdf", {}).ok && !sub::importDocument(lib, b, "query", "", "e.md", {}).ok);
+    // Comments as text.
+    const std::string file = "## Comment: Jo Editor | Is this too much?\nAnd why inside?\nChapter: The Cellar\nWords: the lock had been forced\n\n"
+                             "Comment: Too quiet.\nChapter: The Cellar\nResolved: yes\n\n"
+                             "Comment: Lost\nChapter: Nowhere\nWords: x\n\nComment: Missing\nChapter: The Cellar\nWords: not in it\n";
+    rv::CommentsImport dry;
+    CHECK(rv::importCommentsText(lib, b, file, dry, true) && dry.added == 2 && dry.notFound.size() == 2 && lib.commentsInBook(b).empty());
+    rv::CommentsImport done;
+    CHECK(rv::importCommentsText(lib, b, file, done, false) && done.added == 2 && done.commentIds.size() == 2);
+    const auto cs = lib.commentsInBook(b);
+    CHECK(cs.size() == 2 && lib.nodeContent(c1).find("\"comment\"") != std::string::npos);
+    bool sawJo = false, sawResolved = false;
+    for (const Comment* c : cs) {
+        if (c->body == "Jo Editor: Is this too much?\nAnd why inside?" && c->quote == "the lock had been forced") sawJo = true;
+        if (c->body == "Too quiet." && c->resolved && c->quote.empty()) sawResolved = true;
+    }
+    CHECK(sawJo && sawResolved);
+    const std::string out = rv::commentsText(lib, b);
+    CHECK(out.find("Comment: Jo Editor: Is this too much?\nAnd why inside?\nChapter: The Cellar\nWords: the lock had been forced\n") != std::string::npos &&
+          out.find("Resolved: yes") != std::string::npos);
+    rv::CommentsImport twice;
+    rv::importCommentsText(lib, b, out, twice, true);
+    CHECK(twice.added == 0 && twice.already == 2);   // the same ones aren't added again
+    rv::undoCommentsImport(lib, done);
+    CHECK(lib.commentsInBook(b).empty() && lib.nodeContent(c1).find("\"comment\"") == std::string::npos);
+}
+
 int main() {
+    testTextIo122();
+    testBreakMarkExport122();
+    testPlanUndo122();
     testPlanExtras121();
     testWordReturn120();
     testSubmission119();

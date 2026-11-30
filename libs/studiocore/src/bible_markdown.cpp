@@ -101,8 +101,8 @@ void splitKind(const std::string& s, std::string& name, std::string& kind) {
 
 // A page as the export writes it.
 struct Exact {
-    std::string name, kind, pronunciation, symbol, symbolPicture, colour, iconStyle, picture, headerPicture, map, summary, details, notes;
-    bool hasPicture = false, hasHeader = false, hasMap = false, hasGallery = false, hasPins = false, hasSymbolPicture = false;
+    std::string name, kind, pronunciation, symbol, symbolPicture, breakMark, breakPicture, colour, iconStyle, picture, headerPicture, map, summary, details, notes;
+    bool hasPicture = false, hasHeader = false, hasMap = false, hasGallery = false, hasPins = false, hasSymbolPicture = false, hasBreakPicture = false;
     std::vector<std::string> aliases;
     std::vector<std::pair<std::string, std::string>> sections, bookNotes;   // title -> text; book title -> text
     struct Link { std::string label, name, kind; };
@@ -181,6 +181,8 @@ Exact readPage(const std::string& text) {
             else if (lab == "How it's said") p.pronunciation = val;
             else if (lab == "Symbol") p.symbol = val;
             else if (lab == "Symbol picture") { p.symbolPicture = val; p.hasSymbolPicture = true; }
+            else if (lab == "Scene break mark") p.breakMark = val;   // (0.122)
+            else if (lab == "Scene break mark picture") { p.breakPicture = val; p.hasBreakPicture = true; }
             else if (lab == "Colour") p.colour = val;
             else if (lab == "Icon") p.iconStyle = val == "symbol alone" ? "symbol" : "";
             else if (lab == "Picture") { p.picture = val; p.hasPicture = true; }
@@ -281,6 +283,10 @@ MarkdownExport exportMarkdown(const Library& lib, const Id& world, const Id& boo
                 if (const std::string p = pictureFor(e->symbol.substr(5)); !p.empty()) t += "Symbol picture: " + p + "\n";
             } else if (!e->symbol.empty())
                 t += "Symbol: " + oneLine(e->symbol) + "\n";
+            if (e->breakMark.rfind("blob:", 0) == 0) {   // their scene breaks' mark (0.122)
+                if (const std::string p = pictureFor(e->breakMark.substr(5)); !p.empty()) t += "Scene break mark picture: " + p + "\n";
+            } else if (!e->breakMark.empty())
+                t += "Scene break mark: " + oneLine(e->breakMark) + "\n";
             if (!e->colour.empty()) t += "Colour: " + e->colour + "\n";
             if (e->iconStyle == "symbol") t += "Icon: symbol alone\n";
             if (const std::string p = pictureFor(e->imageBlob); !p.empty()) t += "Picture: " + p + "\n";
@@ -447,6 +453,12 @@ bool importExact(Library& lib, const Id& world, const Id& book, const std::vecto
             const std::string b = picture(p.symbolPicture);
             e.symbol = b.empty() ? std::string() : "blob:" + b;
         }
+        // Their scene break mark (0.122); a picture mark stays when the file names none, as the symbol does.
+        if (!(p.breakMark.empty() && !p.hasBreakPicture && e.breakMark.rfind("blob:", 0) == 0)) e.breakMark = p.breakMark;
+        if (p.hasBreakPicture) {
+            const std::string b = picture(p.breakPicture);
+            e.breakMark = b.empty() ? std::string() : "blob:" + b;
+        }
         e.colour = p.colour.size() == 7 && p.colour[0] == '#' ? p.colour : std::string();
         e.iconStyle = p.iconStyle;
         e.summary = p.summary;
@@ -504,7 +516,7 @@ bool importExact(Library& lib, const Id& world, const Id& book, const std::vecto
     for (size_t i = 0; i < out.updated.size(); ++i) {
         const Entry* now = lib.entry(out.updated[i]);
         const Entry& was = out.before[i];
-        if (now && now->aliases == was.aliases && now->pronunciation == was.pronunciation && now->symbol == was.symbol && now->colour == was.colour &&
+        if (now && now->aliases == was.aliases && now->pronunciation == was.pronunciation && now->symbol == was.symbol && now->breakMark == was.breakMark && now->colour == was.colour &&
             now->iconStyle == was.iconStyle &&
             now->summary == was.summary && now->details == was.details && now->notes == was.notes && now->sections == was.sections &&
             now->bookNotes == was.bookNotes && now->revealed == was.revealed && now->imageBlob == was.imageBlob &&

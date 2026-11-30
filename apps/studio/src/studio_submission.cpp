@@ -5,10 +5,16 @@
 
 #include "studio/document.hpp"
 #include "studio/publish.hpp"
+#include "studio/review.hpp"
 #include "studio/submission.hpp"
 #include "studio/typeset.hpp"
 
+#include <shobjidl.h>
+
+#include <algorithm>
+#include <fstream>
 #include <memory>
+#include <sstream>
 #include <thread>
 
 namespace nrs {
@@ -200,6 +206,151 @@ void StudioApp::copySubmissionText(const Id& docId) {
     flash(L"Copied the text (without draft notes), ready to paste into an email.", 4);
 }
 
+// ---------------------------------------------------------------- files (0.122)
+
+// A file's text as UTF-8: its byte-order mark dropped, UTF-16 (with its mark) converted.
+static std::string textOfFile(const std::string& bytes) {
+    if (bytes.size() >= 2 && (unsigned char)bytes[0] == 0xFF && (unsigned char)bytes[1] == 0xFE) {
+        std::wstring ws((bytes.size() - 2) / 2, L'\0');
+        memcpy(ws.data(), bytes.data() + 2, ws.size() * 2);
+        return narrow(ws);
+    }
+    if (bytes.size() >= 3 && bytes.compare(0, 3, "\xEF\xBB\xBF") == 0) return bytes.substr(3);
+    return bytes;
+}
+
+std::wstring StudioApp::askOpenPath(const wchar_t* kind, const wchar_t* pattern, const wchar_t* title) {
+    IFileOpenDialog* dlg = nullptr;
+    if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dlg)))) return {};
+    COMDLG_FILTERSPEC spec[] = {{kind, pattern}};
+    dlg->SetFileTypes(1, spec);
+    dlg->SetTitle(title);
+    std::wstring path;
+    if (SUCCEEDED(dlg->Show(hwnd()))) {
+        IShellItem* item = nullptr;
+        if (SUCCEEDED(dlg->GetResult(&item))) {
+            PWSTR p = nullptr;
+            if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &p))) { path = p; CoTaskMemFree(p); }
+            item->Release();
+        }
+    }
+    dlg->Release();
+    return path;
+}
+
+static bool readBytes(const std::wstring& path, std::string& out) {
+    std::ifstream f(path.c_str(), std::ios::binary);
+    if (!f) return false;
+    std::ostringstream ss;
+    ss << f.rdbuf();
+    out = ss.str();
+    return true;
+}
+
+static bool writeText(const std::wstring& path, const std::string& text) {
+    std::ofstream f(path.c_str(), std::ios::binary);
+    f << text;
+    return (bool)f;
+}
+
+void StudioApp::importSubmissionDocument(const Id& bookId, const std::string& which) {
+    if (!lib_ || !lib_->book(bookId)) return;
+    commitFields();
+    if (editor_.ready()) editor_.send(R"({"type":"flush"})");
+    const bool query = which == "query";
+    const std::wstring path = askOpenPath(L"Word, Markdown or text", L"*.docx;*.md;*.markdown;*.txt",
+                                          query ? L"Import a query letter" : L"Import a synopsis");
+    if (path.empty()) return;
+    std::string bytes;
+    if (!readBytes(path, bytes)) { cjui::messageBox(hwnd(), L"Couldn't read that file.", L"Import", MB_OK | MB_ICONWARNING); return; }
+    const std::string name = narrow(path.substr(path.find_last_of(L"\\/") + 1));
+    const bool word = name.size() > 5 && (name.substr(name.size() - 5) == ".docx" || name.substr(name.size() - 5) == ".DOCX");
+    // The book's own, replaced: said first when it has one with writing.
+    for (const ManuscriptNode* d : sub::documentsOf(*lib_, bookId))
+        if (d->title == (query ? "Query letter" : "Synopsis") && d->wordCount > 0) {
+            const std::wstring q = L"Replace the book's " + std::wstring(query ? L"query letter" : L"synopsis") + L" (" + std::to_wstring(d->wordCount) +
+                                   L" words) with " + w(name) + L"?\n\nThe text it has now is kept as a version, and Undo puts it back.";
+            if (cjui::messageBox(hwnd(), q, L"Import", MB_OKCANCEL | MB_ICONQUESTION) != IDOK) return;
+            break;
+        }
+    const auto r = sub::importDocument(*lib_, bookId, which, word ? bytes : textOfFile(bytes), name, contactDetails());
+    if (!r.ok) { cjui::messageBox(hwnd(), w(r.error), L"Import", MB_OK | MB_ICONWARNING); return; }
+    if (r.docId == currentNode_) sendLoad();
+    invalidate();
+    flashUndo(L"Imported " + std::to_wstring(r.words) + L" words into the " + (query ? L"query letter." : L"synopsis."),
+              [this, id = r.docId, before = r.before] {
+                  lib_->restoreNodeText(id, before);
+                  if (id == currentNode_) sendLoad();
+                  invalidate();
+              }, 12);
+}
+
+void StudioApp::saveSubmissionMarkdown(const Id& docId) {
+    const ManuscriptNode* n = lib_ ? lib_->node(docId) : nullptr;
+    if (!n) return;
+    commitFields();
+    if (currentNode_ == docId && editor_.ready()) editor_.send(R"({"type":"flush"})");
+    const studio::Book* b = lib_->book(n->bookId);
+    const std::wstring path = askSavePath(L"Markdown", L"*.md", L"md", w(b ? b->title : std::string()) + L" - " + w(n->title), L"Save as Markdown");
+    if (path.empty()) return;
+    if (!writeText(path, sub::documentAsMarkdown(*lib_, docId))) { cjui::messageBox(hwnd(), L"Couldn't save it there.", L"Save as Markdown", MB_OK | MB_ICONWARNING); return; }
+    flash(L"Saved " + w(n->title) + L" to " + fileOf(path) + L".", 5);
+}
+
+void StudioApp::exportCommentsText() {
+    const studio::Book* b = lib_ ? lib_->book(rv_.book) : nullptr;
+    if (!b) return;
+    commitFields();
+    const std::string text = studio::review::commentsText(*lib_, rv_.book);
+    if (text.empty()) { flash(L"The book has no comments to export (set-ups and pay-offs go with the plan).", 5); return; }
+    const std::wstring path = askSavePath(L"Text", L"*.txt;*.md", L"txt", w(b->title) + L" - comments", L"Export the comments");
+    if (path.empty()) return;
+    if (!writeText(path, text)) { cjui::messageBox(hwnd(), L"Couldn't save it there.", L"Export comments", MB_OK | MB_ICONWARNING); return; }
+    flash(L"Saved the comments to " + fileOf(path) + L".", 5);
+}
+
+void StudioApp::importCommentsText() {
+    const studio::Book* b = lib_ ? lib_->book(rv_.book) : nullptr;
+    if (!b) return;
+    commitFields();
+    if (editor_.ready()) editor_.send(R"({"type":"flush"})");
+    const std::wstring path = askOpenPath(L"Text or Markdown", L"*.txt;*.md;*.markdown", L"Import comments from a text file");
+    if (path.empty()) return;
+    std::string bytes;
+    if (!readBytes(path, bytes)) { cjui::messageBox(hwnd(), L"Couldn't read that file.", L"Import comments", MB_OK | MB_ICONWARNING); return; }
+    const std::string text = textOfFile(bytes);
+    namespace rv = studio::review;
+    rv::CommentsImport dry;
+    rv::importCommentsText(*lib_, rv_.book, text, dry, true);
+    if (!dry.added) {
+        std::wstring msg = L"Nothing to add.";
+        if (dry.already) msg += L"\n\n" + std::to_wstring(dry.already) + (dry.already == 1 ? L" comment is" : L" comments are") + L" already on the same words.";
+        for (size_t i = 0; i < dry.notFound.size() && i < 12; ++i) msg += (i ? L"\n   • " : L"\n\nCan't be placed:\n   • ") + w(dry.notFound[i]);
+        if (dry.notFound.empty() && !dry.already) msg += L"\n\nA comment starts with a “Comment:” line, then “Chapter:” and “Words:” lines.";
+        cjui::messageBox(hwnd(), msg, L"Import comments", MB_OK | MB_ICONINFORMATION);
+        return;
+    }
+    std::wstring q = L"Add " + std::to_wstring(dry.added) + (dry.added == 1 ? L" comment" : L" comments") + L" to “" + w(b->title) + L"”?";
+    if (dry.already) q += L"\n\n" + std::to_wstring(dry.already) + L" already there (the same comment on the same words) are left as they are.";
+    if (!dry.notFound.empty()) {
+        q += L"\n\nNot added, because they can't be placed:";
+        for (size_t i = 0; i < dry.notFound.size() && i < 12; ++i) q += L"\n   • " + w(dry.notFound[i]);
+        if (dry.notFound.size() > 12) q += L"\n   • and " + std::to_wstring(dry.notFound.size() - 12) + L" more";
+    }
+    q += L"\n\nUndo afterwards takes them all off again.";
+    if (cjui::messageBox(hwnd(), q, L"Import comments", MB_OKCANCEL | MB_ICONQUESTION) != IDOK) return;
+    auto done = std::make_shared<rv::CommentsImport>();
+    rv::importCommentsText(*lib_, rv_.book, text, *done, false);
+    if (std::find(done->nodes.begin(), done->nodes.end(), currentNode_) != done->nodes.end() || done->before.count(currentNode_)) sendLoad();
+    rv_.allComments = false;
+    invalidate();
+    flashUndo(L"Added " + std::to_wstring(done->added) + (done->added == 1 ? L" comment." : L" comments."), [this, done] {
+        studio::review::undoCommentsImport(*lib_, *done);
+        if (done->before.count(currentNode_)) sendLoad();
+        invalidate();
+    }, 12);
+}
+
 // ---------------------------------------------------------------- drawing
 
 void StudioApp::drawSubmissionPage(const Rect& r) {
@@ -324,12 +475,15 @@ void StudioApp::drawSubmissionPage(const Rect& r) {
         if (!doc) {
             lx += linkButton(idp + ":start", lx, ly, query ? L"Start the query letter" : L"Start the synopsis",
                              [this, which] { openSubmissionDocument(pb_.book, which); });
+            lx += linkButton(idp + ":import", lx, ly, L"Import a file…", [this, which] { importSubmissionDocument(pb_.book, which); });
         } else {
             const Id did = doc->id;
             lx += linkButton(idp + ":open", lx, ly, L"Open in Writing", [this, which] { openSubmissionDocument(pb_.book, which); });
             lx += linkButton(idp + ":docx", lx, ly, L"Save as Word…", [this, did] { saveSubmissionDocument(did, false); });
             if (!pb_.savingPdf) lx += linkButton(idp + ":pdf", lx, ly, L"Save as PDF…", [this, did] { saveSubmissionDocument(did, true); });
             lx += linkButton(idp + ":copy", lx, ly, L"Copy the text", [this, did] { copySubmissionText(did); });
+            lx += linkButton(idp + ":md", lx, ly, L"Save as Markdown…", [this, did] { saveSubmissionMarkdown(did); });
+            lx += linkButton(idp + ":import", lx, ly, L"Import a file…", [this, which] { importSubmissionDocument(pb_.book, which); });
         }
         y += row.h + 12;
     }

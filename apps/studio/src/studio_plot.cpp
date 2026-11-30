@@ -1473,7 +1473,7 @@ void StudioApp::importPlanText() {
     if (plan::parseOutline(plan::withoutSetups(text)).empty() && !extrasQ.empty()) {
         const Book* bk = lib_->book(pl_.book);
         const std::wstring q = L"Import into \u201C" + (bk ? w(bk->title) : std::wstring()) + L"\u201D?" + extrasQ +
-                               L"\n\nUndo (in the message after) puts all of this back.";
+                               L"\n\nUndo (after the import) puts all of this back.";
         if (cjui::messageBox(hwnd(), q, L"Import planning", MB_OKCANCEL | MB_ICONINFORMATION) != IDOK) return;
     }
     if (!plan::parseOutline(plan::withoutSetups(text)).empty()) {
@@ -1527,11 +1527,14 @@ void StudioApp::importPlanText() {
                      L"after it, empty):" + list(fit.scenesIntoWritten);
         }
         if (!extrasQ.empty()) q += L"\n\nALSO" + extrasQ;
+        q += L"\n\nOnce it's done, the message that says so has an Undo that puts the whole plan back as it was.";
         if (editor_.ready()) editor_.send(R"({"type":"flush"})");   // scenes in the open chapter's text are changed in the saved text
         const int a = cjui::messageBox(hwnd(), q, L"Import planning", MB_OKCANCEL | (poorFit ? MB_ICONWARNING : MB_ICONINFORMATION));
         if (a != IDOK) return;
     }
     plan::PlanningImport r;
+    // The book's plan as it is, for one Undo of the whole import (0.122).
+    auto before = std::make_shared<Library::PlanState>(lib_->planState(pl_.book, {"structures:" + plan::structureScope(*lib_, pl_.book)}));
     plan::importPlanning(*lib_, pl_.book, plan::structureScope(*lib_, pl_.book), text, r);
     if (!r.any()) {
         cjui::messageBox(hwnd(), L"Nothing in that text was recognised as planning.\n\nAn outline uses lines such as “Chapter: The Forge” "
@@ -1629,13 +1632,19 @@ void StudioApp::importPlanText() {
     if (!o.made.empty()) pl_.node.clear();
     selectCard({});
     cjui::messageBox(hwnd(), msg.empty() ? std::wstring(L"Done.") : msg, L"Import planning", MB_OK | MB_ICONINFORMATION);
-    if (!r.undo.empty())
-        flashUndo(L"Imported the goal, revision checklist and set-ups.", [this, undo = r.undo, book = pl_.book] {
-            plan::undoExtras(*lib_, undo);
-            if (undo.nodes.count(currentNode_)) sendLoad();
-            flash(L"Put back the goal, the revision checklist and the set-ups as they were.", 5);
-            invalidate();
-        }, 12);
+    flashUndo(L"Imported the plan.", [this, undo = r.undo, before] {
+        commitFields();
+        plan::undoExtras(*lib_, undo);   // the set-ups' comments first, then everything else as it was
+        if (!lib_->restorePlanState(*before)) { flash(w("Couldn't undo the import: " + lib_->lastError()), 8); return; }
+        sceneCache_.clear();
+        pl_.appearances = lib_->appearancesIn(pl_.book);
+        pl_.node.clear();
+        if (!currentNode_.empty() && !lib_->node(currentNode_)) currentNode_.clear();
+        if (!currentNode_.empty()) sendLoad();
+        selectCard({});
+        flash(L"Put the book's plan back as it was before the import.", 5);
+        invalidate();
+    }, 15);
 }
 
 void StudioApp::exportPlanText() {

@@ -1075,6 +1075,8 @@ float StudioApp::reviewHeader(const Rect& m, const std::wstring& sub) {
         t.push_back(ToolItem::item(L"Make a review copy…", [this] { makeReviewCopy(); }));
         t.push_back(ToolItem::item(L"Import a reader's comments…", [this] { importReaderComments(); }));
         t.push_back(ToolItem::item(L"Import an editor's Word file…", [this] { importEditorWord(); }));
+        t.push_back(ToolItem::item(L"Import comments from a text file…", [this] { importCommentsText(); }));
+        t.push_back(ToolItem::item(L"Export the comments as text…", [this] { exportCommentsText(); }));
         t.push_back(ToolItem::line());
         t.push_back(ToolItem::item(L"Write this book", [this] { openWriting(rv_.book); }));
         t.push_back(ToolItem::item(L"The book's page", [this] { ws_ = Workspace::Library; goTo(View::Book, rv_.book); }));

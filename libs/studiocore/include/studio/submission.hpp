@@ -64,4 +64,22 @@ std::string queryLetterTemplate(const Library& lib, const Id& bookId, const Cont
 // Headings and prompts, then each chapter's Planning summary in order as a first draft.
 std::string synopsisTemplate(const Library& lib, const Id& bookId);
 
+// ---- In and out as files (0.122).
+// A document as Markdown: headings as #, emphasis as *…* and **…**, scene breaks as * * *, quotations as >, lists as -.
+// Draft notes are left out.
+std::string documentMarkdown(const std::string& docJson);
+// A submission document as a Markdown file: its title as the heading, then its text.
+std::string documentAsMarkdown(const Library& lib, const Id& docId);
+struct DocumentImport {
+    bool ok = false;
+    std::string error;
+    Id docId;              // the query letter or synopsis it went into
+    std::string before;    // its text before (document JSON), for Undo
+    std::int64_t words = 0;
+};
+// A query letter or synopsis ("query" or "synopsis") from a Word (.docx), Markdown (.md) or text (.txt) file, replacing
+// the book's (made first if it has none). The text before is kept as a version, and in `before`.
+DocumentImport importDocument(Library& lib, const Id& bookId, const std::string& which, const std::string& bytes,
+                              const std::string& fileName, const Contact& contact);
+
 }  // namespace studio::submission
