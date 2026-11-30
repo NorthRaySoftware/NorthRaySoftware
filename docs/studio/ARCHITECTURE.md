@@ -415,6 +415,42 @@ with small arrows at the edges instead of scroll bars. Every long pop-up list in
   editor on Windows: the right-click menu, and the editor's keys reaching the app.
 
 
+## 0.134.0: the one import for plans (suite 0.222.0, 30 Nov 2026)
+
+The last of the four kinds the director named for this round (bible pages 0.132; languages and calendars 0.133).
+
+- **`plan::PlanMerge`** (`on`, `keep`, `into`), passed through `importPlanning` to `importOutline`. When `on`:
+  - **Fields.** A field the item gives replaces the node's; a blank synopsis, viewpoint, target, place, cast, notes,
+    threads, beats or when/time stays. Threads and beats are reset only on nodes whose item lists them.
+  - **Nothing moved or removed.** There's no reordering, no trashing of what the plan lacks, no removal of unlisted
+    threads, and no clearing of the book's structure when there's no `Book structure:` line.
+  - **New nodes.** A new part, chapter or scene goes after the plan's previous one of its kind
+    (`createNode(..., afterId)`), in that one's parent when the plan names none. A plan of bare chapters for a book in
+    parts therefore puts new chapters in the right part.
+  - **`keep[i] == false`.** A match stays as it is but still holds the scenes after it. A new item is left out with
+    everything ranked below it.
+  - **`into[i]`.** The item goes onto that node, which takes the plan's title (a rename).
+- **`plan::reviewPlan`** runs the same `PlanMatcher` dry, in item order, giving each item an action: New, InNew (a
+  scene of a new chapter), Replace, InText, NoRoom or Rename. Renames are New parts or chapters whose synopsis has at
+  least six words and a `merge::similarity` of 0.5 or more with an unmatched node's synopsis. Edited since compares
+  `ManuscriptNode::modified` (which writing changes too) with the export date.
+- **`plan::splitPlan`** is the outline / structures / threads / set-ups split, taken out of `importPlanning` so the
+  review reads the same outline.
+- **App** (`studio_plot.cpp` `importPlanText`):
+  - The review comes first, and the goal, checklist and set-ups question is appended to its summary.
+  - **Import** passes `pm`, and its result note says nothing was reordered or trashed and lists the renames.
+  - **Advanced…** runs the old question and the old replace-the-plan import.
+  - **Export** prepends `Exported: <date> UTC` (`parseOutline` ignores text before the first part or chapter).
+- **Tested:**
+  - `studiocore_tests` now has 3,294 checks (`testImportReviewPlans`): replace, new, scene of a new chapter, rename,
+    an unticked new chapter, no trash, threads kept, and a new chapter going into its part.
+  - In Wine at 1366×768, a three-chapter plan was pasted into the demo book. The review showed Replaces, New and
+    Renamed? (100%).
+  - After Import:
+    - "A Light at Sea" became chapter 3 in Part One.
+    - "The Ferry to Saltmarket" was renamed "The Ferry Out".
+    - Nothing was trashed, and the board went from 7 chapters to 8.
+
 ## 0.133.0: the one import for languages and calendars (suite 0.221.0, 30 Nov 2026)
 
 The same import as 0.132's bible pages, for languages and a world's calendar. Plans come next.

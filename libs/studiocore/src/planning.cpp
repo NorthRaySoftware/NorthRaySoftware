@@ -1,5 +1,6 @@
 // Writing Studio: structures, plot threads and outlines as plain text. See studio/planning.hpp.
 #include "studio/planning.hpp"
+#include "studio/importmerge.hpp"
 #include "studio/calendar.hpp"
 #include "studio/chapter_dates.hpp"
 #include "studio/goals.hpp"
@@ -1144,9 +1145,10 @@ struct PlanMatcher {
 };
 }  // namespace
 
-bool importOutline(Library& lib, const Id& book, const std::string& text, OutlineImport& out, const std::string& scopeIn) {
+bool importOutline(Library& lib, const Id& book, const std::string& text, OutlineImport& out, const std::string& scopeIn, const PlanMerge* merge) {
     const Book* b = lib.book(book);
     if (!b) return false;
+    const bool mergeOn = merge && merge->on;
     std::string structureName;
     const auto items = parseOutline(text, &structureName);
     // The structure the book follows: named here, or the one it has.
@@ -1164,7 +1166,7 @@ bool importOutline(Library& lib, const Id& book, const std::string& text, Outlin
         } else out.unknownStructure = true;
     }
     // An outline with no "Book structure:" line replaces the book's structure with none (0.83), as blank details clear.
-    if (structureName.empty() && !items.empty() && !bs.templateId.empty()) {
+    if (!mergeOn && structureName.empty() && !items.empty() && !bs.templateId.empty()) {
         const Structure* had = findStructure(structures, bs.templateId);
         out.removedStructure = had ? had->name : bs.templateId;
         bs = BookStructure{};
@@ -1235,16 +1237,28 @@ bool importOutline(Library& lib, const Id& book, const std::string& text, Outlin
     auto& words = matcher.words;
     // The plan replaces the book's plan (0.62): its threads, beats, places, who's there and times are set afresh from it.
     const auto before = lib.manuscriptOf(book);
-    for (const ManuscriptNode* n : before) th.nodes.erase(n->id);
-    bs.beats.clear();
-    bsChanged = true;
+    if (!mergeOn) {
+        for (const ManuscriptNode* n : before) th.nodes.erase(n->id);
+        bs.beats.clear();
+        bsChanged = true;
+    }
+    int skipRank = -1;                // the one import: a new item left out leaves out what's inside it too
+    std::map<int, Id> lastOfRank;     // the one import: the plan's previous part, chapter or scene (new ones go after it)
+    auto rank = [](NodeKind k) { return k == NodeKind::Part ? 0 : k == NodeKind::Chapter ? 1 : 2; };
+    size_t idx = (size_t)-1;
     std::vector<std::pair<Id, Id>> placed;   // each planned node and its parent, in the plan's order
     std::map<Id, std::set<int>> inTextTaken;   // scenes in the text already given a plan's scene (0.110)
     std::map<Id, int> inTextCount, newIntoWritten;
     Id part, chapter;
     for (const OutlineItem& planned : items) {
+        ++idx;
         OutlineItem it = planned;
         if (matcher.isMatterChapter(it)) { it.kind = NodeKind::Chapter; it.outsidePart = true; }
+        if (mergeOn) {
+            if (skipRank >= 0 && rank(it.kind) > skipRank) continue;
+            skipRank = -1;
+        }
+        const bool keepIt = !mergeOn || idx >= merge->keep.size() || merge->keep[idx];
         Id parent;
         if (it.kind == NodeKind::Chapter && it.outsidePart) { part.clear(); chapter.clear(); }
         if (it.kind == NodeKind::Chapter) parent = part;
@@ -1258,6 +1272,7 @@ bool importOutline(Library& lib, const Id& book, const std::string& text, Outlin
             if (!scenes.empty()) {
                 auto& taken = inTextTaken[chapter];
                 const int k = sceneInText(scenes, it, taken);
+                if (!keepIt) continue;
                 if (!k) {
                     out.scenesNotAdded.push_back(ch->title + ": " + it.title);
                     continue;
@@ -1287,12 +1302,36 @@ bool importOutline(Library& lib, const Id& book, const std::string& text, Outlin
             }
         }
         Id id;
-        if (it.kind == NodeKind::Part) id = matchIn(partsHad, it.title, false);
-        else if (it.kind == NodeKind::Chapter) id = matchIn(chaptersHad, it.title, true);
-        else if (!parent.empty()) id = matchIn(PlanMatcher::copies(lib.childrenOf(book, parent)), it.title, false);
+        bool renamed = false;
+        if (mergeOn)
+            if (auto f = merge->into.find(idx); f != merge->into.end())
+                if (const ManuscriptNode* n = lib.node(f->second); n && !n->deleted) { id = n->id; renamed = true; }
+        if (id.empty()) {
+            if (it.kind == NodeKind::Part) id = matchIn(partsHad, it.title, false);
+            else if (it.kind == NodeKind::Chapter) id = matchIn(chaptersHad, it.title, true);
+            else if (!parent.empty()) id = matchIn(PlanMatcher::copies(lib.childrenOf(book, parent)), it.title, false);
+        }
+        if (!keepIt) {
+            // Left alone: a match still holds the scenes after it; a new one is left out with them.
+            if (id.empty()) { skipRank = rank(it.kind); continue; }
+            used.insert(id);
+            if (it.kind == NodeKind::Part) { part = id; chapter.clear(); lastOfRank.erase(1); lastOfRank.erase(2); }
+            else if (it.kind == NodeKind::Chapter) { chapter = id; lastOfRank.erase(2); }
+            lastOfRank[rank(it.kind)] = id;
+            continue;
+        }
         const bool isNew = id.empty();
         if (isNew) {
-            id = lib.createNode(book, parent, it.kind, it.title);
+            if (mergeOn) {
+                // After the plan's previous one of its kind, in the same part or chapter as that one when the plan
+                // names none (a plan of chapters for a book in parts).
+                Id after;
+                if (auto f = lastOfRank.find(rank(it.kind)); f != lastOfRank.end())
+                    if (const ManuscriptNode* prev = lib.node(f->second)) {
+                        if (parent.empty() || prev->parentId == parent) { parent = prev->parentId; after = prev->id; }
+                    }
+                id = lib.createNode(book, parent, it.kind, it.title, after);
+            } else id = lib.createNode(book, parent, it.kind, it.title);
             if (id.empty()) id = lib.createNode(book, {}, it.kind, it.title);
             if (id.empty()) continue;
             out.made.push_back(id);
@@ -1312,29 +1351,37 @@ bool importOutline(Library& lib, const Id& book, const std::string& text, Outlin
         if (it.kind == NodeKind::Part) { part = id; chapter.clear(); }
         else if (it.kind == NodeKind::Chapter) chapter = id;
         placed.push_back({id, parent});
+        if (it.kind == NodeKind::Part) { lastOfRank.erase(1); lastOfRank.erase(2); }
+        else if (it.kind == NodeKind::Chapter) lastOfRank.erase(2);
+        lastOfRank[rank(it.kind)] = id;
+        if (mergeOn) used.insert(id);
         ManuscriptNode n = *lib.node(id);
+        if (renamed && !trim(it.title).empty()) n.title = it.title;   // a rename chosen in the review
         // The plan's say replaces what was there (0.62); only the status (how far the writing has got) and the title
         // (the manuscript's) stay when the plan doesn't give them. A new one starts as an outline.
-        n.synopsis = it.synopsis;
+        if (!mergeOn || !trim(it.synopsis).empty()) n.synopsis = it.synopsis;
         if (!it.status.empty())
             if (auto s = nodeStatusFrom(lower(trim(it.status)))) n.status = *s;
         if (isNew) {
             if (it.kind == NodeKind::Part) n.status = NodeStatus::Draft;
             else if (it.status.empty()) n.status = NodeStatus::Outline;
         }
-        n.targetWords = it.target;
+        if (!mergeOn || it.target > 0) n.targetWords = it.target;
         if (it.kind == NodeKind::Chapter && it.matter >= 0) n.matter = it.matter;
-        n.povId.clear();
+        if (!mergeOn || !it.viewpoint.empty()) n.povId.clear();
         if (!it.viewpoint.empty()) {
             n.povId = person(it.viewpoint);
             if (n.povId.empty() && std::find(out.unknownViewpoints.begin(), out.unknownViewpoints.end(), it.viewpoint) == out.unknownViewpoints.end())
                 out.unknownViewpoints.push_back(it.viewpoint);
         }
         lib.updateNode(n);
-        setNodePlace(lib, book, id, {});
-        setNodeCast(lib, book, id, {});
-        setNodeNote(lib, book, id, it.notes);
-        tl["nodes"].erase(id);
+        if (!mergeOn || !it.place.empty()) setNodePlace(lib, book, id, {});
+        if (!mergeOn || !it.cast.empty()) setNodeCast(lib, book, id, {});
+        if (!mergeOn || !trim(it.notes).empty()) setNodeNote(lib, book, id, it.notes);
+        if (!mergeOn || !it.when.empty() || !it.time.empty()) tl["nodes"].erase(id);
+        if (mergeOn && !it.threads.empty()) th.nodes.erase(id);
+        if (mergeOn && !it.beats.empty())
+            for (auto& [beatId, v] : bs.beats) v.erase(std::remove(v.begin(), v.end(), id), v.end());
         if (!it.place.empty()) {
             const Id pl = placeNamed(it.place);
             if (!pl.empty()) setNodePlace(lib, book, id, pl);
@@ -1443,8 +1490,9 @@ bool importOutline(Library& lib, const Id& book, const std::string& text, Outlin
         if (const ManuscriptNode* c = lib.node(cid)) out.scenesInText.push_back(c->title + ": " + std::to_string(n) + (n == 1 ? " scene" : " scenes"));
     for (auto& [cid, n] : newIntoWritten)
         if (const ManuscriptNode* c = lib.node(cid)) out.scenesIntoWritten.push_back(c->title + ": " + std::to_string(n) + (n == 1 ? " new scene" : " new scenes"));
-    // In the plan's order (0.62): each under its part or chapter, one after another.
+    // In the plan's order (0.62): each under its part or chapter, one after another. The one import moves nothing.
     std::map<Id, int> next;
+    if (!mergeOn)
     for (auto& [id, parent] : placed) {
         const ManuscriptNode* n = lib.node(id);
         if (!n) continue;
@@ -1455,7 +1503,7 @@ bool importOutline(Library& lib, const Id& book, const std::string& text, Outlin
     // What the plan doesn't have: empty ones go to the Trash (restorable); anything with writing stays, and is named.
     std::set<Id> planned;
     for (auto& [id, parent] : placed) planned.insert(id);
-    for (const ManuscriptNode* n : lib.manuscriptOf(book)) {
+    for (const ManuscriptNode* n : mergeOn ? std::vector<const ManuscriptNode*>{} : lib.manuscriptOf(book)) {
         if (planned.count(n->id)) continue;
         bool holdsPlanned = false, inTrashedAlready = false;
         for (const ManuscriptNode* m : lib.manuscriptOf(book))
@@ -1549,7 +1597,26 @@ bool PlanningImport::any() const {
            !removedThreads.empty() || !outline.removedStructure.empty() || extras.any();
 }
 
-bool importPlanning(Library& lib, const Id& book, const std::string& scope, const std::string& text, PlanningImport& out) {
+PlanParts splitPlan(const std::string& text) {
+    // Each line goes to the part it belongs to, by the last heading word seen.
+    enum Part { Outline, Structures, ThreadsPart, Setups } part = Outline;
+    PlanParts o;
+    for (const std::string& raw : lines(text)) {
+        std::string l = trim(raw);
+        while (!l.empty() && (l[0] == '#' || l[0] == '-' || l[0] == '*' || l[0] == '>')) l = trim(l.substr(1));
+        std::string v;
+        if (isSetupLine(l)) part = Setups;   // (0.121) its Chapter: line stays with it
+        else if (part == Setups && isSetupField(l)) {}
+        else if (field(l, {"structure", "template"}, v)) part = Structures;
+        else if (field(l, {"thread", "plot thread", "subplot"}, v)) part = ThreadsPart;
+        else if (field(l, {"part", "chapter", "scene", "book structure", "structure used", "book type", "type of book", "series"}, v)) part = Outline;
+        else if (part != Outline && raw.size() > 0 && raw[0] == '#' && trim(raw).find(':') == std::string::npos) part = Outline;   // a plain heading
+        (part == Structures ? o.structures : part == ThreadsPart ? o.threads : part == Setups ? o.setups : o.outline) += raw + "\n";
+    }
+    return o;
+}
+
+bool importPlanning(Library& lib, const Id& book, const std::string& scope, const std::string& text, PlanningImport& out, const PlanMerge* merge) {
     // "Book type:" and "Series:" lines (0.76), before the outline starts.
     for (const std::string& raw : lines(text)) {
         std::string l = trim(raw);
@@ -1605,22 +1672,8 @@ bool importPlanning(Library& lib, const Id& book, const std::string& scope, cons
             ++out.placements;
         }
     }
-    // Split the text: each line goes to the part it belongs to, by the last heading word seen.
-    enum Part { Outline, Structures, ThreadsPart, Setups } part = Outline;
-    std::string outline, structures, threads, setups;
-    for (const std::string& raw : lines(text)) {
-        std::string l = trim(raw);
-        while (!l.empty() && (l[0] == '#' || l[0] == '-' || l[0] == '*' || l[0] == '>')) l = trim(l.substr(1));
-        std::string v;
-        if (isSetupLine(l)) part = Setups;   // (0.121) its Chapter: line stays with it
-        else if (part == Setups && isSetupField(l)) {}
-        else if (field(l, {"structure", "template"}, v)) part = Structures;
-        else if (field(l, {"thread", "plot thread", "subplot"}, v)) part = ThreadsPart;
-        else if (field(l, {"part", "chapter", "scene", "book structure", "structure used", "book type", "type of book", "series"}, v)) part = Outline;
-        else if (part != Outline && raw.size() > 0 && raw[0] == '#' && trim(raw).find(':') == std::string::npos) part = Outline;   // a plain heading
-        (part == Structures ? structures : part == ThreadsPart ? threads : part == Setups ? setups : outline) += raw + "\n";
-    }
-    (void)setups;
+    const PlanParts split = splitPlan(text);
+    const std::string &outline = split.outline, &structures = split.structures, &threads = split.threads;
     if (!trim(structures).empty()) {
         auto own = ownStructures(lib, scope);
         for (Structure& s : parseStructures(structures)) {
@@ -1644,7 +1697,7 @@ bool importPlanning(Library& lib, const Id& book, const std::string& scope, cons
     bool outlineTags = false;
     if (!trim(outline).empty()) {
         for (auto& it : parseOutline(outline)) outlineTags = outlineTags || !it.threads.empty();
-        importOutline(lib, book, outline, out.outline, scope);
+        importOutline(lib, book, outline, out.outline, scope, merge);
     }
     if (!trim(threads).empty()) {
         // A thread's "Chapters:" list only when the outline didn't say which threads each chapter has: its numbers are
@@ -1658,7 +1711,7 @@ bool importPlanning(Library& lib, const Id& book, const std::string& scope, cons
         }
     }
     // A plan with an outline replaces the book's plan (0.83): threads it doesn't list go, with their tags.
-    if (!trim(outline).empty() && !parseOutline(outline).empty()) {
+    if (!(merge && merge->on) && !trim(outline).empty() && !parseOutline(outline).empty()) {
         std::set<std::string> listed;
         for (auto& it : parseOutline(outline)) for (auto& t : it.threads) listed.insert(lower(trim(t)));
         for (const std::string& l : lines(threads)) {
@@ -2107,6 +2160,103 @@ void undoExtras(Library& lib, const ExtrasUndo& undo) {
     for (const std::string& id : undo.comments) lib.removeComment(id, false);
     for (const auto& [id, doc] : undo.nodes) lib.saveNodeContent(id, doc);
     for (const auto& [k, v] : undo.settings) lib.setSetting(k, v);
+}
+
+}  // namespace studio::plan
+
+namespace studio::plan {
+
+std::vector<PlanItemReview> reviewPlan(const Library& lib, const Id& book, const std::string& text, std::int64_t exported) {
+    std::vector<PlanItemReview> out;
+    const auto items = parseOutline(splitPlan(text).outline);
+    PlanMatcher matcher(lib, book);
+    std::map<Id, std::set<int>> taken;
+    Id part, chapter;
+    bool chapterNew = false, partNew = false;
+    auto edited = [&](const Id& id) {
+        const ManuscriptNode* n = lib.node(id);
+        return exported == 0 || (n && n->modified > exported + 60);
+    };
+    size_t idx = (size_t)-1;
+    for (const OutlineItem& planned : items) {
+        ++idx;
+        OutlineItem it = planned;
+        if (matcher.isMatterChapter(it)) { it.kind = NodeKind::Chapter; it.outsidePart = true; }
+        PlanItemReview r;
+        r.item = idx;
+        r.kind = it.kind;
+        r.title = it.title;
+        if (it.kind == NodeKind::Chapter && it.outsidePart) { part.clear(); partNew = false; }
+        if (it.kind == NodeKind::Scene) {
+            const ManuscriptNode* ch = chapter.empty() ? nullptr : lib.node(chapter);
+            r.chapter = ch ? ch->title : std::string();
+            if (!ch) {
+                r.action = PlanItemReview::InNew;
+                out.push_back(r);
+                continue;
+            }
+            bool pages = false;
+            for (const ManuscriptNode* c : lib.childrenOf(book, ch->id)) if (c->kind == NodeKind::Scene && !c->deleted) pages = true;
+            const auto scenes = pages ? std::vector<dates::Scene>{} : dates::scenesOf(lib, *ch);
+            if (!scenes.empty()) {
+                r.action = sceneInText(scenes, it, taken[ch->id]) ? PlanItemReview::InText : PlanItemReview::NoRoom;
+                r.existing = ch->id;
+                r.editedSince = r.action == PlanItemReview::InText && edited(ch->id);
+                out.push_back(r);
+                continue;
+            }
+            const Id id = matcher.match(PlanMatcher::copies(lib.childrenOf(book, ch->id)), it.title, false);
+            if (!id.empty()) {
+                matcher.used.insert(id);
+                r.action = PlanItemReview::Replace;
+                r.existing = id;
+                r.existingTitle = lib.node(id)->title;
+                r.editedSince = edited(id);
+            }
+            out.push_back(r);
+            continue;
+        }
+        const Id id = it.kind == NodeKind::Part ? matcher.match(matcher.partsHad, it.title, false) : matcher.match(matcher.chaptersHad, it.title, true);
+        if (it.kind == NodeKind::Part) { part = id; partNew = id.empty(); chapter.clear(); chapterNew = false; }
+        else { chapter = id; chapterNew = id.empty(); }
+        (void)partNew;
+        (void)chapterNew;
+        if (!id.empty()) {
+            matcher.used.insert(id);
+            r.action = PlanItemReview::Replace;
+            r.existing = id;
+            r.existingTitle = lib.node(id)->title;
+            r.editedSince = edited(id);
+        }
+        out.push_back(r);
+    }
+    // Renames: a new chapter or part whose synopsis is mostly one that no item matched, of its kind. Best pairs first.
+    struct Pair { double like; size_t at; Id id; };
+    std::vector<Pair> pairs;
+    for (size_t k = 0; k < out.size(); ++k) {
+        const PlanItemReview& r = out[k];
+        if (r.action != PlanItemReview::New || r.kind == NodeKind::Scene) continue;
+        const std::string& syn = items[r.item].synopsis;
+        if (merge::wordCount(syn) < 6) continue;
+        for (const ManuscriptNode* n : lib.manuscriptOf(book)) {
+            if (n->deleted || n->kind != r.kind || matcher.used.count(n->id) || merge::wordCount(n->synopsis) < 6) continue;
+            const double like = merge::similarity(syn, n->synopsis);
+            if (like >= 0.5) pairs.push_back({like, k, n->id});
+        }
+    }
+    std::sort(pairs.begin(), pairs.end(), [](const Pair& a, const Pair& b) { return a.like > b.like; });
+    std::set<Id> renamed;
+    for (const Pair& p : pairs) {
+        PlanItemReview& r = out[p.at];
+        if (r.action != PlanItemReview::New || renamed.count(p.id)) continue;
+        renamed.insert(p.id);
+        r.action = PlanItemReview::Rename;
+        r.existing = p.id;
+        r.existingTitle = lib.node(p.id)->title;
+        r.likeness = p.like;
+        r.editedSince = edited(p.id);
+    }
+    return out;
 }
 
 }  // namespace studio::plan

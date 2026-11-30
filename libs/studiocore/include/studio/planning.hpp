@@ -182,7 +182,36 @@ struct OutlineImport {
 // New parts, chapters and scenes take their viewpoint from a character of the book's world (by name or other name),
 // their threads (made when new) and their place on the timeline ("Day 3" sets the day; other words the description).
 // `scope` is where the author's own structures are kept ("world:<id>" or "book:<id>"), for "Book structure:".
-bool importOutline(Library& lib, const Id& book, const std::string& text, OutlineImport& out, const std::string& scope = {});
+// The one import (0.134): add or replace, nothing taken away. Parts, chapters and scenes are matched as above; what the
+// plan item gives replaces those parts of its match (a blank synopsis, viewpoint, place, cast, threads, beats or when is
+// "not given" and stays); new ones go in after the plan's previous one; nothing is reordered, trashed or untagged, and
+// a plan without "Book structure:" keeps the book's. `keep` (by outline item) leaves an item alone when false (a new
+// one is left out with its scenes); `into` puts an item onto that part, chapter or scene, which takes the plan's title.
+struct PlanMerge {
+    bool on = false;
+    std::vector<bool> keep;
+    std::map<size_t, Id> into;
+};
+bool importOutline(Library& lib, const Id& book, const std::string& text, OutlineImport& out, const std::string& scope = {},
+                   const PlanMerge* merge = nullptr);
+// A plan's text split as importPlanning reads it: the outline, structures, threads and set-ups.
+struct PlanParts { std::string outline, structures, threads, setups; };
+PlanParts splitPlan(const std::string& text);
+// The one import's review of a plan: each outline item (in parseOutline order of the outline part) as new, replacing a
+// part, chapter or scene (edited after the file's export date, or the file has no date), a likely rename (a new
+// chapter or scene whose synopsis is mostly one the plan doesn't match), or onto a scene in a chapter's text.
+struct PlanItemReview {
+    enum Action { New, Replace, Rename, InText, NoRoom, InNew };   // InNew: a scene of a new chapter
+    size_t item = 0;
+    NodeKind kind = NodeKind::Chapter;
+    std::string title, chapter;   // chapter: the chapter a scene is in
+    Action action = New;
+    Id existing;
+    std::string existingTitle;
+    bool editedSince = false;
+    double likeness = 0;
+};
+std::vector<PlanItemReview> reviewPlan(const Library& lib, const Id& book, const std::string& text, std::int64_t exported);
 
 // ------------------------------------------------- goals, the revision checklist and set-ups (0.121)
 
@@ -247,7 +276,8 @@ struct PlanningImport {
     ExtrasUndo undo;
     bool any() const;
 };
-bool importPlanning(Library& lib, const Id& book, const std::string& scope, const std::string& text, PlanningImport& out);
+bool importPlanning(Library& lib, const Id& book, const std::string& scope, const std::string& text, PlanningImport& out,
+                    const PlanMerge* merge = nullptr);
 // How well a plan's chapters fit a book (0.82), before importing: the plan's chapters, and how many have the title of
 // one of the book's chapters (exactly, or by matchKey; not by number alone), and how many chapters the book has.
 struct PlanFit {

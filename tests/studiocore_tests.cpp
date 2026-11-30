@@ -5930,6 +5930,83 @@ static void testImportReviewLanguagesCalendars() {
     }
 }
 
+// 0.134: plans in the one import: add or replace, nothing taken away; renames by synopsis; unticked items left alone.
+static void testImportReviewPlans() {
+    namespace plan = studio::plan;
+    const std::string dir = tempLibrary("review0134");
+    auto lib = openOk(dir);
+    if (!lib) return;
+    const Id w = lib->createWorld("World");
+    const Id b = lib->createBook("Book", w);
+    auto chapter = [&](const std::string& title, const std::string& syn) {
+        const Id id = lib->createNode(b, {}, NodeKind::Chapter, title);
+        ManuscriptNode n = *lib->node(id);
+        n.synopsis = syn;
+        lib->updateNode(n);
+        return id;
+    };
+    const Id a = chapter("The Harbour", "Isla walks the harbour wall at dawn and finds the broken lamp glass on the stones.");
+    const Id bb = chapter("The Storm", "The storm comes in.");
+    const Id c = chapter("The Keeper", "Tomas tells her about the lamp.");
+    plan::Threads th = plan::threadsOf(*lib, b);
+    th.threads.push_back({"t1", "Old thread", "#336699", ""});
+    th.nodes[c] = {"t1"};
+    plan::setThreads(*lib, b, th);
+    const std::string text =
+        "Exported: 2020-01-01 10:00 UTC\n\n"
+        "Chapter: The Storm\nViewpoint: Nobody Known\nThe storm breaks over the point.\n\n"
+        "Chapter: A New Night\nSomething new happens.\n\n"
+        "Scene: First watch\n\n"
+        "Chapter: The Harbour Wall\nIsla walks the harbour wall at dawn and finds the broken lamp glass on the stones.\n\n"
+        "Chapter: Left Out\nNot wanted.\n";
+    const auto rv = plan::reviewPlan(*lib, b, text, studio::merge::exportedAt(text));
+    CHECK(rv.size() == 5);
+    CHECK(rv[0].action == plan::PlanItemReview::Replace && rv[0].existing == bb && rv[0].editedSince);
+    CHECK(rv[1].action == plan::PlanItemReview::New);
+    CHECK(rv[2].action == plan::PlanItemReview::InNew);
+    CHECK(rv[3].action == plan::PlanItemReview::Rename && rv[3].existing == a);
+    CHECK(rv[4].action == plan::PlanItemReview::New);
+    plan::PlanMerge pm;
+    pm.on = true;
+    pm.keep = {true, true, true, true, false};
+    pm.into[3] = a;
+    plan::PlanningImport r;
+    CHECK(plan::importPlanning(*lib, b, "world:" + w, text, r, &pm));
+    std::vector<std::string> titles;
+    for (const ManuscriptNode* n : lib->manuscriptOf(b))
+        if (!n->deleted && n->kind == NodeKind::Chapter) titles.push_back(n->title);
+    // Nothing trashed or reordered; the new chapter after the plan's one before it; the rename in place.
+    CHECK((titles == std::vector<std::string>{"The Harbour Wall", "The Storm", "A New Night", "The Keeper"}));
+    CHECK(lib->node(bb)->synopsis == "The storm breaks over the point.");
+    CHECK(lib->node(c)->synopsis == "Tomas tells her about the lamp.");
+    CHECK(r.removedThreads.empty() && plan::threadsOf(*lib, b).threads.size() == 1);
+    CHECK(plan::threadsOf(*lib, b).nodes.count(c) == 1);
+    bool scene = false;
+    for (const ManuscriptNode* n : lib->manuscriptOf(b)) scene = scene || (n->kind == NodeKind::Scene && n->title == "First watch");
+    CHECK(scene);
+    // A new item left out takes its scenes with it.
+    plan::PlanMerge none;
+    none.on = true;
+    none.keep = {false, false, true, false, false};
+    const size_t count = lib->manuscriptOf(b).size();
+    plan::PlanningImport r2;
+    plan::importPlanning(*lib, b, "world:" + w, "Chapter: Another\nScene: Inside\n", r2, &none);
+    CHECK(lib->manuscriptOf(b).size() == count);
+    // A plan of chapters for a book in parts: a new chapter goes into the part of the chapter before it.
+    const Id b2 = lib->createBook("Parts", w);
+    const Id p1 = lib->createNode(b2, {}, NodeKind::Part, "Part One");
+    const Id x = lib->createNode(b2, p1, NodeKind::Chapter, "First");
+    lib->createNode(b2, p1, NodeKind::Chapter, "Second");
+    plan::PlanMerge all;
+    all.on = true;
+    plan::PlanningImport r3;
+    plan::importPlanning(*lib, b2, "world:" + w, "Chapter: First\nChapter: Between\n", r3, &all);
+    std::vector<std::string> inPart;
+    for (const ManuscriptNode* n : lib->childrenOf(b2, p1)) inPart.push_back(n->title);
+    CHECK((inPart == std::vector<std::string>{"First", "Between", "Second"}));
+    (void)x;
+}
+
 static void testBibleMarkdown095() {
     namespace pa = studio::paste;
     const std::string dir = tempLibrary("md095");
@@ -8345,6 +8422,7 @@ int main() {
     testBibleMarkdown095();
     testImportReview0132();
     testImportReviewLanguagesCalendars();
+    testImportReviewPlans();
     testPrint094();
     testPlanMatching094();
     testHeaders();

@@ -13,6 +13,7 @@
 // plain-text formats are studiocore's (studio/planning.hpp); the built-in shapes'
 // descriptions were written for NorthRay.
 #include "studio_app.hpp"
+#include "studio/importmerge.hpp"
 #include "cjui/dialog.hpp"
 #include "cjui/menu.hpp"
 #include "studio/planning.hpp"
@@ -1476,7 +1477,99 @@ void StudioApp::importPlanText() {
                                L"\n\nUndo (after the import) puts all of this back.";
         if (cjui::messageBox(hwnd(), q, L"Import planning", MB_OKCANCEL | MB_ICONINFORMATION) != IDOK) return;
     }
-    if (!plan::parseOutline(plan::withoutSetups(text)).empty()) {
+    // 0.134: the one import. Each part, chapter and scene of the plan is new, or replaces the one it matches (by title,
+    // its key or its number, as before): what the plan gives replaces those parts, and nothing is taken away, reordered
+    // or put in the Trash. A preview with ticks first; renames spotted by synopsis; Advanced… is the older "the plan
+    // replaces the book's plan".
+    bool advanced = false;
+    plan::PlanMerge pm;
+    std::vector<std::string> renamedSay;   // renames chosen in the review, as old and new titles
+    if (!plan::parseOutline(plan::splitPlan(text).outline).empty()) {
+        const std::int64_t exported = merge::exportedAt(text);
+        const auto rv = plan::reviewPlan(*lib_, pl_.book, text, exported);
+        std::vector<cjui::ReviewRow> rows;
+        int fresh = 0, replaced = 0, renames = 0;
+        auto kindWord = [](NodeKind k) { return std::wstring(k == NodeKind::Part ? L"part" : k == NodeKind::Chapter ? L"chapter" : L"scene"); };
+        for (const auto& r : rv) {
+            cjui::ReviewRow row;
+            row.label = w(r.title.empty() ? std::string("(untitled)") : r.title);
+            const std::wstring kw = kindWord(r.kind);
+            switch (r.action) {
+            case plan::PlanItemReview::New:
+            case plan::PlanItemReview::InNew:
+                ++fresh;
+                row.tag = L"New";
+                row.detail = r.action == plan::PlanItemReview::InNew ? L"A scene of the new chapter above."
+                           : r.kind == NodeKind::Scene ? L"A new scene in " + w(r.chapter) + L"."
+                                                       : L"A new " + kw + L".";
+                row.tickedMeans = L"Add it";
+                row.untickedMeans = r.kind == NodeKind::Scene ? L"Leave it out" : L"Leave it out, with its scenes";
+                break;
+            case plan::PlanItemReview::Replace:
+                ++replaced;
+                row.tag = L"Replaces";
+                row.label = w(r.existingTitle.empty() ? r.title : r.existingTitle);
+                row.detail = L"The " + kw + L"’s plan takes what this one gives; its title and writing stay.";
+                row.tickedMeans = L"Replace it";
+                row.untickedMeans = L"Leave it as it is";
+                break;
+            case plan::PlanItemReview::Rename:
+                ++renames;
+                row.tag = L"Renamed?";
+                row.detail = std::to_wstring((int)(r.likeness * 100 + 0.5)) + L"% of its synopsis is the same as " + w(r.existingTitle) + L"’s.";
+                row.tickedMeans = L"Rename " + w(r.existingTitle) + L" to " + w(r.title);
+                row.untickedMeans = L"Add " + w(r.title) + L" as a new " + kw;
+                break;
+            case plan::PlanItemReview::InText:
+                ++replaced;
+                row.tag = L"Scene";
+                row.detail = L"Goes onto a scene in " + w(r.chapter) + L"’s text: its name, viewpoint and date.";
+                row.tickedMeans = L"Set it";
+                row.untickedMeans = L"Leave it as it is";
+                break;
+            case plan::PlanItemReview::NoRoom:
+                row.tag = L"No room";
+                row.ticked = false;
+                row.warn = true;
+                row.detail = w(r.chapter) + L"’s text has fewer scene breaks, so this scene can't be added.";
+                row.tickedMeans = row.untickedMeans = L"Nothing to do";
+                break;
+            }
+            if (r.editedSince && (r.action == plan::PlanItemReview::Replace || r.action == plan::PlanItemReview::Rename || r.action == plan::PlanItemReview::InText)) {
+                row.warn = true;
+                row.detail += exported ? L" Edited in the Studio since this file was made." : L" The file has no date: it may be older.";
+            }
+            rows.push_back(row);
+        }
+        const Book* bk = lib_->book(pl_.book);
+        std::wstring sum = L"Into “" + (bk ? w(bk->title) : std::wstring()) + L"”: " + std::to_wstring(fresh) + L" new, " +
+                           std::to_wstring(replaced) + L" replaced";
+        if (renames) sum += L", " + std::to_wstring(renames) + L" renamed";
+        sum += L", 0 removed.\n";
+        sum += exported ? L"Exported " + w(merge::stamp(exported)) + L". What's been edited since then is marked."
+                        : std::wstring(replaced + renames ? L"This file has no export date, so every replace is marked." : L"This file has no export date.");
+        sum += L"\nNothing is reordered or put in the Trash. Untick anything to leave it alone; Undo afterwards puts the whole plan back.";
+        if (!extrasQ.empty()) sum += L"\n\nALSO" + extrasQ;
+        const int ch = cjui::reviewBox(hwnd(), L"Import planning", sum, rows, {L"Import", L"Advanced…"}, 0);
+        if (ch < 0) return;
+        if (ch == 1) advanced = true;
+        else {
+            pm.on = true;
+            for (size_t k = 0; k < rv.size(); ++k) {
+                const auto& r = rv[k];
+                if (pm.keep.size() <= r.item) pm.keep.resize(r.item + 1, true);
+                if (r.action == plan::PlanItemReview::Rename) {
+                    if (rows[k].ticked) {   // unticked: added as new
+                        pm.into[r.item] = r.existing;
+                        renamedSay.push_back(r.existingTitle + " \xE2\x86\x92 " + r.title);
+                    }
+                    continue;
+                }
+                pm.keep[r.item] = rows[k].ticked;
+            }
+        }
+    }
+    if (advanced && !plan::parseOutline(plan::withoutSetups(text)).empty()) {
         const Book* bk = lib_->book(pl_.book);
         const std::wstring title = bk ? L"\u201C" + w(bk->title) + L"\u201D" : L"this book";
         const plan::PlanFit fit = plan::planFit(*lib_, pl_.book, text);
@@ -1535,7 +1628,8 @@ void StudioApp::importPlanText() {
     plan::PlanningImport r;
     // The book's plan as it is, for one Undo of the whole import (0.122).
     auto before = std::make_shared<Library::PlanState>(lib_->planState(pl_.book, {"structures:" + plan::structureScope(*lib_, pl_.book)}));
-    plan::importPlanning(*lib_, pl_.book, plan::structureScope(*lib_, pl_.book), text, r);
+    if (editor_.ready()) editor_.send(R"({"type":"flush"})");
+    plan::importPlanning(*lib_, pl_.book, plan::structureScope(*lib_, pl_.book), text, r, pm.on ? &pm : nullptr);
     if (!r.any()) {
         cjui::messageBox(hwnd(), L"Nothing in that text was recognised as planning.\n\nAn outline uses lines such as “Chapter: The Forge” "
                                  L"(or headings), plot threads start “Thread:” and structures “Structure:”. The manual "
@@ -1572,8 +1666,17 @@ void StudioApp::importPlanText() {
     if (!filled.empty()) {
         std::wstring f;
         for (size_t i = 0; i < filled.size(); ++i) f += (i ? (i + 1 == filled.size() ? L" and " : L", ") : L"") + filled[i];
-        msg += (msg.empty() ? L"" : L"\n\n") + std::wstring(L"The plan replaced the old one for ") + f +
-               L" already in the book (matched by title, ignoring numbers and symbols, or by chapter number), and they're now in the plan's order. Their titles and writing are as they were.";
+        if (pm.on)
+            msg += (msg.empty() ? L"" : L"\n\n") + std::wstring(L"Replaced what the plan gives for ") + f +
+                   L" already in the book. Nothing was reordered or put in the Trash, and their writing is as it was.";
+        else
+            msg += (msg.empty() ? L"" : L"\n\n") + std::wstring(L"The plan replaced the old one for ") + f +
+                   L" already in the book (matched by title, ignoring numbers and symbols, or by chapter number), and they're now in the plan's order. Their titles and writing are as they were.";
+    }
+    if (!renamedSay.empty()) {
+        std::wstring rs;
+        for (size_t i = 0; i < renamedSay.size(); ++i) rs += (i ? L", " : L"") + w(renamedSay[i]);
+        msg += L"\n\nRenamed: " + rs + L".";
     }
     if (r.structuresReplaced) msg += L"\n\nUpdated " + plural(r.structuresReplaced, L"structure", L"structures") + L" of yours with the same name.";
     if (r.threads.updated) msg += L"\n\nUpdated " + plural(r.threads.updated, L"thread", L"threads") + L" you already had.";
@@ -1657,9 +1760,11 @@ void StudioApp::exportPlanText() {
     const UINT how = showMenu(hwnd(), items, pt, pal_);
     if (!how) return;
     // Markdown (0.95): the parts, chapters and scenes as headings; both read back the same with Import planning.
-    const std::string text = how == 3 ? plan::planningMarkdown(*lib_, pl_.book, plan::structureScope(*lib_, pl_.book))
-                                      : plan::planningText(*lib_, pl_.book, plan::structureScope(*lib_, pl_.book));
+    std::string text = how == 3 ? plan::planningMarkdown(*lib_, pl_.book, plan::structureScope(*lib_, pl_.book))
+                                : plan::planningText(*lib_, pl_.book, plan::structureScope(*lib_, pl_.book));
     if (text.empty()) { flash(L"There's nothing planned yet to export.", 5); return; }
+    // The date it was made (0.134), so an import can say what's been edited since.
+    text = merge::exportedLine((Time)std::time(nullptr)) + "\n\n" + text;
     if (how == 2) {
         std::wstring ws = widen(text), crlf;
         for (wchar_t ch : ws) { if (ch == L'\n') crlf += L'\r'; crlf += ch; }
