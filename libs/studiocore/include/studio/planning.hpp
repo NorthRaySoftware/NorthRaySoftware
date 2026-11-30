@@ -134,6 +134,9 @@ struct OutlineItem {
     // "Position: 2" (0.110): a scene in its chapter's text, by number (scene 2 follows the first scene break), for
     // chapters whose scenes are made by scene breaks rather than scene pages.
     int position = 0;
+    // "Revision done: Pacing, Dialogue" (0.121): the revision checklist items ticked for this chapter.
+    std::string revisionDone;
+    bool hasRevisionDone = false;
 };
 // `structure`, if given, gets the "Book structure:" line (the structure the book follows, by name).
 std::vector<OutlineItem> parseOutline(const std::string& text, std::string* structure = nullptr);
@@ -181,6 +184,48 @@ struct OutlineImport {
 // `scope` is where the author's own structures are kept ("world:<id>" or "book:<id>"), for "Book structure:".
 bool importOutline(Library& lib, const Id& book, const std::string& text, OutlineImport& out, const std::string& scope = {});
 
+// ------------------------------------------------- goals, the revision checklist and set-ups (0.121)
+
+// In a plan's header: "Goal: 90,000 words", "Finish by: 31 March 2027" and "Revision checklist: Pacing; Dialogue". In each
+// chapter: "Revision done: Pacing, Dialogue". After the chapters, a block per set-up:
+//   Set-up: The broken lock
+//   Chapter: The Cellar
+//   Words: the lock had been forced from the inside
+//   Pay-off: The Confession | it was me who broke the lock
+// (in Markdown, "## Set-up: The broken lock"). Set-ups are found by their chapter's title and the words; anything not
+// found is listed, never guessed. A set-up already in the book (by name) stays where it is and gains any pay-offs the file
+// adds; set-ups the file doesn't mention are kept.
+struct ExtrasImport {
+    bool goalSet = false;
+    std::int64_t goal = 0;
+    bool deadlineSet = false;
+    std::string deadline;                  // "2027-03-31"; "" cleared
+    std::string unreadDeadline;            // a Finish by: line that isn't a date
+    std::vector<std::string> checklistAdded;
+    int chaptersTicked = 0;                // chapters whose ticks change
+    std::vector<std::string> unknownTicks; // "The Cellar: Pacing" (not an item of the checklist)
+    std::vector<std::string> unknownChapters;   // Revision done: on a chapter not in the book
+    std::vector<std::string> setupsAdded, payoffsAdded, setupsAlready;
+    std::vector<std::string> notFound;     // set-ups and pay-offs that couldn't be placed, with why
+    std::vector<std::string> notInFile;    // the book's set-ups the file doesn't mention (kept)
+    bool any() const;
+};
+// What the import changed, to put it all back.
+struct ExtrasUndo {
+    std::map<std::string, std::string> settings;   // setting -> its value before
+    std::map<Id, std::string> nodes;               // chapter -> its text before (set-ups and pay-offs mark the words)
+    std::vector<std::string> comments;             // comments it made
+    bool empty() const { return settings.empty() && nodes.empty() && comments.empty(); }
+};
+// The plan without its set-up blocks (what the outline and threads are read from).
+std::string withoutSetups(const std::string& text);
+// Reads the goal, deadline, checklist, ticks and set-ups in a plan. `dryRun`: only says what would happen (for the
+// question before importing); chapters the plan's outline would add count as found.
+bool importExtras(Library& lib, const Id& book, const std::string& text, ExtrasImport& out, bool dryRun, ExtrasUndo* undo = nullptr);
+void undoExtras(Library& lib, const ExtrasUndo& undo);
+// The book's set-ups and pay-offs as blocks for a plan ("" when it has none).
+std::string setupsText(const Library& lib, const Id& book, bool markdown);
+
 // ------------------------------------------------------------------ all of it
 
 // One text with any of the three: structures ("Structure:" blocks), the book's outline ("Book structure:", "Part:",
@@ -197,6 +242,9 @@ struct PlanningImport {
     // A plan with an outline replaces the book's plan (0.83): threads it doesn't list (by a Thread: block or a chapter's
     // Threads: line) are removed, with their tags; their names here.
     std::vector<std::string> removedThreads;
+    // 0.121: the goal, deadline, revision checklist and set-ups, and how to undo them.
+    ExtrasImport extras;
+    ExtrasUndo undo;
     bool any() const;
 };
 bool importPlanning(Library& lib, const Id& book, const std::string& scope, const std::string& text, PlanningImport& out);

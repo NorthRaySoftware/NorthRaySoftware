@@ -1444,7 +1444,39 @@ void StudioApp::importPlanText() {
     commitFields();
     // A plan with chapters replaces the book's plan (0.62). The question names the book (0.82), and warns when most of
     // the plan's chapter titles aren't the book's, since that plan may be meant for another book.
-    if (!plan::parseOutline(text).empty()) {
+    // The goal, checklist and set-ups it carries (0.121), as they'd go in: shown before anything is changed.
+    plan::ExtrasImport extrasFit;
+    if (editor_.ready()) editor_.send(R"({"type":"flush"})");
+    plan::importExtras(*lib_, pl_.book, text, extrasFit, true);
+    auto extrasQuestion = [&]() {
+        std::wstring q;
+        auto list = [](const std::vector<std::string>& v) {
+            std::wstring s;
+            for (size_t i = 0; i < v.size() && i < 12; ++i) s += L"\n   \u2022 " + w(v[i]);
+            if (v.size() > 12) s += L"\n   \u2022 and " + std::to_wstring(v.size() - 12) + L" more";
+            return s;
+        };
+        if (extrasFit.goalSet) q += L"\n\nThe book's goal becomes " + std::to_wstring(extrasFit.goal) + L" words.";
+        if (extrasFit.deadlineSet)
+            q += extrasFit.deadline.empty() ? std::wstring(L"\n\nThe deadline is cleared.") : L"\n\nThe deadline becomes " + w(studio::goals::dayWords(extrasFit.deadline)) + L".";
+        if (!extrasFit.unreadDeadline.empty()) q += L"\n\n\u201CFinish by: " + w(extrasFit.unreadDeadline) + L"\u201D isn't a date, so the deadline stays as it is.";
+        if (!extrasFit.checklistAdded.empty()) q += L"\n\nAdded to the revision checklist:" + list(extrasFit.checklistAdded);
+        if (extrasFit.chaptersTicked) q += L"\n\nRevision ticks change for " + std::to_wstring(extrasFit.chaptersTicked) + (extrasFit.chaptersTicked == 1 ? L" chapter." : L" chapters.");
+        if (!extrasFit.unknownTicks.empty()) q += L"\n\nNot items of the checklist, so not ticked:" + list(extrasFit.unknownTicks);
+        if (!extrasFit.setupsAdded.empty()) q += L"\n\nSet-ups to add (pinned to their words):" + list(extrasFit.setupsAdded);
+        if (!extrasFit.payoffsAdded.empty()) q += L"\n\nPay-offs to add:" + list(extrasFit.payoffsAdded);
+        if (!extrasFit.notFound.empty()) q += L"\n\nNOT ADDED, because they can't be found:" + list(extrasFit.notFound);
+        if (!extrasFit.notInFile.empty()) q += L"\n\nSet-ups in the book the file doesn't mention (kept as they are):" + list(extrasFit.notInFile);
+        return q;
+    };
+    const std::wstring extrasQ = extrasQuestion();
+    if (plan::parseOutline(plan::withoutSetups(text)).empty() && !extrasQ.empty()) {
+        const Book* bk = lib_->book(pl_.book);
+        const std::wstring q = L"Import into \u201C" + (bk ? w(bk->title) : std::wstring()) + L"\u201D?" + extrasQ +
+                               L"\n\nUndo (in the message after) puts all of this back.";
+        if (cjui::messageBox(hwnd(), q, L"Import planning", MB_OKCANCEL | MB_ICONINFORMATION) != IDOK) return;
+    }
+    if (!plan::parseOutline(plan::withoutSetups(text)).empty()) {
         const Book* bk = lib_->book(pl_.book);
         const std::wstring title = bk ? L"\u201C" + w(bk->title) + L"\u201D" : L"this book";
         const plan::PlanFit fit = plan::planFit(*lib_, pl_.book, text);
@@ -1494,6 +1526,7 @@ void StudioApp::importPlanText() {
                 q += L"\n\nNEW SCENE PAGES in chapters that already have writing (the writing stays in the chapter; the scenes are added "
                      L"after it, empty):" + list(fit.scenesIntoWritten);
         }
+        if (!extrasQ.empty()) q += L"\n\nALSO" + extrasQ;
         if (editor_.ready()) editor_.send(R"({"type":"flush"})");   // scenes in the open chapter's text are changed in the saved text
         const int a = cjui::messageBox(hwnd(), q, L"Import planning", MB_OKCANCEL | (poorFit ? MB_ICONWARNING : MB_ICONINFORMATION));
         if (a != IDOK) return;
@@ -1577,10 +1610,32 @@ void StudioApp::importPlanText() {
                           L" the plan doesn't have to the Trash (Library, Trash brings them back).";
     if (!o.keptWithWriting.empty())
         msg += L"\n\nKept, because they have writing in them, though the plan doesn't have them: " + listOf(o.keptWithWriting) + L".";
+    {   // The goal, checklist and set-ups (0.121).
+        const auto& x = r.extras;
+        if (x.goalSet) msg += L"\n\nThe book's goal is now " + std::to_wstring(x.goal) + L" words.";
+        if (x.deadlineSet) msg += x.deadline.empty() ? std::wstring(L"\n\nThe deadline was cleared.") : L"\n\nThe deadline is now " + w(studio::goals::dayWords(x.deadline)) + L".";
+        if (!x.unreadDeadline.empty()) msg += L"\n\n\u201CFinish by: " + w(x.unreadDeadline) + L"\u201D isn't a date, so the deadline is as it was.";
+        if (!x.checklistAdded.empty()) msg += L"\n\nAdded to the revision checklist: " + listOf(x.checklistAdded) + L".";
+        if (x.chaptersTicked) msg += L"\n\nRevision ticks set for " + plural(x.chaptersTicked, L"chapter.", L"chapters.");
+        if (!x.unknownTicks.empty()) msg += L"\n\nNot items of the checklist, so not ticked: " + listOf(x.unknownTicks) + L".";
+        if (!x.unknownChapters.empty()) msg += L"\n\nRevision done: lines for chapters not in the book: " + listOf(x.unknownChapters) + L".";
+        if (!x.setupsAdded.empty()) msg += L"\n\nAdded " + plural((int)x.setupsAdded.size(), L"set-up", L"set-ups") + L": " + listOf(x.setupsAdded) + L".";
+        if (!x.payoffsAdded.empty()) msg += L"\n\nAdded " + plural((int)x.payoffsAdded.size(), L"pay-off", L"pay-offs") + L".";
+        if (!x.notFound.empty()) msg += L"\n\nNot added, because they couldn't be found: " + listOf(x.notFound) + L".";
+        if (!x.notInFile.empty()) msg += L"\n\nSet-ups the file doesn't mention, kept: " + listOf(x.notInFile) + L".";
+        if (r.undo.nodes.count(currentNode_)) sendLoad();
+    }
     pl_.appearances = lib_->appearancesIn(pl_.book);
     if (!o.made.empty()) pl_.node.clear();
     selectCard({});
     cjui::messageBox(hwnd(), msg.empty() ? std::wstring(L"Done.") : msg, L"Import planning", MB_OK | MB_ICONINFORMATION);
+    if (!r.undo.empty())
+        flashUndo(L"Imported the goal, revision checklist and set-ups.", [this, undo = r.undo, book = pl_.book] {
+            plan::undoExtras(*lib_, undo);
+            if (undo.nodes.count(currentNode_)) sendLoad();
+            flash(L"Put back the goal, the revision checklist and the set-ups as they were.", 5);
+            invalidate();
+        }, 12);
 }
 
 void StudioApp::exportPlanText() {

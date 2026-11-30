@@ -415,6 +415,25 @@ with small arrows at the edges instead of scroll bars. Every long pop-up list in
   editor on Windows: the right-click menu, and the editor's keys reaching the app.
 
 
+## 0.121.0: goals, revision checklist and set-ups in the plan (suite 0.208.0, 30 Nov 2026)
+
+- **`studio/planning.hpp`:**
+  - `ExtrasImport` and `ExtrasUndo`.
+  - `withoutSetups(text)`, which `planFit`, the app's outline check and `importPlanning`'s splitter (a new `Setups` part, whose `Chapter:` lines stay with it) all use.
+  - `importExtras(lib, book, text, out, dryRun, undo)`:
+    - reads the header (`Goal:`, `Finish by:`, `Revision checklist:`, up to the first part or chapter);
+    - reads each chapter's `Revision done:` (now an `OutlineItem` field, so it isn't read as synopsis);
+    - reads set-up blocks, placed with `review::markQuote` in the chapter matched by title, `plainPunctuation` or `matchKey`, and its scene pages.
+  - Comment bodies follow 0.117: "Set-up: name" and "Pays off: name". Marks go to `plants:<book>`.
+  - `undoExtras` removes the comments, restores the marked chapters' text and the settings (`plan:`, `revision:list:`, `revision:ticks:`, `plants:`).
+  - `setupsText`; and `outlineText` writes the header lines (`extrasHeaderText`) and `Revision done:` (`revisionDoneLine`). The checklist line is written when the list is the book's own or any chapter has ticks.
+  - `importPlanning` runs `importExtras` after the outline and threads, into `PlanningImport::extras` and `undo`.
+- **App** (`studio_plot.cpp`):
+  - The import question adds the dry run's changes, and asks even when the file has no outline.
+  - The result lists them, and `flashUndo` (12 s) runs `undoExtras`.
+- **Testing:** `testPlanExtras121` covers the dry run, the import, export in text and Markdown, a round trip into a copy of the book, a second import changing nothing, kept set-ups, and Undo. Studiocore has 3,115 checks. The Windows build compiles; not seen on Windows.
+- **Not done:** the plan import's outline and threads still have no Undo.
+
 ## 0.120.0: the Word round trip (suite 0.207.0, 30 Nov 2026)
 
 - **`studio/wordreturn.hpp`** (studiocore):

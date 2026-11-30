@@ -7768,7 +7768,78 @@ static void testWordReturn120() {
     CHECK(!wr::importWord(lib, b, "not a zip").ok);
 }
 
+static void testPlanExtras121() {
+    namespace pl = studio::plan;
+    auto libp = openOk(tempLibrary("extras121"));
+    Library& lib = *libp;
+    const Id wd = lib.createWorld("World");
+    const Id b = lib.createBook("The Lantern", wd);
+    const Id cellar = lib.createNode(b, {}, NodeKind::Chapter, "The Cellar");
+    const Id conf = lib.createNode(b, {}, NodeKind::Chapter, "Chapter 2: The Confession");
+    auto doc = [](const std::string& t) { return R"({"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":")" + t + R"("}]}]})"; };
+    CHECK(lib.saveNodeContent(cellar, doc("Down there, the lock had been forced from the inside. Nobody spoke.")) &&
+          lib.saveNodeContent(conf, doc("At last she said it was me who broke the lock, and wept.")));
+    const std::string plan =
+        "Goal: 90,000 words\nFinish by: 31/03/2027\nRevision checklist: Pacing; Dialogue; Names checked\n\n"
+        "Chapter: The Cellar\nRevision done: Pacing, Dialogue\nThe lock.\n\n"
+        "Chapter: The Confession\nRevision done: Pacing, Polish\n\n"
+        "## Set-up: The broken lock\nChapter: The Cellar\nWords: the lock had been forced from the inside\n"
+        "Pay-off: The Confession | it was me who broke the lock\nPay-off: The Cellar | words not there\n\n"
+        "Set-up: The missing key\nChapter: Nowhere\nWords: a key\n";
+    // The outline doesn't take the set-ups' Chapter: lines as chapters.
+    CHECK(pl::parseOutline(pl::withoutSetups(plan)).size() == 2);
+    CHECK(pl::planFit(lib, b, plan).newChapters.empty());
+    // What would happen, without doing it.
+    pl::ExtrasImport dry;
+    CHECK(pl::importExtras(lib, b, plan, dry, true));
+    CHECK(dry.goalSet && dry.goal == 90000 && dry.deadlineSet && dry.deadline == "2027-03-31" && dry.checklistAdded.size() == 3 && dry.chaptersTicked == 2);
+    CHECK(dry.setupsAdded == std::vector<std::string>{"The broken lock"} && dry.payoffsAdded.size() == 1 && dry.notFound.size() == 2);
+    CHECK(dry.unknownTicks == std::vector<std::string>{"The Confession: Polish"});
+    CHECK(lib.setting("plants:" + b).empty() && lib.setting("plan:" + b).empty() && lib.commentsInBook(b).empty());   // nothing done
+    // For real, through the plan import.
+    pl::PlanningImport r;
+    CHECK(pl::importPlanning(lib, b, pl::structureScope(lib, b), plan, r));
+    CHECK(r.outline.chapters == 0 && r.extras.setupsAdded.size() == 1 && r.extras.payoffsAdded.size() == 1 && r.extras.notFound.size() == 2);
+    CHECK(lib.manuscriptOf(b).size() == 2);
+    const auto marks = studio::plants::parse(lib.setting("plants:" + b));
+    CHECK(marks.size() == 2 && lib.commentsInBook(b).size() == 2);
+    CHECK(lib.nodeContent(cellar).find("\"comment\"") != std::string::npos && lib.nodeContent(conf).find("\"comment\"") != std::string::npos);
+    const auto list = studio::goals::parseList(lib.setting("revision:list:" + b));
+    CHECK(list.size() == studio::goals::suggestedList().size() + 3 || list.size() >= 3);
+    CHECK(studio::goals::parseTicks(lib.setting("revision:ticks:" + cellar)).size() == 2 && studio::goals::parseTicks(lib.setting("revision:ticks:" + conf)).size() == 1);
+    // Exported, it reads the same.
+    const std::string out = pl::planningText(lib, b, pl::structureScope(lib, b));
+    CHECK(out.find("Goal: 90,000 words\n") != std::string::npos && out.find("Finish by: 31 March 2027\n") != std::string::npos);
+    CHECK(out.find("Revision checklist: ") != std::string::npos && out.find("Names checked") != std::string::npos);
+    CHECK(out.find("Revision done: Pacing, Dialogue\n") != std::string::npos);
+    CHECK(out.find("Set-up: The broken lock\nChapter: The Cellar\nWords: the lock had been forced from the inside\nPay-off: Chapter 2: The Confession | it was me who broke the lock\n") != std::string::npos);
+    CHECK(pl::planningMarkdown(lib, b, pl::structureScope(lib, b)).find("## Set-up: The broken lock") != std::string::npos);
+    // Into a copy of the book: everything comes across.
+    const Id b2 = lib.createBook("The Lantern (copy)", wd);
+    const Id c2a = lib.createNode(b2, {}, NodeKind::Chapter, "The Cellar");
+    const Id c2b = lib.createNode(b2, {}, NodeKind::Chapter, "Chapter 2: The Confession");
+    CHECK(lib.saveNodeContent(c2a, lib.nodeContent(cellar)) && lib.saveNodeContent(c2b, lib.nodeContent(conf)));
+    for (const Comment* c : lib.commentsInBook(b2)) (void)c;
+    pl::PlanningImport r2;
+    CHECK(pl::importPlanning(lib, b2, pl::structureScope(lib, b2), out, r2));
+    CHECK(r2.extras.setupsAdded.size() == 1 && r2.extras.payoffsAdded.size() == 1 && r2.extras.notFound.empty() && r2.extras.unknownTicks.empty());
+    CHECK(pl::planningText(lib, b2, pl::structureScope(lib, b2)).find("Revision done: Pacing, Dialogue") != std::string::npos);
+    // Again into the first book: nothing new, the set-up already there.
+    pl::ExtrasImport again;
+    pl::importExtras(lib, b, out, again, true);
+    CHECK(again.setupsAdded.empty() && again.payoffsAdded.empty() && again.setupsAlready.size() == 1 && !again.goalSet && again.chaptersTicked == 0);
+    // A file without the set-up: it's kept, and named.
+    pl::ExtrasImport other;
+    pl::importExtras(lib, b, "Set-up: Something else\nChapter: The Cellar\nWords: Nobody spoke\n", other, true);
+    CHECK(other.notInFile == std::vector<std::string>{"The broken lock"} && other.setupsAdded.size() == 1);
+    // Undo puts back everything the extras changed.
+    pl::undoExtras(lib, r.undo);
+    CHECK(lib.commentsInBook(b).empty() && lib.setting("plants:" + b).empty() && lib.setting("plan:" + b).empty());
+    CHECK(lib.nodeContent(cellar).find("\"comment\"") == std::string::npos && lib.setting("revision:ticks:" + cellar).empty() && lib.setting("revision:list:" + b).empty());
+}
+
 int main() {
+    testPlanExtras121();
     testWordReturn120();
     testSubmission119();
     testFindReplace118();

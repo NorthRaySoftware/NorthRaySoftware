@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.121.0",
+      "date": "2026-11-30",
+      "notes": [
+        "The plan file now carries the book's goal and deadline (\"Goal: 90,000 words\", \"Finish by: 31 March 2027\"), its revision checklist (\"Revision checklist: Pacing; Dialogue\") and each chapter's ticks (\"Revision done: Pacing, Dialogue\"), both ways.",
+        "Set-ups and pay-offs go in the plan too, one block each (Set-up:, Chapter:, Words:, Pay-off: chapter | words), pinned to the words when imported. A set-up the book already has gains any new pay-offs; set-ups the file doesn't mention are kept; anything whose chapter or words can't be found is listed and not added.",
+        "Import planning's question shows what these will change before anything does, and Undo in the message afterwards puts the goal, checklist, ticks and set-ups back."
+      ]
+    },
+    {
       "version": "0.120.0",
       "date": "2026-11-30",
       "notes": [

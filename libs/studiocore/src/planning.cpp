@@ -2,11 +2,15 @@
 #include "studio/planning.hpp"
 #include "studio/calendar.hpp"
 #include "studio/chapter_dates.hpp"
+#include "studio/goals.hpp"
+#include "studio/plants.hpp"
+#include "studio/review.hpp"
 
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
 #include <functional>
+#include <random>
 #include <cctype>
 #include <cmath>
 #include <cstdio>
@@ -804,6 +808,12 @@ bool numberedChapter(const std::string& line) {
 
 // ------------------------------------------------------------------ outlines
 
+// Goals, the revision checklist and set-ups in a plan (0.121); defined at the end.
+static std::string extrasHeaderText(const Library& lib, const Id& book);
+static std::string revisionDoneLine(const Library& lib, const Id& book, const Id& node);
+static bool isSetupLine(const std::string& line);
+static bool isSetupField(const std::string& line);
+
 std::vector<OutlineItem> parseOutline(const std::string& text, std::string* structure) {
     const auto ls = lines(text);
     // Heading levels in use, for markdown outlines.
@@ -893,6 +903,7 @@ std::vector<OutlineItem> parseOutline(const std::string& text, std::string* stru
                 else { it.kind = NodeKind::Chapter; it.outsidePart = true; }
             }
         }
+        else if (field(l, {"revision done", "revised for", "revision"}, v)) { it.revisionDone = v; it.hasRevisionDone = true; }   // (0.121)
         else if (field(l, {"characters", "characters present", "present", "cast", "who", "who's there", "in it", "creatures"}, v)) {
             for (auto& x : splitList(v)) it.cast.push_back(x);
         } else {
@@ -942,6 +953,7 @@ std::string outlineText(const Library& lib, const Id& book) {
                 out += line + "\n";
             }
     }
+    out += extrasHeaderText(lib, book);   // goal, deadline, checklist (0.121)
     if (st) {
         out += "Book structure: " + st->name + "\n";
         // Each beat's notes (0.85), a line each.
@@ -1008,6 +1020,7 @@ std::string outlineText(const Library& lib, const Id& book) {
         if (auto nt = notes.find(n->id); nt != notes.end())
             for (auto& l : lines(nt->second))
                 if (!trim(l).empty()) out += "Notes: " + trim(l) + "\n";
+        if (n->kind == NodeKind::Chapter) out += revisionDoneLine(lib, book, n->id);   // (0.121)
         if (!n->synopsis.empty()) out += n->synopsis + "\n";
         // A chapter whose scenes are made by scene breaks (0.110): each scene with its position, so a plan can name,
         // date and give a viewpoint to scenes already written.
@@ -1479,7 +1492,7 @@ PlanFit planFit(const Library& lib, const Id& book, const std::string& text) {
     std::map<Id, std::set<int>> taken;
     std::map<Id, int> inText, intoWritten;
     std::vector<Id> order;
-    for (const OutlineItem& planned : parseOutline(text)) {
+    for (const OutlineItem& planned : parseOutline(withoutSetups(text))) {
         OutlineItem it = planned;
         if (matcher.isMatterChapter(it)) it.kind = NodeKind::Chapter;
         if (it.kind == NodeKind::Scene) {
@@ -1533,7 +1546,7 @@ std::string structureScope(const Library& lib, const Id& book) {
 
 bool PlanningImport::any() const {
     return !outline.made.empty() || !outline.updated.empty() || !outline.structure.empty() || threads.added || threads.updated || threads.tagged || structuresAdded || structuresReplaced || bookTypeSet || placements ||
-           !removedThreads.empty() || !outline.removedStructure.empty();
+           !removedThreads.empty() || !outline.removedStructure.empty() || extras.any();
 }
 
 bool importPlanning(Library& lib, const Id& book, const std::string& scope, const std::string& text, PlanningImport& out) {
@@ -1593,18 +1606,21 @@ bool importPlanning(Library& lib, const Id& book, const std::string& scope, cons
         }
     }
     // Split the text: each line goes to the part it belongs to, by the last heading word seen.
-    enum Part { Outline, Structures, ThreadsPart } part = Outline;
-    std::string outline, structures, threads;
+    enum Part { Outline, Structures, ThreadsPart, Setups } part = Outline;
+    std::string outline, structures, threads, setups;
     for (const std::string& raw : lines(text)) {
         std::string l = trim(raw);
         while (!l.empty() && (l[0] == '#' || l[0] == '-' || l[0] == '*' || l[0] == '>')) l = trim(l.substr(1));
         std::string v;
-        if (field(l, {"structure", "template"}, v)) part = Structures;
+        if (isSetupLine(l)) part = Setups;   // (0.121) its Chapter: line stays with it
+        else if (part == Setups && isSetupField(l)) {}
+        else if (field(l, {"structure", "template"}, v)) part = Structures;
         else if (field(l, {"thread", "plot thread", "subplot"}, v)) part = ThreadsPart;
         else if (field(l, {"part", "chapter", "scene", "book structure", "structure used", "book type", "type of book", "series"}, v)) part = Outline;
         else if (part != Outline && raw.size() > 0 && raw[0] == '#' && trim(raw).find(':') == std::string::npos) part = Outline;   // a plain heading
-        (part == Structures ? structures : part == ThreadsPart ? threads : outline) += raw + "\n";
+        (part == Structures ? structures : part == ThreadsPart ? threads : part == Setups ? setups : outline) += raw + "\n";
     }
+    (void)setups;
     if (!trim(structures).empty()) {
         auto own = ownStructures(lib, scope);
         for (Structure& s : parseStructures(structures)) {
@@ -1667,11 +1683,14 @@ bool importPlanning(Library& lib, const Id& book, const std::string& scope, cons
             setThreads(lib, book, th);
         }
     }
+    // The goal, deadline, revision checklist and set-ups (0.121), once the outline's chapters are there.
+    importExtras(lib, book, text, out.extras, false, &out.undo);
     return out.any();
 }
 
 std::string planningText(const Library& lib, const Id& book, const std::string& scope) {
     std::string out = outlineText(lib, book);
+    if (const std::string su = setupsText(lib, book, false); !su.empty()) out += (out.empty() ? "" : "\n") + su;   // (0.121)
     const Threads th = threadsOf(lib, book);
     if (!th.threads.empty()) out += (out.empty() ? "" : "\n") + threadsText(lib, book, th);
     const BookStructure bs = bookStructure(lib, book);
@@ -1694,12 +1713,400 @@ std::string planningMarkdown(const Library& lib, const Id& book, const std::stri
         }
     }
     std::string out = outline;
+    if (const std::string su = setupsText(lib, book, true); !su.empty()) out += (out.empty() ? "" : "\n") + su;   // (0.121)
     const Threads th = threadsOf(lib, book);
     if (!th.threads.empty()) out += (out.empty() ? "" : "\n") + threadsText(lib, book, th);
     const BookStructure bs = bookStructure(lib, book);
     for (const Structure& s : ownStructures(lib, scope))
         if (s.id == bs.templateId) out += (out.empty() ? "" : "\n") + structureText(s);
     return out;
+}
+
+// ------------------------------------------------- goals, the revision checklist and set-ups (0.121)
+
+namespace {
+
+std::string newCommentId() {
+    static std::mt19937_64 rng{std::random_device{}()};
+    const char* hex = "0123456789abcdef";
+    std::string out;
+    for (int i = 0; i < 16; ++i) out += hex[rng() & 15];
+    return out;
+}
+
+std::string withCommas(std::int64_t n) {
+    std::string d = std::to_string(n), o;
+    for (size_t i = 0; i < d.size(); ++i) {
+        if (i && (d.size() - i) % 3 == 0) o += ',';
+        o += d[i];
+    }
+    return o;
+}
+
+// A list in a field: split at semicolons if it has any, else at commas.
+std::vector<std::string> listOfItems(const std::string& v) {
+    std::vector<std::string> out;
+    const char sep = v.find(';') != std::string::npos ? ';' : ',';
+    std::string cur;
+    for (char c : v + std::string(1, sep)) {
+        if (c == sep) { if (!trim(cur).empty()) out.push_back(trim(cur)); cur.clear(); }
+        else cur += c;
+    }
+    return out;
+}
+std::string joinItems(const std::vector<std::string>& items) {
+    bool comma = false;
+    for (auto& i : items) comma = comma || i.find(',') != std::string::npos;
+    std::string o;
+    for (auto& i : items) o += (o.empty() ? "" : comma ? "; " : ", ") + i;
+    return o;
+}
+std::string itemKey(const std::string& s) { return lower(trim(plainPunctuation(s))); }
+
+std::vector<goals::Item> checklistOf(const Library& lib, const Id& book) {
+    const std::string s = lib.setting("revision:list:" + book);
+    return s.empty() ? goals::suggestedList() : goals::parseList(s);
+}
+
+// The chapter a node is in (itself, or the chapter holding a scene page).
+const ManuscriptNode* chapterOf(const Library& lib, const ManuscriptNode* n) {
+    while (n && n->kind == NodeKind::Scene && !n->parentId.empty()) n = lib.node(n->parentId);
+    return n;
+}
+
+// A chapter by its title, matched as plans match them.
+const ManuscriptNode* chapterTitled(const Library& lib, const Id& book, const std::string& title) {
+    const std::string t = lower(trim(title)), p = itemKey(title), k = matchKey(title);
+    const ManuscriptNode* byKey = nullptr;
+    for (const ManuscriptNode* n : lib.manuscriptOf(book)) {
+        if (n->kind != NodeKind::Chapter) continue;
+        if (lower(trim(n->title)) == t || itemKey(n->title) == p) return n;
+        if (!byKey && !k.empty() && matchKey(n->title) == k) byKey = n;
+    }
+    return byKey;
+}
+
+// The chapter and its scene pages, where words may be.
+std::vector<Id> withScenePages(const Library& lib, const Id& book, const Id& chapter) {
+    std::vector<Id> out{chapter};
+    std::function<void(const Id&)> kids = [&](const Id& id) {
+        for (const ManuscriptNode* c : lib.childrenOf(book, id)) { out.push_back(c->id); kids(c->id); }
+    };
+    kids(chapter);
+    return out;
+}
+
+std::string squeezeWords(const std::string& s) {
+    std::string o;
+    bool sp = false;
+    for (char c : lower(plainPunctuation(s))) {
+        if (std::isspace((unsigned char)c)) { sp = !o.empty(); continue; }
+        if (sp) o += ' ';
+        sp = false;
+        o += c;
+    }
+    return o;
+}
+
+struct SetupBlock {
+    std::string name, chapter, words;
+    std::vector<std::pair<std::string, std::string>> payoffs;   // chapter, words
+};
+
+std::vector<SetupBlock> parseSetups(const std::string& text) {
+    std::vector<SetupBlock> out;
+    bool in = false;
+    for (const std::string& raw : lines(text)) {
+        std::string l = trim(raw);
+        while (!l.empty() && (l[0] == '#' || l[0] == '-' || l[0] == '*' || l[0] == '>')) l = trim(l.substr(1));
+        std::string v;
+        if (field(l, {"set-up", "setup", "set up"}, v)) { out.push_back({}); out.back().name = v; in = true; continue; }
+        if (!in) continue;
+        if (field(l, {"chapter", "in chapter"}, v)) out.back().chapter = v;
+        else if (field(l, {"words", "quote", "the words"}, v)) {
+            if (v.size() >= 2 && (v.front() == '"' || v.front() == '\'')) v = v.substr(1, v.size() - 2);
+            out.back().words = v;
+        } else if (field(l, {"pay-off", "payoff", "pays off", "pay off"}, v)) {
+            const size_t bar = v.find('|');
+            std::string ch = bar == std::string::npos ? std::string() : trim(v.substr(0, bar));
+            std::string w = bar == std::string::npos ? trim(v) : trim(v.substr(bar + 1));
+            if (w.size() >= 2 && (w.front() == '"' || w.front() == '\'')) w = w.substr(1, w.size() - 2);
+            out.back().payoffs.push_back({ch, w});
+        } else if (field(l, {"part", "scene", "thread", "plot thread", "subplot", "structure", "template"}, v)) in = false;
+    }
+    return out;
+}
+
+}  // namespace
+
+static bool isSetupLine(const std::string& line) {
+    std::string v;
+    return field(line, {"set-up", "setup", "set up"}, v);
+}
+static bool isSetupField(const std::string& line) {
+    std::string v;
+    return field(line, {"chapter", "in chapter", "words", "quote", "the words", "pay-off", "payoff", "pays off", "pay off"}, v);
+}
+
+bool ExtrasImport::any() const {
+    return goalSet || deadlineSet || !checklistAdded.empty() || chaptersTicked || !setupsAdded.empty() || !payoffsAdded.empty();
+}
+
+std::string withoutSetups(const std::string& text) {
+    std::string out;
+    bool in = false;
+    for (const std::string& raw : lines(text)) {
+        std::string l = trim(raw);
+        while (!l.empty() && (l[0] == '#' || l[0] == '-' || l[0] == '*' || l[0] == '>')) l = trim(l.substr(1));
+        std::string v;
+        if (isSetupLine(l)) in = true;
+        else if (in && !isSetupField(l) && !l.empty() && field(l, {"part", "scene", "thread", "plot thread", "subplot", "structure", "template"}, v))
+            in = false;
+        if (!in) out += raw + "\n";
+    }
+    return out;
+}
+
+static std::string extrasHeaderText(const Library& lib, const Id& book) {
+    std::string out;
+    const json p = parseObj(lib.setting("plan:" + book));
+    const std::int64_t goal = p.is_object() ? p.value("targetWords", (std::int64_t)0) : 0;
+    if (goal > 0) out += "Goal: " + withCommas(goal) + " words\n";
+    const std::string by = p.is_object() && p.contains("deadline") && p["deadline"].is_string() ? p["deadline"].get<std::string>() : std::string();
+    if (goals::validDay(by)) out += "Finish by: " + goals::dayWords(by) + "\n";
+    // The checklist when it's the book's own, or when chapters have ticks.
+    bool ticks = false;
+    for (const ManuscriptNode* n : lib.manuscriptOf(book))
+        if (!goals::parseTicks(lib.setting("revision:ticks:" + n->id)).empty()) { ticks = true; break; }
+    if (!lib.setting("revision:list:" + book).empty() || ticks) {
+        std::vector<std::string> names;
+        for (const auto& it : checklistOf(lib, book)) names.push_back(it.text);
+        if (!names.empty()) out += "Revision checklist: " + joinItems(names) + "\n";
+    }
+    return out;
+}
+
+static std::string revisionDoneLine(const Library& lib, const Id& book, const Id& node) {
+    const std::set<std::string> ticks = goals::parseTicks(lib.setting("revision:ticks:" + node));
+    if (ticks.empty()) return {};
+    std::vector<std::string> names;
+    for (const auto& it : checklistOf(lib, book)) if (ticks.count(it.id)) names.push_back(it.text);
+    return names.empty() ? std::string() : "Revision done: " + joinItems(names) + "\n";
+}
+
+std::string setupsText(const Library& lib, const Id& book, bool markdown) {
+    const plants::Marks marks = plants::parse(lib.setting("plants:" + book));
+    if (marks.empty()) return {};
+    std::string out;
+    auto where = [&](const Comment* c) {
+        const ManuscriptNode* ch = chapterOf(lib, lib.node(c->nodeId));
+        return ch ? ch->title : std::string();
+    };
+    const auto all = lib.commentsInBook(book);
+    for (const Comment* c : all) {
+        auto m = marks.find(c->id);
+        if (m == marks.end() || m->second.role != "setup") continue;
+        out += (out.empty() ? "" : "\n") + std::string(markdown ? "## " : "") + "Set-up: " + m->second.name + "\n";
+        out += "Chapter: " + where(c) + "\n";
+        out += "Words: " + c->quote + "\n";
+        for (const Comment* p : all) {
+            auto pm = marks.find(p->id);
+            if (pm != marks.end() && pm->second.role == "payoff" && pm->second.of == c->id) out += "Pay-off: " + where(p) + " | " + p->quote + "\n";
+        }
+    }
+    return out;
+}
+
+bool importExtras(Library& lib, const Id& book, const std::string& text, ExtrasImport& out, bool dryRun, ExtrasUndo* undo) {
+    if (!lib.book(book)) return false;
+    auto keep = [&](const std::string& setting) {
+        if (undo && !dryRun && !undo->settings.count(setting)) undo->settings[setting] = lib.setting(setting);
+    };
+    auto keepNode = [&](const Id& id) {
+        if (undo && !dryRun && !undo->nodes.count(id)) undo->nodes[id] = lib.nodeContent(id);
+    };
+    // ---- The header: up to the first part or chapter.
+    std::string goalLine, byLine, listLine;
+    bool hasGoal = false, hasBy = false, hasList = false;
+    for (const std::string& raw : lines(text)) {
+        std::string l = trim(raw);
+        while (!l.empty() && (l[0] == '#' || l[0] == '-' || l[0] == '*' || l[0] == '>')) l = trim(l.substr(1));
+        std::string v;
+        if (field(l, {"part", "chapter", "scene", "set-up", "setup", "thread"}, v) || numberedChapter(l)) break;
+        if (field(l, {"goal", "word goal", "length goal", "goal length"}, v)) { goalLine = v; hasGoal = true; }
+        else if (field(l, {"finish by", "deadline", "finish date"}, v)) { byLine = v; hasBy = true; }
+        else if (field(l, {"revision checklist", "checklist", "revision list"}, v)) { listLine = v; hasList = true; }
+    }
+    json plan = parseObj(lib.setting("plan:" + book));
+    if (!plan.is_object()) plan = json::object();
+    bool planChanged = false;
+    if (hasGoal) {
+        std::string digits;
+        bool k = false;
+        for (char c : goalLine) {
+            if (std::isdigit((unsigned char)c)) digits += c;
+            else if ((c == 'k' || c == 'K') && !digits.empty()) { k = true; break; }
+            else if (c == '.' && !digits.empty()) break;
+            else if (c != ',' && c != ' ' && !digits.empty()) break;
+        }
+        std::int64_t g = digits.empty() ? 0 : std::strtoll(digits.c_str(), nullptr, 10) * (k ? 1000 : 1);
+        if (g != plan.value("targetWords", (std::int64_t)0)) {
+            out.goalSet = true;
+            out.goal = g;
+            plan["targetWords"] = g;
+            planChanged = true;
+        }
+    }
+    if (hasBy) {
+        std::string day;
+        const std::string today = Library::localDay(now());
+        if (trim(byLine).empty() || lower(trim(byLine)) == "none") day.clear();
+        else if (!goals::parseDay(byLine, today, day)) { out.unreadDeadline = byLine; hasBy = false; }
+        const std::string was = plan.contains("deadline") && plan["deadline"].is_string() ? plan["deadline"].get<std::string>() : std::string();
+        if (hasBy && day != was) {
+            out.deadlineSet = true;
+            out.deadline = day;
+            plan["deadline"] = day;
+            planChanged = true;
+        }
+    }
+    if (planChanged && !dryRun) {
+        keep("plan:" + book);
+        lib.setSetting("plan:" + book, plan.dump());
+    }
+    // ---- The checklist: the file's items added to the book's (none taken away).
+    std::vector<goals::Item> list = checklistOf(lib, book);
+    if (hasList) {
+        bool added = false;
+        for (const std::string& name : listOfItems(listLine)) {
+            bool have = false;
+            for (auto& it : list) have = have || itemKey(it.text) == itemKey(name);
+            if (have) continue;
+            list.push_back({goals::newItemId(list), name});
+            out.checklistAdded.push_back(name);
+            added = true;
+        }
+        if (added && !dryRun) {
+            keep("revision:list:" + book);
+            lib.setSetting("revision:list:" + book, goals::listJson(list));
+        }
+    }
+    // ---- Each chapter's ticks.
+    const std::vector<OutlineItem> outline = parseOutline(withoutSetups(text));
+    std::set<Id> ticked;
+    for (const OutlineItem& it : outline) {
+        if (it.kind != NodeKind::Chapter || !it.hasRevisionDone) continue;
+        const ManuscriptNode* n = chapterTitled(lib, book, it.title);
+        if (!n) {
+            if (!dryRun) out.unknownChapters.push_back(it.title);
+            continue;   // (a chapter the plan adds is there by the time this runs for real)
+        }
+        std::set<std::string> want;
+        for (const std::string& name : listOfItems(it.revisionDone)) {
+            std::string id;
+            for (auto& x : list) if (itemKey(x.text) == itemKey(name)) id = x.id;
+            if (id.empty()) out.unknownTicks.push_back(it.title + ": " + name);
+            else want.insert(id);
+        }
+        ticked.insert(n->id);
+        if (want == goals::parseTicks(lib.setting("revision:ticks:" + n->id))) continue;
+        ++out.chaptersTicked;
+        if (!dryRun) {
+            keep("revision:ticks:" + n->id);
+            lib.setSetting("revision:ticks:" + n->id, goals::ticksJson(want));
+        }
+    }
+    // With a checklist line, a chapter the plan lists without a Revision done: line has nothing ticked.
+    if (hasList)
+        for (const OutlineItem& it : outline) {
+            if (it.kind != NodeKind::Chapter || it.hasRevisionDone) continue;
+            const ManuscriptNode* n = chapterTitled(lib, book, it.title);
+            if (!n || ticked.count(n->id) || goals::parseTicks(lib.setting("revision:ticks:" + n->id)).empty()) continue;
+            ++out.chaptersTicked;
+            if (!dryRun) {
+                keep("revision:ticks:" + n->id);
+                lib.setSetting("revision:ticks:" + n->id, std::string());
+            }
+        }
+    // ---- Set-ups and pay-offs.
+    const std::vector<SetupBlock> blocks = parseSetups(text);
+    if (!blocks.empty()) {
+        plants::Marks marks = plants::parse(lib.setting("plants:" + book));
+        const plants::Marks before = marks;
+        std::set<std::string> named;
+        // Marks the words in a chapter (or a scene page of it); returns the node, or "" with why.
+        auto place = [&](const std::string& chapter, const std::string& words, const std::string& id, std::string& why) -> Id {
+            if (trim(words).empty()) { why = "no Words: line"; return {}; }
+            const ManuscriptNode* ch = chapterTitled(lib, book, chapter);
+            if (!ch) { why = chapter.empty() ? "no chapter given" : "no chapter called “" + chapter + "”"; return {}; }
+            for (const Id& node : withScenePages(lib, book, ch->id)) {
+                std::string doc = lib.nodeContent(node);
+                if (!review::markQuote(doc, words, "", "", id)) continue;
+                if (dryRun) return node;
+                keepNode(node);
+                if (!lib.saveNodeContent(node, doc)) { why = lib.lastError(); return {}; }
+                return node;
+            }
+            why = "“" + words + "” isn't in “" + ch->title + "”";
+            return {};
+        };
+        auto makeComment = [&](const Id& node, const std::string& id, const std::string& words, const std::string& body) {
+            if (dryRun) return true;
+            if (!lib.addComment(node, id, words)) return false;
+            lib.updateComment(id, body);
+            if (undo) undo->comments.push_back(id);
+            return true;
+        };
+        for (const SetupBlock& b : blocks) {
+            if (trim(b.name).empty()) continue;
+            named.insert(lower(trim(b.name)));
+            std::string setupId;
+            for (auto& [id, m] : marks)
+                if (m.role == "setup" && lower(trim(m.name)) == lower(trim(b.name)) && lib.comment(id)) setupId = id;
+            if (!setupId.empty()) out.setupsAlready.push_back(b.name);
+            else {
+                const std::string id = newCommentId();
+                std::string why;
+                const Id node = place(b.chapter, b.words, id, why);
+                if (node.empty()) {
+                    out.notFound.push_back("Set-up “" + b.name + "”: " + why + " (its pay-offs aren't added either)");
+                    continue;
+                }
+                if (!makeComment(node, id, b.words, "Set-up: " + b.name)) { out.notFound.push_back("Set-up “" + b.name + "”: " + lib.lastError()); continue; }
+                marks[id] = {"setup", trim(b.name), ""};
+                setupId = id;
+                out.setupsAdded.push_back(b.name);
+            }
+            // Its pay-offs: those not there already (the same words), added.
+            for (const auto& [chapter, words] : b.payoffs) {
+                bool have = false;
+                for (auto& [id, m] : marks)
+                    if (m.role == "payoff" && m.of == setupId)
+                        if (const Comment* c = lib.comment(id); c && squeezeWords(c->quote) == squeezeWords(words)) have = true;
+                if (have) continue;
+                const std::string id = newCommentId();
+                std::string why;
+                const Id node = place(chapter, words, id, why);
+                if (node.empty()) { out.notFound.push_back("Pay-off of “" + b.name + "”: " + why); continue; }
+                if (!makeComment(node, id, words, "Pays off: " + trim(b.name))) { out.notFound.push_back("Pay-off of “" + b.name + "”: " + lib.lastError()); continue; }
+                marks[id] = {"payoff", "", setupId};
+                out.payoffsAdded.push_back(b.name + " (" + chapter + ")");
+            }
+        }
+        for (auto& [id, m] : before)
+            if (m.role == "setup" && !named.count(lower(trim(m.name))) && lib.comment(id)) out.notInFile.push_back(m.name);
+        if (!dryRun && marks.size() != before.size()) {
+            keep("plants:" + book);
+            lib.setSetting("plants:" + book, plants::toJson(marks));
+        }
+    }
+    return out.any();
+}
+
+void undoExtras(Library& lib, const ExtrasUndo& undo) {
+    for (const std::string& id : undo.comments) lib.removeComment(id, false);
+    for (const auto& [id, doc] : undo.nodes) lib.saveNodeContent(id, doc);
+    for (const auto& [k, v] : undo.settings) lib.setSetting(k, v);
 }
 
 }  // namespace studio::plan
