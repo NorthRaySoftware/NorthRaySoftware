@@ -262,7 +262,24 @@ bool WebPane::create(HWND parent, const std::wstring& exeDir, const std::wstring
                                     }
                                     if (!mine.empty() && items) {
                                         UINT32 at = 0;
-                                        for (const auto& [label, act] : mine) {
+                                        // "Mark as\x1FThought": an item in the submenu "Mark as" (0.139). The submenu is made
+                                        // at the first of its items, and the rest go into it.
+                                        std::wstring subName;
+                                        ICoreWebView2ContextMenuItemCollection* subItems = nullptr;
+                                        for (const auto& [full, act] : mine) {
+                                            const size_t us = full.find(L'\x1F');
+                                            const std::wstring label = us == std::wstring::npos ? full : full.substr(us + 1);
+                                            const std::wstring group = us == std::wstring::npos ? std::wstring{} : full.substr(0, us);
+                                            if (group != subName) {
+                                                if (subItems) { subItems->Release(); subItems = nullptr; }
+                                                subName = group;
+                                                ICoreWebView2ContextMenuItem* sub = nullptr;
+                                                if (!group.empty() && SUCCEEDED(env9->CreateContextMenuItem(group.c_str(), nullptr, COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_SUBMENU, &sub)) && sub) {
+                                                    sub->get_Children(&subItems);
+                                                    items->InsertValueAtIndex(at++, sub);
+                                                    sub->Release();
+                                                }
+                                            }
                                             ICoreWebView2ContextMenuItem* item = nullptr;
                                             if (FAILED(env9->CreateContextMenuItem(label.c_str(), nullptr, COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_COMMAND, &item)) || !item) continue;
                                             auto* chosen = new Callback<ICoreWebView2CustomItemSelectedEventHandler, ICoreWebView2ContextMenuItem*, IUnknown*>(
@@ -270,9 +287,14 @@ bool WebPane::create(HWND parent, const std::wstring& exeDir, const std::wstring
                                             EventRegistrationToken tok{};
                                             item->add_CustomItemSelected(chosen, &tok);
                                             chosen->Release();
-                                            items->InsertValueAtIndex(at++, item);
+                                            if (!group.empty() && subItems) {
+                                                UINT32 c = 0;
+                                                subItems->get_Count(&c);
+                                                subItems->InsertValueAtIndex(c, item);
+                                            } else if (group.empty()) items->InsertValueAtIndex(at++, item);
                                             item->Release();
                                         }
+                                        if (subItems) subItems->Release();
                                         ICoreWebView2ContextMenuItem* sep = nullptr;
                                         if (at && SUCCEEDED(env9->CreateContextMenuItem(L"", nullptr, COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_SEPARATOR, &sep)) && sep) {
                                             items->InsertValueAtIndex(at, sep);

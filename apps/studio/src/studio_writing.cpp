@@ -9,6 +9,7 @@
 #include "cjui/format.hpp"
 #include "cjui/http.hpp"
 #include "studio/document.hpp"
+#include "studio/innertext.hpp"
 
 #include <shobjidl.h>
 
@@ -135,6 +136,16 @@ void StudioApp::ensureEditor() {
         // Words chosen as a note to yourself (0.94): never printed or exported. Again on a note takes it off.
         if (!selection.empty())
             items.push_back({L"Draft note (not printed)", [this] { editor_.send(R"({"type":"command","name":"draftNote"})"); }});
+        // Inner text (0.139): thought, telepathy, signing and the rest, as the book's styles; Alt+Shift+letter does the same.
+        if (lib_ && !selection.empty()) {
+            const studio::innertext::Book ib = studio::innertext::bookSettings(*lib_, writingBook_);
+            for (const auto& st : ib.styles) {
+                std::wstring label = L"Mark as\x1F" + widen(st.name);
+                if (!st.key.empty()) label += L"  (Alt+Shift+" + widen(st.key) + L")";
+                items.push_back({label, [this, id = st.id] { editor_.send(json{{"type", "command"}, {"name", "markInner"}, {"style", id}}.dump()); }});
+            }
+            items.push_back({L"Mark as\x1FNot inner text", [this] { editor_.send(R"({"type":"command","name":"markInner","style":""})"); }});
+        }
         // Set-ups and pay-offs (0.117): comments that say what's planted and where it pays off.
         if (!selection.empty()) {
             items.push_back({L"Mark as a set-up\u2026", [this] { editor_.send(R"({"type":"command","name":"setup"})"); }});
@@ -484,6 +495,13 @@ void StudioApp::sendView() {
         msg["bookFont"] = name;
     }
     editor_.send(msg.dump());
+    // Inner-text styles (0.139): how each looks here, and their shortcut letters.
+    {
+        const studio::innertext::Book ib = studio::innertext::bookSettings(*lib_, writingBook_);
+        json styles = json::array();
+        for (const auto& st : ib.styles) styles.push_back({{"id", st.id}, {"name", st.name}, {"key", st.key}});
+        editor_.send(json{{"type", "inner"}, {"styles", styles}, {"css", studio::innertext::editorCss(ib)}}.dump());
+    }
 }
 
 StudioApp::StyleScope StudioApp::styleScope() const {
@@ -1224,7 +1242,7 @@ void StudioApp::restorePlace() {
                     return;
                 }
                 break;
-            case Workspace::Review: if (liveBook(book)) { openReview(book, std::clamp(p.value("section", 0), 0, 9)); return; } break;
+            case Workspace::Review: if (liveBook(book)) { openReview(book, std::clamp(p.value("section", 0), 0, 11)); return; } break;
             case Workspace::Typesetting: if (liveBook(book)) { openTypesetting(book); return; } break;
             case Workspace::Preview: if (liveBook(book)) { openPreview(book); return; } break;
             case Workspace::Publishing:
@@ -1672,6 +1690,8 @@ std::vector<StudioApp::ToolItem> StudioApp::chapterTools() {
         t.push_back(ToolItem::item(L"Turn a typed date line into its date…", [this, bid = n->bookId, id = n->id] { convertTypedDatesUi(bid, {id}); }));
     }
     t.push_back(ToolItem::item(L"Insert a symbol from NorthRay Glyph\u2026", [this] { insertGlyphSymbol(); }).rarely("glyphsym"));
+    // Inner text (0.139): what a draft marked by hand, made into styles or notes to self, in Review.
+    t.push_back(ToolItem::item(L"Convert marked text\u2026", [this, bid = n->bookId] { if (editor_.ready()) editor_.send(R"({"type":"flush"})"); openReview(bid, 11); }).rarely("convertmarked"));
     t.push_back(ToolItem::line());
     t.push_back(ToolItem::heading(L"Add"));
     t.push_back(ToolItem::item(L"New chapter", [this] { addNode(NodeKind::Chapter); }).in("chapter", tb::Create, Icon::Plus));

@@ -110,6 +110,14 @@ export const schema = new Schema({
     },
   },
   marks: {
+    // Inner text (0.139): thought, telepathy, signing, memory, writing, another language. By the style's id; how it
+    // looks comes from the book's settings (a stylesheet the app sends), and printing gives each style its look.
+    // First, so it wraps the other marks and a style's quote marks go round the whole run.
+    inner: {
+      attrs: { style: {} }, excludes: "inner",
+      parseDOM: [{ tag: "span[data-inner]", getAttrs: (d) => (/^[a-z0-9-]{1,32}$/.test(d.dataset.inner) ? { style: d.dataset.inner } : false) }],
+      toDOM: (m) => ["span", { class: "it it-" + m.attrs.style, "data-inner": m.attrs.style }, 0],
+    },
     em: { parseDOM: [{ tag: "i" }, { tag: "em" }, { style: "font-style=italic" }, { style: "font-style=normal", clearMark: (m) => m.type.name === "em" }],
       toDOM: () => ["em", 0] },
     strong: { parseDOM: [{ tag: "b" }, { tag: "strong" }, { style: "font-weight=400", clearMark: (m) => m.type.name === "strong" },
@@ -2011,6 +2019,47 @@ function updateCodeList(v) {
   box.style.left = Math.max(8, Math.min(c.left, window.innerWidth - w - 8)) + "px";
   box.style.top = (c.bottom + 4 + h > window.innerHeight ? Math.max(8, c.top - h - 4) : c.bottom + 4) + "px";
 }
+// Inner-text styles (0.139): the book's list (for Alt+Shift+letter) and the look of each, from the app.
+let innerStyles = [], innerSheet = null;
+function setInner(msg) {
+  innerStyles = (Array.isArray(msg.styles) ? msg.styles : []).filter((x) => x && /^[a-z0-9-]{1,32}$/.test(x.id));
+  // A constructed sheet: the page's policy allows no inline <style>, and the styles' looks change as the book's do.
+  if (!innerSheet) { innerSheet = new CSSStyleSheet(); document.adoptedStyleSheets = [...document.adoptedStyleSheets, innerSheet]; }
+  try { innerSheet.replaceSync(typeof msg.css === "string" ? msg.css : ""); } catch {}
+}
+// Mark the selection as a style, or take it off ("" or the style it already has: Alt+Shift+T twice undoes it).
+function markInner(id) {
+  return (state, dispatch) => {
+    const t = M.inner, { from, to, empty } = state.selection;
+    if (empty) {
+      const now = t.isInSet(state.storedMarks || state.selection.$from.marks());
+      if (dispatch) dispatch(!id || (now && now.attrs.style === id) ? state.tr.removeStoredMark(t) : state.tr.addStoredMark(t.create({ style: id })));
+      return true;
+    }
+    let all = true;
+    state.doc.nodesBetween(from, to, (n) => { if (n.isText) { const m = t.isInSet(n.marks); if (!m || m.attrs.style !== id) all = false; } });
+    if (dispatch) {
+      const tr = state.tr.removeMark(from, to, t);
+      if (id && !all) tr.addMark(from, to, t.create({ style: id }));
+      dispatch(tr.scrollIntoView());
+    }
+    return true;
+  };
+}
+const innerKeys = new Plugin({
+  props: {
+    handleKeyDown(v, e) {
+      if (!e.altKey || !e.shiftKey || e.ctrlKey || e.metaKey || readOnly) return false;
+      const letter = /^Key([A-Z])$/.exec(e.code || "");
+      if (!letter) return false;
+      const s = innerStyles.find((x) => (x.key || "").toUpperCase() === letter[1]);
+      if (!s) return false;
+      markInner(s.id)(v.state, v.dispatch);
+      return true;
+    },
+  },
+});
+
 const codes = new Plugin({
   view: () => ({ update: (v) => updateCodeList(v), destroy: () => hideCodes() }),
   props: {
@@ -2041,7 +2090,7 @@ const codes = new Plugin({
 function makeState(docJSON, id) {
   let doc = parseDoc(docJSON);
   if (!doc) doc = schema.node("doc", null, [schema.node("paragraph")]);
-  const plugins = [codes, rules, keymap(keys), keymap(baseKeymap), history({ depth: 200 }), dropCursor({ color: "var(--accent)" }), gapCursor(), watcher, breakIds, placeholder, commentLook, focusLook, hereLook, lookups, foundLook, comicLook];
+  const plugins = [codes, innerKeys, rules, keymap(keys), keymap(baseKeymap), history({ depth: 200 }), dropCursor({ color: "var(--accent)" }), gapCursor(), watcher, breakIds, placeholder, commentLook, focusLook, hereLook, lookups, foundLook, comicLook];
   // Earlier versions kept from before: start from the oldest and step forward to the text as it is now.
   const older = (id ? store.get(UNDO_PREFIX + id, []) : []).map(parseDoc).filter(Boolean).filter((d) => !d.eq(doc));
   if (!older.length) return EditorState.create({ doc, plugins });
@@ -2256,6 +2305,7 @@ function receive(msg) {
   else if (msg.type === "head") setHead(msg.head);
   else if (msg.type === "breakDate") setBreakDate(msg);
   else if (msg.type === "pastePlain" && view && !readOnly && typeof msg.text === "string") { view.focus(); view.pasteText(msg.text); }   // 0.110
+  else if (msg.type === "inner") setInner(msg);
   else if (msg.type === "symbols") { setSymbolFonts(msg.fonts); setSymbols(msg.chars); }
   else if (msg.type === "insertText" && view && !readOnly && typeof msg.text === "string" && msg.text) {   // a Glyph symbol (0.113)
     view.focus();
@@ -2311,6 +2361,7 @@ function receive(msg) {
   else if (msg.type === "saved") { if (msg.id === currentId && !dirty) setSaved(msg.ok === false ? "failed" : "saved", msg.ok !== false); }
   else if (msg.type === "command") {
     if (msg.name === "picture") send({ type: "insertImage" });
+    else if (msg.name === "markInner" && view && !readOnly) run(markInner(typeof msg.style === "string" ? msg.style : ""));
     else if (COMMANDS[msg.name] && view && !readOnly) run(COMMANDS[msg.name]());
   }
 }

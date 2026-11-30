@@ -150,6 +150,10 @@ void StudioApp::loadSettings() {
                 settings_.recentBooks.push_back({cj::valueOr(r, "book", std::string()), cj::valueOr(r, "chapter", std::string())});
     if (j.contains("writingView") && j["writingView"].is_object()) settings_.writingView = j["writingView"].dump();
     settings_.backupFolder = cj::valueOr(j, "backupFolder", "");
+    settings_.dialogueQuotes = cj::valueOr(j, "dialogueQuotes", std::string("double")) == "single" ? "single" : "double";
+    settings_.noteOpen = cj::valueOr(j, "noteOpen", std::string("[")).substr(0, 8);
+    settings_.noteClose = cj::valueOr(j, "noteClose", std::string("]")).substr(0, 8);
+    if (settings_.noteOpen.empty() || settings_.noteClose.empty()) { settings_.noteOpen = "["; settings_.noteClose = "]"; }
     settings_.toolsAsMenus = cj::valueOr(j, "toolsAsMenus", false);
     settings_.iconSize = std::clamp(cj::valueOr(j, "iconSize", 1), 0, 2);
     if (j.contains("toolBars") && j["toolBars"].is_object())
@@ -207,6 +211,9 @@ void StudioApp::saveSettings() {
         j["writingView"] = v.is_object() ? v : json::object();
     }
     j["backupFolder"] = settings_.backupFolder;
+    j["dialogueQuotes"] = settings_.dialogueQuotes;
+    j["noteOpen"] = settings_.noteOpen;
+    j["noteClose"] = settings_.noteClose;
     std::string err;
     atomicWrite(narrow(stateDir() + L"\\settings.json"), j.dump(2), err);
 }

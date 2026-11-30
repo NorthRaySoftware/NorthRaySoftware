@@ -13,6 +13,7 @@
 #include "studio/document.hpp"
 #include "studio/entry_paste.hpp"
 #include "studio/importmerge.hpp"
+#include "studio/innertext.hpp"
 #include "studio/asof.hpp"
 #include "studio/fonts.hpp"
 #include "studio/family_tree.hpp"
@@ -6123,6 +6124,168 @@ static void testBiblePptx() {
     std::ofstream("/tmp/nr-bible-test.pptx", std::ios::binary) << r.bytes;
 }
 
+// 0.139: inner text: the converter's markings and its careful cases, the look in print, notes to self.
+static void testInnerText() {
+    namespace it = studio::innertext;
+    auto doc = [](std::vector<std::string> paras) {
+        nlohmann::json d = {{"type", "doc"}, {"content", nlohmann::json::array()}};
+        for (auto& p : paras) d["content"].push_back({{"type", "paragraph"}, {"content", {{{"type", "text"}, {"text", p}}}}});
+        return d.dump();
+    };
+    auto inners = [](const std::string& docJson) {
+        std::vector<std::string> out;
+        auto d = nlohmann::json::parse(docJson);
+        for (auto& p : d["content"])
+            if (p.contains("content"))
+                for (auto& t : p["content"])
+                    if (t.contains("marks"))
+                        for (auto& m : t["marks"]) if (m["type"] == "inner") out.push_back(t["text"].get<std::string>());
+        return out;
+    };
+    auto plain = [](const std::string& docJson) { return studio::doc::plainText(docJson); };
+    const std::string L = "\xE2\x80\x98", R = "\xE2\x80\x99", LD = "\xE2\x80\x9C", RD = "\xE2\x80\x9D";
+    it::Apply thought;
+    thought.style = "thought";
+    {   // Single quotes, with apostrophes inside and quotes inside speech skipped.
+        const std::string d = doc({"She stopped. " + L + "This can" + R + "t be right." + R + " The door was open.",
+                                   LD + "She said " + L + "never" + R + " to me," + RD + " he said.",
+                                   L + "The knights" + R + " hall is empty." + R});
+        it::Find f;
+        f.marking = it::Marking::SingleQuotes;
+        auto ms = it::findIn(d, f);
+        CHECK(ms.size() == 2);
+        CHECK(ms.size() >= 1 && ms[0].paragraph == 0 && !ms[0].unsure);
+        CHECK(ms.size() >= 2 && ms[1].paragraph == 2 && ms[1].unsure);
+        const std::string out = it::apply(d, {ms[0]}, thought);
+        CHECK(inners(out) == std::vector<std::string>{"This can" + R + "t be right."});
+        CHECK(plain(out).find("She stopped. This can" + R + "t be right. The door") != std::string::npos);
+        // A book whose dialogue uses single quotes: none are looked for.
+        f.dialogueSingle = true;
+        CHECK(it::findIn(d, f).empty());
+    }
+    {   // Asterisks, underscores, brackets, a custom pair, and markers kept or swapped.
+        const std::string d = doc({"*Run,* she told herself. Not **bold** here.", "a snake_case_name and _a thought_ too",
+                                   "<Can you hear me?> [Here.] {There.} ~Mine.~"});
+        it::Find f;
+        f.marking = it::Marking::Asterisks;
+        CHECK(it::findIn(d, f).size() == 1);
+        f.marking = it::Marking::Underscores;
+        auto u = it::findIn(d, f);
+        CHECK(u.size() == 1 && u[0].text.substr(u[0].innerStart, u[0].innerEnd - u[0].innerStart) == "a thought");
+        f.marking = it::Marking::Angle;
+        auto a = it::findIn(d, f);
+        CHECK(a.size() == 1);
+        it::Apply tele;
+        tele.style = "telepathy";
+        tele.markers = it::Markers::Keep;
+        CHECK(plain(it::apply(d, a, tele)).find("<Can you hear me?>") != std::string::npos);
+        tele.markers = it::Markers::Swap;
+        tele.swapOpen = L;
+        tele.swapClose = R;
+        CHECK(plain(it::apply(d, a, tele)).find(L + "Can you hear me?" + R) != std::string::npos);
+        f.marking = it::Marking::Square;
+        CHECK(it::findIn(d, f).size() == 1);
+        f.marking = it::Marking::Curly;
+        CHECK(it::findIn(d, f).size() == 1);
+        f.marking = it::Marking::Custom;
+        f.open = f.close = "~";
+        CHECK(it::findIn(d, f).size() == 1);
+        // Notes to self from square brackets: the draft mark, left out of the count.
+        f.marking = it::Marking::Square;
+        it::Apply note;
+        note.style = "note";
+        const std::string n = it::apply(d, it::findIn(d, f), note);
+        CHECK(it::notesIn(n) == std::vector<std::string>{"Here."});
+        CHECK(studio::doc::wordCount(n) == studio::doc::wordCount(d) - 1);
+    }
+    {   // Double quotes with a tag, a tag only, and taking the tag out.
+        const std::string d = doc({LD + "This can" + R + "t be right," + RD + " she thought.", "This can" + R + "t be right, Isla thought.",
+                                   LD + "Come here," + RD + " she said."});
+        it::Find f;
+        f.marking = it::Marking::DoubleWithTag;
+        auto ms = it::findIn(d, f);
+        CHECK(ms.size() == 1 && ms[0].tagEnd > ms[0].tagStart);
+        it::Apply a = thought;
+        a.removeTag = true;
+        const std::string out = it::apply(d, ms, a);
+        CHECK(plain(out).find("This can" + R + "t be right.") == 0);
+        f.marking = it::Marking::TagOnly;
+        auto t = it::findIn(d, f);
+        CHECK(t.size() == 1 && t[0].paragraph == 1);
+        CHECK(it::thoughtTags(d).size() == 2);
+        // A tag after words already marked (the comma inside the style) is listed once (0.139).
+        const std::string once = R"({"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Isla set it down. "},{"type":"text","marks":[{"type":"inner","attrs":{"style":"thought"}}],"text":"Not again,"},{"type":"text","text":" she told herself, and climbed."}]}]})";
+        CHECK(it::thoughtTags(once).size() == 1);
+    }
+    {   // Italics: long runs, and short ones flagged as likely emphasis.
+        nlohmann::json d = {{"type", "doc"}, {"content", {{{"type", "paragraph"}, {"content", {
+            {{"type", "text"}, {"text", "He was "}}, {{"type", "text"}, {"text", "very"}, {"marks", {{{"type", "em"}}}}},
+            {{"type", "text"}, {"text", " tired. "}}, {{"type", "text"}, {"text", "I can't go on like this."}, {"marks", {{{"type", "em"}}}}}}}}}}};
+        it::Find f;
+        f.marking = it::Marking::Italics;
+        auto ms = it::findIn(d.dump(), f);
+        CHECK(ms.size() == 2 && ms[0].unsure && !ms[1].unsure);
+        const std::string out = it::apply(d.dump(), {ms[1]}, thought);
+        CHECK(out.find("\"em\"") != std::string::npos);   // "very" keeps its emphasis
+        CHECK(inners(out) == std::vector<std::string>{"I can't go on like this."});
+    }
+    {   // The look in print: italic flipped, quotes added, small capitals.
+        it::Book b = it::fromJson("");
+        CHECK(b.styles.size() == 6 && it::find(b, "thought") && it::find(b, "thought")->italic);
+        it::Style* th = nullptr;
+        for (auto& x : b.styles) if (x.id == "thought") th = &x;
+        th->quotes = "single";
+        it::Style own;
+        own.id = "own-voice";
+        own.name = "The voice";
+        own.bold = true;
+        own.italic = false;
+        b.styles.push_back(own);
+        const it::Book back = it::fromJson(it::toJson(b));
+        CHECK(back.styles.size() == 7 && it::find(back, "own-voice") && it::find(back, "own-voice")->bold);
+        nlohmann::json d = {{"type", "doc"}, {"content", {{{"type", "paragraph"}, {"content", {
+            {{"type", "text"}, {"text", "Wait."}, {"marks", {{{"type", "inner"}, {"attrs", {{"style", "thought"}}}}}}},
+            {{"type", "text"}, {"text", " Then "}}, {{"type", "text"}, {"text", "go"}, {"marks", {{{"type", "inner"}, {"attrs", {{"style", "telepathy"}}}}}}}}}}}}};
+        const std::string pr = it::forPrint(d.dump(), back);
+        CHECK(plain(pr).find(L + "Wait." + R + " Then go") == 0);
+        CHECK(pr.find("\"smallcaps\"") != std::string::npos && pr.find("\"em\"") != std::string::npos);
+        CHECK(it::editorCss(back).find(".it-own-voice{font-style:normal;font-weight:700;") != std::string::npos);
+        // The schema keeps the mark.
+        CHECK(studio::doc::sanitise(d.dump()).find("\"inner\"") != std::string::npos);
+    }
+    // Every output gets the look (0.139): the typesetting snapshot makes a thought italic, and telepathy small capitals
+    // in the book that says so.
+    {
+        const std::string dir = tempLibrary("inner139");
+        auto lib = openOk(dir);
+        if (lib) {
+            const Id book = lib->createBook("Inner", {});
+            const Id c1 = lib->createNode(book, {}, NodeKind::Chapter, "One");
+            lib->saveNodeContent(c1, R"({"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"He waited. "},{"type":"text","marks":[{"type":"inner","attrs":{"style":"thought"}}],"text":"Too late."},{"type":"text","text":" "},{"type":"text","marks":[{"type":"inner","attrs":{"style":"telepathy"}}],"text":"Come home."}]}]})");
+            it::Book ib = it::bookSettings(*lib, book);
+            for (auto& st : ib.styles) if (st.id == "telepathy") st.quotes = "double";
+            CHECK(it::setBookSettings(*lib, book, ib));
+            const auto src = studio::typeset::snapshot(*lib, book);
+            const std::string c = src.sections.empty() ? std::string() : src.sections[0].content;
+            CHECK(c.find(R"("type":"em")") != std::string::npos && c.find(R"("type":"smallcaps")") != std::string::npos);
+            CHECK(c.find("\u201c") != std::string::npos || c.find("\xE2\x80\x9C") != std::string::npos || c.find("“") != std::string::npos);
+        }
+        fs::remove_all(dir);
+    }
+    // Markdown out and back in (0.139): *words*{.id} keeps the style.
+    {
+        const std::string md0 = studio::submission::documentMarkdown(R"({"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"He looked. "},{"type":"text","marks":[{"type":"inner","attrs":{"style":"thought"}}],"text":"Too late now."}]}]})");
+        CHECK(md0.find("*Too late now.*{.thought}") != std::string::npos);
+        auto back = studio::import::readText("# Chapter 1\n\n" + md0, "x.md", true);
+        bool found = false;
+        for (auto& sec : back.sections) {
+            nlohmann::json d = nlohmann::json::parse(sec.content, nullptr, false);
+            if (d.is_object() && d.dump().find(R"("style":"thought")") != std::string::npos && d.dump().find("Too late now.") != std::string::npos) found = true;
+        }
+        CHECK(found);
+    }
+}
+
 static void testBibleMarkdown095() {
     namespace pa = studio::paste;
     const std::string dir = tempLibrary("md095");
@@ -8541,6 +8704,7 @@ int main() {
     testImportReviewPlans();
     testBookVersions();
     testBiblePptx();
+    testInnerText();
     testPrint094();
     testPlanMatching094();
     testHeaders();

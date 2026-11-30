@@ -54,7 +54,7 @@ public:
 
     void paragraph(const std::string& style = "body");   // starts a new paragraph
     void heading(int level);
-    void text(const std::string& utf8, unsigned marks = 0, const std::string& href = {});
+    void text(const std::string& utf8, unsigned marks = 0, const std::string& href = {}, const std::string& inner = {});   // inner: a style id (0.139)
     void hardBreak();
     void sceneBreak();
     void image(const std::string& blob, const std::string& alt, const std::string& caption = {});

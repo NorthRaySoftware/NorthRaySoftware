@@ -2,6 +2,7 @@
 // in the middle, contents and PDF export on the right. Pages are set on a
 // worker thread from a snapshot of the book, so editing never waits for it.
 #include "studio_app.hpp"
+#include "studio/innertext.hpp"
 #include <fstream>
 #include "studio/fonts.hpp"
 #include "studio/designtext.hpp"
@@ -616,6 +617,136 @@ void StudioApp::drawTypesetSidebar(const Rect& r) {
             }
             y += 8;
         }
+    }
+    // Inner text (0.139): how each kind looks in print, the ebook and Writing. The book's own setting, not the design's,
+    // so changing design keeps it.
+    {
+        namespace it = studio::innertext;
+        y += 6;
+        gfx_.text(L"INNER TEXT", {tx0, y, cw, 16}, Font::Label, pal_.inkFaint, {Align::Left, false});
+        y += 22;
+        y += gfx_.text(L"Thoughts, telepathy, signing, memories, written words and other languages: select the words in Writing and "
+                       L"right-click › Mark as. Each looks the way you set it here, on screen and in every copy.",
+                       {tx0, y, cw, 80}, Font::Small, pal_.inkFaint) + 10;
+        const it::Book ib = it::bookSettings(*lib_, ts_.book);
+        auto saveIt = [this](const it::Book& nb) {
+            it::setBookSettings(*lib_, ts_.book, nb);
+            designChanged();
+            if (ts_.book == writingBook_) sendView();
+            invalidate();
+        };
+        for (size_t i = 0; i < ib.styles.size(); ++i) {
+            const it::Style& st = ib.styles[i];
+            std::wstring look;
+            auto add = [&](const std::wstring& t) { look += (look.empty() ? L"" : L" · ") + t; };
+            if (st.italic) add(L"Italic");
+            if (st.bold) add(L"Bold");
+            if (st.smallCaps) add(L"Small capitals");
+            if (st.quotes == "single") add(L"‘in single quotes’");
+            if (st.quotes == "double") add(L"“in double quotes”");
+            if (!st.font.empty()) add(L"Own typeface");
+            if (look.empty()) add(L"Plain");
+            if (!st.key.empty()) add(L"Alt+Shift+" + w(st.key));
+            gfx_.text(w(st.name), {tx0, y, cw * 0.55f, 20}, Font::SmallStrong, pal_.ink, {Align::Left, false});
+            menuButton("side:ts:inner:" + st.id, tx0 + cw - 70, y - 4, L"Look", [this, ib, i, saveIt] {
+                std::vector<ToolItem> items;
+                const it::Style& s = ib.styles[i];
+                auto change = [ib, i, saveIt](std::function<void(it::Style&)> f) {
+                    return [ib, i, saveIt, f] { it::Book nb = ib; f(nb.styles[i]); saveIt(nb); };
+                };
+                items.push_back(ToolItem::item(L"Italic", change([](it::Style& x) { x.italic = !x.italic; }), s.italic));
+                items.push_back(ToolItem::item(L"Bold", change([](it::Style& x) { x.bold = !x.bold; }), s.bold));
+                items.push_back(ToolItem::item(L"Small capitals", change([](it::Style& x) { x.smallCaps = !x.smallCaps; }), s.smallCaps));
+                items.push_back(ToolItem::line());
+                items.push_back(ToolItem::heading(L"Quotation marks round it"));
+                items.push_back(ToolItem::item(L"None", change([](it::Style& x) { x.quotes = "none"; }), s.quotes == "none"));
+                items.push_back(ToolItem::item(L"‘Single’", change([](it::Style& x) { x.quotes = "single"; }), s.quotes == "single"));
+                items.push_back(ToolItem::item(L"“Double”", change([](it::Style& x) { x.quotes = "double"; }), s.quotes == "double"));
+                items.push_back(ToolItem::line());
+                std::vector<ToolItem> faces;
+                faces.push_back(ToolItem::item(L"The book's own", change([](it::Style& x) { x.font.clear(); }), s.font.empty()));
+                for (const auto& f : editorFonts(ts_.book)) {
+                    const std::string fid = f.value("id", "");
+                    faces.push_back(ToolItem::item(w(f.value("name", fid)), change([fid](it::Style& x) { x.font = fid; }), s.font == fid));
+                }
+                items.push_back(ToolItem::menu(L"Typeface", faces));
+                items.push_back(ToolItem::item(L"Colour in Writing…", [this, ib, i, saveIt] {
+                    cjui::ColourChoice c;
+                    c.automatic = ib.styles[i].colour.empty();
+                    if (!c.automatic) c.colour = ib.styles[i].colour;
+                    if (!cjui::colourBox(hwnd(), L"Colour of " + w(ib.styles[i].name) + L" in Writing", c,
+                                         {{L"Blue", "#3B7DD8"}, {L"Teal", "#1F8A80"}, {L"Violet", "#7A5BC7"}, {L"Rose", "#C2477A"}, {L"Amber", "#B7791F"}},
+                                         L"The text's own colour"))
+                        return;
+                    it::Book nb = ib;
+                    nb.styles[i].colour = c.automatic ? std::string{} : c.colour;
+                    saveIt(nb);
+                }));
+                items.push_back(ToolItem::item(L"Shortcut letter…", [this, ib, i, saveIt] {
+                    std::wstring v = w(ib.styles[i].key);
+                    if (!cjui::askText(hwnd(), L"Shortcut", L"A letter to press with Alt+Shift in Writing (empty for none).", v, L"Use it")) return;
+                    std::string k;
+                    for (wchar_t c : v) if ((c >= L'a' && c <= L'z') || (c >= L'A' && c <= L'Z')) { k = std::string(1, char(std::towupper(c))); break; }
+                    it::Book nb = ib;
+                    for (auto& o : nb.styles) if (!k.empty() && o.key == k) o.key.clear();   // one style per letter
+                    nb.styles[i].key = k;
+                    saveIt(nb);
+                }));
+                if (!s.builtIn) {
+                    items.push_back(ToolItem::line());
+                    items.push_back(ToolItem::item(L"Rename…", [this, ib, i, saveIt] {
+                        std::wstring v = w(ib.styles[i].name);
+                        if (!cjui::askText(hwnd(), L"Rename the style", L"Its name:", v, L"Rename") || v.empty()) return;
+                        it::Book nb = ib;
+                        nb.styles[i].name = narrow(v).substr(0, 60);
+                        saveIt(nb);
+                    }));
+                    items.push_back(ToolItem::item(L"Remove the style", [this, ib, i, saveIt] {
+                        if (cjui::choiceBox(hwnd(), L"Text marked with it keeps its words and goes back to looking like the text around it.",
+                                            L"Remove " + w(ib.styles[i].name) + L"?", {L"Remove"}) != 0)
+                            return;
+                        it::Book nb = ib;
+                        nb.styles.erase(nb.styles.begin() + long(i));
+                        saveIt(nb);
+                    }));
+                }
+                return items;
+            });
+            y += 20;
+            y += gfx_.text(look, {tx0, y, cw - 76, 40}, Font::Small, pal_.inkMuted) + 10;
+        }
+        linkButton("side:ts:inner:add", tx0, y, L"Add a style of your own…", [this, ib, saveIt] {
+            std::wstring v;
+            if (!cjui::askText(hwnd(), L"A style of your own", L"What it's for (\"Dream\", \"Radio\", \"Prophecy\"):", v, L"Add") || v.empty()) return;
+            it::Book nb = ib;
+            it::Style ns;
+            ns.name = narrow(v).substr(0, 60);
+            std::string slug;
+            for (char c : ns.name) {
+                if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) slug += c;
+                else if (c >= 'A' && c <= 'Z') slug += char(c - 'A' + 'a');
+                else if (!slug.empty() && slug.back() != '-') slug += '-';
+            }
+            while (!slug.empty() && slug.back() == '-') slug.pop_back();
+            if (slug.empty()) slug = "style";
+            slug = "own-" + slug.substr(0, 20);
+            std::string id = slug;
+            for (int n = 2; it::find(nb, id); ++n) id = slug + "-" + std::to_string(n);
+            ns.id = id;
+            nb.styles.push_back(ns);
+            saveIt(nb);
+        });
+        y += 36;
+        label(L"Dialogue in this book");
+        segmented("side:ts:inner:dlg", {tx0, y, cw, 28}, {L"As Settings", L"“Double”", L"‘Single’"},
+                  ib.dialogue == "double" ? 1 : ib.dialogue == "single" ? 2 : 0, [ib, saveIt](int k) {
+                      it::Book nb = ib;
+                      nb.dialogue = k == 1 ? "double" : k == 2 ? "single" : "";
+                      saveIt(nb);
+                  });
+        y += 36;
+        y += gfx_.text(L"Tells Convert marked text which quotes are speech, so single-quoted thoughts are only looked for when dialogue "
+                       L"uses double quotes.", {tx0, y, cw, 60}, Font::Small, pal_.inkFaint) + 16;
     }
     // Text block.
     label(L"Right edge");

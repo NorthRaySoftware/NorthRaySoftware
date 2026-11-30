@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "0.139.0",
+      "date": "2026-11-30",
+      "notes": [
+        "Inner text: thoughts, telepathy, signed speech, remembered speech, written text and foreign words, each set apart from narration and dialogue. Select words in Writing and right-click › Mark as, or press Alt+Shift with the style's letter (T, P, S, R, W, F); the same again takes it off.",
+        "Each style's look is the book's choice, in Typesetting › Inner text: italic, bold, small capitals, single or double quotation marks round it, one of the world's typefaces, a colour in Writing only, and its shortcut letter. Add styles of your own (a dream, a radio, a prophecy). Writing, Preview, the PDF, the ebook, Word and the manuscript for agents all show the same look; italics inside a thought come out upright.",
+        "Review › Inner text turns what you marked by hand in a draft into styles: single quotes, double quotes with “she thought”, asterisks, underscores, italics, angle, square or curly brackets, a plain thought with its tag, or marks of your own. Dialogue is skipped, following speech across paragraphs, and anything that could be read two ways is left for you to tick. Convert changes only the places ticked, and Undo the conversion puts every chapter back.",
+        "The same page lists the thought tags left after set-apart thoughts (“she thought”, “he wondered”) to take out if you like, and every note to yourself in the book with Show it. Notes marked with [brackets] or your own marks can be made into notes to self, which are never printed.",
+        "Settings › Writing: how your dialogue is quoted and the marks you use for notes to self. A book can quote its dialogue differently, in Typesetting.",
+        "Markdown exports keep inner text as *words*{.thought}, and importing that Markdown brings the style back."
+      ]
+    },
+    {
       "version": "0.138.0",
       "date": "2026-11-30",
       "notes": [

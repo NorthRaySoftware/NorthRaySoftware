@@ -4,6 +4,7 @@
 
 #include "internal.hpp"
 #include "studio/document.hpp"
+#include "studio/innertext.hpp"
 #include "studio/planning.hpp"
 #include "studio/chapter_dates.hpp"
 #include "studio/glyphlink.hpp"
@@ -1332,6 +1333,11 @@ Source snapshot(const Library& lib, const Id& bookId) {
             };
             walk(doc);
         }
+    }
+    // Inner text (0.139): thoughts, telepathy and the rest printed in the book's look for each.
+    {
+        const studio::innertext::Book look = studio::innertext::bookSettings(lib, bookId);
+        for (Source::Section& sec : s.sections) sec.content = studio::innertext::forPrint(sec.content, look);
     }
     tidyForPrint(s);
     return s;

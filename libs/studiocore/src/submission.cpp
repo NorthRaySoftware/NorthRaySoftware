@@ -295,12 +295,22 @@ std::string inlineMarkdown(const json& content) {
             esc += c;
         }
         bool em = false, strong = false;
+        std::string inner;   // inner text (0.139): *words*{.thought}, which the Studio's Markdown import reads back
         if (n.contains("marks") && n["marks"].is_array())
             for (const json& m : n["marks"]) {
                 const std::string mt = m.value("type", "");
                 if (mt == "em" || mt == "italic") em = true;
                 if (mt == "strong" || mt == "bold") strong = true;
+                if (mt == "inner" && m.contains("attrs") && m["attrs"].is_object()) inner = m["attrs"].value("style", "");
             }
+        if (!inner.empty()) {
+            size_t a = 0, b = esc.size();
+            while (a < b && esc[a] == ' ') ++a;
+            while (b > a && esc[b - 1] == ' ') --b;
+            if (a == b) { out += esc; continue; }
+            out += esc.substr(0, a) + "*" + esc.substr(a, b - a) + "*{." + inner + "}" + esc.substr(b);
+            continue;
+        }
         // Spaces stay outside the marks, as Markdown needs.
         size_t a = 0, b = esc.size();
         while (a < b && esc[a] == ' ') ++a;

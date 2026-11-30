@@ -76,7 +76,23 @@ void markdownRuns(const std::string& s, Builder& b) {
             // '_' only toggles at word boundaries, so snake_case stays as it is.
             const bool boundary = c == '*' || ((marks & Builder::Em) ? (i + 1 >= s.size() || !std::isalnum((unsigned char)s[i + 1]))
                                                                      : (i == 0 || !std::isalnum((unsigned char)s[i - 1])));
-            if (boundary) { flushBuf(); marks ^= Builder::Em; continue; }
+            if (boundary) {
+                // "*This can’t be right.*{.thought}": the run is inner text of that style (0.139).
+                if ((marks & Builder::Em) && i + 2 < s.size() && s[i + 1] == '{' && s[i + 2] == '.') {
+                    const size_t close = s.find('}', i + 3);
+                    const std::string id = close == std::string::npos ? std::string() : s.substr(i + 3, close - i - 3);
+                    if (!id.empty() && id.size() <= 40 && id.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-") == std::string::npos) {
+                        if (!buf.empty()) b.text(buf, marks & ~Builder::Em, {}, id);
+                        buf.clear();
+                        marks ^= Builder::Em;
+                        i = close;
+                        continue;
+                    }
+                }
+                flushBuf();
+                marks ^= Builder::Em;
+                continue;
+            }
         }
         if (c == '`') { flushBuf(); marks ^= Builder::Code; continue; }
         if (c == '[') {
@@ -180,8 +196,12 @@ void buildFromLines(const std::vector<Line>& lines, Plan& plan, bool markdown, c
                                      classifyHeading(heads[k].title) != HeadingKind::None;
         if (heads[k].kind == HeadingKind::Chapter && next < paras.size() && (k + 1 >= heads.size() || heads[k + 1].para != next || nextIsTitleHead)) {
             const std::string nt = paraText(paras[next]);
-            const bool shortTitle = paras[next].lines.size() == 1 && nt.size() <= 60 && !nt.empty() &&
-                                    nt.back() != '.' && nt.back() != ',' && nt.back() != '"' && nt.find("”") == std::string::npos &&
+            // Its last character, past Markdown's closing marks ("...now.*{.thought}" ends a sentence, 0.139).
+            std::string bare = nt;
+            if (bare.size() > 3 && bare.back() == '}') { const size_t o = bare.rfind("{."); if (o != std::string::npos) bare.erase(o); }
+            while (!bare.empty() && (bare.back() == '*' || bare.back() == '_')) bare.pop_back();
+            const bool shortTitle = paras[next].lines.size() == 1 && nt.size() <= 60 && !bare.empty() &&
+                                    bare.back() != '.' && bare.back() != ',' && bare.back() != '"' && nt.find("”") == std::string::npos &&
                                     (paras[next].lines[0]->heading || std::count(nt.begin(), nt.end(), ' ') <= 7) &&
                                     std::isupper((unsigned char)nt[0]) && !studio::markup::isSceneBreakText(nt);
             const bool numberOnly = classifyHeading(heads[k].title) == HeadingKind::Chapter &&

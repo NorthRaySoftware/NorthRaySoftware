@@ -13,6 +13,7 @@
 #include "studio/goals.hpp"
 #include "studio/plants.hpp"
 #include "studio/findreplace.hpp"
+#include "studio/innertext.hpp"
 #include "studio/submission.hpp"
 #include "studio/wordreturn.hpp"
 #include "studio/namegen.hpp"
@@ -134,6 +135,10 @@ struct Settings {
     bool toolsAsMenus = false;
     int iconSize = 1;   // character icons in the bible (0.101): 0 small, 1 medium, 2 large
     std::map<std::string, studio::toolbar::Custom> toolBars;
+    // Inner text (0.139): how dialogue is quoted in your books ("double" or "single"), and the marks you put round a note
+    // to yourself in a draft ("[" "]"), for Convert marked text. A book can say otherwise in Typesetting.
+    std::string dialogueQuotes = "double";
+    std::string noteOpen = "[", noteClose = "]";
 };
 
 // A group of keyboard shortcuts ("Library" -> {"Ctrl+N", "New book"}, ...).
@@ -1181,6 +1186,21 @@ private:
         // 10 editor's changes (0.120): the tracked changes waiting, cached by the setting's text.
         std::string wrKey;
         std::vector<studio::wordreturn::Change> wrList;
+        // 11 inner text (0.139): Convert marked text (what the draft used, what it becomes, the matches found and the ones
+        // left out, one Undo), the thought tags and the notes to self.
+        int itMarking = 0;                 // a studio::innertext::Marking, or 10 for notes to self
+        std::string itOpen, itClose;       // Custom
+        std::string itStyle = "thought";
+        int itMarkers = 0;                 // Remove, Keep, Swap
+        bool itTags = false;               // take out the thought tag after each
+        struct ItHit { Id node; studio::innertext::Match m; };
+        std::vector<ItHit> itHits, itTagHits;
+        std::vector<std::pair<Id, std::string>> itNotes;
+        std::string itKey;
+        std::set<int> itOff, itOn;         // left out (sure ones) and put in (unsure ones), by index
+        std::set<int> itTagOff;
+        std::map<Id, std::string> itUndo;
+        std::wstring itUndoWhat;
         float scroll = 0, content = 0, sideScroll = 0, sideContent = 0;
     } rv_;
     // Planning

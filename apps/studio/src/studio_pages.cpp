@@ -1,5 +1,6 @@
 // Drawing: workspace bar, library sidebar, pages, properties panel.
 #include "studio_app.hpp"
+#include "cjui/dialog.hpp"
 #include "cjui/icons.hpp"
 #include "cjui/northray.hpp"
 #include "cjui/menu.hpp"
@@ -1038,7 +1039,7 @@ std::vector<ShortcutGroup> StudioApp::shortcutGroups() {
                       {L"Ctrl+Up / Ctrl+Down", L"Previous / next chapter"}, {L"Up / Down", L"Move through the outline"},
                       {L"Alt+Up / Alt+Down", L"Move a chapter or scene up or down"}, {L"Enter", L"From the outline or a title, go to the text"}}},
         {L"Typesetting", {{L"Left / Right, Page Up / Page Down", L"Previous / next pages"}, {L"Home / End", L"First / last pages"}}},
-        {L"Text", {{L"Ctrl+B / Ctrl+I / Ctrl+U", L"Bold / italic / underline"}, {L"Ctrl+Shift+K", L"Small capitals"},
+        {L"Text", {{L"Ctrl+B / Ctrl+I / Ctrl+U", L"Bold / italic / underline"}, {L"Ctrl+Shift+K", L"Small capitals"}, {L"Alt+Shift+T, P, S, R, W, F", L"Mark as a thought, telepathy, signed, remembered, written or foreign (again takes it off)"},
                    {L"Ctrl+Alt+K", L"Link"}, {L"Ctrl+Alt+M", L"Comment on the selected words"}, {L"Ctrl+Shift+F", L"Focus mode (the text alone)"},
                    {L"Ctrl+Shift+O", L"Other words for the selection"}, {L"Ctrl+Shift+T", L"Typewriter scrolling"},
                    {L"Ctrl+Enter", L"Scene break (a *** divider; + Scene adds one at the end)"}, {L"Shift+Enter", L"Line break"},
@@ -1177,8 +1178,8 @@ float StudioApp::reviewHeader(const Rect& m, const std::wstring& sub) {
     // Every section as a tab (0.129: Quotes, Revision, Set-ups, Find and replace, Charts and Editor's changes had none,
     // so they were out of reach without the search box); what doesn't fit goes under More.
     static const wchar_t* names[] = {L"Changes", L"Snapshots", L"Names", L"Goals", L"Comments", L"Quotes", L"Revision", L"Set-ups",
-                                     L"Find and replace", L"Charts", L"Editor's changes"};
-    for (int i : {0, 1, 2, 4, 10, 5, 8, 6, 7, 9, 3}) {
+                                     L"Find and replace", L"Charts", L"Editor's changes", L"Inner text"};
+    for (int i : {0, 1, 2, 4, 10, 5, 11, 8, 6, 7, 9, 3}) {
         PageTab t;
         t.label = names[i];
         t.on = rv_.section == i;
@@ -1284,7 +1285,7 @@ static cjui::Icon tabIcon(const std::wstring& label) {
         {L"Trash", I::Trash}, {L"Corkboard", I::Cards}, {L"Timeline", I::Timeline}, {L"Structure", I::Flag},
         {L"Threads", I::Thread}, {L"Changes", I::Pencil}, {L"Snapshots", I::Camera}, {L"Names", I::Person},
         {L"Goals", I::Target}, {L"Comments", I::Comment}, {L"Quotes", I::Speech}, {L"Revision", I::Check},
-        {L"Set-ups", I::Pin}, {L"Find and replace", I::Search}, {L"Charts", I::Spark}, {L"Editor's changes", I::Eye},
+        {L"Set-ups", I::Pin}, {L"Find and replace", I::Search}, {L"Charts", I::Spark}, {L"Editor's changes", I::Eye}, {L"Inner text", I::Speech},
         {L"Overview", I::Book}, {L"Book settings", I::Settings}, {L"Editions", I::Publish}, {L"Import & export", I::Import},
         {L"History", I::Clock}, {L"The year", I::Calendar}, {L"Month by month", I::Moon}, {L"Make the calendar", I::Pencil},
         {L"Everything", I::Cards}, {L"Submission", I::Scroll}};
@@ -2945,8 +2946,8 @@ float StudioApp::pageSettings(const Rect& r0) {
         y += 48;
     }
 
-    section(L"APPEARANCE");
     const float cx = r.x + 200, cw = std::min(360.0f, r.w - 200);
+    section(L"APPEARANCE");
     // Interface size (suite 0.172): the whole window larger or smaller, on top of Windows' scaling.
     rowLabel(L"Interface size");
     y += zoomControl("set:zoom", cx, y, std::min(460.0f, r.w - 200)) + 12;
@@ -3012,6 +3013,30 @@ float StudioApp::pageSettings(const Rect& r0) {
 
     // Typing sounds (0.128): the same setting as Writing's Aa, kept in the writing view on this PC.
     section(L"WRITING");
+    // Inner text (0.139): your dialogue's quotes and your note-to-self marks, for Convert marked text. A book can differ
+    // (Typesetting › Inner text).
+    rowLabel(L"Dialogue quotes");
+    segmented("set:dlgq", {cx, y, cw, 28}, {L"\u201CDouble\u201D", L"\u2018Single\u2019"}, settings_.dialogueQuotes == "single" ? 1 : 0, [this](int i) {
+        settings_.dialogueQuotes = i == 1 ? "single" : "double"; saveSettings();
+    });
+    y += 40;
+    rowLabel(L"Notes to self");
+    {
+        float bw = 0;
+        smallButton("set:notemk", cx, y, w(settings_.noteOpen) + L"like this" + w(settings_.noteClose) + L"   Change\u2026", [this] {
+            std::wstring v = w(settings_.noteOpen + " " + settings_.noteClose);
+            if (!cjui::askText(hwnd(), L"Notes to self", L"The marks you put round a note to yourself in a draft, opening then closing, "
+                               L"with a space between: [ ]  or  {{ }}  or  TK: ;", v, L"Use them"))
+                return;
+            const std::string t = narrow(v);
+            const size_t sp = t.find(' ');
+            if (sp == std::string::npos || sp == 0 || sp + 1 >= t.size()) return;
+            settings_.noteOpen = t.substr(0, std::min<size_t>(sp, 8));
+            settings_.noteClose = t.substr(sp + 1, 8);
+            saveSettings();
+        }, &bw);
+        y += 40;
+    }
     {
         using json = nlohmann::json;
         json view = json::parse(settings_.writingView, nullptr, false);

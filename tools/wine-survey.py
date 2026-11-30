@@ -21,6 +21,7 @@ ap.add_argument("--size", default="1366x768")
 ap.add_argument("--dark", action="store_true")
 ap.add_argument("--zoom", type=float, default=1.0)
 ap.add_argument("--only", default="")
+ap.add_argument("--prep", default="", help="a Python file run with db (the demo library), B (the book) and chap (its first chapter) before the app opens")
 ap.add_argument("--display", default="97")
 ap.add_argument("--wait", type=float, default=9.0)
 ap.add_argument("--clip", default="", help="a text file put on the clipboard before the app opens")
@@ -60,6 +61,9 @@ B = book.get("The Last Light at Harrow Point") or next(iter(book.values()))
 world = db.execute("select id from worlds").fetchone()[0]
 ent = {n: i for i, n in db.execute("select id, name from entries")}
 chap = db.execute("select id from nodes where book_id=? and kind='chapter' order by sort_order", (B,)).fetchone()[0]
+if a.prep:
+    exec(open(a.prep).read(), {"db": db, "B": B, "chap": chap, "json": json})
+    db.commit()
 db.close()
 
 # Workspace numbers as the app keeps them (enum class Workspace).
@@ -91,7 +95,7 @@ STOPS = [
     ("bible-names", {"ws": WORLD, "world": world, "page": "names"}),
     ("bible-family", {"ws": WORLD, "world": world, "page": "family", "familyRoot": ent.get("Tomas Reed", "")}),
 ] + [(f"review-{i}-{n}", {"ws": REVIEW, "book": B, "section": i}) for i, n in enumerate(
-    ["changes", "snapshots", "names", "goals", "comments", "quotes", "revision", "setups", "find", "charts"])] + [
+    ["changes", "snapshots", "names", "goals", "comments", "quotes", "revision", "setups", "find", "charts", "editor", "inner"])] + [
     ("typesetting", {"ws": TYPESET, "book": B}),
     ("preview", {"ws": PREVIEW, "book": B}),
     ("publishing", {"ws": PUBLISH, "book": B}),
@@ -133,6 +137,13 @@ for name, place in STOPS:
             x, y = arg.split(",")
             subprocess.run(["xdotool", "mousemove", x, y, "click", "1"], env=ENV)
             time.sleep(1.5)
+        elif kind == "scroll":   # scroll:x,y,n (n < 0 up)
+            x, y, n = arg.split(",")
+            subprocess.run(["xdotool", "mousemove", x, y], env=ENV)
+            for _ in range(abs(int(n))):
+                subprocess.run(["xdotool", "click", "5" if int(n) > 0 else "4"], env=ENV)
+                time.sleep(0.05)
+            time.sleep(1.0)
         elif kind == "type":
             time.sleep(1.5)
             subprocess.run(["xdotool", "type", "--delay", "40", arg], env=ENV)

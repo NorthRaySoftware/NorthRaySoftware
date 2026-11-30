@@ -146,6 +146,16 @@ json cleanInline(const json& n, std::vector<std::string>* problems) {
                     }
                     continue;
                 }
+                if (mt == "inner") {
+                    // Inner text (0.139): a thought, telepathy, signed speech... by its style's id.
+                    const std::string st = m.contains("attrs") && m["attrs"].is_object() ? m["attrs"].value("style", "") : "";
+                    if (!st.empty() && st.size() <= 40 && st.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-") == std::string::npos &&
+                        !seen.count("inner")) {
+                        seen.insert("inner");
+                        marks.push_back({{"type", "inner"}, {"attrs", {{"style", st}}}});
+                    }
+                    continue;
+                }
                 if (!kMarks.count(mt) || seen.count(mt)) continue;
                 seen.insert(mt);
                 if (mt == "link") {
@@ -348,7 +358,8 @@ std::string outlineText(const std::string& docJson, int extraLevel) {
     return out;
 }
 
-std::int64_t wordCount(const std::string& docJson) { return countWords(plainText(docJson)); }
+// Notes to self (draft notes) aren't counted (0.139).
+std::int64_t wordCount(const std::string& docJson) { return countWords(plainText(withoutDraftNotes(docJson))); }
 
 namespace {
 bool isDraftText(const json& n) {
@@ -463,7 +474,7 @@ void Builder::paragraph(const std::string& style) {
 void Builder::heading(int level) {
     d_->open({{"type", "heading"}, {"attrs", {{"level", level < 1 ? 1 : level > 3 ? 3 : level}}}});
 }
-void Builder::text(const std::string& utf8, unsigned marks, const std::string& href) {
+void Builder::text(const std::string& utf8, unsigned marks, const std::string& href, const std::string& inner) {
     if (utf8.empty()) return;
     if (d_->block.is_null()) paragraph();
     json t = {{"type", "text"}, {"text", utf8}};
@@ -471,6 +482,8 @@ void Builder::text(const std::string& utf8, unsigned marks, const std::string& h
     static const std::pair<unsigned, const char*> names[] = {{Em, "em"}, {Strong, "strong"}, {Underline, "underline"},
                                                             {SmallCaps, "smallcaps"}, {Strike, "strike"}, {Sup, "sup"},
                                                             {Sub, "sub"}, {Code, "code"}};
+    if (!inner.empty() && inner.size() <= 40 && inner.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-") == std::string::npos)
+        m.push_back({{"type", "inner"}, {"attrs", {{"style", inner}}}});
     for (auto& [bit, name] : names) if (marks & bit) m.push_back({{"type", name}});
     if (!href.empty() && (href.rfind("https://", 0) == 0 || href.rfind("http://", 0) == 0 || href.rfind("mailto:", 0) == 0))
         m.push_back({{"type", "link"}, {"attrs", {{"href", href}}}});

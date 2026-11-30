@@ -239,7 +239,7 @@ void StudioApp::reviewFocus() {
 void StudioApp::showReviewSection(int s) {
     commitFields();
     rv_.section = s;
-    if (s == 8 || s == 9) {   // (0.118) the open chapter's latest text
+    if (s == 8 || s == 9 || s == 11) {   // (0.118) the open chapter's latest text
         if (editor_.ready()) editor_.send(R"({"type":"flush"})");
     }
     if (s == 5) {   // checked afresh each time it's opened, with the open chapter as it is now
@@ -308,8 +308,9 @@ void StudioApp::drawReviewSidebar(const Rect& r) {
                           {L"Set-ups", L"What's planted, and where it pays off"},
                           {L"Find and replace", L"In this book, or the whole series"},
                           {L"Charts", L"Viewpoints, sentences, names"},
-                          {L"Editor's changes", L"Tracked changes from Word"}};
-    for (int i : {0, 1, 2, 5, 8, 6, 7, 9, 10, 4, 3}) {
+                          {L"Editor's changes", L"Tracked changes from Word"},
+                          {L"Inner text", L"Convert marks, thought tags, notes to self"}};
+    for (int i : {0, 1, 2, 5, 11, 8, 6, 7, 9, 10, 4, 3}) {
         const std::string id = "side:rv:s" + std::to_string(i);
         const Rect rr{x, y, wd, 48};
         addHit(id, rr, [this, i] { showReviewSection(i); });
@@ -918,6 +919,265 @@ void StudioApp::drawReviewPage(const Rect& r) {
                 y += gfx_.text(w(h.snippet), {m.x + 28, y, cw - 28, 60}, Font::Small, on ? pal_.ink : pal_.inkFaint) + 12;
             }
         }
+    } else if (rv_.section == 11) {
+        // ---- Inner text (0.139): convert what a draft marked by hand, thought tags, notes to self.
+        namespace it = studio::innertext;
+        y += reviewHeader(m, L"Turn what you marked by hand in a draft (single quotes, asterisks, angle brackets...) into inner text, or into notes "
+                             L"to yourself. Nothing changes until you choose Convert, and Undo puts it all back.");
+        const it::Book ib = it::bookSettings(*lib_, b->id);
+        const std::string dlg = ib.dialogue.empty() ? settings_.dialogueQuotes : ib.dialogue;
+        const std::string nOpen = ib.noteOpen.empty() ? settings_.noteOpen : ib.noteOpen, nClose = ib.noteOpen.empty() ? settings_.noteClose : ib.noteClose;
+        static const it::Marking order[] = {it::Marking::SingleQuotes, it::Marking::DoubleWithTag, it::Marking::Asterisks, it::Marking::Underscores,
+                                            it::Marking::Italics, it::Marking::Angle, it::Marking::Square, it::Marking::Curly, it::Marking::TagOnly,
+                                            it::Marking::Custom};
+        // By value: the menu asks for the labels after this frame is drawn.
+        auto markingLabel = [this, nOpen, nClose](int k) -> std::wstring {
+            if (k == 10) return L"Notes to self " + w(nOpen) + L"…" + w(nClose);
+            static const it::Marking ord[] = {it::Marking::SingleQuotes, it::Marking::DoubleWithTag, it::Marking::Asterisks, it::Marking::Underscores,
+                                              it::Marking::Italics, it::Marking::Angle, it::Marking::Square, it::Marking::Curly, it::Marking::TagOnly,
+                                              it::Marking::Custom};
+            switch (ord[std::clamp(k, 0, 9)]) {
+                case it::Marking::SingleQuotes: return L"‘Single quotes’";
+                case it::Marking::DoubleWithTag: return L"“Double quotes” with ‘she thought’";
+                case it::Marking::Asterisks: return L"*Asterisks*";
+                case it::Marking::Underscores: return L"_Underscores_";
+                case it::Marking::Italics: return L"Italics";
+                case it::Marking::Angle: return L"<Angle brackets>";
+                case it::Marking::Square: return L"[Square brackets]";
+                case it::Marking::Curly: return L"{Curly brackets}";
+                case it::Marking::TagOnly: return L"Plain, with ‘she thought’";
+                default: return L"Your own marks: " + (rv_.itOpen.empty() ? std::wstring(L"choose…") : w(rv_.itOpen) + L"…" + w(rv_.itClose));
+            }
+        };
+        const bool notes = rv_.itMarking == 10;
+        std::wstring styleName = L"Thought";
+        for (auto& st : ib.styles) if (st.id == rv_.itStyle) styleName = w(st.name);
+        float bx = m.x;
+        auto pill = [&](const std::string& id, const std::wstring& label, std::function<std::vector<ToolItem>()> items) {
+            bx += menuButton(id, bx, y, label, std::move(items)) + 10;
+        };
+        pill("rv:it:mk", L"Marked with: " + markingLabel(rv_.itMarking), [this, markingLabel] {
+            std::vector<ToolItem> t;
+            for (int k = 0; k <= 10; ++k)
+                t.push_back(ToolItem::item(markingLabel(k), [this, k] {
+                    if (k == 9) {
+                        std::wstring v = w(rv_.itOpen + " " + rv_.itClose);
+                        if (!cjui::askText(hwnd(), L"Your own marks", L"The opening and closing marks, with a space between: ~ ~  or  << >>", v, L"Use them")) return;
+                        const std::string tx = narrow(v);
+                        const size_t sp = tx.find(' ');
+                        if (sp == std::string::npos || sp == 0 || sp + 1 >= tx.size()) return;
+                        rv_.itOpen = tx.substr(0, sp);
+                        rv_.itClose = tx.substr(sp + 1);
+                    }
+                    rv_.itMarking = k;
+                    rv_.itKey.clear(); rv_.itOff.clear(); rv_.itOn.clear();
+                    invalidate();
+                }, rv_.itMarking == k));
+            return t;
+        });
+        if (!notes)
+            pill("rv:it:style", L"Becomes: " + styleName, [this, ib] {
+                std::vector<ToolItem> t;
+                for (auto& st : ib.styles) t.push_back(ToolItem::item(w(st.name), [this, id = st.id] { rv_.itStyle = id; invalidate(); }, rv_.itStyle == st.id));
+                return t;
+            });
+        static const wchar_t* markerNames[] = {L"Marks: taken out", L"Marks: kept", L"Marks: the style's own"};
+        pill("rv:it:markers", markerNames[std::clamp(rv_.itMarkers, 0, 2)], [this] {
+            std::vector<ToolItem> t;
+            t.push_back(ToolItem::item(L"Take the marks out", [this] { rv_.itMarkers = 0; invalidate(); }, rv_.itMarkers == 0));
+            t.push_back(ToolItem::item(L"Keep them as they are", [this] { rv_.itMarkers = 1; invalidate(); }, rv_.itMarkers == 1));
+            t.push_back(ToolItem::item(L"Leave it to the style (its quotation marks are added in print)", [this] { rv_.itMarkers = 0; invalidate(); }, false));
+            return t;
+        });
+        y += 44;
+        if (!notes && rv_.itMarking != 8) {
+            const Rect cb{m.x, y + 2, 20, 20};
+            const std::wstring tl = L"Take out “she thought” after each (the style shows it's a thought)";
+            addHit("rv:it:tags", {m.x, y, cw, 24}, [this] { rv_.itTags = !rv_.itTags; invalidate(); });
+            gfx_.fillRounded(cb, 5, rv_.itTags ? pal_.ribbon : pal_.surface);
+            gfx_.strokeRounded(cb, 5, rv_.itTags ? pal_.ribbon : pal_.rule, 1);
+            if (rv_.itTags) {
+                gfx_.line(cb.x + 4.5f, cb.y + 10.5f, cb.x + 8.5f, cb.y + 14.5f, pal_.paper, 2);
+                gfx_.line(cb.x + 8.5f, cb.y + 14.5f, cb.x + 15.5f, cb.y + 5.5f, pal_.paper, 2);
+            }
+            gfx_.text(tl, {m.x + 28, y + 2, cw - 28, 22}, Font::Body, pal_.ink, {Align::Left, false, true});
+            if (focused("rv:it:tags")) focusRing(cb);
+            y += 36;
+        }
+        // Found again when the choice or the book changes.
+        it::Find f;
+        if (notes) { f.marking = it::Marking::Custom; f.open = nOpen; f.close = nClose; }
+        else { f.marking = order[std::clamp(rv_.itMarking, 0, 9)]; f.open = rv_.itOpen; f.close = rv_.itClose; }
+        f.dialogueSingle = dlg == "single";
+        const bool ready = f.marking != it::Marking::Custom || (!f.open.empty() && !f.close.empty());
+        const std::string key = b->id + "|" + std::to_string(rv_.itMarking) + "|" + f.open + "\x1f" + f.close + "|" + dlg + "|" + std::to_string(lib_->changesMade());
+        if (key != rv_.itKey) {
+            rv_.itKey = key;
+            rv_.itHits.clear(); rv_.itTagHits.clear(); rv_.itNotes.clear();
+            for (const ManuscriptNode* n : lib_->manuscriptOf(b->id)) {
+                const std::string doc = lib_->nodeContent(n->id);
+                if (ready) for (auto& mt : it::findIn(doc, f)) rv_.itHits.push_back({n->id, mt});
+                for (auto& mt : it::thoughtTags(doc)) rv_.itTagHits.push_back({n->id, mt});
+                for (auto& note : it::notesIn(doc)) rv_.itNotes.push_back({n->id, note});
+            }
+        }
+        if (!rv_.itUndo.empty()) {
+            button("rv:it:undo", {m.x, y, 200, 32}, L"Undo the conversion", [this] {
+                int n = 0;
+                for (auto& [id, before] : rv_.itUndo) n += lib_->restoreNodeText(id, before) ? 1 : 0;
+                if (rv_.itUndo.count(currentNode_)) sendLoad();
+                rv_.itUndo.clear();
+                flash(L"Put back the text of " + std::to_wstring(n) + (n == 1 ? L" chapter." : L" chapters."), 5);
+                invalidate();
+            });
+            gfx_.text(rv_.itUndoWhat, {m.x + 214, y + 7, cw - 214, 20}, Font::Small, pal_.inkMuted, {Align::Left, false, true});
+            y += 46;
+        }
+        auto chosen = [this](int i) { return rv_.itHits[size_t(i)].m.unsure ? rv_.itOn.count(i) > 0 : rv_.itOff.count(i) == 0; };
+        int count = 0, unsure = 0;
+        for (int i = 0; i < int(rv_.itHits.size()); ++i) { count += chosen(i); unsure += rv_.itHits[size_t(i)].m.unsure; }
+        if (!ready) {
+            y += gfx_.text(L"Choose your own marks to look for.", {m.x, y, cw, 24}, Font::Body, pal_.inkFaint) + 10;
+        } else if (rv_.itHits.empty()) {
+            y += gfx_.text(L"Nothing marked that way in this book.", {m.x, y, cw, 24}, Font::Body, pal_.inkFaint) + 10;
+        } else {
+            std::wstring sum = std::to_wstring(rv_.itHits.size()) + (rv_.itHits.size() == 1 ? L" found" : L" found");
+            if (unsure) sum += L", " + std::to_wstring(unsure) + L" to decide (left out unless you tick them)";
+            gfx_.text(sum, {m.x, y + 6, cw - 250, 22}, Font::BodyStrong, pal_.ink, {Align::Left, false, true});
+            if (count > 0)
+                button("rv:it:go", {m.right() - 240, y, 240, 34}, L"Convert " + std::to_wstring(count) + (count == 1 ? L" place" : L" places"),
+                       [this, f, notes, count, chosen] {
+                    namespace it = studio::innertext;
+                    if (editor_.ready()) editor_.send(R"({"type":"flush"})");
+                    it::Apply a;
+                    a.style = notes ? "note" : rv_.itStyle;
+                    a.markers = rv_.itMarkers == 1 ? it::Markers::Keep : it::Markers::Remove;
+                    a.removeTag = rv_.itTags && !notes;
+                    std::map<Id, std::vector<it::Match>> by;
+                    for (int i = 0; i < int(rv_.itHits.size()); ++i) if (chosen(i)) by[rv_.itHits[size_t(i)].node].push_back(rv_.itHits[size_t(i)].m);
+                    std::map<Id, std::string> before;
+                    for (auto& [node, list] : by) {
+                        const std::string doc = lib_->nodeContent(node);
+                        // Only if the chapter hasn't changed since the matches were found.
+                        if (it::findIn(doc, f).size() != size_t(std::count_if(rv_.itHits.begin(), rv_.itHits.end(), [&](auto& h) { return h.node == node; })))
+                            continue;
+                        const std::string after = it::apply(doc, list, a);
+                        if (after == doc) continue;
+                        before[node] = doc;
+                        lib_->restoreNodeText(node, after);
+                    }
+                    if (before.count(currentNode_)) sendLoad();
+                    rv_.itUndo = std::move(before);
+                    rv_.itUndoWhat = L"Converted " + std::to_wstring(count) + (count == 1 ? L" place." : L" places.");
+                    rv_.itOff.clear(); rv_.itOn.clear(); rv_.itKey.clear();
+                    flash(rv_.itUndoWhat, 6);
+                    invalidate();
+                }, true);
+            y += 48;
+            for (int i = 0; i < int(rv_.itHits.size()) && i < 400; ++i) {
+                const auto& h = rv_.itHits[size_t(i)];
+                const ManuscriptNode* n = lib_->node(h.node);
+                const bool on = chosen(i);
+                const std::string id = "rv:it:t:" + std::to_string(i);
+                const Rect cb{m.x, y + 2, 20, 20};
+                addHit(id, {m.x, y, cw - 90, 24}, [this, i] {
+                    if (rv_.itHits[size_t(i)].m.unsure) { if (!rv_.itOn.erase(i)) rv_.itOn.insert(i); }
+                    else if (!rv_.itOff.erase(i)) rv_.itOff.insert(i);
+                    invalidate();
+                });
+                gfx_.fillRounded(cb, 5, on ? pal_.ribbon : pal_.surface);
+                gfx_.strokeRounded(cb, 5, on ? pal_.ribbon : pal_.rule, 1);
+                if (on) {
+                    gfx_.line(cb.x + 4.5f, cb.y + 10.5f, cb.x + 8.5f, cb.y + 14.5f, pal_.paper, 2);
+                    gfx_.line(cb.x + 8.5f, cb.y + 14.5f, cb.x + 15.5f, cb.y + 5.5f, pal_.paper, 2);
+                }
+                gfx_.text(n ? nodeLabel(*n) : std::wstring(), {m.x + 28, y + 2, cw - 120, 20}, Font::Small, pal_.inkMuted, {Align::Left, false, true});
+                linkButton("rv:it:show:" + std::to_string(i), m.right() - 70, y, L"Show it", [this, bid = b->id, nid = h.node,
+                                                                                            words = h.m.text.substr(h.m.innerStart, h.m.innerEnd - h.m.innerStart)] {
+                    showInWriting(bid, nid, {words.substr(0, 60)});
+                });
+                y += 24;
+                y += gfx_.text(w(it::snippet(h.m)), {m.x + 28, y, cw - 28, 60}, Font::Small, on ? pal_.ink : pal_.inkFaint) + 4;
+                if (h.m.unsure) y += gfx_.text(w(h.m.why), {m.x + 28, y, cw - 28, 40}, Font::Small, pal_.live) + 4;
+                y += 8;
+            }
+        }
+        // Thought tags left in the text: "she thought" after a thought that's already set apart.
+        y += 14;
+        gfx_.text(L"THOUGHT TAGS", {m.x, y, cw, 16}, Font::Label, pal_.inkFaint, {Align::Left, false});
+        y += 24;
+        if (rv_.itTagHits.empty()) {
+            y += gfx_.text(L"No “she thought” or “he wondered” after inner text.", {m.x, y, cw, 24}, Font::Body, pal_.inkFaint) + 10;
+        } else {
+            int tagsOn = 0;
+            for (int i = 0; i < int(rv_.itTagHits.size()); ++i) tagsOn += !rv_.itTagOff.count(i);
+            y += gfx_.text(L"Once a thought is set apart, the tag after it can often go. Untick any you'd keep.", {m.x, y, cw - 250, 40}, Font::Small,
+                           pal_.inkMuted, {Align::Left, false, true});
+            if (tagsOn > 0)
+                button("rv:it:tagsgo", {m.right() - 240, y - 20, 240, 34}, L"Take out " + std::to_wstring(tagsOn) + (tagsOn == 1 ? L" tag" : L" tags"), [this] {
+                    namespace it = studio::innertext;
+                    if (editor_.ready()) editor_.send(R"({"type":"flush"})");
+                    std::map<Id, std::vector<it::Match>> by;
+                    int n = 0;
+                    for (int i = 0; i < int(rv_.itTagHits.size()); ++i)
+                        if (!rv_.itTagOff.count(i)) { by[rv_.itTagHits[size_t(i)].node].push_back(rv_.itTagHits[size_t(i)].m); ++n; }
+                    std::map<Id, std::string> before;
+                    for (auto& [node, list] : by) {
+                        const std::string doc = lib_->nodeContent(node);
+                        const std::string after = it::removeTags(doc, list);
+                        if (after == doc) continue;
+                        before[node] = doc;
+                        lib_->restoreNodeText(node, after);
+                    }
+                    if (before.count(currentNode_)) sendLoad();
+                    rv_.itUndo = std::move(before);
+                    rv_.itUndoWhat = L"Took out " + std::to_wstring(n) + (n == 1 ? L" thought tag." : L" thought tags.");
+                    rv_.itTagOff.clear(); rv_.itKey.clear();
+                    flash(rv_.itUndoWhat, 6);
+                    invalidate();
+                });
+            y += 20;
+            for (int i = 0; i < int(rv_.itTagHits.size()) && i < 200; ++i) {
+                const auto& h = rv_.itTagHits[size_t(i)];
+                const bool on = !rv_.itTagOff.count(i);
+                const std::string id = "rv:it:tag:" + std::to_string(i);
+                const Rect cb{m.x, y + 2, 20, 20};
+                addHit(id, {m.x, y, cw - 90, 24}, [this, i] { if (!rv_.itTagOff.erase(i)) rv_.itTagOff.insert(i); invalidate(); });
+                gfx_.fillRounded(cb, 5, on ? pal_.ribbon : pal_.surface);
+                gfx_.strokeRounded(cb, 5, on ? pal_.ribbon : pal_.rule, 1);
+                if (on) {
+                    gfx_.line(cb.x + 4.5f, cb.y + 10.5f, cb.x + 8.5f, cb.y + 14.5f, pal_.paper, 2);
+                    gfx_.line(cb.x + 8.5f, cb.y + 14.5f, cb.x + 15.5f, cb.y + 5.5f, pal_.paper, 2);
+                }
+                std::string tag = h.m.text.substr(h.m.tagStart, h.m.tagEnd - h.m.tagStart);
+                while (!tag.empty() && (tag[0] == ',' || tag[0] == ' ')) tag.erase(0, 1);
+                gfx_.text(L"“" + w(tag) + L"”", {m.x + 28, y + 2, cw - 120, 20}, Font::SmallStrong, pal_.ink, {Align::Left, false, true});
+                linkButton("rv:it:tshow:" + std::to_string(i), m.right() - 70, y, L"Show it", [this, bid = b->id, nid = h.node, tag] {
+                    showInWriting(bid, nid, {tag});
+                });
+                y += 24;
+                y += gfx_.text(w(it::snippet(h.m)), {m.x + 28, y, cw - 28, 60}, Font::Small, on ? pal_.ink : pal_.inkFaint) + 12;
+            }
+        }
+        // Notes to self: everything marked as a draft note, to find before it's finished.
+        y += 14;
+        gfx_.text(L"NOTES TO SELF", {m.x, y, cw, 16}, Font::Label, pal_.inkFaint, {Align::Left, false});
+        y += 24;
+        if (rv_.itNotes.empty()) {
+            y += gfx_.text(L"No notes to self. Select words in Writing and right-click › Draft note to leave one; they're never printed.",
+                           {m.x, y, cw, 40}, Font::Body, pal_.inkFaint, {Align::Left, false, true}) + 10;
+        } else {
+            for (size_t i = 0; i < rv_.itNotes.size() && i < 300; ++i) {
+                const auto& [node, text] = rv_.itNotes[i];
+                const ManuscriptNode* n = lib_->node(node);
+                gfx_.text(n ? nodeLabel(*n) : std::wstring(), {m.x, y, cw - 90, 20}, Font::Small, pal_.inkMuted, {Align::Left, false, true});
+                linkButton("rv:it:nshow:" + std::to_string(i), m.right() - 70, y - 2, L"Show it", [this, bid = b->id, nid = node, t = text] {
+                    showInWriting(bid, nid, {t.substr(0, 60)});
+                });
+                y += 22;
+                y += gfx_.text(w(text.substr(0, 400)), {m.x, y, cw - 80, 80}, Font::Body, pal_.ink) + 12;
+            }
+        }
     } else if (rv_.section == 10) {
         // ---- Editor's changes (0.120): tracked changes from a Word file, accepted or rejected one by one.
         namespace wr = studio::wordreturn;
@@ -1465,6 +1725,11 @@ void StudioApp::drawReviewPanel(const Rect& r) {
         panelHeading(c, y, L"QUOTES", true);
         y += helpText("review1466", L"Pasting and typing already make quotes curly. Paste as plain text (Ctrl+Shift+V, or the text's right-click menu) "
                        L"leaves the source's bold and italics behind.", {c.x, y, c.w, 300}) + 14;
+    } else if (rv_.section == 11) {
+        panelHeading(c, y, L"INNER TEXT", true);
+        y += helpText("review11", L"Matches inside dialogue are skipped, following speech across paragraphs. Ones that could be read more than one "
+                       L"way (an apostrophe that might close a quote, a few words in italics) are left for you to tick. How each style looks is "
+                       L"set in Typesetting › Inner text; how your dialogue is quoted in Settings, or for this book in Typesetting.", {c.x, y, c.w, 300}) + 14;
     } else if (rv_.section == 8) {
         panelHeading(c, y, L"FIND AND REPLACE", true);
         y += helpText("review1470", L"Untick a chapter to leave it as it is. Words are found within text that has the same look: a word half in italics isn't "

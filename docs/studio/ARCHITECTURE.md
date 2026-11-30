@@ -415,6 +415,59 @@ with small arrows at the edges instead of scroll bars. Every long pop-up list in
   editor on Windows: the right-click menu, and the editor's keys reaching the app.
 
 
+## 0.139.0: inner-text styles (suite 0.227.0, 30 Nov 2026)
+
+The director's request of 30 Nov, 19:49 (`claude/studio-inner-text-colour-animations-answers-2026-11-30.md`), part 2:
+inner text, everything at once.
+- **Core: `studio/innertext.hpp`**, portable and tested.
+  - Six built-in styles (thought T, telepathy P, signed S, remembered R, written W, foreign F) and a book's own.
+  - A book's settings are kept in setting `innertext:<book>`: each style's look, plus how dialogue is quoted and the
+    note-to-self marks (empty means use Settings).
+  - **One mark:** the editor's `inner` mark, by style id. `document.cpp` sanitises it, and `wordCount` now leaves out
+    notes to self.
+  - **Printing:** `forPrint` turns each mark into its style's look: italic flips, and it can add bold, small capitals,
+    a font and quote nodes round the run. `typeset::snapshot` calls it, so Preview, the PDF, the ebook, DOCX and the
+    manuscript for agents all agree.
+  - **The converter:** `findIn` finds what a draft marked by hand. It skips dialogue with a speech mask that follows
+    continued speech, applies apostrophe rules, and flags anything unsure with a reason. `apply` converts a chosen
+    subset; its markers are removed or kept, and a tag after the text can be taken out. `thoughtTags` and `removeTags`
+    handle the tags, and `notesIn` lists notes to self.
+- **Editor:**
+  - The `inner` mark comes first in the schema, so a style's quotation marks go round the whole run.
+  - The `markInner(id)` command marks the selection, or takes the mark off when it's the same style or "".
+  - The `innerKeys` plugin handles Alt+Shift+letter, using `KeyboardEvent.code` so it works on any keyboard layout.
+  - `{type:"inner", styles, css}` replaces a constructed stylesheet. The page's CSP has `style-src 'self'`, so an
+    inline `<style>` is blocked; the first try did that and the Chromium check caught it.
+- **App:**
+  - The right-click menu gets a Mark as submenu. `WebPane` turns items named `"group\x1Flabel"` into a WebView2
+    `SUBMENU` item with children, which other menus can use too.
+  - Typesetting gets an Inner text section: Look menus per style, Add a style of your own, and how this book's
+    dialogue is quoted.
+  - Settings › Writing gets dialogue quotes and the note marks.
+  - Review gets section 11, Inner text: Convert marked text with ticks (unsure matches are left unticked), a check that
+    the chapter hasn't changed since the matches were found, and one Undo through `restoreNodeText`. It also has the
+    thought-tag list and Notes to self.
+  - Chapter tools gain Convert marked text…, and the shortcuts sheet lists the Alt+Shift letters.
+- **Markdown:** `documentMarkdown` writes `*words*{.id}`, and `markdownRuns` reads it back. The import's joining of a
+  short title line onto "Chapter N" now looks past closing Markdown marks.
+- **Tested:**
+  - `studiocore_tests` 3,359 checks pass. They cover the converter, the snapshot's look, the thought-tag dedupe and the
+    Markdown round trip.
+  - Editor tests: 44 pass.
+  - `tools/editor-inner-check.cjs` runs the real editor in Chromium (9 checks): the look, Mark as, Not inner text,
+    Alt+Shift+P on and off, and an unused letter.
+  - In Wine at 1366×900:
+    - Typesetting › Inner text and a Look menu.
+    - Settings › Writing.
+    - Review › Inner text, converting asterisks and a [bracketed] note into a note to self, with Undo shown.
+    - The tool in Chapter tools.
+    - A crash found there and fixed: the menu's labels referred to locals of the frame that drew it.
+  - Needs a real Windows PC: the right-click submenu, and the shortcuts in WebView2.
+- **Not yet:**
+  - Paste tidy converting a book's draft marking as you paste. The settings fields exist, but nothing uses them yet.
+  - A per-book note-marks control.
+  - A Word import that maps a draft's italics, beyond running Convert marked text with Italics.
+
 ## 0.138.0: the colour wheel; World on the rail (suite 0.226.0, 30 Nov 2026)
 
 The director's request of 30 Nov, 19:49 (`claude/studio-inner-text-colour-animations-answers-2026-11-30.md`), part 1.
