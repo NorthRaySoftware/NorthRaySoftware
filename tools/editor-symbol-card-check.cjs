@@ -54,6 +54,27 @@ const check = (ok, what) => { console.log((ok ? 'ok   ' : 'FAIL ') + what); if (
   const card = await page.evaluate(() => { const s = document.querySelector('.nc-pic .nr-icon .mark.sym'); return s ? getComputedStyle(s).fontFamily : null; });
   check(card && /Lantern Marks/.test(card), "the name card's symbol is set in Glyph's font first");
   await page.screenshot({ path: path.join(S, 'symbol-card.png') });
+  // With a picture: the symbol is a badge on its corner, and must be big enough to see (0.141).
+  await page.mouse.move(5, 600);
+  await page.waitForTimeout(400);
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mN8z8DwHwAFhAJ/wlseKgAAAABJRU5ErkJggg==';
+  await page.route('https://objects.nrstudio.localhost/**', (r) => r.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from(png, 'base64') }));
+  const blob = 'ab'.repeat(32);
+  await page.evaluate(([icon, blob]) => {
+    window.__send({ type: 'view', settings: {}, names: [{ id: 'e1', name: 'Isla Merrow', names: ['Isla Merrow'], kind: 'Character', icon: { ...icon, image: blob }, image: blob, summary: 'The keeper\'s apprentice.' }] });
+  }, [icon, blob]);
+  await page.waitForTimeout(500);
+  const nm2 = await page.$('.ProseMirror .wl');
+  if (nm2) { await nm2.hover(); await page.waitForTimeout(900); }
+  const badge = await page.evaluate(() => {
+    const s = document.querySelector('.nc-pic .nr-icon .badge .mark.sym');
+    if (!s) return null;
+    const r = s.getBoundingClientRect(), b = s.parentElement.getBoundingClientRect();
+    return { font: getComputedStyle(s).fontFamily, size: parseFloat(getComputedStyle(s).fontSize), w: r.width, badge: b.width };
+  });
+  console.log(JSON.stringify(badge));
+  check(badge && /Lantern Marks/.test(badge.font) && badge.size >= 14 && badge.size <= badge.badge, "the badge's symbol is in Glyph's font and big enough to see");
+  await page.screenshot({ path: path.join(S, 'symbol-badge.png') });
   await b.close(); srv.close();
   console.log(failed ? failed + ' failed' : 'all passed');
   process.exit(failed ? 1 : 0);

@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.141.0",
+      "date": "2026-11-30",
+      "notes": [
+        "A bible page with a picture and a NorthRay Glyph symbol: the symbol on the picture's corner of the name card was drawn a pixel or two high, a dot. It's now a proper size, set in Glyph's font."
+      ]
+    },
+    {
       "version": "0.140.0",
       "date": "2026-11-30",
       "notes": [

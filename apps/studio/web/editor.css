@@ -261,6 +261,11 @@ article { max-width: var(--page-width, 44rem); margin: 36px auto 120px; backgrou
 .nopovname .cchip.pov .pname { display: none; }
 .nc-pic .nr-icon { --s: 100%; width: 100%; height: 100%; font-size: 22px; }
 .nc-pic .nr-icon > .mark.sym { font-size: 1.6em; }
+/* The badge on a picture (0.141): the card's icon has no size of its own (--s is 100%), so the badge's text was a
+   percentage of a percentage, a pixel or two. In ems of the card's 22px instead. */
+.nc-pic .nr-icon .badge { font-size: 11px; }
+.nc-pic .nr-icon .badge .mark.sym { font-size: 1.55em; }
+.nc-small .nr-icon .badge { font-size: 9px; }
 .nc-small .nr-icon { font-size: 16px; }
 .nc-pic:has(.nr-icon) { background: transparent; box-shadow: none; overflow: visible; }
 .noheads #cpic, .noheads #corn, .noheads #cmeta { display: none !important; }

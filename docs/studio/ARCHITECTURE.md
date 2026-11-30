@@ -415,6 +415,16 @@ with small arrows at the edges instead of scroll bars. Every long pop-up list in
   editor on Windows: the right-click menu, and the editor's keys reaching the app.
 
 
+## 0.141.0: the name card's badge (suite 0.230.0, 30 Nov 2026)
+
+The director's screenshot after 0.140: on a character with a picture, the Glyph symbol's badge showed only a dot.
+- **Cause:** `.nc-pic .nr-icon` sets `--s: 100%`. The badge's `font-size: calc(var(--s) * .22)` and its symbol's
+  `calc(var(--s) * .26)` became percentages of percentages: about 1.3 px. 0.140 fixed only the symbol without a
+  picture.
+- **Fix:** in the name card the badge is 11px and its symbol 1.55em (9px on the small card).
+- **Tested:** `editor-symbol-card-check.cjs` now also hovers a name with a picture. The badge's symbol is in Glyph's
+  font at 17 px in a 27 px badge, and the screenshot shows the star.
+
 ## 0.140.0: Glyph symbols on name cards (suite 0.228.0, 30 Nov 2026)
 
 The director's report of 30 Nov, 20:10: custom Glyph symbols weren't showing on the character card in Writing.
