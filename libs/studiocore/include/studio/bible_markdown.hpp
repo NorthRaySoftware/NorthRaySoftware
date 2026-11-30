@@ -53,14 +53,15 @@ std::string exportPageText(const std::string& pageText);
 bool importExact(Library& lib, const Id& world, const Id& book, const std::vector<Batch>& pages, const std::vector<Id>& booksInOrder,
                  Import& out, const std::string& baseFolder, const std::map<std::string, Id>* versionBooks = nullptr);
 
-// The books the pages' book versions name (0.145), for the import's preview. A version's heading gives a number and a
-// title ("#### Only in book 2: The Second Siege"); the number is the book's place in the world's reading order (each
-// series in its reading order, then the books in no series), as the export counts. A version goes to the book of its
+// The books the pages' book versions name (0.145), for the import's preview. A version's heading gives a title and a
+// place: since 0.147 its series and number there ("#### Only in The Harbour Trilogy book 2: The Second Siege"; "Only in:
+// Title" for a book in no series); before, a number through the whole world ("#### Only in book 2: …"), still read. A version goes to the book of its
 // title; never to a book by its number alone unless its heading gives no title. Unfound titles wait for the writer.
 struct VersionBook {
     std::string key;                    // the title, or "#N" for a heading with no title
     std::string title;
-    int number = 0;
+    int number = 0;                     // the older heading's place through the whole world
+    std::string seriesName, seriesNumber;   // 0.147: "Only in The Harbour Trilogy book 2: …"
     int versions = 0;                   // how many versions name it
     std::vector<std::string> pages;     // the pages they're on
     Id found;                           // the book of that title (or, for a heading with no title, at that number)

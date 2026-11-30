@@ -605,14 +605,28 @@ void StudioApp::openEntryChoice(const std::vector<Id>& ids) {
     if (c && c <= ids.size()) openEntry(ids[c - 1]);
 }
 
+const studio::asof::Shelf& StudioApp::worldShelf() {
+    const std::string key = wb_.world + "|" + wb_.book + "|" + std::to_string(lib_ ? lib_->changesMade() : 0);
+    if (key != shelfKey_ && lib_) {
+        shelfKey_ = key;
+        shelf_ = studio::asof::shelfOf(*lib_, wb_.world, wb_.world.empty() ? wb_.book : Id{});
+    }
+    return shelf_;
+}
+
+std::wstring StudioApp::bookPlaceLabel(const Id& book) {
+    const studio::Book* b = lib_ ? lib_->book(book) : nullptr;
+    const std::string sl = worldShelf().seriesLabel(book);
+    return (sl.empty() ? std::wstring() : w(sl) + L": ") + (b ? w(b->title) : std::wstring());
+}
+
 // The bible's tools (0.68): what the sidebar listed, in one menu at the top of every bible page.
 StudioApp::ToolItem StudioApp::asOfChoice() {
     if (wb_.bookOrder.empty()) wb_.bookOrder = booksInReadingOrder(*lib_, wb_.world, wb_.book);
     std::vector<std::wstring> options{L"All books"};
     int current = 0;
     for (size_t k = 0; k < wb_.bookOrder.size(); ++k) {
-        const studio::Book* b = lib_->book(wb_.bookOrder[k]);
-        options.push_back(L"Book " + std::to_wstring(k + 1) + L": " + (b ? w(b->title) : std::wstring()));
+        options.push_back(bookPlaceLabel(wb_.bookOrder[k]));   // by series (0.147)
         if (wb_.bookOrder[k] == wb_.asOf) current = (int)k + 1;
     }
     return ToolItem::choice(L"Show as of", options[(size_t)current], options, current, [this](int i) {
@@ -625,7 +639,7 @@ StudioApp::ToolItem StudioApp::asOfChoice() {
 
 std::string StudioApp::summaryShown(const studio::Entry& e) {
     if (wb_.asOf.empty()) return e.summary;
-    const Entry r = studio::asof::entryIn(e, wb_.asOf, wb_.bookOrder);
+    const Entry r = studio::asof::entryIn(e, wb_.asOf, worldShelf());
     return r.summary;
 }
 
@@ -1485,7 +1499,7 @@ void StudioApp::drawWorldPage(const Rect& r) {
                               std::find(wb_.bookOrder.begin(), wb_.bookOrder.end(), wb_.asOf) != wb_.bookOrder.end();
         const Entry& real = *e;
         if (asOfView) {
-            asOfCopy = studio::asof::entryIn(real, wb_.asOf, wb_.bookOrder);
+            asOfCopy = studio::asof::entryIn(real, wb_.asOf, worldShelf());
             e = &asOfCopy;
         }
         // A part's book versions (0.136), under its text: each with its book, From or Only, Adds or Replaces, and its text.
@@ -1496,13 +1510,25 @@ void StudioApp::drawWorldPage(const Rect& r) {
                 const Entry::Version& v = real.versions[i];
                 if (v.part != part) continue;
                 const studio::Book* vb = lib_->book(v.book);
-                int num = 0;
-                for (size_t k = 0; k < wb_.bookOrder.size(); ++k) if (wb_.bookOrder[k] == v.book) num = (int)k + 1;
-                const std::wstring head = (v.only ? L"ONLY IN BOOK " : L"FROM BOOK ") + std::to_wstring(num) + L" · " +
-                                          upper(vb ? w(vb->title) : std::wstring(L"a book that's gone"));
+                // By its series (0.147): "FROM THE HARBOUR TRILOGY 2 · THE SECOND SIEGE", a book in no series by its title.
+                const std::string sl = worldShelf().seriesLabel(v.book);
+                const std::wstring head = (v.only ? L"ONLY IN " : L"FROM ") + (sl.empty() ? std::wstring() : upper(w(sl)) + L" \u00B7 ") +
+                                          upper(vb ? w(vb->title) : std::wstring(L"a book that's gone")) + (v.only || !sl.empty() ? L"" : L" ON");
                 const cjui::Color band = pal_.ribbon.withAlpha(0.55f);
-                gfx_.fillRounded({x - 10, vy + 2, 3, 18}, 1.5f, band);
-                gfx_.text(head, {x, vy, wid - 260, 22}, Font::Label, pal_.ribbon, {Align::Left, false, true, true});
+                // The heading beside the chips when there's room, else on a line of its own above them (0.147: series names
+                // make it longer).
+                const float chipsW = gfx_.measureWidth(L"Remove", Font::Small) + 28 + 4 * 16 +
+                                     gfx_.measureWidth(L"Adds", Font::Small) + gfx_.measureWidth(L"Replaces", Font::Small) +
+                                     gfx_.measureWidth(L"From then on", Font::Small) + gfx_.measureWidth(L"Only that book", Font::Small);
+                const float headW = gfx_.measureWidth(head, Font::Label);
+                if (headW > wid - chipsW - 12) {
+                    gfx_.fillRounded({x - 10, vy + 2, 3, 18}, 1.5f, band);
+                    gfx_.text(head, {x, vy, wid, 22}, Font::Label, pal_.ribbon, {Align::Left, false, true, true});
+                    vy += 26;
+                } else {
+                    gfx_.fillRounded({x - 10, vy + 2, 3, 18}, 1.5f, band);
+                    gfx_.text(head, {x, vy, wid - chipsW - 12, 22}, Font::Label, pal_.ribbon, {Align::Left, false, true, true});
+                }
                 // The two choices as small segmented chips, and Remove.
                 float cx = x + wid;
                 const std::wstring rm = L"Remove";
@@ -1931,7 +1957,7 @@ void StudioApp::drawWorldPage(const Rect& r) {
             for (const std::string& part : parts) {
                 gfx_.text(w(studio::asof::partLabel(part)), {m.x, y, cw, 24}, Font::BodyStrong, pal_.ink, {Align::Left, false, true});
                 y += 28;
-                const auto steps = studio::asof::timeline(real, part, studio::asof::generalText(real, part), wb_.bookOrder);
+                const auto steps = studio::asof::timeline(real, part, studio::asof::generalText(real, part), worldShelf());
                 float rowH = 0;
                 for (size_t k = 0; k < steps.size(); ++k) {
                     const float cx = m.x + (float)k * (colW + gap);
@@ -1948,7 +1974,7 @@ void StudioApp::drawWorldPage(const Rect& r) {
                     const Rect c{cx, y, colW, rowH};
                     gfx_.fillRounded(c, 10, steps[k].changed ? pal_.ribbon.withAlpha(pal_.dark ? 0.14f : 0.08f) : pal_.surface);
                     gfx_.strokeRounded(c, 10, steps[k].changed ? pal_.ribbon.withAlpha(0.5f) : pal_.rule);
-                    gfx_.text(L"BOOK " + std::to_wstring(k + 1) + (steps[k].changed && k > 0 ? L" · CHANGES" : L""), {c.x + 10, c.y + 8, c.w - 20, 16},
+                    gfx_.text((worldShelf().seriesLabel(steps[k].book).empty() ? std::wstring(L"NOT IN A SERIES") : upper(w(worldShelf().seriesLabel(steps[k].book)))) + (steps[k].changed && k > 0 ? L" · CHANGES" : L""), {c.x + 10, c.y + 8, c.w - 20, 16},
                               Font::Label, steps[k].changed ? pal_.ribbon : pal_.inkFaint, {Align::Left, false, true, true});
                     gfx_.text(bk ? w(bk->title) : std::wstring(), {c.x + 10, c.y + 22, c.w - 20, 16}, Font::Small, pal_.inkMuted, {Align::Left, false, true, true});
                     gfx_.pushClip({c.x, c.y, c.w, c.h - 6});
@@ -2629,7 +2655,7 @@ std::vector<StudioApp::ToolItem> StudioApp::entryTools(const Entry& e) {
             for (size_t k = 0; k < wb_.bookOrder.size(); ++k) {
                 const studio::Book* bk = lib_->book(wb_.bookOrder[k]);
                 if (!bk) continue;
-                books.push_back(ToolItem::item(L"Book " + std::to_wstring(k + 1) + L": " + w(bk->title), [this, id = e.id, part, bid = bk->id] {
+                books.push_back(ToolItem::item(bookPlaceLabel(bk->id), [this, id = e.id, part, bid = bk->id] {
                     commitFields();
                     const Entry* x = lib_->entry(id);
                     if (!x) return;

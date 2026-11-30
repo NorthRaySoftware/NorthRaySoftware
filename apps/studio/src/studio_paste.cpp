@@ -422,7 +422,7 @@ void StudioApp::exportBibleMarkdown() {
             items.push_back(cjui::MenuItem::item(L"All books, with each book's versions", 1, {}, true, wb_.asOf.empty()));
             for (size_t k = 0; k < order.size(); ++k)
                 if (const Book* bk = lib_->book(order[k]))
-                    items.push_back(cjui::MenuItem::item(L"As it stands in book " + std::to_wstring(k + 1) + L": " + w(bk->title), 2 + (UINT)k, {}, true,
+                    items.push_back(cjui::MenuItem::item(L"As it stands in " + bookPlaceLabel(bk->id), 2 + (UINT)k, {}, true,
                                                          wb_.asOf == order[k]));
             POINT pt;
             GetCursorPos(&pt);
@@ -649,7 +649,8 @@ void StudioApp::importPagesText(const std::string& text, const std::wstring& fro
             const auto order = booksInReadingOrder(*lib_, wb_.world, wb_.book);
             std::wstring vl;
             for (const auto& vb : paste::versionBooks(*lib_, pages, order)) {
-                std::wstring name = vb.title.empty() ? L"book " + std::to_wstring(vb.number) : L"\u201C" + w(vb.title) + L"\u201D";
+                std::wstring name = !vb.title.empty() ? L"\u201C" + w(vb.title) + L"\u201D"
+                                    : !vb.seriesName.empty() ? w(vb.seriesName) + L" book " + w(vb.seriesNumber) : L"book " + std::to_wstring(vb.number);
                 if (vb.found.empty()) name += vb.title.empty() ? L" (not in this world)" : L" (a book not in this world: you'll be asked)";
                 else if (vb.title.empty())
                     if (const Book* fb = lib_->book(vb.found)) name += L" (" + w(fb->title) + L")";
@@ -839,13 +840,16 @@ void StudioApp::importPagesText(const std::string& text, const std::wstring& fro
             std::wstring who;
             for (size_t i = 0; i < vb.pages.size() && i < 4; ++i) who += (i ? L", " : L"") + w(vb.pages[i]);
             if (vb.pages.size() > 4) who += L" and " + std::to_wstring(vb.pages.size() - 4) + L" more";
-            const std::wstring bookName = vb.title.empty() ? L"book " + std::to_wstring(vb.number) : L"\u201C" + w(vb.title) + L"\u201D";
+            const std::wstring bookName = !vb.title.empty() ? L"\u201C" + w(vb.title) + L"\u201D"
+                                        : !vb.seriesName.empty() ? w(vb.seriesName) + L" book " + w(vb.seriesNumber) : L"book " + std::to_wstring(vb.number);
             std::wstring ask = std::to_wstring(vb.versions) + (vb.versions == 1 ? L" book version is" : L" book versions are") + L" for " + bookName +
                                L" (on " + who + L"), and no book in this world " + (vb.title.empty() ? L"is that number." : L"has that title.");
-            if (const Book* nb = vb.atNumber.empty() ? nullptr : lib_->book(vb.atNumber))
-                ask += L"\n\nThe file calls it book " + std::to_wstring(vb.number) + L". Book " + std::to_wstring(vb.number) +
-                       L" here is \u201C" + w(nb->title) + L"\u201D, but the number alone isn't taken as the same book: books are counted "
-                       L"through the whole world, so a file from another world or series can number them differently.";
+            if (const Book* nb = vb.atNumber.empty() ? nullptr : lib_->book(vb.atNumber)) {
+                const std::wstring where = !vb.seriesName.empty() ? w(vb.seriesName) + L" book " + w(vb.seriesNumber) : L"book " + std::to_wstring(vb.number);
+                ask += L"\n\nThe file calls it " + where + L", which here is \u201C" + w(nb->title) + L"\u201D. The number alone isn't taken as "
+                       L"the same book: a renamed or reordered series, or a file from another world, can number its books differently." +
+                       (vb.seriesName.empty() ? std::wstring(L" (This file is older and counts books through the whole world.)") : std::wstring());
+            }
             std::vector<std::wstring> choices{L"Put them on a book\u2026"};
             const bool canMake = !wb_.world.empty() && !vb.title.empty();
             if (canMake) choices.push_back(L"Make the book");
@@ -861,7 +865,7 @@ void StudioApp::importPagesText(const std::string& text, const std::wstring& fro
             }
             std::vector<cjui::MenuItem> items;
             for (size_t k = 0; k < order.size(); ++k)
-                if (const Book* bk = lib_->book(order[k])) items.push_back(cjui::MenuItem::item(L"Book " + std::to_wstring(k + 1) + L": " + w(bk->title), (UINT)k + 1));
+                if (lib_->book(order[k])) items.push_back(cjui::MenuItem::item(bookPlaceLabel(order[k]), (UINT)k + 1));
             POINT pt;
             GetCursorPos(&pt);
             const UINT m = items.empty() ? 0 : cjui::showMenu(hwnd(), items, pt, pal_);

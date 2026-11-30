@@ -46,11 +46,12 @@ View::View(const Library& lib, const Options& options) : lib_(lib), options_(opt
     const Id asOf = !options_.asOf.empty() ? options_.asOf : options_.readersGuide ? options_.upTo : Id{};
     if (!asOf.empty())
         for (size_t i = 0; i < books_.size(); ++i) if (books_[i] == asOf) upToIndex_ = (int)i;
+    const asof::Shelf shelf = asOf.empty() ? asof::Shelf{} : asof::shelfOf(lib, options.worldId, options.bookId);   // 0.147: by series
     for (const Entry* e : lib.entriesOf(options.worldId, options.worldId.empty() ? options.bookId : Id{})) {
         if (!revealedInTime(e->revealedIn("entry"))) continue;
         if (asOf.empty()) entries_.push_back(e);
         else {
-            owned_.push_back(asof::entryIn(*e, asOf, books_));
+            owned_.push_back(asof::entryIn(*e, asOf, shelf));
             entries_.push_back(&owned_.back());
         }
     }
@@ -1188,7 +1189,7 @@ struct Site {
         }
         // Book versions (0.142): in an all-books bible, under their part, labelled and set apart.
         const bool labelVersions = view.options().asOf.empty() && view.options().versions && !(view.options().readersGuide && !view.options().upTo.empty());
-        const std::vector<Id> order = labelVersions ? booksInOrder(lib, view.options().worldId, view.options().bookId) : std::vector<Id>{};
+        const asof::Shelf order = labelVersions ? asof::shelfOf(lib, view.options().worldId, view.options().bookId) : asof::Shelf{};
         auto versionsHtml = [&](const std::string& part) {
             std::string v;
             if (!labelVersions) return v;
@@ -1740,7 +1741,7 @@ typeset::Source printableSource(const Library& lib, const Options& options, cons
             }
             // Book versions (0.142): in an all-books bible, each under its part, indented with its label in italics.
             const bool labelVersions = options.asOf.empty() && options.versions && !(options.readersGuide && !options.upTo.empty());
-            const std::vector<Id> order = labelVersions ? booksInOrder(lib, options.worldId, options.bookId) : std::vector<Id>{};
+            const asof::Shelf order = labelVersions ? asof::shelfOf(lib, options.worldId, options.bookId) : asof::Shelf{};
             auto versionsOf = [&](const std::string& part) {
                 if (!labelVersions) return false;
                 const auto vs = asof::labelledVersions(lib, *e, part, order);

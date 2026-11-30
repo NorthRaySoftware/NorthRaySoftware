@@ -6065,9 +6065,9 @@ static void testBookVersions() {
     pa::MarkdownOptions o;
     o.picturesFolder.clear();
     const auto ex = pa::exportMarkdown(*lib, w, {}, o);
-    CHECK(ex.text.find("#### Book 2: The Second Example\n\nAdds: A long scar") != std::string::npos);
-    CHECK(ex.text.find("#### Only in book 2: The Second Example\n\nReplaces: A prisoner.") != std::string::npos);
-    CHECK(ex.text.find("#### Book 3: The Third Example\n\nReplaces:\nTitle: Admiral") != std::string::npos);
+    CHECK(ex.text.find("#### From: The Second Example\n\nAdds: A long scar") != std::string::npos);
+    CHECK(ex.text.find("#### Only in: The Second Example\n\nReplaces: A prisoner.") != std::string::npos);
+    CHECK(ex.text.find("#### From: The Third Example\n\nReplaces:\nTitle: Admiral") != std::string::npos);
     {
         Entry x = *lib->entry(ana);
         x.versions.clear();
@@ -6138,9 +6138,9 @@ static void testBookVersions() {
         const auto src = studio::bible::printableSource(*lib, bo, "World", "");
         std::string all;
         for (auto& sec : src.sections) all += sec.content;
-        CHECK(all.find("In book 2: The Second Example (replaces):") != std::string::npos && all.find("A prisoner.") != std::string::npos);
-        CHECK(all.find("From book 3 on: The Third Example (replaces):") != std::string::npos && all.find("Admiral") != std::string::npos);
-        CHECK(all.find("In books 1 and 2 (adds):") != std::string::npos && all.find("blockquote") != std::string::npos);
+        CHECK(all.find("In The Second Example (replaces):") != std::string::npos && all.find("A prisoner.") != std::string::npos);
+        CHECK(all.find("From The Third Example on (replaces):") != std::string::npos && all.find("Admiral") != std::string::npos);
+        CHECK(all.find("In The First Example and The Second Example (adds):") != std::string::npos && all.find("blockquote") != std::string::npos);
         std::string err;
         int pages = 0;
         CHECK(studio::bible::exportWebsite(*lib, bo, dir + "/site142", err, &pages));
@@ -6152,7 +6152,7 @@ static void testBookVersions() {
             ss << in.rdbuf();
             if (ss.str().find("class=\"vlabel\"") != std::string::npos) html += ss.str();   // her page (any page with versions)
         }
-        CHECK(html.find("In book 2: The Second Example (replaces)") != std::string::npos && html.find("Grey-haired now") != std::string::npos);
+        CHECK(html.find("In The Second Example (replaces)") != std::string::npos && html.find("Grey-haired now") != std::string::npos);
         CHECK(html.find("<b>Title:</b> Admiral") != std::string::npos);
         // General text only: no versions at all.
         bo.versions = false;
@@ -6177,8 +6177,8 @@ static void testBookVersions() {
         const auto deck = studio::publish::biblePptx(*lib, pv, "World bible");
         std::string slides;
         for (int k = 1; k <= deck.slides; ++k) slides += unzipped(deck.bytes, ("ppt/slides/slide" + std::to_string(k) + ".xml").c_str());
-        CHECK(slides.find("In book 2: The Second Example (replaces): A prisoner.") != std::string::npos);
-        CHECK(slides.find("From book 3 on: The Third Example (replaces): Title: Admiral") != std::string::npos);
+        CHECK(slides.find("In The Second Example (replaces): A prisoner.") != std::string::npos);
+        CHECK(slides.find("From The Third Example on (replaces): Title: Admiral") != std::string::npos);
     }
 }
 
@@ -8751,6 +8751,71 @@ static void testNameIdeas125() {
     CHECK(!ng::languageCanMakeNames(bare) && ng::fromLanguage(bare, o, {}).empty());
 }
 
+// 0.147: books counted within their own series. Labels name the series, "from that book on" stays in its series, the
+// Markdown writes "<series> book N" and reads it back, and a heading with only a series and number finds its book.
+static void testVersionsBySeries() {
+    namespace pa = studio::paste;
+    const std::string dir = tempLibrary("series0147");
+    auto lib = openOk(dir);
+    if (!lib) return;
+    const Id w = lib->createWorld("World");
+    const Id harbour = lib->createSeries("The Harbour Trilogy", w), mountain = lib->createSeries("The Mountain Duology", w);
+    const Id h1 = lib->createBook("The First Tide", w, harbour), h2 = lib->createBook("The Second Siege", w, harbour), h3 = lib->createBook("The Last Lamp", w, harbour);
+    const Id m1 = lib->createBook("The First Pass", w, mountain), m2 = lib->createBook("The High Road", w, mountain);
+    const Id solo = lib->createBook("The Quiet Garden", w);
+    const auto sh = studio::asof::shelfOf(*lib, w, {});
+    CHECK(sh.order.size() == 6 && sh.seriesLabel(m1) == "The Mountain Duology 1" && sh.seriesLabel(h3) == "The Harbour Trilogy 3" && sh.seriesLabel(solo).empty());
+    const Id city = lib->createEntry(w, {}, "place", "Port Ash");
+    {
+        Entry e = *lib->entry(city);
+        e.summary = "The capital of the river kingdom.";
+        e.details = "Ruler: the Queen";
+        e.versions = {{"summary", h2, false, false, "Burned in the siege."},
+                      {"details", m1, true, true, "Ruler: the Council"}, {"details", m2, true, true, "Ruler: the Council"},
+                      {"summary", solo, true, false, "A garden city in this one."}};
+        CHECK(lib->updateEntry(e));
+    }
+    const Entry& e = *lib->entry(city);
+    // From The Harbour Trilogy 2 on: in its book 3, never in the Mountain books.
+    CHECK(studio::asof::partIn(e, "summary", e.summary, h3, sh).find("Burned in the siege.") != std::string::npos);
+    CHECK(studio::asof::partIn(e, "summary", e.summary, m1, sh) == e.summary);
+    CHECK(studio::asof::partIn(e, "summary", e.summary, h1, sh) == e.summary);
+    // Labels.
+    const auto ls = studio::asof::labelledVersions(*lib, e, "summary", sh);
+    CHECK(ls.size() == 2 && ls[0].label == "From The Harbour Trilogy 2 on: The Second Siege (adds)" && ls[1].label == "In The Quiet Garden (adds)");
+    const auto ld = studio::asof::labelledVersions(*lib, e, "details", sh);
+    CHECK(ld.size() == 1 && ld[0].label == "In The Mountain Duology 1 and 2 (replaces)");
+    // Markdown: the series form out, and back in.
+    pa::MarkdownOptions o;
+    o.picturesFolder.clear();
+    const auto ex = pa::exportMarkdown(*lib, w, {}, o);
+    CHECK(ex.text.find("#### From The Harbour Trilogy book 2: The Second Siege") != std::string::npos);
+    CHECK(ex.text.find("#### Only in The Mountain Duology book 1: The First Pass") != std::string::npos);
+    CHECK(ex.text.find("#### Only in: The Quiet Garden") != std::string::npos);
+    const auto before = e.versions;
+    {
+        Entry x = *lib->entry(city);
+        x.versions.clear();
+        CHECK(lib->updateEntry(x));
+    }
+    pa::Import imp;
+    CHECK(pa::importPages(*lib, w, {}, pa::exportPages(ex.text), sh.order, imp));
+    {
+        auto vs = lib->entry(city)->versions;
+        bool ok = vs.size() == before.size();
+        for (const auto& v : before) ok = ok && std::find(vs.begin(), vs.end(), v) != vs.end();
+        CHECK(ok);
+    }
+    // A heading with a series and number but no title goes to that book; the older world-numbered heading is still read.
+    const std::string page = std::string(pa::kExportMark) + ", format 1. -->\n\n# Places\n\n## Old Quay\n\nKind: place\n\n### Summary\n\nA quay.\n\n"
+                             "#### Only in The Mountain Duology book 2:\n\nUnder snow.\n\n#### Only in book 3:\n\nRebuilt.\n\n";
+    pa::Import i2;
+    CHECK(pa::importPages(*lib, w, {}, pa::exportPages(page), sh.order, i2));
+    const Entry* q = lib->findEntryNamed(w, {}, "Old Quay");
+    CHECK(q && q->versions.size() == 2 && q->versions[0].book == m2 && q->versions[1].book == h3);
+    fs::remove_all(dir);
+}
+
 int main() {
     testNameIdeas125();
     testLanguageFiles124();
@@ -8788,6 +8853,7 @@ int main() {
     testImportReviewLanguagesCalendars();
     testImportReviewPlans();
     testBookVersions();
+    testVersionsBySeries();
     testBiblePptx();
     testInnerText();
     testPrint094();

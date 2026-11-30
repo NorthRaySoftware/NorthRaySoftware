@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.236.0",
+      "date": "2026-11-30",
+      "notes": [
+        "Brings NorthRay Writing Studio 0.147.0: book versions numbered within each series."
+      ]
+    },
+    {
       "version": "0.235.0",
       "date": "2026-11-30",
       "notes": [

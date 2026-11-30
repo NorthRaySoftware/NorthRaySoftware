@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Application | NorthRay Writing Studio (`WritingStudio.exe`) |
-| Version at the time of writing | 0.146.0 (last checked against it on 30 November 2026). The latest entry in `shared/metadata/releases/writing-studio.json`; the installer carries the suite version, 0.235.0 |
+| Version at the time of writing | 0.147.0 (last checked against it on 30 November 2026). The latest entry in `shared/metadata/releases/writing-studio.json`; the installer carries the suite version, 0.236.0 |
 | Status | **Preview**, released. The suite's most developed app |
 | Source | `apps/studio/` (the Windows app), `apps/studio/editor/` (the ProseMirror editor, bundled to `apps/studio/web/editor.js`), `libs/studiocore/` (the portable core) |
 | Architecture notes | `docs/studio/ARCHITECTURE.md`: decisions, then a section per release, newest near the top |
@@ -110,6 +110,7 @@ Status labels used in this manual:
 - Motion (0.144, cjui suite 0.233): animation frames are paced by presenting (the HWND render target waits for the refresh), so `paint` invalidates again at once while `animating_`, falling back to a 10 ms timer when frames come faster than 240 a second or the window is hidden. `pageChanged()` restarts the page fade; `drawFrame` calls it when `placeNow()` (plus the Library's view) changes. The outline (`#sideW`) and the right card (`#cardIn`) are animated widths; the outline is drawn at full width, slid from under the rail (the zoom area clips it). `drawPressFeedback` shades the pressed hit (in the zoom area's space or the window's, `Hit::inArea`), skipping any id whose drawing asked `pressed(id)` (`ownPress_`). `cjui::showFadingIn` fades menus and dialogs with `WS_EX_LAYERED` alpha over 110 ms, then drops the layered style.
 - Book versions on import (0.145): `paste::versionBooks(lib, pages, order)` lists the books the exact pages' versions name (key: the title, or "#N" without one), with `found` (by title) and `atNumber` (a suggestion only). `importExact` takes a `versionBooks` map of the writer's choices (a book, or empty to leave out); an unfound title with no choice is left out and listed in `unread`. `importPagesText` shows the versions in the review's summary and asks per unfound title (a book…, Make the book, Leave them out). Share the bible's MAKE has a third choice, a PowerPoint deck (`ShareState::deck`).
 - Inner text on paste (0.146): `editor/src/innerpaste.js` (`findMarked`, `convertSlice`) runs in `transformPasted` after `tidySlice` when the `inner` message carries `paste` (from `innertext::Book::pasteConvert`, `pasteMarking`, `pasteStyle`); one Transform on the slice, so the paste is one undo step. Sure cases only: word edges, no doubled marks, nothing in speech (curly or paired straight doubles; singles when the book's dialogue uses them), italics of three words or more. Tested in `test/innerpaste.test.mjs` and `tools/editor-inner-check.cjs`.
+- Books by series (0.147): `asof::Shelf` (reading order, each book's series group, series name and number there; books in no series share one group) from `asof::shelfOf`. `partIn` carries a "from" version only within its group; `labelledVersions` names the series ("In <series> <n>: <title>"); a plain `std::vector<Id>` converts to a Shelf with one group (the old world numbering, kept for callers and tests that pass a list). The Markdown writes `#### Only in <series> book <n>: <title>` / `#### From …` / `#### Only in: <title>`; `readPage` reads those and the old `#### [Only in ]book N: …`; `bookBySeries` finds a book by series name and number. The app caches the world's shelf in `worldShelf()` and names books with `bookPlaceLabel()`.
 - `drawInspector` (`studio_inspector.cpp`): `drawInspector` draws a ToolItem list as a card of chips (choices, kind 3, and menus) that open their options in place, and icon tiles (actions) in a grid under headings, choices before tiles within a group. Bible entry pages use it for `entryTools` (no ⋯ or Add a section buttons); it sits under the page when the window is narrow.
 
 ### Comments and review
@@ -383,7 +384,7 @@ Licences: `CREDITS.md` and `apps/studio/licenses/`.
 
 ## 5. Development
 
-**Status:** preview, 0.1 to 0.146 (176 entries in the release notes).
+**Status:** preview, 0.1 to 0.147 (177 entries in the release notes).
 
 **Milestones**
 
@@ -415,7 +416,7 @@ Since then:
 - 0.114 to 0.117: NorthRay Conlang and Drawing, goals with deadlines, set-ups and pay-offs.
 - 0.118 to 0.125: series-wide find and replace, manuscript submission, the Word round trip, import-friendly files (plans, comments, designs, calendars, languages) and name ideas.
 - 0.126 to 0.135: the size-70 British-first dictionary, bible names in colour, typing sounds (recorded from 0.131), reopening exactly where you left off, the side panel on bible pages and then every page, one import that adds or replaces with a preview (bible pages, languages, calendars and plans), and less text on the page.
-- 0.136 to 0.146: book versions of bible pages (in every export from 0.142 and 0.143, imported by title from 0.145), the bible as PowerPoint, a colour wheel, inner-text styles with Convert marked text, Glyph symbols on name cards, animations at the display's rate, and inner text converted as it's pasted.
+- 0.136 to 0.147: book versions of bible pages (in every export from 0.142 and 0.143, imported by title from 0.145, numbered by series from 0.147), the bible as PowerPoint, a colour wheel, inner-text styles with Convert marked text, Glyph symbols on name cards, animations at the display's rate, and inner text converted as it's pasted.
 
 **Outstanding**
 - Verify the editor features on Windows.
@@ -444,7 +445,7 @@ timeout 1500 cmake --build build/windows --target WritingStudio -j6   # after to
 
 | Suite | How to run | Result on 30 Nov 2026 |
 |---|---|---|
-| Core | `ninja -C build/native studiocore_tests && ASAN_OPTIONS=detect_leaks=0 build/native/studiocore_tests` | 3,380 checks, all passing (`ctest` in `build/native`: 7 of 7) |
+| Core | `ninja -C build/native studiocore_tests && ASAN_OPTIONS=detect_leaks=0 build/native/studiocore_tests` | 3,396 checks, all passing (`ctest` in `build/native`: 7 of 7) |
 | Editor | `cd apps/studio/editor && npm test` | 50 tests, all passing; in Chromium, `node tools/editor-names-check.cjs <folder>` (19 checks), `node tools/editor-sounds-check.cjs <folder>` (7 checks), `node tools/editor-inner-check.cjs <folder>` (13 checks) and `node tools/editor-symbol-card-check.cjs <folder>` (5 checks) |
 
 **Inspection tools** (built with the native tests)

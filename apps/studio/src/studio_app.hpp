@@ -14,6 +14,7 @@
 #include "studio/plants.hpp"
 #include "studio/findreplace.hpp"
 #include "studio/innertext.hpp"
+#include "studio/asof.hpp"
 #include "studio/submission.hpp"
 #include "studio/wordreturn.hpp"
 #include "studio/namegen.hpp"
@@ -1067,6 +1068,12 @@ private:
     // drawer (not saved); too narrow for a details card beside the page, the card goes under it.
     bool outlineNarrow_ = false, outlineDrawer_ = false, cardsStacked_ = false;
     std::string lastPageKey_;   // where the last frame was (0.144): a change fades the new page in
+    // The bible's books by series (0.147), for book versions: worked out again when the library changes.
+    const studio::asof::Shelf& worldShelf();
+    studio::asof::Shelf shelf_;
+    std::string shelfKey_;
+    // "The Harbour Trilogy 2: The Second Siege", or the title alone for a book in no series.
+    std::wstring bookPlaceLabel(const Id& book);
     void toggleOutline();
     HBRUSH fieldBrush_ = nullptr;
     HACCEL accel_ = nullptr;

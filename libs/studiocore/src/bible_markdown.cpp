@@ -88,6 +88,24 @@ Id bookByTitle(const Library& lib, const std::vector<Id>& books, const std::stri
     return {};
 }
 
+// A book by its series and its number there (0.147), among the world's books: the series by name (capitals aside), the
+// number as the series writes it, or its place when it has none.
+Id bookBySeries(const Library& lib, const std::vector<Id>& books, const std::string& series, const std::string& number) {
+    auto low = [](std::string x) { for (auto& c : x) c = (char)std::tolower((unsigned char)c); return x; };
+    for (const Id& b : books)
+        for (const Series* s : lib.seriesOfBook(b)) {
+            if (low(s->name) != low(series)) continue;
+            int place = 0;
+            for (const Book* x : lib.booksInSeries(s->id)) {
+                ++place;
+                if (x->id != b) continue;
+                const Membership* m = lib.membership(s->id, b);
+                if ((m && !m->number.empty() ? m->number : std::to_string(place)) == number) return b;
+            }
+        }
+    return {};
+}
+
 // The kind written after a name in a relationship line: "Ralph Smith (character)".
 void splitKind(const std::string& s, std::string& name, std::string& kind) {
     name = trimmed(s);
@@ -109,7 +127,8 @@ struct Exact {
     std::vector<std::string> aliases;
     std::vector<std::pair<std::string, std::string>> sections, bookNotes;   // title -> text; book title -> text
     // Book versions (0.136): under a part, "#### Book 2: Title" (from that book on) or "#### Only in book 3: Title".
-    struct Version { std::string part, bookTitle; int bookNumber = 0; bool only = false, replaces = false; std::string text; };
+    struct Version { std::string part, bookTitle; int bookNumber = 0; bool only = false, replaces = false; std::string text;
+                     std::string seriesName, seriesNumber; };   // 0.147: "Only in <series> book <number>: <title>"
     std::vector<Version> versions;
     struct Link { std::string label, name, kind; };
     std::vector<Link> links;
@@ -155,8 +174,42 @@ Exact readPage(const std::string& text) {
                 Exact::Version v;
                 v.part = curPart;
                 size_t at = 0;
-                if (low.rfind("only in ", 0) == 0) { v.only = true; at = 8; }
-                else if (low.rfind("from ", 0) == 0) at = 5;
+                if (low.rfind("only in", 0) == 0) { v.only = true; at = 7; }
+                else if (low.rfind("from", 0) == 0) at = 4;
+                const bool prefixed = at > 0;
+                while (at < low.size() && low[at] == ' ') ++at;
+                // 0.147: "Only in: Title" (a book in no series), and "Only in The Harbour Trilogy book 2: Title" (by its
+                // series and number there). The older "Book 2: Title" counted through the whole world, and is still read.
+                if (prefixed && at < h.size() && h[at] == ':') {
+                    size_t c = at + 1;
+                    while (c < h.size() && h[c] == ' ') ++c;
+                    v.bookTitle = h.substr(c);
+                    p.versions.push_back(v);
+                    target = &p.versions.back().text;
+                    inBuf = true;
+                    afterHeading = true;
+                    part = Text;
+                    continue;
+                }
+                if (prefixed && low.compare(at, 5, "book ") != 0) {
+                    // "<series> book <number>: <title>": the last " book " before the colon.
+                    const size_t colon = h.find(':', at);
+                    const size_t bk = colon == std::string::npos ? std::string::npos : low.rfind(" book ", colon);
+                    if (bk != std::string::npos && bk > at) {
+                        v.seriesName = h.substr(at, bk - at);
+                        v.seriesNumber = h.substr(bk + 6, colon - bk - 6);
+                        while (!v.seriesNumber.empty() && v.seriesNumber.back() == ' ') v.seriesNumber.pop_back();
+                        size_t c = colon + 1;
+                        while (c < h.size() && h[c] == ' ') ++c;
+                        v.bookTitle = h.substr(c);
+                        p.versions.push_back(v);
+                        target = &p.versions.back().text;
+                        inBuf = true;
+                        afterHeading = true;
+                        part = Text;
+                        continue;
+                    }
+                }
                 if (low.compare(at, 5, "book ") == 0) {
                     at += 5;
                     size_t e = at;
@@ -302,6 +355,7 @@ MarkdownExport exportMarkdown(const Library& lib, const Id& world, const Id& boo
         "again. A line starting with a backslash has it only so that a # or \\ at its start isn't read as a heading. -->\n\n";
     const Id scopeBook = world.empty() ? book : Id{};
     const std::vector<Id> books = bible::booksInOrder(lib, world, scopeBook);
+    const asof::Shelf shelf = asof::shelfOf(lib, world, scopeBook);   // 0.147: books by series
     std::map<std::string, std::string> picturePath;   // blob -> path
     auto pictureFor = [&](const std::string& blob) -> std::string {
         if (blob.empty() || o.picturesFolder.empty()) return {};
@@ -340,7 +394,7 @@ MarkdownExport exportMarkdown(const Library& lib, const Id& world, const Id& boo
                 int ri = -1, ai = -1;
                 for (size_t i = 0; i < books.size(); ++i) { if (books[i] == rb) ri = (int)i; if (books[i] == o.asOf) ai = (int)i; }
                 if (ri >= 0 && ai >= 0 && ri > ai) continue;
-                asOfCopy = asof::entryIn(*e, o.asOf, books);
+                asOfCopy = asof::entryIn(*e, o.asOf, shelf);
                 asOfCopy.revealed.clear();
                 e = &asOfCopy;
             }
@@ -375,7 +429,14 @@ MarkdownExport exportMarkdown(const Library& lib, const Id& world, const Id& boo
                     const int n = num(x->book);
                     const std::string title = bookTitle(lib, x->book);
                     if (n == 0 && title.empty()) continue;
-                    v += "#### " + std::string(x->only ? "Only in book " : "Book ") + std::to_string(n) + ": " + oneLine(title) + "\n\n";
+                    // 0.147: by its series and number there ("#### Only in The Harbour Trilogy book 2: Title", "#### From
+                    // The Harbour Trilogy book 2: Title"), a book in no series by its title ("#### Only in: Title").
+                    auto sn = shelf.seriesName.find(x->book);
+                    auto nb = shelf.number.find(x->book);
+                    if (sn != shelf.seriesName.end() && !sn->second.empty() && nb != shelf.number.end())
+                        v += "#### " + std::string(x->only ? "Only in " : "From ") + oneLine(sn->second) + " book " + nb->second + ": " + oneLine(title) + "\n\n";
+                    else
+                        v += "#### " + std::string(x->only ? "Only in: " : "From: ") + oneLine(title) + "\n\n";
                     const std::string mode = x->replaces ? "Replaces:" : "Adds:";
                     const bool oneLiner = part != "details" && x->text.find('\n') == std::string::npos;
                     v += block(oneLiner ? mode + " " + x->text : mode + "\n" + x->text);
@@ -477,14 +538,18 @@ std::vector<VersionBook> versionBooks(const Library& lib, const std::vector<Batc
         if (!b.exact || b.kindHeading) continue;
         const Exact p = readPage(b.text);
         for (const auto& v : p.versions) {
-            const std::string key = v.bookTitle.empty() ? "#" + std::to_string(v.bookNumber) : v.bookTitle;
+            const std::string key = !v.bookTitle.empty() ? v.bookTitle
+                                  : !v.seriesName.empty() ? v.seriesName + " book " + v.seriesNumber : "#" + std::to_string(v.bookNumber);
             auto it = std::find_if(out.begin(), out.end(), [&](const VersionBook& x) { return x.key == key; });
             if (it == out.end()) {
                 VersionBook vb;
                 vb.key = key;
                 vb.title = v.bookTitle;
                 vb.number = v.bookNumber;
-                if (v.bookNumber >= 1 && v.bookNumber <= (int)booksInOrder.size()) vb.atNumber = booksInOrder[(size_t)v.bookNumber - 1];
+                vb.seriesName = v.seriesName;
+                vb.seriesNumber = v.seriesNumber;
+                if (!v.seriesName.empty()) vb.atNumber = bookBySeries(lib, booksInOrder, v.seriesName, v.seriesNumber);
+                else if (v.bookNumber >= 1 && v.bookNumber <= (int)booksInOrder.size()) vb.atNumber = booksInOrder[(size_t)v.bookNumber - 1];
                 vb.found = v.bookTitle.empty() ? vb.atNumber : bookByTitle(lib, booksInOrder, v.bookTitle);
                 out.push_back(vb);
                 it = out.end() - 1;
@@ -596,14 +661,19 @@ bool importExact(Library& lib, const Id& world, const Id& book, const std::vecto
         // title is placed by its number in the world's reading order.
         for (const auto& v : p.versions) {
             Id b = v.bookTitle.empty() ? Id{} : bookByTitle(lib, booksInOrder, v.bookTitle);
-            const std::string key = v.bookTitle.empty() ? "#" + std::to_string(v.bookNumber) : v.bookTitle;
+            const std::string key = !v.bookTitle.empty() ? v.bookTitle
+                                  : !v.seriesName.empty() ? v.seriesName + " book " + v.seriesNumber : "#" + std::to_string(v.bookNumber);
             bool chosen = false;
             if (b.empty() && versionBooks)
                 if (auto it = versionBooks->find(key); it != versionBooks->end()) { b = it->second; chosen = true; }
-            if (b.empty() && !chosen && v.bookTitle.empty() && v.bookNumber >= 1 && v.bookNumber <= (int)booksInOrder.size())
-                b = booksInOrder[(size_t)v.bookNumber - 1];
+            if (b.empty() && !chosen && v.bookTitle.empty()) {   // no title: by its number (in its series, 0.147)
+                if (!v.seriesName.empty()) b = bookBySeries(lib, booksInOrder, v.seriesName, v.seriesNumber);
+                else if (v.bookNumber >= 1 && v.bookNumber <= (int)booksInOrder.size()) b = booksInOrder[(size_t)v.bookNumber - 1];
+            }
             if (b.empty() || !lib.book(b)) {
-                out.unread.push_back(e.name + ": a version for " + (v.bookTitle.empty() ? "book " + std::to_string(v.bookNumber) : "\"" + v.bookTitle + "\"") +
+                out.unread.push_back(e.name + ": a version for " + (!v.bookTitle.empty() ? "\"" + v.bookTitle + "\""
+                                                                    : !v.seriesName.empty() ? v.seriesName + " book " + v.seriesNumber
+                                                                                            : "book " + std::to_string(v.bookNumber)) +
                                      (chosen ? ", left out as chosen" : ", a book that isn't in this world: left out"));
                 continue;
             }

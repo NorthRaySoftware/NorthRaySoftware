@@ -426,9 +426,9 @@ void StudioApp::sendView() {
     json msg = {{"type", "view"}, {"settings", v.is_object() ? v : json::object()}, {"names", json::array()}};
     if (const Book* b = lib_->book(writingBook_)) {
         // As of the book being written (0.136): its versions, and nothing revealed in a later book.
-        const std::vector<Id> order = b->worldId.empty() ? std::vector<Id>{} : booksInReadingOrder(*lib_, b->worldId, {});
+        const studio::asof::Shelf order = b->worldId.empty() ? studio::asof::Shelf{} : studio::asof::shelfOf(*lib_, b->worldId, {});   // by series (0.147)
         for (const Entry* real : lib_->entriesOf(b->worldId, b->worldId.empty() ? b->id : Id{})) {
-            const Entry asOf = order.empty() ? *real : studio::asof::entryIn(*real, b->id, order);
+            const Entry asOf = order.order.empty() ? *real : studio::asof::entryIn(*real, b->id, order);
             const Entry* e = &asOf;
             json names = json::array({e->name});
             for (auto& a : e->aliases) names.push_back(a);

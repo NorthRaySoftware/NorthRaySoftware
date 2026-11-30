@@ -275,14 +275,14 @@ void StudioApp::drawShare(const Rect& r) {
                 vnow = L"All books, each book's versions labelled";
                 for (size_t i = 0; i < books.size(); ++i)
                     if (books[i] == s.versionsBook)
-                        if (const studio::Book* b = lib_->book(books[i])) vnow = L"As it stands in book " + std::to_wstring(i + 1) + L": " + w(b->title);
+                        if (lib_->book(books[i])) vnow = L"As it stands in " + bookPlaceLabel(books[i]);
             }
             chooser("share:versions", L"Book versions", vnow, [this, books] {
                 std::vector<std::wstring> items{L"All books, each book's versions labelled"};
                 int cur = wb_.shareState.versions == "all" ? 0 : -1;
                 for (size_t i = 0; i < books.size(); ++i)
                     if (const studio::Book* b = lib_->book(books[i])) {
-                        items.push_back(L"As it stands in book " + std::to_wstring(i + 1) + L": " + w(b->title));
+                        items.push_back(L"As it stands in " + bookPlaceLabel(b->id));
                         if (wb_.shareState.versions == "asof" && books[i] == wb_.shareState.versionsBook) cur = (int)i + 1;
                     }
                 items.push_back(L"The general text only");

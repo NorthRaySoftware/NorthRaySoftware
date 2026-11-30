@@ -7,7 +7,8 @@
 namespace studio::asof {
 
 namespace {
-int indexOf(const std::vector<Id>& order, const Id& b) {
+int indexOf(const Shelf& sh, const Id& b) {
+    const std::vector<Id>& order = sh.order;
     for (size_t i = 0; i < order.size(); ++i) if (order[i] == b) return (int)i;
     return -1;
 }
@@ -59,7 +60,7 @@ std::string apply(const std::string& part, const std::string& now, const Entry::
 }
 }  // namespace
 
-std::string partIn(const Entry& e, const std::string& part, const std::string& general, const Id& book, const std::vector<Id>& order) {
+std::string partIn(const Entry& e, const std::string& part, const std::string& general, const Id& book, const Shelf& order) {
     if (book.empty()) return general;
     const int k = indexOf(order, book);
     // The versions that apply, in reading order; at one book, "from" before "only".
@@ -67,7 +68,8 @@ std::string partIn(const Entry& e, const std::string& part, const std::string& g
     for (const auto& v : e.versions) {
         if (v.part != part) continue;
         const int i = indexOf(order, v.book);
-        if (v.only ? v.book == book : (i >= 0 && k >= 0 && i <= k)) on.push_back(&v);
+        // "From that book on" carries through its own series only (0.147).
+        if (v.only ? v.book == book : (i >= 0 && k >= 0 && i <= k && order.groupOf(v.book) == order.groupOf(book))) on.push_back(&v);
     }
     std::stable_sort(on.begin(), on.end(), [&](const Entry::Version* a, const Entry::Version* b) {
         const int ia = indexOf(order, a->book), ib = indexOf(order, b->book);
@@ -86,7 +88,7 @@ std::string generalText(const Entry& e, const std::string& part) {
     return {};
 }
 
-Entry entryIn(const Entry& e, const Id& book, const std::vector<Id>& order) {
+Entry entryIn(const Entry& e, const Id& book, const Shelf& order) {
     Entry r = e;
     if (book.empty()) return r;
     const int k = indexOf(order, book);
@@ -119,10 +121,10 @@ Entry entryIn(const Entry& e, const Id& book, const std::vector<Id>& order) {
     return r;
 }
 
-std::vector<Step> timeline(const Entry& e, const std::string& part, const std::string& general, const std::vector<Id>& order) {
+std::vector<Step> timeline(const Entry& e, const std::string& part, const std::string& general, const Shelf& order) {
     std::vector<Step> out;
     std::string prev = general;
-    for (const Id& b : order) {
+    for (const Id& b : order.order) {
         const std::string t = partIn(e, part, general, b, order);
         out.push_back({b, t, t != prev});
         prev = t;
@@ -148,30 +150,91 @@ std::string partLabel(const std::string& part) {
     return part;
 }
 
-std::vector<Labelled> labelledVersions(const Library& lib, const Entry& e, const std::string& part, const std::vector<Id>& order) {
-    auto num = [&](const Id& b) { for (std::size_t i = 0; i < order.size(); ++i) if (order[i] == b) return (int)i + 1; return 0; };
+std::string Shelf::seriesLabel(const Id& book) const {
+    auto s = seriesName.find(book);
+    if (s == seriesName.end() || s->second.empty()) return {};
+    auto n = number.find(book);
+    return s->second + (n == number.end() || n->second.empty() ? std::string() : " " + n->second);
+}
+
+Shelf shelfOf(const Library& lib, const Id& world, const Id& book) {
+    Shelf sh;
+    if (world.empty()) {
+        if (!book.empty()) { sh.order.push_back(book); sh.group[book] = ""; sh.seriesName[book] = ""; }
+        return sh;
+    }
+    for (const Series* s : lib.seriesIn(world)) {
+        int place = 0;
+        for (const Book* b : lib.booksInSeries(s->id)) {
+            ++place;
+            if (std::find(sh.order.begin(), sh.order.end(), b->id) != sh.order.end()) continue;   // in an earlier series too
+            sh.order.push_back(b->id);
+            sh.group[b->id] = s->id;
+            sh.seriesName[b->id] = s->name;
+            const Membership* m = lib.membership(s->id, b->id);
+            sh.number[b->id] = m && !m->number.empty() ? m->number : std::to_string(place);
+        }
+    }
+    for (const Book* b : lib.standaloneBooksIn(world))
+        if (std::find(sh.order.begin(), sh.order.end(), b->id) == sh.order.end()) {
+            sh.order.push_back(b->id);
+            sh.group[b->id] = "";   // the books in no series go together, in reading order, as one shelf of their own
+            sh.seriesName[b->id] = "";
+        }
+    return sh;
+}
+
+std::vector<Labelled> labelledVersions(const Library& lib, const Entry& e, const std::string& part, const Shelf& order) {
+    auto num = [&](const Id& b) { for (std::size_t i = 0; i < order.order.size(); ++i) if (order.order[i] == b) return (int)i + 1; return 0; };
     std::vector<const Entry::Version*> vs;
     for (const auto& v : e.versions)
         if (v.part == part && !v.text.empty() && num(v.book) > 0 && lib.book(v.book)) vs.push_back(&v);
     // By book; within a book, its own-only versions first, so they can join a run of the same words book after book.
     std::stable_sort(vs.begin(), vs.end(), [&](auto* a, auto* b) { return num(a->book) != num(b->book) ? num(a->book) < num(b->book) : a->only > b->only; });
+    const bool series = order.knowsSeries();
     std::vector<Labelled> out;
     for (std::size_t i = 0; i < vs.size();) {
         const Entry::Version* v = vs[i];
-        std::vector<int> books = {num(v->book)};
+        std::vector<const Entry::Version*> run = {v};
         std::size_t j = i + 1;
-        // One book's alone, the same words in the next book's too: "In books 1 and 2".
-        while (v->only && j < vs.size() && vs[j]->only && vs[j]->text == v->text && vs[j]->replaces == v->replaces && num(vs[j]->book) == books.back() + 1) {
-            books.push_back(num(vs[j]->book));
+        // One book's alone, the same words in the next book's too: "In books 1 and 2" (in the same series, 0.147).
+        while (v->only && j < vs.size() && vs[j]->only && vs[j]->text == v->text && vs[j]->replaces == v->replaces &&
+               num(vs[j]->book) == num(run.back()->book) + 1 && order.groupOf(vs[j]->book) == order.groupOf(v->book)) {
+            run.push_back(vs[j]);
             ++j;
         }
+        const std::string title = lib.book(v->book)->title;
         std::string label;
-        if (!v->only) label = "From book " + std::to_string(books[0]) + " on: " + lib.book(v->book)->title;
-        else if (books.size() == 1) label = "In book " + std::to_string(books[0]) + ": " + lib.book(v->book)->title;
-        else {
-            label = "In books ";
-            for (std::size_t k = 0; k < books.size(); ++k)
-                label += (k == 0 ? "" : k + 1 == books.size() ? " and " : ", ") + std::to_string(books[k]);
+        if (series) {
+            const std::string sl = order.seriesLabel(v->book);
+            if (sl.empty()) {   // a book in no series: by its title alone
+                if (!v->only) label = "From " + title + " on";
+                else {
+                    label = "In ";
+                    for (std::size_t k = 0; k < run.size(); ++k)
+                        label += (k == 0 ? "" : k + 1 == run.size() ? " and " : ", ") + lib.book(run[k]->book)->title;
+                }
+            }
+            else if (!v->only) label = "From " + sl + " on: " + title;
+            else if (run.size() == 1) label = "In " + sl + ": " + title;
+            else {
+                auto nm = order.seriesName.find(v->book);
+                label = "In " + (nm == order.seriesName.end() ? std::string() : nm->second) + " ";
+                for (std::size_t k = 0; k < run.size(); ++k) {
+                    auto n = order.number.find(run[k]->book);
+                    label += (k == 0 ? "" : k + 1 == run.size() ? " and " : ", ") + (n == order.number.end() ? std::string("?") : n->second);
+                }
+            }
+        } else {
+            std::vector<int> books;
+            for (auto* x : run) books.push_back(num(x->book));
+            if (!v->only) label = "From book " + std::to_string(books[0]) + " on: " + title;
+            else if (books.size() == 1) label = "In book " + std::to_string(books[0]) + ": " + title;
+            else {
+                label = "In books ";
+                for (std::size_t k = 0; k < books.size(); ++k)
+                    label += (k == 0 ? "" : k + 1 == books.size() ? " and " : ", ") + std::to_string(books[k]);
+            }
         }
         label += v->replaces ? " (replaces)" : " (adds)";
         out.push_back({label, v->text, v->replaces});

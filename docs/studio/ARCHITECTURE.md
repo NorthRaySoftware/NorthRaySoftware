@@ -415,6 +415,45 @@ with small arrows at the edges instead of scroll bars. Every long pop-up list in
   editor on Windows: the right-click menu, and the editor's keys reaching the app.
 
 
+## 0.147.0: book versions numbered by series (suite 0.236.0, 30 Nov 2026)
+
+The director's request of 30 Nov, 21:58: numbers counted through the whole world mean nothing to a writer, and change
+when a book is added to another series.
+- **`asof::Shelf`** replaces the plain book list:
+  - It holds the reading order; for each book, its series group, the series name and its number there (the
+    membership's own number, else its place); and `seriesLabel`.
+  - A book in two series counts in the first.
+  - Books in no series form one group of their own, in reading order, so a world with no series behaves as before.
+  - A `std::vector<Id>` still converts implicitly to a one-group Shelf, so old callers and the 0.136/0.142 tests keep
+    world numbering.
+- **"From then on":** `partIn` applies a from-version only within the book's group.
+- **Spoilers ("revealed in a later book"):** these still go by the whole world's reading order. That wasn't part of
+  the request.
+- **Labels:**
+  - "In <series> <n>: <title>" and "From <series> <n> on: <title>".
+  - Runs join only within a series: "In <series> 1 and 2".
+  - A book in no series reads "In <title>" or "From <title> on". A run of them is named by title: "In A and B".
+- **Markdown:**
+  - Written: `#### Only in <series> book <n>: <title>`, `#### From <series> book <n>: <title>` and `#### Only in:
+    <title>` / `#### From: <title>`.
+  - `readPage` still reads `#### [Only in |From ]book N: <title>` too.
+  - The title decides first. With no title, `bookBySeries` (series by name, ignoring capitals, then its number or
+    place) or the old world number decides.
+  - `VersionBook` carries `seriesName`/`seriesNumber`, so the import's questions name the series form.
+- **App:**
+  - `worldShelf()` is cached by world, book and `changesMade()`.
+  - `bookPlaceLabel()` gives "<series> <n>: <title>". It's used by Show as of, A version for a book, the version
+    headings on a page, the Through the books cards, Share the bible's Book versions, the Markdown export's menu and
+    the import's book menu.
+  - A version heading too long to sit beside its chips goes on a line of its own.
+- **Not done:** carrying a version across series when the writer chooses to (the request's "unless the writer chooses").
+  It's left until asked for, as it needs a choice per version.
+- **Tested:**
+  - `testVersionsBySeries`: two series and a book in none, shelf labels, from-on staying in its series, the series
+    labels and a joined run, the Markdown series form out and back with every version kept, and a series-and-number
+    heading with no title, beside an old world-numbered one. 3,396 checks.
+  - In Wine: the version headings, Show as of's list and the Through the books cards on the demo world's series.
+
 ## 0.146.0: inner text converted as it's pasted (suite 0.235.0, 30 Nov 2026)
 
 The leftover from the inner-text request (the director's list of 30 Nov, item 8).

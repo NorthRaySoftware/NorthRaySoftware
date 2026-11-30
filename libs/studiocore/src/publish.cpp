@@ -1785,7 +1785,7 @@ PptxResult biblePptx(const Library& lib, const bible::View& view, const std::str
             // Book versions (0.142): in an all-books deck, the summary's and details' versions under them, labelled.
             const bible::Options& vo = view.options();
             const bool labelVersions = vo.asOf.empty() && vo.versions && !(vo.readersGuide && !vo.upTo.empty());
-            const std::vector<Id> vorder = labelVersions ? bible::booksInOrder(lib, vo.worldId, vo.bookId) : std::vector<Id>{};
+            const asof::Shelf vorder = labelVersions ? asof::shelfOf(lib, vo.worldId, vo.bookId) : asof::Shelf{};
             auto versionsOf = [&](const std::string& part) {
                 if (!labelVersions) return;
                 for (const auto& x : asof::labelledVersions(lib, *e, part, vorder)) {
