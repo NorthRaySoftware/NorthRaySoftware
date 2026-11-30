@@ -23,6 +23,7 @@ ap.add_argument("--zoom", type=float, default=1.0)
 ap.add_argument("--only", default="")
 ap.add_argument("--display", default="97")
 ap.add_argument("--wait", type=float, default=9.0)
+ap.add_argument("--click", default="", help="x,y[;x,y...]: clicks after the page opens, before the screenshot")
 a = ap.parse_args()
 W, H = (int(x) for x in a.size.split("x"))
 os.makedirs(a.out, exist_ok=True)
@@ -109,6 +110,10 @@ for name, place in STOPS:
     wid = subprocess.run(["xdotool", "search", "--name", "Writing Studio"], env=ENV, capture_output=True, text=True).stdout.split()
     if not wid:
         time.sleep(2)
+    for pt in [p for p in a.click.split(";") if p]:
+        x, y = pt.split(",")
+        subprocess.run(["xdotool", "mousemove", x, y, "click", "1"], env=ENV)
+        time.sleep(1.2)
     path = os.path.join(a.out, name + ".png")
     subprocess.run(["import", "-window", "root", path], env=ENV)
     shots.append(path)

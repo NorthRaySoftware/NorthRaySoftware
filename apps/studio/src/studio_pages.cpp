@@ -219,6 +219,19 @@ void StudioApp::drawFrame(float W, float H) {
                 drawWorldPanel(panelRect_);
                 gfx_.popClip();
             }
+        } else if (const Entry* oe = wb_.board.empty() ? lib_->entry(wb_.entry) : nullptr; oe && !oe->deleted) {
+            // An entry's page (0.130): what can be done with it in a panel at the right, or under the page when the
+            // window is narrow.
+            const float cardW = std::min(kPanelW + 10, pageRect_.w * 0.36f);
+            const bool under = pageRect_.w - cardW - 34 < kMinCardPageW;
+            const Rect page{pageRect_.x, pageRect_.y, pageRect_.w - (under ? 0 : cardW + 24), pageRect_.h - (under ? sheetH : 0)};
+            { StudioTimer t_("drawWorldPage"); drawWorldPage(page); }
+            panelRect_ = under ? Rect{page.x + 16, page.bottom() + 6, page.w - 32, sheetH - 22}
+                               : Rect{pageRect_.right() - cardW - 16, pageRect_.y + 16, cardW, pageRect_.h - 32};
+            card(panelRect_, 14);
+            if (const Entry* e2 = lib_->entry(wb_.entry))
+                drawInspector(panelRect_.inset(0, 4), "wb:insp", upper(w(entryKindLabel(e2->kind))) + L" · " + upper(w(e2->name)),
+                              entryTools(*e2), wb_.panelScroll, wb_.panelContent);
         } else {
             { StudioTimer t_("drawWorldPage"); drawWorldPage(pageRect_); }
         }
@@ -1273,6 +1286,15 @@ void StudioApp::showTools(const std::vector<ToolItem>& items, float x, float y, 
                 continue;
             }
             if (!t.sub.empty()) { out.push_back(cjui::MenuItem::sub(t.label, build(t.sub))); continue; }
+            if (t.kind == 3) {   // a choice (0.130): a submenu of its options, the current one ticked
+                std::vector<cjui::MenuItem> opts;
+                for (size_t i = 0; i < t.options.size(); ++i) {
+                    acts.push_back([p = t.pick, i] { if (p) p((int)i); });
+                    opts.push_back(cjui::MenuItem::item(t.options[i], (UINT)acts.size(), {}, t.enabled, (int)i == t.current));
+                }
+                if (!opts.empty()) out.push_back(cjui::MenuItem::sub(t.label + L": " + (t.value.empty() ? std::wstring(L"not set") : t.value), opts));
+                continue;
+            }
             acts.push_back(t.act);
             out.push_back(cjui::MenuItem::item(t.label, (UINT)acts.size(), {}, t.enabled, t.checked));
         }

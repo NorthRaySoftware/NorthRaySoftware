@@ -1,6 +1,14 @@
 {
   "releases": [
     {
+      "version": "0.130.0",
+      "date": "2026-11-30",
+      "notes": [
+        "A bible entry's page has a panel down its right side in place of the ⋯ and Add a section menus. What it is (its kind, kind of creature, gender, sexuality, race, realm) shows as chips: click one and its choices open right there, each kind with its icon, the current one marked. How it looks (symbol, colour, how its icon shows, the scene break mark, the chapter header picture), what's on the page (sections to add, other names, how it's said, the picture, spoilers), pages from elsewhere and Move to Trash are icon tiles. On a narrow window the panel sits under the page.",
+        "Menus that offer a choice (right-click, the search box) show the same choices as a submenu with the current one ticked."
+      ]
+    },
+    {
       "version": "0.129.0",
       "date": "2026-11-30",
       "notes": [

@@ -164,13 +164,27 @@ public:
     struct ToolItem {
         std::wstring label;
         std::function<void()> act;
-        int kind = 0;   // 0 an item, 1 a line between groups, 2 a small heading
+        int kind = 0;   // 0 an item, 1 a line between groups, 2 a small heading, 3 a choice (0.130)
         bool checked = false, enabled = true;
         std::vector<ToolItem> sub;
         static ToolItem item(std::wstring l, std::function<void()> a, bool checked = false) { ToolItem t; t.label = std::move(l); t.act = std::move(a); t.checked = checked; return t; }
         static ToolItem line() { ToolItem t; t.kind = 1; return t; }
         static ToolItem heading(std::wstring l) { ToolItem t; t.kind = 2; t.label = std::move(l); return t; }
         static ToolItem menu(std::wstring l, std::vector<ToolItem> s) { ToolItem t; t.label = std::move(l); t.sub = std::move(s); return t; }
+        // A choice (0.130): what it's set to now, and its options. The side panel shows it as a chip that opens its
+        // options in place; a menu shows it as a submenu with the current one ticked.
+        std::wstring value;
+        std::vector<std::wstring> options;
+        int current = -1;
+        std::function<void(int)> pick;
+        std::vector<Color> optionColours;      // a swatch beside each option, when given
+        std::vector<cjui::Icon> optionIcons;   // an icon beside each option, when given
+        Color chipColour{};
+        bool hasChipColour = false;
+        static ToolItem choice(std::wstring l, std::wstring v, std::vector<std::wstring> opts, int cur, std::function<void(int)> p) {
+            ToolItem t; t.kind = 3; t.label = std::move(l); t.value = std::move(v); t.options = std::move(opts); t.current = cur; t.pick = std::move(p); return t;
+        }
+        ToolItem withIcon(cjui::Icon ic) const { ToolItem t = *this; t.icon = ic; return t; }
         // On a workspace's toolbar (phase 3, 0.100): its id (kept in the writer's changes), default group
         // (studio::toolbar::Group; 0 = menu only) and icon; `rare` keeps it in More whatever the writer does.
         std::string id;
@@ -691,9 +705,20 @@ private:
     void drawWorldStrip(const Rect& r);   // a bible tool's way back, and the tools menu (0.68)
     std::vector<ToolItem> bibleTools();
     std::vector<ToolItem> entryTools(const studio::Entry& e);
-    void entryKindChoice();
-    void entryKindOfChoice();
-    void entryFacetChoice(const std::string& key);
+    void entryKindChoice(int pick = -2);
+    void entryKindOfChoice(int pick = -2);
+    void entryFacetChoice(const std::string& key, int pick = -2);
+    // The side panel (0.130): a list of tools drawn into the page as chips and icon tiles instead of a menu.
+    float drawInspector(const Rect& r, const std::string& id, const std::wstring& title, const std::vector<ToolItem>& items, float& scroll,
+                        float& content);
+    std::string inspectorOpen_;   // the chip or group whose options are open in the panel
+    // A choice made from a function that would ask with a menu: run once to learn its options (nothing changes), and
+    // again with the index picked. `choose` is what such a function calls in place of popupAt.
+    struct ChoiceCapture { std::vector<std::wstring> options; int current = -1; bool asked = false; };
+    ChoiceCapture* capture_ = nullptr;
+    int choose(const std::vector<std::wstring>& items, int checked, int pick);
+    ToolItem choiceFrom(std::wstring label, std::wstring value, std::function<void(int)> run);
+    std::vector<ToolItem> addSectionTools();
     void entrySpoilerChoice(const std::string& key);
     void entryNoteBookChoice();
     void trashOpenEntry();

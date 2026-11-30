@@ -415,6 +415,16 @@ with small arrows at the edges instead of scroll bars. Every long pop-up list in
   editor on Windows: the right-click menu, and the editor's keys reaching the app.
 
 
+## 0.130.0: the side panel on bible pages (suite 0.218.0, 30 Nov 2026)
+
+The director's answers: `claude/studio-panel-visual-import-answers-2026-11-30.md` (release 2 of 5).
+
+- **ToolItem choices.** `kind 3` with `value`, `options`, `current`, `pick(i)`, and optional `optionIcons`, `optionColours` and a chip colour. `showTools` makes one a submenu ("Kind: Character" › each kind, the current ticked), so menus keep working. `withIcon` sets a tool's icon.
+- **Turning an asking function into a choice.** Functions that built a list and called `popupAt` now call `choose(items, checked, pick)`. `choiceFrom(label, value, run)` runs one with `capture_` set: `choose` records the options and the current one and returns -1, so nothing changes, then the item's `pick(i)` runs it again with the index. `entryKindChoice`, `entryKindOfChoice` and `entryFacetChoice` work this way. Called with no pick (from the page's kind and facet chips), they still ask with a menu at the pointer.
+- **drawInspector(r, id, title, items, scroll, content)** (`studio_inspector.cpp`): headings in small capitals; within each group, choices first (a row with the icon and name, the value as a chip at the right in the chip's colour, a chevron; click opens the options under it as wrapping chips with their icon or swatch, the current one filled; `inspectorOpen_` holds the open one), then actions as tiles, three across (two under 270 px), each an icon (the tool's, else `iconFor` its words) over up to three lines of its words; Move to Trash and Remove… in the warning colour. Menus (a ToolItem with `sub`) show as choices whose options are their items (the ticked one current). Scrolls with the wheel through `wb_.panelScroll`.
+- **The entry page.** `drawFrame`'s Worldbuilding branch gives an open entry a `kPanelW + 10` card at the right (36% at most), or under the page below `kMinCardPageW`; the page loses its ⋯ and Add a section buttons. `entryTools` now: What it is (Kind with each kind's icon and colour, kind of creature, each facet); How it looks (its icon shows, scene break mark, Symbol, Colour, chapter header picture); On the page (Add a section from `addSectionTools()`, other names, how it's said, the picture, spoilers); Pages from elsewhere; Move to Trash. `openEntry` resets the panel's scroll and open chip.
+- **Tested:** in Wine at 1366×768 and 1920×1080 dark: the panel beside a character and a place; Kind opened (each kind as a chip with its icon) and Creature picked, which changed the entry and its panel (A kind of, no gender rows). The survey can now click before its screenshot (`--click x,y;…`).
+
 ## 0.129.0: back to exactly where you were; the Wine survey (suite 0.217.0, 30 Nov 2026)
 
 The director's answers: `claude/studio-panel-visual-import-answers-2026-11-30.md` (release 1 of 5).

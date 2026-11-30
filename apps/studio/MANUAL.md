@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Application | NorthRay Writing Studio (`WritingStudio.exe`) |
-| Version at the time of writing | 0.129.0 (last checked against it on 30 November 2026). The latest entry in `shared/metadata/releases/writing-studio.json`; the installer carries the suite version, 0.217.0 |
+| Version at the time of writing | 0.130.0 (last checked against it on 30 November 2026). The latest entry in `shared/metadata/releases/writing-studio.json`; the installer carries the suite version, 0.218.0 |
 | Status | **Preview**, released. The suite's most developed app |
 | Source | `apps/studio/` (the Windows app), `apps/studio/editor/` (the ProseMirror editor, bundled to `apps/studio/web/editor.js`), `libs/studiocore/` (the portable core) |
 | Architecture notes | `docs/studio/ARCHITECTURE.md`: decisions, then a section per release, newest near the top |
@@ -95,6 +95,8 @@ Status labels used in this manual:
 
 - Bible names in colour (0.127): each name in Writing shows in its entry's colour (`icon.colour` from the app, else its kind's `--k`), adjusted in hue-preserving steps to 4.5:1 on the page (`editor/src/colour.js`); Aa › Colour bible names and a switch per kind (`nameColour`, `nameKindsOff` in the view settings); a shared name is grey with a dotted line; a shared surname alone is plain; other names aren't split. Writing only.
 - Typing sounds (0.128): keyboard, typewriter (return on Enter, bell near a line's end), laptop or pencil, made in code (`editor/src/sounds.js`, Web Audio); per-key sounds with four takes each and slight pitch and level changes; Aa › Typing sounds and Volume, and Settings › Writing (`sound`, `soundVolume` in the writing view, on this PC). Only the writing page; no sound for repeats, Ctrl/Alt shortcuts, arrows, or while the window isn't in front. Off by default.
+
+- The side panel (0.130, `studio_inspector.cpp`): `drawInspector` draws a ToolItem list as a card of chips (choices, kind 3, and menus) that open their options in place, and icon tiles (actions) in a grid under headings, choices before tiles within a group. Bible entry pages use it for `entryTools` (no ⋯ or Add a section buttons); it sits under the page when the window is narrow.
 
 ### Comments and review
 - Comments as text (0.122; Review tools): blocks of `Comment: who | text` (further lines carry on the text), `Chapter:`, `Words:` (none: the whole chapter), `Resolved: yes`; `## Comment:` in Markdown. Set-ups and pay-offs aren't included (they go with the plan). Chapters matched as the Word round trip matches them, words found in the chapter and its scene pages in any case; unplaced ones are listed and not added; one already there (same body and words) isn't added again. A dry run first, then Undo.
@@ -361,7 +363,7 @@ Licences: `CREDITS.md` and `apps/studio/licenses/`.
 
 ## 5. Development
 
-**Status:** preview, 0.1 to 0.129 (159 entries in the release notes).
+**Status:** preview, 0.1 to 0.130 (160 entries in the release notes).
 
 **Milestones**
 
@@ -391,7 +393,7 @@ Since then:
 - 0.100 to 0.107: visible toolbars, character icons, viewpoints over the text and in print, Save as Word, chapter date lines.
 - 0.108 to 0.113: scene dates, viewpoint scene breaks, paste fixes, NorthRay Glyph symbols in books and ebooks.
 - 0.114 to 0.117: NorthRay Conlang and Drawing, goals with deadlines, set-ups and pay-offs.
-- 0.126 to 0.129: the size-70 British-first dictionary, bible names in colour, typing sounds, reopening exactly where you left off.
+- 0.126 to 0.130: the size-70 British-first dictionary, bible names in colour, typing sounds, reopening exactly where you left off, the side panel on bible pages.
 - 0.118 to 0.125: series-wide find and replace, manuscript submission, the Word round trip, import-friendly files (plans, comments, designs, calendars, languages) and name ideas.
 
 **Outstanding**

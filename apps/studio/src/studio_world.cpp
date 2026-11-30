@@ -393,6 +393,7 @@ void StudioApp::openWorldbuilding(const Id& worldId, const Id& bookId) {
 
 void StudioApp::openEntry(const Id& id) {
     commitFields();
+    if (id != wb_.entry) { wb_.panelScroll = 0; inspectorOpen_.clear(); }
     wb_.board.clear();   // out of any image board
     wb_.item.clear();
     wb_.familyRoot.clear();
@@ -1475,50 +1476,8 @@ void StudioApp::drawWorldPage(const Rect& r) {
             }
             if (!path.empty()) gfx_.text(w(e->name), {px, y + 3, std::max(0.0f, m.right() - 300 - px), 20}, Font::Small, pal_.inkMuted, {Align::Left, false, true});
         }
-        // At the right: a section to add, and the rest of what can be done with it.
-        {
-            const Rect mb{m.right() - 40, y - 7, 40, 32};
-            addHit("wb:entrymore", mb, [this, mb] {
-                if (const Entry* x = lib_->entry(wb_.entry)) showTools(entryTools(*x), mb.right(), mb.bottom() + 4, true);
-            });
-            tooltip("wb:entrymore", L"More for this entry");
-            const float hv = hoverAmount("wb:entrymore");
-            if (hv > 0.01f) softShadow(mb, 8, 0.6f * hv);
-            gfx_.fillRounded(mb, 8, pal_.surface.mix(pal_.sunken, 0.35f * hv));
-            gfx_.strokeRounded(mb, 8, pal_.rule.mix(pal_.inkFaint, 0.55f * hv));
-            for (int i = -1; i <= 1; ++i) gfx_.circle(mb.x + mb.w / 2 + i * 6.5f, mb.y + mb.h / 2, 1.8f, pal_.ink, true);
-            if (focused("wb:entrymore")) focusRing(mb);
-            const float aw = gfx_.measureWidth(L"Add a section", Font::Body) + 44;
-            menuButton("wb:addsec", mb.x - 8 - aw, mb.y, L"Add a section", [this] {
-                std::vector<ToolItem> t;
-                const Entry* x = lib_->entry(wb_.entry);
-                if (!x) return t;
-                bool any = false;
-                for (const auto& [title, text] : lib_->entrySections(*x))
-                    if (text.empty()) { t.push_back(ToolItem::item(w(title), [this, title = title] { startEntryEdit("sec:" + title, FSection); })); any = true; }
-                if (wb_.bookOrder.empty()) wb_.bookOrder = booksInReadingOrder(*lib_, wb_.world, wb_.book);
-                std::vector<ToolItem> notes;
-                for (const Id& bid : x->bookId.empty() ? wb_.bookOrder : std::vector<Id>{x->bookId})
-                    if (const studio::Book* b = lib_->book(bid); b && x->bookNote(bid).empty())
-                        notes.push_back(ToolItem::item(L"In " + w(b->title), [this, bid] { startEntryEdit("bn:" + bid, FBookNote); }));
-                if (!notes.empty()) {
-                    if (any) t.push_back(ToolItem::line());
-                    t.push_back(ToolItem::heading(L"What happens to it in a book"));
-                    for (auto& n : notes) t.push_back(n);
-                    any = true;
-                }
-                if (x->notes.empty()) {
-                    if (any) t.push_back(ToolItem::line());
-                    t.push_back(ToolItem::item(L"Notes", [this] { startEntryEdit("notes", FNotes); }));
-                }
-                t.push_back(ToolItem::line());
-                t.push_back(ToolItem::item(L"Change the sections every " + w(entryKindLabel(x->kind)) + L" page has…", [this] {
-                    wb_.editTemplate = true;
-                    startEntryEdit("template", FTemplate);
-                }));
-                return t;
-            });
-        }
+        // What can be done with it (its kind, gender and the rest, sections to add, pictures, pasting) is in the side
+        // panel at the right (0.130), not behind "⋯" and "Add a section" menus.
         y += 40;
         // A paste taken back stays offered at the top, where it's wanted straight after one.
         if (wb_.pasteUndo && wb_.pasteUndo->entry == e->id) {
@@ -2382,12 +2341,65 @@ void StudioApp::startEntryEdit(const std::string& key, int field) {
 }
 
 // What can be done with an entry beyond its text: under the "..." button on its page.
+// The sections an entry's page can add (0.130: in its side panel; was the "Add a section" menu).
+std::vector<StudioApp::ToolItem> StudioApp::addSectionTools() {
+    std::vector<ToolItem> t;
+    const Entry* x = lib_->entry(wb_.entry);
+    if (!x) return t;
+    bool any = false;
+    for (const auto& [title, text] : lib_->entrySections(*x))
+        if (text.empty()) { t.push_back(ToolItem::item(w(title), [this, title = title] { startEntryEdit("sec:" + title, FSection); })); any = true; }
+    if (wb_.bookOrder.empty()) wb_.bookOrder = booksInReadingOrder(*lib_, wb_.world, wb_.book);
+    std::vector<ToolItem> notes;
+    for (const Id& bid : x->bookId.empty() ? wb_.bookOrder : std::vector<Id>{x->bookId})
+        if (const studio::Book* b = lib_->book(bid); b && x->bookNote(bid).empty())
+            notes.push_back(ToolItem::item(L"In " + w(b->title), [this, bid] { startEntryEdit("bn:" + bid, FBookNote); }));
+    if (!notes.empty()) {
+        if (any) t.push_back(ToolItem::line());
+        t.push_back(ToolItem::heading(L"What happens to it in a book"));
+        for (auto& n : notes) t.push_back(n);
+        any = true;
+    }
+    if (x->notes.empty()) {
+        if (any) t.push_back(ToolItem::line());
+        t.push_back(ToolItem::item(L"Notes", [this] { startEntryEdit("notes", FNotes); }));
+    }
+    t.push_back(ToolItem::line());
+    t.push_back(ToolItem::item(L"Change the sections every " + w(entryKindLabel(x->kind)) + L" page has…", [this] {
+        wb_.editTemplate = true;
+        startEntryEdit("template", FTemplate);
+    }));
+    return t;
+}
+
 std::vector<StudioApp::ToolItem> StudioApp::entryTools(const Entry& e) {
     std::vector<ToolItem> t;
     t.push_back(ToolItem::heading(L"What it is"));
-    t.push_back(ToolItem::item(L"Kind: " + w(entryKindLabel(e.kind)) + L"…", [this] { entryKindChoice(); }));
-    t.push_back(ToolItem::item(L"Symbol…", [this, id = e.id] { chooseEntrySymbol(id); }));
-    t.push_back(ToolItem::item(L"Colour…", [this, id = e.id] { chooseEntryColour(id); }));
+    {   // Its kind, as a choice (0.130): each kind with its icon, the chip in its colour.
+        ToolItem k = choiceFrom(L"Kind", w(entryKindLabel(e.kind)), [this](int i) { entryKindChoice(i); });
+        k.icon = entryKindIcon(e.kind);
+        k.chipColour = entryKindColor(e.kind, pal_.dark);
+        k.hasChipColour = true;
+        for (const std::string& kk : entryKinds()) k.optionIcons.push_back(entryKindIcon(kk));
+        t.push_back(k);
+    }
+    if (e.kind == "creature" || e.kind == "character") {
+        const Entry* parent = nullptr;
+        for (const EntryLink& l : lib_->linksOf(e.id))
+            if (l.from == e.id && l.label == "Kind of") if (const Entry* o = lib_->entry(l.to); o && !o->deleted && o->kind == "creature") parent = o;
+        const std::wstring now = parent ? w(parent->name) : e.kind == "character" ? L"not a creature" : L"a species of its own";
+        t.push_back(choiceFrom(e.kind == "character" ? L"Kind of creature" : L"A kind of", now, [this](int i) { entryKindOfChoice(i); }).withIcon(cjui::Icon::Paw));
+    }
+    for (const Facet* f : facetsFor(e.kind)) {
+        const std::string v = facetOf(e, *f);
+        ToolItem c = choiceFrom(f->title, w(v), [this, key = f->key](int i) { entryFacetChoice(key, i); });
+        c.icon = f->key == "race" ? cjui::Icon::People : f->key == "realm" ? cjui::Icon::Mountain : f->key == "type" ? cjui::Icon::House : cjui::Icon::Person;
+        t.push_back(c);
+    }
+    t.push_back(ToolItem::line());
+    t.push_back(ToolItem::heading(L"How it looks"));
+    t.push_back(ToolItem::item(L"Symbol…", [this, id = e.id] { chooseEntrySymbol(id); }).withIcon(cjui::Icon::Star));
+    t.push_back(ToolItem::item(L"Colour…", [this, id = e.id] { chooseEntryColour(id); }).withIcon(cjui::Icon::Spark));
     {   // How its icon shows (0.101): its picture with the symbol as a badge, or the symbol alone.
         std::vector<ToolItem> how;
         how.push_back(ToolItem::item(L"Its picture, with its symbol as a badge", [this, id = e.id] { setEntryIconStyle(id, false); }, e.iconStyle.empty()));
@@ -2398,7 +2410,7 @@ std::vector<StudioApp::ToolItem> StudioApp::entryTools(const Entry& e) {
     // A viewpoint character's chapter header picture (0.89).
     if (e.kind == "character" || e.kind == "creature") {
         t.push_back(ToolItem::item(e.headerBlob.empty() ? L"Chapter header picture…" : L"Change the chapter header picture…",
-                                   [this, id = e.id] { chooseViewpointHeader(id); }));
+                                   [this, id = e.id] { chooseViewpointHeader(id); }).withIcon(cjui::Icon::Picture));
         if (!e.headerBlob.empty())
             t.push_back(ToolItem::item(L"Remove the chapter header picture", [this, id = e.id] {
                 if (const Entry* x = lib_->entry(id)) {
@@ -2437,22 +2449,15 @@ std::vector<StudioApp::ToolItem> StudioApp::entryTools(const Entry& e) {
         }, pic));
         t.push_back(ToolItem::menu(L"Scene break mark", mk));
     }
-    if (e.kind == "creature" || e.kind == "character") {
-        const Entry* parent = nullptr;
-        for (const EntryLink& l : lib_->linksOf(e.id))
-            if (l.from == e.id && l.label == "Kind of") if (const Entry* o = lib_->entry(l.to); o && !o->deleted && o->kind == "creature") parent = o;
-        const std::wstring now = parent ? w(parent->name) : e.kind == "character" ? L"not a creature" : L"a species of its own";
-        t.push_back(ToolItem::item((e.kind == "character" ? L"Kind of creature: " : L"A kind of: ") + now + L"…", [this] { entryKindOfChoice(); }));
-    }
-    for (const Facet* f : facetsFor(e.kind)) {
-        const std::string v = facetOf(e, *f);
-        t.push_back(ToolItem::item(f->title + L": " + (v.empty() ? std::wstring(L"not set") : w(v)) + L"…", [this, key = f->key] { entryFacetChoice(key); }));
-    }
     t.push_back(ToolItem::line());
     t.push_back(ToolItem::heading(L"On the page"));
-    t.push_back(ToolItem::item(e.aliases.empty() ? L"Add other names" : L"Change its other names", [this] { startEntryEdit("aliases", FTags); }));
-    t.push_back(ToolItem::item(e.pronunciation.empty() ? L"Add how it's said" : L"Change how it's said", [this] { startEntryEdit("said", FAlt); }));
-    t.push_back(ToolItem::item(e.imageBlob.empty() ? L"Choose a picture…" : L"Change the picture…", [this] { chooseImage(Focus::Entry, wb_.entry, 0); }));
+    {
+        const auto secs = addSectionTools();
+        if (!secs.empty()) t.push_back(ToolItem::menu(L"Add a section", secs).withIcon(cjui::Icon::Plus));
+    }
+    t.push_back(ToolItem::item(e.aliases.empty() ? L"Add other names" : L"Change its other names", [this] { startEntryEdit("aliases", FTags); }).withIcon(cjui::Icon::Person));
+    t.push_back(ToolItem::item(e.pronunciation.empty() ? L"Add how it's said" : L"Change how it's said", [this] { startEntryEdit("said", FAlt); }).withIcon(cjui::Icon::Speech));
+    t.push_back(ToolItem::item(e.imageBlob.empty() ? L"Choose a picture…" : L"Change the picture…", [this] { chooseImage(Focus::Entry, wb_.entry, 0); }).withIcon(cjui::Icon::Picture));
     if (!e.imageBlob.empty())
         t.push_back(ToolItem::item(L"Remove the picture", [this] {
             if (const Entry* x = lib_->entry(wb_.entry)) {
@@ -2464,18 +2469,18 @@ std::vector<StudioApp::ToolItem> StudioApp::entryTools(const Entry& e) {
             }
         }));
     if (wb_.bookOrder.empty()) wb_.bookOrder = booksInReadingOrder(*lib_, wb_.world, wb_.book);
-    if (!wb_.bookOrder.empty()) t.push_back(ToolItem::item(L"Spoilers…", [this] { wb_.spoilersOpen = true; wb_.scroll = 0; invalidate(); }, wb_.spoilersOpen));
+    if (!wb_.bookOrder.empty()) t.push_back(ToolItem::item(L"Spoilers…", [this] { wb_.spoilersOpen = true; wb_.scroll = 0; invalidate(); }, wb_.spoilersOpen).withIcon(cjui::Icon::Eye));
     t.push_back(ToolItem::line());
     t.push_back(ToolItem::heading(L"Pages from elsewhere"));
-    t.push_back(ToolItem::item(L"Fill this page from what you've copied", [this] { pasteFromClipboard(); }));
-    t.push_back(ToolItem::item(L"Replace all its text with what you've copied", [this] { pasteFromClipboard(true); }));
-    t.push_back(ToolItem::item(L"Copy a blank page to fill in", [this] { copyBlankPage(); }));
+    t.push_back(ToolItem::item(L"Fill this page from what you've copied", [this] { pasteFromClipboard(); }).withIcon(cjui::Icon::Import));
+    t.push_back(ToolItem::item(L"Replace all its text with what you've copied", [this] { pasteFromClipboard(true); }).withIcon(cjui::Icon::Sync));
+    t.push_back(ToolItem::item(L"Copy a blank page to fill in", [this] { copyBlankPage(); }).withIcon(cjui::Icon::Copy));
     t.push_back(ToolItem::line());
-    t.push_back(ToolItem::item(L"Move to Trash", [this] { trashOpenEntry(); }));
+    t.push_back(ToolItem::item(L"Move to Trash", [this] { trashOpenEntry(); }).withIcon(cjui::Icon::Trash));
     return t;
 }
 
-void StudioApp::entryKindChoice() {
+void StudioApp::entryKindChoice(int pick) {
             const Entry* x = lib_->entry(wb_.entry);
             if (!x) return;
             std::vector<std::wstring> items;
@@ -2484,7 +2489,7 @@ void StudioApp::entryKindChoice() {
                 items.push_back(w(entryKindLabel(entryKinds()[i])));
                 if (entryKinds()[i] == x->kind) cur = (int)i;
             }
-            const int i = popupAt(hwnd(), items, cur);
+            const int i = choose(items, cur, pick);
             if (i < 0 || i == cur) return;
             commitFields();
             Entry u = *lib_->entry(wb_.entry);
@@ -2493,7 +2498,7 @@ void StudioApp::entryKindChoice() {
             invalidate();
 }
 
-void StudioApp::entryKindOfChoice() {
+void StudioApp::entryKindOfChoice(int pick) {
                 const Entry* x = lib_->entry(wb_.entry);
                 if (!x) return;
                 std::vector<const Entry*> options;
@@ -2505,13 +2510,13 @@ void StudioApp::entryKindOfChoice() {
                 int checked = (int)options.size();
                 for (size_t i = 0; i < options.size(); ++i) { items.push_back(w(options[i]->name)); if (options[i]->id == now) checked = (int)i; }
                 items.push_back(x->kind == "character" ? L"No (not a creature)" : L"Nothing (a species of its own)");
-                if (options.empty()) { flash(L"Add the kinds of creature to the bible first (a Dragon, say), then choose one here.", 6); return; }
-                const int i = popupAt(hwnd(), items, checked);
+                if (options.empty()) { if (!capture_) flash(L"Add the kinds of creature to the bible first (a Dragon, say), then choose one here.", 6); return; }
+                const int i = choose(items, checked, pick);
                 if (i < 0 || i == checked) return;
                 setKindOf(x->id, i < (int)options.size() ? options[(size_t)i]->id : Id{});
 }
 
-void StudioApp::entryFacetChoice(const std::string& key) {
+void StudioApp::entryFacetChoice(const std::string& key, int pick) {
     const Facet* f = findFacet(key);
     if (!f) return;
                 const Entry* x = lib_->entry(wb_.entry);
@@ -2525,7 +2530,7 @@ void StudioApp::entryFacetChoice(const std::string& key) {
                 const std::wstring now = w(facetOf(*x, *f));
                 int checked = now.empty() ? (int)n : -1;
                 for (size_t i = 0; i < n; ++i) if (items[i] == now) checked = (int)i;
-                const int i = popupAt(hwnd(), items, checked);
+                const int i = choose(items, checked, pick);
                 if (i < 0 || i == checked) return;
                 commitFields();
                 if ((f->key == "race" || f->key == "realm") && i == (int)n + 1) {
