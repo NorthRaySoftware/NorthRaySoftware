@@ -415,6 +415,21 @@ with small arrows at the edges instead of scroll bars. Every long pop-up list in
   editor on Windows: the right-click menu, and the editor's keys reaching the app.
 
 
+## 0.140.0: Glyph symbols on name cards (suite 0.228.0, 30 Nov 2026)
+
+The director's report of 30 Nov, 20:10: custom Glyph symbols weren't showing on the character card in Writing.
+- **Cause:** the editor page's Content Security Policy allowed fonts only from `'self'`, `worldfonts.` and `fonts.`. Since
+  0.109, `setSymbolFonts` has loaded Glyph's fonts from `https://symbols.nrstudio.localhost/`, and Chromium blocked
+  every load. A Glyph symbol (a private-use character) had no font, so the name card, the viewpoint chip and the text
+  showed nothing or a box. Preview's ebook page had the same gap. Earlier checks only ever tested inserting symbols,
+  never drawing them.
+- **Fix:** `symbols.nrstudio.localhost` is added to `font-src` in `editor.html` and `ebook.html`. `--symbol-first` puts
+  Glyph's families in front of the emoji fonts on `.nr-icon .mark.sym`, and the name card's symbol is drawn at 1.6em.
+- **Tested:** `tools/editor-symbol-card-check.cjs` loads a real glyphcore font (`editor/test/fixtures/lantern-marks.ttf`,
+  a star at U+E000) through the symbols host. It checks the font loads, that the policy allows it, and that the chip
+  and the name card set the symbol in it (screenshot shows the star). Against 0.139's page the same check fails with
+  the CSP error. Editor tests: 44 pass. Needs a real Windows PC: the director's own symbols on his entries.
+
 ## 0.139.0: inner-text styles (suite 0.227.0, 30 Nov 2026)
 
 The director's request of 30 Nov, 19:49 (`claude/studio-inner-text-colour-animations-answers-2026-11-30.md`), part 2:

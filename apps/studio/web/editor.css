@@ -247,7 +247,8 @@ article { max-width: var(--page-width, 44rem); margin: 36px auto 120px; backgrou
   font: 600 calc(var(--s) * .4)/1 var(--ui, "Segoe UI", sans-serif); }
 .nr-icon.has-face { background: transparent; }
 .nr-icon .face { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; box-shadow: 0 0 0 2px var(--c, var(--accent)); }
-.nr-icon .mark.sym { font-size: calc(var(--s) * .52); font-family: "Segoe UI Emoji", "Segoe UI Symbol", var(--serif), sans-serif; }
+/* NorthRay Glyph's symbol fonts first (0.140): a symbol drawn in Glyph is a private-use character only they have. */
+.nr-icon .mark.sym { font-size: calc(var(--s) * .52); font-family: var(--symbol-first, ) "Segoe UI Emoji", "Segoe UI Symbol", var(--serif), sans-serif; }
 .nr-icon .sym-img { width: 72%; height: 72%; border-radius: 50%; object-fit: cover; }
 .nr-icon .badge { position: absolute; right: -8%; bottom: -8%; width: 44%; height: 44%; border-radius: 50%; display: flex;
   align-items: center; justify-content: center; background: var(--c, var(--accent)); color: var(--ink, #fff);
@@ -259,6 +260,7 @@ article { max-width: var(--page-width, 44rem); margin: 36px auto 120px; backgrou
 .nopovname .cchip.pov { padding-right: .25rem; }
 .nopovname .cchip.pov .pname { display: none; }
 .nc-pic .nr-icon { --s: 100%; width: 100%; height: 100%; font-size: 22px; }
+.nc-pic .nr-icon > .mark.sym { font-size: 1.6em; }
 .nc-small .nr-icon { font-size: 16px; }
 .nc-pic:has(.nr-icon) { background: transparent; box-shadow: none; overflow: visible; }
 .noheads #cpic, .noheads #corn, .noheads #cmeta { display: none !important; }

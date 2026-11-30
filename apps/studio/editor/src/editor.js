@@ -1419,6 +1419,8 @@ function setSymbolFonts(list) {
     try { const face = new FontFace(family, `url("${f.url}")`); document.fonts.add(face); face.load().catch(() => {}); } catch {}
   }
   document.documentElement.style.setProperty("--symbol-fonts", fams.length ? fams.join(", ") : "serif");
+  // The same, ready to go in front of other fonts (0.140): a bible page's Glyph symbol on name cards and chips.
+  document.documentElement.style.setProperty("--symbol-first", fams.length ? fams.join(", ") + "," : " ");
 }
 let bookFontName = "";   // the book's own typeface (from its Typesetting design), sent by the app
 

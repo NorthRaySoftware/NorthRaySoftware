@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.140.0",
+      "date": "2026-11-30",
+      "notes": [
+        "Symbols drawn in NorthRay Glyph show again on the name card, on the viewpoint chip under a chapter's title and in the text in Writing, instead of an empty disc or a box. The writing page wasn't allowed to load Glyph's fonts; it is now, and a bible page's symbol is set in Glyph's fonts before any other.",
+        "The same fonts are allowed in Preview's ebook view.",
+        "A symbol on the name card is drawn larger, to fill its disc."
+      ]
+    },
+    {
       "version": "0.139.0",
       "date": "2026-11-30",
       "notes": [
