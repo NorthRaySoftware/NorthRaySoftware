@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.225.0",
+      "date": "2026-11-30",
+      "notes": [
+        "Brings NorthRay Writing Studio 0.137.0: the world bible as a PowerPoint deck."
+      ]
+    },
+    {
       "version": "0.224.0",
       "date": "2026-11-30",
       "notes": [

@@ -415,6 +415,30 @@ with small arrows at the edges instead of scroll bars. Every long pop-up list in
   editor on Windows: the right-click menu, and the editor's keys reaching the app.
 
 
+## 0.137.0: the bible as PowerPoint (suite 0.225.0, 30 Nov 2026)
+
+The director chose "Kinds and entries" (`claude/studio-book-sections-signs-pptx-answers-2026-11-30.md`).
+- **`publish::biblePptx(lib, view, subtitle)`** writes a .pptx with no template:
+  - **The package:** `[Content_Types].xml`, the root rels, `docProps/core.xml`, `ppt/presentation.xml` (16:9,
+    12192000×6858000 EMU), one slide master, one blank layout, a theme with the NorthRay colours (Georgia / Segoe
+    UI), then one slide and its rels per page, with pictures in `ppt/media` (PNG and JPEG, by their headers through
+    `imageInfo`). It's zipped by the publish `Zip`.
+  - **The slides:**
+    - A title slide on the night colour.
+    - A divider for each kind with entries, with a band in the kind's colour.
+    - An entry slide: a top band in the entry's colour (else its kind's), the picture fitted into 4.6×5.8 in (or
+      the initials on a disc), then kind, name, how it's said, other names, the summary (cut at about 420
+      characters) and up to seven details as bullets.
+- **Follows Show as of:** the entries come from `bible::View`, so the deck is as of the shown book and leaves out
+  anything revealed later.
+- **App:** "Export as PowerPoint…" in the bible's panel (Import & export group), `exportBiblePptx` in
+  `studio_paste.cpp`.
+- **Tested:**
+  - `testBiblePptx` checks the slide count and the zip.
+  - The deck reads in python-pptx (shapes and pictures) and converts in LibreOffice Impress.
+  - In Wine, the demo bible was exported from the panel and the file was converted and looked at (12 slides).
+  - **Needs:** opening in PowerPoint itself on Windows.
+
 ## 0.136.0: book versions of bible pages (suite 0.224.0, 30 Nov 2026)
 
 The director's request of 30 Nov, 19:03 (`claude/studio-book-sections-signs-pptx-answers-2026-11-30.md`): both kinds

@@ -997,6 +997,7 @@ private:
     bool undoBibleReset();
     void importManyPages(bool fromClipboard);
     void exportBibleMarkdown();   // 0.95: the bible as Markdown that Import many pages reads back exactly
+    void exportBiblePptx();       // 0.137: the bible as a PowerPoint deck (as of the book Show as of shows)
     void copyBlankPageFor(const std::string& kind);
     void copyBlankPageText(const std::string& kind, const std::vector<std::string>& sections);   // many bible pages from a file or the clipboard (0.39)
     void importPagesText(const std::string& text, const std::wstring& from, const std::string& baseFolder = {});

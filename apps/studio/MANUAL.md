@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Application | NorthRay Writing Studio (`WritingStudio.exe`) |
-| Version at the time of writing | 0.136.0 (last checked against it on 30 November 2026). The latest entry in `shared/metadata/releases/writing-studio.json`; the installer carries the suite version, 0.224.0 |
+| Version at the time of writing | 0.137.0 (last checked against it on 30 November 2026). The latest entry in `shared/metadata/releases/writing-studio.json`; the installer carries the suite version, 0.225.0 |
 | Status | **Preview**, released. The suite's most developed app |
 | Source | `apps/studio/` (the Windows app), `apps/studio/editor/` (the ProseMirror editor, bundled to `apps/studio/web/editor.js`), `libs/studiocore/` (the portable core) |
 | Architecture notes | `docs/studio/ARCHITECTURE.md`: decisions, then a section per release, newest near the top |
@@ -102,6 +102,7 @@ Status labels used in this manual:
 - The one import for plans (0.134): `plan::reviewPlan` (the import's own matching, run dry; renames by synopsis likeness), `plan::PlanMerge` passed to `importPlanning`/`importOutline` (`on`: fields given replace, blank ones stay; no reorder, trash, thread removal or structure removal; new nodes after the plan's previous one of their kind, in its parent; `keep` and `into` by outline item), `plan::splitPlan` (the split `importPlanning` and the review share). Plan exports start with an `Exported:` line.
 - Less text (0.135): `helpText(id, full, rect)` draws a help paragraph's first sentence and a "?" disc (tooltip with the rest; click or Enter opens it in place, kept in `helpOpen_`); `pageTabs` gives every tab an icon (`tabIcon` by name, else `iconFor`); `emptyState` with no button for empty lists; `chipFlow` for lists of words as chips. New help paragraphs should go through `helpText`.
 - Book versions (0.136): `Entry::versions` (part "summary" / "details" / "section:<title>", book, only, replaces, text; in the entry page JSON as `versions`), `studio/asof.hpp` (`partIn`, `entryIn` with later spoilers and book notes dropped, `timeline`, `partsWithVersions`), `bible::Options::asOf` (the View owns resolved copies), `MarkdownOptions::asOf`, `####` version headings in the export and `importExact`. App: `wb_.asOf` (Show as of, `asOfChoice`), the entry page read only as of a book, `versionsUnder` (FVersion, key `ver:<i>`), `wb_.timelineOf` (Through the books), name cards as of the writing book (`sendView`).
+- The bible as PowerPoint (0.137): `publish::biblePptx(lib, view, subtitle)` in `publish.cpp` (its own minimal PresentationML: one master, one blank layout, a theme, slides of text boxes, bands, pictures and initials discs; the publish `Zip`), called by `exportBiblePptx` with `bible::Options::asOf = wb_.asOf`.
 - `drawInspector` (`studio_inspector.cpp`): `drawInspector` draws a ToolItem list as a card of chips (choices, kind 3, and menus) that open their options in place, and icon tiles (actions) in a grid under headings, choices before tiles within a group. Bible entry pages use it for `entryTools` (no ⋯ or Add a section buttons); it sits under the page when the window is narrow.
 
 ### Comments and review
@@ -369,7 +370,7 @@ Licences: `CREDITS.md` and `apps/studio/licenses/`.
 
 ## 5. Development
 
-**Status:** preview, 0.1 to 0.131 (166 entries in the release notes).
+**Status:** preview, 0.1 to 0.131 (167 entries in the release notes).
 
 **Milestones**
 
@@ -399,7 +400,7 @@ Since then:
 - 0.100 to 0.107: visible toolbars, character icons, viewpoints over the text and in print, Save as Word, chapter date lines.
 - 0.108 to 0.113: scene dates, viewpoint scene breaks, paste fixes, NorthRay Glyph symbols in books and ebooks.
 - 0.114 to 0.117: NorthRay Conlang and Drawing, goals with deadlines, set-ups and pay-offs.
-- 0.126 to 0.136: the size-70 British-first dictionary, bible names in colour, typing sounds (recorded from 0.131), reopening exactly where you left off, the side panel on bible pages and then every page, and one import that adds or replaces with a preview (bible pages, languages, calendars and plans), less text on the page, and book versions of bible pages.
+- 0.126 to 0.137: the size-70 British-first dictionary, bible names in colour, typing sounds (recorded from 0.131), reopening exactly where you left off, the side panel on bible pages and then every page, and one import that adds or replaces with a preview (bible pages, languages, calendars and plans), less text on the page, book versions of bible pages, and the bible as PowerPoint.
 - 0.118 to 0.125: series-wide find and replace, manuscript submission, the Word round trip, import-friendly files (plans, comments, designs, calendars, languages) and name ideas.
 
 **Outstanding**
@@ -429,7 +430,7 @@ timeout 1500 cmake --build build/windows --target WritingStudio -j6   # after to
 
 | Suite | How to run | Result on 30 Nov 2026 |
 |---|---|---|
-| Core | `ninja -C build/native studiocore_tests && ASAN_OPTIONS=detect_leaks=0 build/native/studiocore_tests` | 3,319 checks, all passing (`ctest` in `build/native`: 7 of 7) |
+| Core | `ninja -C build/native studiocore_tests && ASAN_OPTIONS=detect_leaks=0 build/native/studiocore_tests` | 3,323 checks, all passing (`ctest` in `build/native`: 7 of 7) |
 | Editor | `cd apps/studio/editor && npm test` | 44 tests, all passing; in Chromium, `node tools/editor-names-check.cjs <folder>` (19 checks) and `node tools/editor-sounds-check.cjs <folder>` (7 checks) |
 
 **Inspection tools** (built with the native tests)

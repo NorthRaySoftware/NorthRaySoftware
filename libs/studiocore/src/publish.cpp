@@ -1,5 +1,6 @@
 // Publishing: EPUB 3 packaging, pre-flight checks, spine width.
 #include "studio/publish.hpp"
+#include "studio/bible_export.hpp"
 #include "studio/document.hpp"
 #include "studio/fonts.hpp"
 
@@ -1582,6 +1583,285 @@ std::vector<Check> preflight(const typeset::Source& src, const typeset::Book* pr
     }
     (void)words;
     return out;
+}
+
+
+// ------------------------------------------------------------------ the bible as PowerPoint (0.137)
+
+namespace {
+constexpr long long kSlideW = 12192000, kSlideH = 6858000;   // 13.333 x 7.5 in, 16:9
+constexpr long long kIn = 914400;
+const char* kKindColour(const std::string& k) {
+    if (k == "character") return "3B6FD8";
+    if (k == "race") return "8A5CC9";
+    if (k == "creature") return "2E8F86";
+    if (k == "place") return "2E9E6B";
+    if (k == "realm") return "4E7FB5";
+    if (k == "group") return "7B5CC2";
+    if (k == "thing") return "B08A1E";
+    if (k == "lore") return "9A6B3F";
+    if (k == "magic") return "C04E8C";
+    if (k == "event") return "C2603A";
+    return "56657A";
+}
+std::string pptxHex(const std::string& colour, const std::string& fallback) {
+    if (colour.size() == 7 && colour[0] == '#') {
+        std::string h = colour.substr(1);
+        for (auto& c : h) c = (char)std::toupper((unsigned char)c);
+        return h;
+    }
+    return fallback;
+}
+// A text box: paragraphs, each with its size (hundredths of a point), bold, colour; `anchor` "t", "ctr" or "b".
+struct Para { std::string text; int size = 1800; bool bold = false; std::string colour = "1F2A3A"; bool bullet = false; std::string font; };
+std::string textBox(int id, const std::string& name, long long x, long long y, long long cx, long long cy, const std::vector<Para>& paras,
+                    const std::string& anchor = "t", const std::string& fill = {}) {
+    std::string t = "<p:sp><p:nvSpPr><p:cNvPr id=\"" + std::to_string(id) + "\" name=\"" + xe(name) + "\"/><p:cNvSpPr txBox=\"1\"/><p:nvPr/></p:nvSpPr>"
+                     "<p:spPr><a:xfrm><a:off x=\"" + std::to_string(x) + "\" y=\"" + std::to_string(y) + "\"/><a:ext cx=\"" + std::to_string(cx) +
+                     "\" cy=\"" + std::to_string(cy) + "\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom>" +
+                     (fill.empty() ? std::string("<a:noFill/>") : "<a:solidFill><a:srgbClr val=\"" + fill + "\"/></a:solidFill>") +
+                     "</p:spPr><p:txBody><a:bodyPr wrap=\"square\" lIns=\"91440\" tIns=\"45720\" rIns=\"91440\" bIns=\"45720\" anchor=\"" + anchor +
+                     "\"><a:normAutofit/></a:bodyPr><a:lstStyle/>";
+    for (const Para& p : paras) {
+        t += "<a:p>";
+        t += p.bullet ? "<a:pPr marL=\"228600\" indent=\"-228600\"><a:buChar char=\"&#8226;\"/></a:pPr>" : "<a:pPr><a:buNone/></a:pPr>";
+        const std::string rPr = "<a:rPr lang=\"en-GB\" sz=\"" + std::to_string(p.size) + "\"" + (p.bold ? " b=\"1\"" : "") + " dirty=\"0\"><a:solidFill><a:srgbClr val=\"" +
+                                p.colour + "\"/></a:solidFill>" + (p.font.empty() ? "" : "<a:latin typeface=\"" + xe(p.font) + "\"/>") + "</a:rPr>";
+        if (!p.text.empty()) t += "<a:r>" + rPr + "<a:t>" + xe(p.text) + "</a:t></a:r>";
+        t += "<a:endParaRPr lang=\"en-GB\" sz=\"" + std::to_string(p.size) + "\" dirty=\"0\"/></a:p>";
+    }
+    return t + "</p:txBody></p:sp>";
+}
+std::string rectShape(int id, long long x, long long y, long long cx, long long cy, const std::string& fill) {
+    return "<p:sp><p:nvSpPr><p:cNvPr id=\"" + std::to_string(id) + "\" name=\"Band " + std::to_string(id) + "\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"" +
+           std::to_string(x) + "\" y=\"" + std::to_string(y) + "\"/><a:ext cx=\"" + std::to_string(cx) + "\" cy=\"" + std::to_string(cy) +
+           "\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val=\"" + fill + "\"/></a:solidFill><a:ln><a:noFill/></a:ln></p:spPr></p:sp>";
+}
+std::string picShape(int id, const std::string& rel, long long x, long long y, long long cx, long long cy, const std::string& name) {
+    return "<p:pic><p:nvPicPr><p:cNvPr id=\"" + std::to_string(id) + "\" name=\"" + xe(name) + "\" descr=\"" + xe(name) + "\"/><p:cNvPicPr><a:picLocks noChangeAspect=\"1\"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>"
+           "<p:blipFill><a:blip r:embed=\"" + rel + "\"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x=\"" + std::to_string(x) +
+           "\" y=\"" + std::to_string(y) + "\"/><a:ext cx=\"" + std::to_string(cx) + "\" cy=\"" + std::to_string(cy) +
+           "\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr></p:pic>";
+}
+std::string slideXml(const std::string& shapes, const std::string& background) {
+    return "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<p:sld xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" "
+           "xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\">"
+           "<p:cSld><p:bg><p:bgPr><a:solidFill><a:srgbClr val=\"" + background + "\"/></a:solidFill><a:effectLst/></p:bgPr></p:bg><p:spTree><p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>"
+           "<p:grpSpPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/><a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"0\" cy=\"0\"/></a:xfrm></p:grpSpPr>" + shapes +
+           "</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>";
+}
+const char* kTheme =
+    "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<a:theme xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" name=\"NorthRay\"><a:themeElements>"
+    "<a:clrScheme name=\"NorthRay\"><a:dk1><a:srgbClr val=\"1F2A3A\"/></a:dk1><a:lt1><a:srgbClr val=\"FFFFFF\"/></a:lt1><a:dk2><a:srgbClr val=\"10213A\"/></a:dk2>"
+    "<a:lt2><a:srgbClr val=\"F4F0E8\"/></a:lt2><a:accent1><a:srgbClr val=\"0E7A5F\"/></a:accent1><a:accent2><a:srgbClr val=\"3B6FD8\"/></a:accent2>"
+    "<a:accent3><a:srgbClr val=\"B08A1E\"/></a:accent3><a:accent4><a:srgbClr val=\"C2603A\"/></a:accent4><a:accent5><a:srgbClr val=\"7B5CC2\"/></a:accent5>"
+    "<a:accent6><a:srgbClr val=\"2E9E6B\"/></a:accent6><a:hlink><a:srgbClr val=\"0E7A5F\"/></a:hlink><a:folHlink><a:srgbClr val=\"7B5CC2\"/></a:folHlink></a:clrScheme>"
+    "<a:fontScheme name=\"NorthRay\"><a:majorFont><a:latin typeface=\"Georgia\"/><a:ea typeface=\"\"/><a:cs typeface=\"\"/></a:majorFont>"
+    "<a:minorFont><a:latin typeface=\"Segoe UI\"/><a:ea typeface=\"\"/><a:cs typeface=\"\"/></a:minorFont></a:fontScheme>"
+    "<a:fmtScheme name=\"NorthRay\"><a:fillStyleLst><a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill><a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill>"
+    "<a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill></a:fillStyleLst><a:lnStyleLst><a:ln w=\"6350\"><a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill></a:ln>"
+    "<a:ln w=\"12700\"><a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill></a:ln><a:ln w=\"19050\"><a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill></a:ln></a:lnStyleLst>"
+    "<a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst>"
+    "<a:bgFillStyleLst><a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill><a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill>"
+    "<a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill></a:bgFillStyleLst></a:fmtScheme></a:themeElements><a:objectDefaults/><a:extraClrSchemeLst/></a:theme>";
+const char* kMaster =
+    "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<p:sldMaster xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" "
+    "xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\">"
+    "<p:cSld><p:bg><p:bgRef idx=\"1001\"><a:schemeClr val=\"bg1\"/></p:bgRef></p:bg><p:spTree><p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>"
+    "<p:grpSpPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/><a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"0\" cy=\"0\"/></a:xfrm></p:grpSpPr></p:spTree></p:cSld>"
+    "<p:clrMap bg1=\"lt1\" tx1=\"dk1\" bg2=\"lt2\" tx2=\"dk2\" accent1=\"accent1\" accent2=\"accent2\" accent3=\"accent3\" accent4=\"accent4\" accent5=\"accent5\" "
+    "accent6=\"accent6\" hlink=\"hlink\" folHlink=\"folHlink\"/><p:sldLayoutIdLst><p:sldLayoutId id=\"2147483649\" r:id=\"rId1\"/></p:sldLayoutIdLst>"
+    "<p:txStyles><p:titleStyle><a:lvl1pPr><a:defRPr sz=\"4400\"/></a:lvl1pPr></p:titleStyle><p:bodyStyle><a:lvl1pPr><a:defRPr sz=\"1800\"/></a:lvl1pPr></p:bodyStyle>"
+    "<p:otherStyle><a:lvl1pPr><a:defRPr sz=\"1800\"/></a:lvl1pPr></p:otherStyle></p:txStyles></p:sldMaster>";
+const char* kLayout =
+    "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<p:sldLayout xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" "
+    "xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\" "
+    "type=\"blank\" preserve=\"1\"><p:cSld name=\"Blank\"><p:spTree><p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>"
+    "<p:grpSpPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/><a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"0\" cy=\"0\"/></a:xfrm></p:grpSpPr></p:spTree></p:cSld>"
+    "<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sldLayout>";
+}  // namespace
+
+PptxResult biblePptx(const Library& lib, const bible::View& view, const std::string& subtitle) {
+    PptxResult r;
+    struct Slide { std::string xml; std::vector<std::pair<std::string, std::string>> media; };   // rel id -> media path
+    std::vector<Slide> slides;
+    std::vector<std::pair<std::string, std::string>> media;   // path -> bytes
+    std::map<std::string, std::string> mediaOf;                // blob -> path
+    const std::string paper = "FBF8F2", ink = "1F2A3A", muted = "5B6676", night = "10213A";
+    // The title slide: the world's name on the night sky.
+    {
+        std::string sh = rectShape(2, 0, kSlideH - 6 * kIn / 100, kSlideW, 6 * kIn / 100, "0E7A5F");
+        sh += textBox(3, "Title", kIn, 2 * kIn, kSlideW - 2 * kIn, 2 * kIn, {{view.title(), 5400, false, "FFFFFF", false, "Georgia"}}, "b");
+        sh += textBox(4, "Subtitle", kIn, 4 * kIn + kIn / 8, kSlideW - 2 * kIn, kIn, {{subtitle, 2000, false, "C9D6E8"}});
+        slides.push_back({slideXml(sh, night), {}});
+    }
+    const auto& entries = view.entries();
+    for (const std::string& kind : entryKinds()) {
+        std::vector<const Entry*> of;
+        for (const Entry* e : entries) if (e->kind == kind && !e->deleted) of.push_back(e);
+        if (of.empty()) continue;
+        const std::string kc = kKindColour(kind);
+        // The kind's divider.
+        {
+            std::string sh = rectShape(2, 0, 0, kIn / 3, kSlideH, kc);
+            sh += textBox(3, "Kind", kIn, 2 * kIn + kIn / 2, kSlideW - 2 * kIn, kIn + kIn / 2, {{entryKindPlural(kind), 4800, false, ink, false, "Georgia"}}, "b");
+            sh += textBox(4, "Count", kIn, 4 * kIn, kSlideW - 2 * kIn, kIn / 2,
+                          {{std::to_string(of.size()) + (of.size() == 1 ? " entry" : " entries"), 1800, false, muted}});
+            slides.push_back({slideXml(sh, paper), {}});
+        }
+        for (const Entry* e : of) {
+            Slide s;
+            const std::string colour = pptxHex(e->colour, kc);
+            std::string sh = rectShape(2, 0, 0, kSlideW, kIn / 10, colour);
+            long long textX = kIn * 6 / 10, textW = kSlideW - 2 * textX;
+            int id = 3;
+            // The picture on the left, fitted into 4.6 x 5.8 in.
+            std::string blob = e->imageBlob;
+            std::string bytes;
+            if (!blob.empty()) {
+                std::ifstream in(detail::u8path(lib.blobPath(blob)), std::ios::binary);
+                std::ostringstream ss;
+                ss << in.rdbuf();
+                bytes = ss.str();
+            }
+            int pw = 0, ph = 0, pn = 0;
+            const bool png = bytes.size() > 8 && (unsigned char)bytes[0] == 0x89 && bytes.compare(1, 3, "PNG") == 0;
+            const bool jpg = bytes.size() > 3 && (unsigned char)bytes[0] == 0xFF && (unsigned char)bytes[1] == 0xD8;
+            if (png || jpg) {
+                const auto info = imageInfo(bytes);
+                if (info.ok) { pw = info.width; ph = info.height; }
+            }
+            (void)pn;
+            if ((png || jpg) && pw > 0 && ph > 0) {
+                std::string path;
+                if (auto it = mediaOf.find(blob); it != mediaOf.end()) path = it->second;
+                else {
+                    path = "ppt/media/image" + std::to_string(mediaOf.size() + 1) + (png ? ".png" : ".jpeg");
+                    mediaOf[blob] = path;
+                    media.emplace_back(path, bytes);
+                }
+                const long long boxW = kIn * 46 / 10, boxH = kIn * 58 / 10;
+                long long cx = boxW, cy = (long long)((double)boxW * ph / pw);
+                if (cy > boxH) { cy = boxH; cx = (long long)((double)boxH * pw / ph); }
+                const long long px = kIn * 6 / 10 + (boxW - cx) / 2, py = kIn * 8 / 10 + (boxH - cy) / 2;
+                s.media.emplace_back("rId2", path);
+                sh += picShape(id++, "rId2", px, py, cx, cy, e->name);
+                textX = kIn * 6 / 10 + boxW + kIn / 2;
+                textW = kSlideW - textX - kIn * 6 / 10;
+            }
+            else {
+                // No picture: its initials on a disc of its colour, as the bible's cards show it.
+                std::string ini;
+                bool start = true;
+                for (char c : e->name) {
+                    if (c == ' ') { start = true; continue; }
+                    if (start && ini.size() < 2 && std::isalpha((unsigned char)c)) ini += (char)std::toupper((unsigned char)c);
+                    start = false;
+                }
+                const long long d = kIn * 28 / 10, dx = kIn * 9 / 10, dy = kIn * 15 / 10;
+                sh += "<p:sp><p:nvSpPr><p:cNvPr id=\"" + std::to_string(id++) + "\" name=\"Initials\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"" +
+                      std::to_string(dx) + "\" y=\"" + std::to_string(dy) + "\"/><a:ext cx=\"" + std::to_string(d) + "\" cy=\"" + std::to_string(d) +
+                      "\"/></a:xfrm><a:prstGeom prst=\"ellipse\"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val=\"" + colour +
+                      "\"/></a:solidFill><a:ln><a:noFill/></a:ln></p:spPr><p:txBody><a:bodyPr anchor=\"ctr\"/><a:lstStyle/><a:p><a:pPr algn=\"ctr\"/><a:r><a:rPr lang=\"en-GB\" sz=\"6000\" dirty=\"0\">"
+                      "<a:solidFill><a:srgbClr val=\"FFFFFF\"/></a:solidFill><a:latin typeface=\"Georgia\"/></a:rPr><a:t>" + xe(ini) + "</a:t></a:r></a:p></p:txBody></p:sp>";
+                textX = dx + d + kIn * 7 / 10;
+                textW = kSlideW - textX - kIn * 6 / 10;
+            }
+            sh += textBox(id++, "Kind", textX, kIn * 6 / 10, textW, kIn / 2, {{[&] { std::string k = entryKindLabel(kind); for (auto& c : k) c = (char)std::toupper((unsigned char)c); return k; }(), 1400, true, colour}});
+            sh += textBox(id++, "Name", textX, kIn * 10 / 10, textW, kIn, {{e->name, 4000, false, ink, false, "Georgia"}}, "t");
+            std::vector<Para> body;
+            if (!e->pronunciation.empty()) body.push_back({"Said “" + e->pronunciation + "”", 1400, false, muted});
+            if (!e->aliases.empty()) {
+                std::string a = "Also ";
+                for (size_t i = 0; i < e->aliases.size(); ++i) a += (i ? ", " : "") + e->aliases[i];
+                body.push_back({a, 1400, false, muted});
+            }
+            if (!e->summary.empty()) {
+                std::string sm = e->summary;
+                if (sm.size() > 420) sm = sm.substr(0, sm.rfind(' ', 410)) + "…";
+                body.push_back({sm, 1800, false, ink});
+            }
+            // Its first details, as "Label: value" lines.
+            int n = 0;
+            size_t at = 0;
+            while (at < e->details.size() && n < 7) {
+                size_t nl = e->details.find('\n', at);
+                if (nl == std::string::npos) nl = e->details.size();
+                std::string line = e->details.substr(at, nl - at);
+                at = nl + 1;
+                while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+                if (line.empty()) continue;
+                if (n == 0) body.push_back({"", 800});
+                body.push_back({line, 1600, false, ink, true});
+                ++n;
+            }
+            if (body.empty()) body.push_back({"", 1600});
+            sh += textBox(id++, "About", textX, kIn * 2, textW, kSlideH - kIn * 2 - kIn / 2, body);
+            s.xml = slideXml(sh, paper);
+            slides.push_back(std::move(s));
+        }
+    }
+    // The package.
+    std::string types = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">"
+                        "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/>"
+                        "<Default Extension=\"png\" ContentType=\"image/png\"/><Default Extension=\"jpeg\" ContentType=\"image/jpeg\"/>"
+                        "<Override PartName=\"/ppt/presentation.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml\"/>"
+                        "<Override PartName=\"/ppt/slideMasters/slideMaster1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml\"/>"
+                        "<Override PartName=\"/ppt/slideLayouts/slideLayout1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml\"/>"
+                        "<Override PartName=\"/ppt/theme/theme1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.theme+xml\"/>"
+                        "<Override PartName=\"/docProps/core.xml\" ContentType=\"application/vnd.openxmlformats-package.core-properties+xml\"/>";
+    std::string presRels = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+                           "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster\" Target=\"slideMasters/slideMaster1.xml\"/>"
+                           "<Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme\" Target=\"theme/theme1.xml\"/>";
+    std::string sldIds;
+    Zip zip;
+    for (size_t i = 0; i < slides.size(); ++i) {
+        const std::string n = std::to_string(i + 1);
+        types += "<Override PartName=\"/ppt/slides/slide" + n + ".xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.slide+xml\"/>";
+        presRels += "<Relationship Id=\"rId" + std::to_string(i + 10) + "\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide\" Target=\"slides/slide" + n + ".xml\"/>";
+        sldIds += "<p:sldId id=\"" + std::to_string(256 + i) + "\" r:id=\"rId" + std::to_string(i + 10) + "\"/>";
+        std::string rels = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+                           "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout\" Target=\"../slideLayouts/slideLayout1.xml\"/>";
+        for (const auto& [rid, path] : slides[i].media)
+            rels += "<Relationship Id=\"" + rid + "\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/image\" Target=\"../media/" + path.substr(10) + "\"/>";
+        rels += "</Relationships>";
+        zip.add("ppt/slides/slide" + n + ".xml", slides[i].xml);
+        zip.add("ppt/slides/_rels/slide" + n + ".xml.rels", rels);
+    }
+    types += "</Types>";
+    presRels += "</Relationships>";
+    const std::string pres = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<p:presentation xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" "
+                             "xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\" saveSubsetFonts=\"1\">"
+                             "<p:sldMasterIdLst><p:sldMasterId id=\"2147483648\" r:id=\"rId1\"/></p:sldMasterIdLst><p:sldIdLst>" + sldIds +
+                             "</p:sldIdLst><p:sldSz cx=\"" + std::to_string(kSlideW) + "\" cy=\"" + std::to_string(kSlideH) + "\"/><p:notesSz cx=\"6858000\" cy=\"9144000\"/></p:presentation>";
+    char when[32];
+    const std::time_t now = std::time(nullptr);
+    std::strftime(when, sizeof when, "%Y-%m-%dT%H:%M:%SZ", std::gmtime(&now));
+    const std::string core = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\" "
+                             "xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:dcterms=\"http://purl.org/dc/terms/\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"><dc:title>" +
+                             xe(view.title()) + "</dc:title><dcterms:modified xsi:type=\"dcterms:W3CDTF\">" + when + "</dcterms:modified></cp:coreProperties>";
+    zip.add("[Content_Types].xml", types);
+    zip.add("_rels/.rels", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+                           "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"ppt/presentation.xml\"/>"
+                           "<Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties\" Target=\"docProps/core.xml\"/></Relationships>");
+    zip.add("docProps/core.xml", core);
+    zip.add("ppt/presentation.xml", pres);
+    zip.add("ppt/_rels/presentation.xml.rels", presRels);
+    zip.add("ppt/slideMasters/slideMaster1.xml", kMaster);
+    zip.add("ppt/slideMasters/_rels/slideMaster1.xml.rels",
+            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+            "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout\" Target=\"../slideLayouts/slideLayout1.xml\"/>"
+            "<Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme\" Target=\"../theme/theme1.xml\"/></Relationships>");
+    zip.add("ppt/slideLayouts/slideLayout1.xml", kLayout);
+    zip.add("ppt/slideLayouts/_rels/slideLayout1.xml.rels",
+            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+            "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster\" Target=\"../slideMasters/slideMaster1.xml\"/></Relationships>");
+    zip.add("ppt/theme/theme1.xml", kTheme);
+    for (const auto& [path, bytes] : media) zip.add(path, bytes, false);
+    r.bytes = zip.finish();
+    r.slides = (int)slides.size();
+    r.ok = true;
+    return r;
 }
 
 }  // namespace studio::publish

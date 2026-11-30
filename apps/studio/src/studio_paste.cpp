@@ -12,6 +12,8 @@
 #include "cjui/menu.hpp"
 #include "studio/entry_paste.hpp"
 #include "studio/bible_markdown.hpp"
+#include "studio/bible_export.hpp"
+#include "studio/publish.hpp"
 #include "studio/import.hpp"
 #include "studio/importmerge.hpp"
 
@@ -354,6 +356,29 @@ std::string textFromBytes(const std::string& b) {
 
 // The bible as Markdown (0.95): every entry in the form Import many pages reads back exactly, with its pictures in a
 // folder beside the file. A backup, a record to compare, and a way to change entries in bulk and import them again.
+// The bible as a PowerPoint deck (0.137): a title slide, a divider per kind and a slide per entry, as of the book the
+// bible is shown as of (no spoilers from later books), else every book.
+void StudioApp::exportBiblePptx() {
+    if (!lib_) return;
+    commitFields();
+    bible::Options o;
+    o.worldId = wb_.world;
+    o.bookId = wb_.world.empty() ? wb_.book : Id{};
+    o.asOf = wb_.asOf;
+    bible::View view(*lib_, o);
+    if (view.entries().empty()) { flash(L"The bible has no pages yet.", 5); return; }
+    std::string subtitle = "World bible";
+    if (const Book* ab = wb_.asOf.empty() ? nullptr : lib_->book(wb_.asOf)) subtitle += " \xC2\xB7 as it stands in " + ab->title;
+    const std::wstring path = askSavePath(L"PowerPoint", L"*.pptx", L"pptx", w(view.title()) + L" - bible", L"Export the bible as PowerPoint");
+    if (path.empty()) return;
+    const auto r = publish::biblePptx(*lib_, view, subtitle);
+    std::ofstream out(path.c_str(), std::ios::binary);
+    out << r.bytes;
+    if (!r.ok || !out) { cjui::messageBox(hwnd(), L"The deck couldn't be saved there.", L"Export as PowerPoint", MB_OK | MB_ICONWARNING); return; }
+    flash(L"Saved the bible as PowerPoint: " + std::to_wstring(r.slides) + L" slides" +
+              (wb_.asOf.empty() ? std::wstring(L".") : std::wstring(L", as it stands in the book Show as of shows.")), 6);
+}
+
 void StudioApp::exportBibleMarkdown() {
     if (!lib_) return;
     commitFields();

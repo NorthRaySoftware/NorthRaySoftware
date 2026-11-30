@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.137.0",
+      "date": "2026-11-30",
+      "notes": [
+        "Export as PowerPoint… in the bible's panel: the world bible as a 16:9 deck. It has a title slide, a divider slide for each kind with how many entries it holds, then a slide per entry with its picture (or its initials on a disc of its colour), kind, name, how it's said, other names, summary and its first details.",
+        "The deck follows Show as of: with a book chosen, every slide shows the page as it stands in that book, with nothing from later books, and the title slide says so.",
+        "Made by the Studio itself (no template or Office needed); it opens in PowerPoint, Keynote, Google Slides and LibreOffice Impress, and every slide can be changed there."
+      ]
+    },
+    {
       "version": "0.136.0",
       "date": "2026-11-30",
       "notes": [

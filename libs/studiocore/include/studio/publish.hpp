@@ -14,7 +14,18 @@
 #include <string>
 #include <vector>
 
+namespace studio::bible { class View; }
+
 namespace studio::publish {
+
+// The world bible as a PowerPoint deck (0.137): a title slide, then for each kind a divider slide and a slide per entry
+// with its picture, kind, summary and its first details. 16:9, Office Open XML (.pptx), no template needed.
+struct PptxResult {
+    bool ok = false;
+    std::string bytes, error;
+    int slides = 0;
+};
+PptxResult biblePptx(const Library& lib, const bible::View& view, const std::string& subtitle);
 
 // ------------------------------------------------------------------- EPUB
 

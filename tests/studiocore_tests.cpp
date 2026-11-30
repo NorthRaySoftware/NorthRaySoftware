@@ -6096,6 +6096,33 @@ static void testBookVersions() {
     CHECK(ex1.text.find("####") == std::string::npos && ex1.text.find("queen's daughter") == std::string::npos);
 }
 
+// 0.137: the bible as PowerPoint: a title slide, a divider per kind, a slide per entry (with its picture).
+static void testBiblePptx() {
+    const std::string dir = tempLibrary("pptx0137");
+    auto lib = openOk(dir);
+    if (!lib) return;
+    const Id w = lib->createWorld("The Lantern Coast");
+    lib->createBook("The Last Light", w);
+    const Id isla = lib->createEntry(w, {}, "character", "Isla Merrow");
+    lib->createEntry(w, {}, "character", "Tomas Reed");
+    lib->createEntry(w, {}, "place", "Harrow Point");
+    {
+        Entry e = *lib->entry(isla);
+        e.summary = "Apprentice keeper at Harrow Point. Stubborn, curious, afraid of deep water & storms.";
+        e.details = "Age: 17\nRole: Apprentice keeper";
+        e.aliases = {"Izzy"};
+        e.imageBlob = lib->storeBlob(pngOf(120, 160));
+        CHECK(lib->updateEntry(e));
+    }
+    studio::bible::Options o;
+    o.worldId = w;
+    studio::bible::View v(*lib, o);
+    const auto r = studio::publish::biblePptx(*lib, v, "World bible");
+    CHECK(r.ok && r.slides == 1 + 2 + 3);
+    CHECK(r.bytes.size() > 2000 && r.bytes.compare(0, 2, "PK") == 0);
+    std::ofstream("/tmp/nr-bible-test.pptx", std::ios::binary) << r.bytes;
+}
+
 static void testBibleMarkdown095() {
     namespace pa = studio::paste;
     const std::string dir = tempLibrary("md095");
@@ -8513,6 +8540,7 @@ int main() {
     testImportReviewLanguagesCalendars();
     testImportReviewPlans();
     testBookVersions();
+    testBiblePptx();
     testPrint094();
     testPlanMatching094();
     testHeaders();

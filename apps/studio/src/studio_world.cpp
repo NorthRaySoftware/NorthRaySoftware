@@ -751,6 +751,7 @@ std::vector<StudioApp::ToolItem> StudioApp::bibleTools() {
     t.push_back(ToolItem::heading(L"Bringing pages in"));
     t.push_back(ToolItem::item(L"Import many pages…", [this] { importManyPages(false); }).in("import", tb::ImportExport, Icon::Import));
     t.push_back(ToolItem::item(L"Export as Markdown…", [this] { exportBibleMarkdown(); }).in("markdown", tb::ImportExport, Icon::Export));
+    t.push_back(ToolItem::item(L"Export as PowerPoint…", [this] { exportBiblePptx(); }).in("pptx", tb::ImportExport, Icon::Export));
     t.push_back(ToolItem::item(L"Copy a blank page to fill in", [this] { copyBlankPageFor(wb_.kind.empty() ? std::string("character") : wb_.kind); }).in("blank", tb::Create, Icon::Copy));
     t.push_back(ToolItem::line());
     t.push_back(ToolItem::item(L"Reset the bible…", [this] { resetBible(); }).rarely("reset"));
