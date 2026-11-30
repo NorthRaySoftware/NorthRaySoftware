@@ -1150,22 +1150,128 @@ void StudioApp::drawNodePanel(const Rect& r, const Rect& c, float& y) {
 void StudioApp::rememberPlace() {
     const bool writing = ws_ == Workspace::Writing && lib_ && lib_->book(writingBook_);
     settings_.lastInWriting = writing;
-    settings_.lastBook = writing ? writingBook_ : view_ == View::Book ? viewId_ : focus_.kind == Focus::Book ? focus_.id : Id{};
+    const Id book = writing ? writingBook_ : ws_ == Workspace::Planning ? pl_.book : ws_ == Workspace::Review ? rv_.book
+                  : ws_ == Workspace::Typesetting ? ts_.book : ws_ == Workspace::Preview ? pv_.book : ws_ == Workspace::Publishing ? pb_.book
+                  : ws_ == Workspace::Worldbuilding ? wb_.book : view_ == View::Book ? viewId_ : focus_.kind == Focus::Book ? focus_.id : Id{};
+    if (!book.empty()) settings_.lastBook = book;   // the last book worked on stays, even from a world's page (0.129)
     settings_.lastNode = writing ? currentNode_ : Id{};
+    settings_.lastPlace = placeNow().dump();
 }
 
-// On start: back to the chapter you were writing, or the book you had open.
+// Exactly where you are (0.129): the workspace and what's open in it, to go back to on the next start.
+nlohmann::json StudioApp::placeNow() const {
+    using json = nlohmann::json;
+    json p = {{"ws", (int)ws_}};
+    switch (ws_) {
+        case Workspace::Writing: p["book"] = writingBook_; p["node"] = currentNode_; break;
+        case Workspace::Planning: p["book"] = pl_.book; p["view"] = pl_.view; p["node"] = pl_.node; p["page"] = pl_.page; break;
+        case Workspace::Review: p["book"] = rv_.book; p["section"] = rv_.section; break;
+        case Workspace::Typesetting: p["book"] = ts_.book; break;
+        case Workspace::Preview: p["book"] = pv_.book; break;
+        case Workspace::Publishing: p["book"] = pb_.book; p["submission"] = pb_.submission; break;
+        case Workspace::Worldbuilding: {
+            p["world"] = wb_.world; p["book"] = wb_.book; p["kind"] = wb_.kind; p["entry"] = wb_.entry;
+            const char* page = wb_.checks ? "checks" : wb_.glossary ? "glossary" : wb_.languages ? "languages" : wb_.calendarPage ? "calendar"
+                             : wb_.relationsPage ? "relations" : wb_.fontsPage ? "fonts" : wb_.share ? "share" : wb_.namesPage ? "names"
+                             : !wb_.familyRoot.empty() ? "family" : !wb_.mapView.empty() ? "map" : "";
+            p["page"] = page;
+            p["familyRoot"] = wb_.familyRoot;
+            p["map"] = wb_.mapView;
+            break;
+        }
+        default:
+            p["ws"] = (int)Workspace::Library;
+            p["view"] = (int)view_;
+            p["id"] = viewId_;
+            break;
+    }
+    return p;
+}
+
+// On start: back to exactly where you were (0.129), else the chapter you were writing, else the book's page.
 void StudioApp::restorePlace() {
-    if (!lib_ || settings_.lastBook.empty()) return;
-    const Book* b = lib_->book(settings_.lastBook);
-    if (!b || b->deleted) return;
+    if (!lib_) return;
+    using json = nlohmann::json;
+    const json p = json::parse(settings_.lastPlace, nullptr, false);
+    auto liveBook = [&](const std::string& id) { const Book* b = lib_->book(id); return b && !b->deleted; };
+    auto str = [&](const char* k) { return p.is_object() ? p.value(k, std::string()) : std::string(); };
+    if (p.is_object() && p.contains("ws")) {
+        const auto ws = (Workspace)p.value("ws", 0);
+        const std::string book = str("book");
+        switch (ws) {
+            case Workspace::Writing:
+                if (liveBook(book)) {
+                    const ManuscriptNode* n = lib_->node(str("node"));
+                    writingBook_ = book;
+                    currentNode_ = n && !n->deleted && n->bookId == book ? n->id : Id{};
+                    openWriting(book);
+                    return;
+                }
+                break;
+            case Workspace::Planning:
+                if (liveBook(book)) {
+                    openPlanning(book);
+                    pl_.view = std::clamp(p.value("view", 0), 0, 3);
+                    if (const ManuscriptNode* n = lib_->node(str("node")); n && !n->deleted && n->bookId == book) pl_.node = n->id;
+                    if (const ManuscriptNode* n = lib_->node(str("page")); n && !n->deleted && n->bookId == book) openPlanPage(n->id);
+                    invalidate();
+                    return;
+                }
+                break;
+            case Workspace::Review: if (liveBook(book)) { openReview(book, std::clamp(p.value("section", 0), 0, 9)); return; } break;
+            case Workspace::Typesetting: if (liveBook(book)) { openTypesetting(book); return; } break;
+            case Workspace::Preview: if (liveBook(book)) { openPreview(book); return; } break;
+            case Workspace::Publishing:
+                if (liveBook(book)) {
+                    if (p.value("submission", false)) openSubmission(book); else openPublishing(book);
+                    return;
+                }
+                break;
+            case Workspace::Worldbuilding: {
+                const std::string world = str("world");
+                if (world.empty() ? !liveBook(book) : !lib_->world(world)) break;
+                openWorldbuilding(world, world.empty() ? book : Id{});
+                wb_.book = liveBook(book) ? book : wb_.book;
+                const std::string page = str("page"), entry = str("entry");
+                if (const Entry* e = lib_->entry(entry); e && !e->deleted) openEntry(e->id);
+                else {
+                    openEntry({});
+                    wb_.kind = str("kind");
+                    if (page == "checks") wb_.checks = true;
+                    else if (page == "glossary") wb_.glossary = true;
+                    else if (page == "languages") openLanguages();
+                    else if (page == "calendar") openCalendar();
+                    else if (page == "relations") openRelations("");
+                    else if (page == "fonts") openFonts("");
+                    else if (page == "share") shareBible();
+                    else if (page == "names") openNames();
+                    else if (page == "family" && lib_->entry(str("familyRoot"))) openFamilyTree(str("familyRoot"), false);
+                    else if (page == "map" && lib_->entry(str("map"))) openMap(str("map"));
+                }
+                invalidate();
+                return;
+            }
+            default: {
+                const auto v = (View)p.value("view", 0);
+                const std::string id = str("id");
+                if (v == View::Book && liveBook(id)) { goTo(View::Book, id); return; }
+                if (v == View::World && lib_->world(id)) { goTo(View::World, id); return; }
+                if (v == View::Settings) { openSettings(); return; }
+                if (v == View::AllBooks || v == View::Independent || v == View::Artwork) { goTo(v, {}); return; }
+                break;
+            }
+        }
+    }
+    // An older settings file, or what it pointed at is gone: the chapter you were writing, else the last book's page.
+    if (settings_.lastBook.empty() || !liveBook(settings_.lastBook)) return;
     if (settings_.lastInWriting) {
         const ManuscriptNode* n = settings_.lastNode.empty() ? nullptr : lib_->node(settings_.lastNode);
-        writingBook_ = b->id;
-        currentNode_ = n && !n->deleted && n->bookId == b->id ? n->id : Id{};
-        openWriting(b->id);
+        writingBook_ = settings_.lastBook;
+        currentNode_ = n && !n->deleted && n->bookId == settings_.lastBook ? n->id : Id{};
+        openWriting(settings_.lastBook);
+    } else {
+        goTo(View::Book, settings_.lastBook);
     }
-    // Otherwise the library opens on its worlds (the start page).
 }
 
 // -------------------------------------------------------------------- import

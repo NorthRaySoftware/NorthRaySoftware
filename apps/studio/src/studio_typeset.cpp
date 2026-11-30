@@ -1141,6 +1141,7 @@ void StudioApp::drawTypesetHead(const Rect& r) {
     right -= ew;
     if (ready) button("ts:head:pdf", {right, by, ew, 32}, L"Export PDF…", [this] { exportPdf(); }, true);
     else disabledButton({right, by, ew, 32}, L"Export PDF…");
+    viewerHeadNote(right);
 }
 
 // ---------------------------------------------------------------- designs as files (0.123)

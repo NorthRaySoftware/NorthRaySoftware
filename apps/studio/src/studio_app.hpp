@@ -111,6 +111,10 @@ struct Settings {
     // Where you were: reopened on the next start.
     std::string lastBook, lastNode;
     bool lastInWriting = false;
+    std::string lastPlace = "{}";   // exactly where you were (0.129): placeNow() as JSON
+    // The window's place and size when it closed (0.129), in screen pixels; maximised or not.
+    int winX = 0, winY = 0, winW = 0, winH = 0;
+    bool winMax = false;
     bool writingDetails = false;
     bool outlineScenes = true;    // Writing's outline lists each chapter's scenes under it, with their dates (0.108)
     std::string contact;   // (0.119) the writer's contact details for manuscripts, as studio::submission::contactJson; kept on this PC only
@@ -320,6 +324,7 @@ private:
     void stepNode(int delta, bool chaptersOnly, bool focusEditor);  // previous / next in the outline
     void restorePlace();
     void rememberPlace();
+    nlohmann::json placeNow() const;
     void ensureEditor();
     void sendLoad();
     bool isComic(const Id& book) const { return lib_ && lib_->setting("format:" + book) == "comic"; }
@@ -802,6 +807,9 @@ private:
     void drawTypesetHead(const Rect& r);
     void drawPreviewHead(const Rect& r);
     void viewerHead(const Rect& r, const std::wstring& kicker, const std::wstring& title, const std::wstring& note);
+    void viewerHeadNote(float rightLimit);   // its note, once the head's buttons are placed (0.129)
+    std::wstring headNote_, headTitle_;
+    Rect headNoteAt_{}, headTitleAt_{};
     float toggleButton(const std::string& id, float right, float y, const std::wstring& label, bool on, std::function<void()> flip,
                        const std::wstring& tip = {});   // its width; drawn leftwards from `right`
     int bookTab_ = 0;   // the book page's tab (0.69)

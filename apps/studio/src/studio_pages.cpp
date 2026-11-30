@@ -1037,14 +1037,33 @@ void StudioApp::viewerHead(const Rect& r, const std::wstring& kicker, const std:
     const float x = r.x + (r.w > 900 ? 28 : 18);
     gfx_.text(kicker, {x, r.y + 10, 400, 14}, Font::Label, gold_, {Align::Left, false, true});
     const float tw = std::min(gfx_.measureWidth(title, Font::Heading) + 4, r.w * 0.4f);
-    gfx_.text(title, {x, r.y + 26, tw, 26}, Font::Heading, pal_.ink, {Align::Left, false, true, true});
-    if (!note.empty()) gfx_.text(note, {x + tw + 16, r.y + 26, r.w * 0.3f, 26}, Font::Small, pal_.inkMuted, {Align::Left, false, true, true});
+    headTitle_ = title;
+    headTitleAt_ = {x, r.y + 26, tw, 26};
+    // The title and note wait for the head's buttons (0.129): viewerHeadNote() draws it in the room left of them, so a long
+    // chapter name never runs under Back and Next on a narrow window.
+    headNote_ = note;
+    headNoteAt_ = {x + tw + 16, r.y + 26, r.w * 0.3f, 26};
+}
+
+void StudioApp::viewerHeadNote(float rightLimit) {
+    if (!headTitle_.empty()) {
+        Rect t = headTitleAt_;
+        t.w = std::max(60.0f, std::min(t.w, rightLimit - 12 - t.x));
+        gfx_.text(headTitle_, t, Font::Heading, pal_.ink, {Align::Left, false, true, true});
+        headNoteAt_.x = t.x + t.w + 16;
+        headTitle_.clear();
+    }
+    if (headNote_.empty()) return;
+    Rect at = headNoteAt_;
+    at.w = std::min(at.w, rightLimit - 12 - at.x);
+    if (at.w > 40) gfx_.text(headNote_, at, Font::Small, pal_.inkMuted, {Align::Left, false, true, true});
+    headNote_.clear();
 }
 
 // A button that's on or off (Design, Reader's settings), 0.71. Its width.
 static float toggleWidth(cjui::Gfx& g, const std::wstring& label) { return g.measureWidth(label, cjui::Font::Body) + 28; }
 
-// Review's head (0.71): Changes, Snapshots, Names, Comments and Goals as tabs, and Review tools.
+// Review's head (0.71): its sections as tabs, and Review tools.
 float StudioApp::toggleButton(const std::string& id, float right, float y, const std::wstring& label, bool on, std::function<void()> flip,
                               const std::wstring& tip) {
     const float bw = toggleWidth(gfx_, label);
@@ -1062,8 +1081,11 @@ float StudioApp::toggleButton(const std::string& id, float right, float y, const
 float StudioApp::reviewHeader(const Rect& m, const std::wstring& sub) {
     const studio::Book* b = lib_->book(rv_.book);
     std::vector<PageTab> tabs;
-    static const wchar_t* names[] = {L"Changes", L"Snapshots", L"Names", L"Goals", L"Comments"};
-    for (int i : {0, 1, 2, 4, 3}) {
+    // Every section as a tab (0.129: Quotes, Revision, Set-ups, Find and replace, Charts and Editor's changes had none,
+    // so they were out of reach without the search box); what doesn't fit goes under More.
+    static const wchar_t* names[] = {L"Changes", L"Snapshots", L"Names", L"Goals", L"Comments", L"Quotes", L"Revision", L"Set-ups",
+                                     L"Find and replace", L"Charts", L"Editor's changes"};
+    for (int i : {0, 1, 2, 4, 10, 5, 8, 6, 7, 9, 3}) {
         PageTab t;
         t.label = names[i];
         t.on = rv_.section == i;

@@ -344,6 +344,7 @@ void StudioApp::drawPreviewHead(const Rect& r) {
     button("pv:head:next", {right, by, nw, 32}, L"Next ›", [this] { preview_.send(R"({"type":"turn","delta":1})"); });
     right -= 8 + bw;
     button("pv:head:prev", {right, by, bw, 32}, L"‹ Back", [this] { preview_.send(R"({"type":"turn","delta":-1})"); });
+    viewerHeadNote(right);
 }
 
 }  // namespace nrs

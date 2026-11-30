@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Application | NorthRay Writing Studio (`WritingStudio.exe`) |
-| Version at the time of writing | 0.128.0 (last checked against it on 30 November 2026). The latest entry in `shared/metadata/releases/writing-studio.json`; the installer carries the suite version, 0.216.0 |
+| Version at the time of writing | 0.129.0 (last checked against it on 30 November 2026). The latest entry in `shared/metadata/releases/writing-studio.json`; the installer carries the suite version, 0.217.0 |
 | Status | **Preview**, released. The suite's most developed app |
 | Source | `apps/studio/` (the Windows app), `apps/studio/editor/` (the ProseMirror editor, bundled to `apps/studio/web/editor.js`), `libs/studiocore/` (the portable core) |
 | Architecture notes | `docs/studio/ARCHITECTURE.md`: decisions, then a section per release, newest near the top |
@@ -361,7 +361,7 @@ Licences: `CREDITS.md` and `apps/studio/licenses/`.
 
 ## 5. Development
 
-**Status:** preview, 0.1 to 0.128 (158 entries in the release notes).
+**Status:** preview, 0.1 to 0.129 (159 entries in the release notes).
 
 **Milestones**
 
@@ -391,7 +391,7 @@ Since then:
 - 0.100 to 0.107: visible toolbars, character icons, viewpoints over the text and in print, Save as Word, chapter date lines.
 - 0.108 to 0.113: scene dates, viewpoint scene breaks, paste fixes, NorthRay Glyph symbols in books and ebooks.
 - 0.114 to 0.117: NorthRay Conlang and Drawing, goals with deadlines, set-ups and pay-offs.
-- 0.126 to 0.128: the size-70 British-first dictionary, bible names in colour, typing sounds.
+- 0.126 to 0.129: the size-70 British-first dictionary, bible names in colour, typing sounds, reopening exactly where you left off.
 - 0.118 to 0.125: series-wide find and replace, manuscript submission, the Word round trip, import-friendly files (plans, comments, designs, calendars, languages) and name ideas.
 
 **Outstanding**
@@ -429,6 +429,7 @@ timeout 1500 cmake --build build/windows --target WritingStudio -j6   # after to
 | Tool | What it does |
 |---|---|
 | `studio_seed_demo <folder>` | Makes the invented demo library used for screenshots |
+| `python3 -I tools/wine-survey.py <out> [--size WxH] [--dark] [--zoom 1.5] [--only a,b]` | A screenshot of about 40 pages in Wine (a virtual desktop on Xvfb), each reached through the saved place (0.129) |
 | `studio_typeset_dump` | A sample book's pages, PDF, print PDF, EPUB and pre-flight |
 | `studio_import_dump` | What an import finds |
 | `studio_bible_dump` | A bible site and PDF |

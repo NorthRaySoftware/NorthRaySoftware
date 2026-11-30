@@ -415,6 +415,17 @@ with small arrows at the edges instead of scroll bars. Every long pop-up list in
   editor on Windows: the right-click menu, and the editor's keys reaching the app.
 
 
+## 0.129.0: back to exactly where you were; the Wine survey (suite 0.217.0, 30 Nov 2026)
+
+The director's answers: `claude/studio-panel-visual-import-answers-2026-11-30.md` (release 1 of 5).
+
+- **The place.** `placeNow()` → JSON: `ws` (the Workspace number) and what's open in it. Writing: book, node. Planning: book, view, node, page. Review: book, section. Typesetting, Preview: book. Publishing: book, `submission`. Worldbuilding: world, book, kind, entry, and `page` (checks, glossary, languages, calendar, relations, fonts, share, names, family with `familyRoot`, map with `map`). Library: view, id. Kept as `settings.json` `lastPlace`, written by `rememberPlace()` on close and every 30 s from the tick timer when it changed. `lastBook` now keeps the last book worked on from any workspace (it was cleared when you left from a world's page).
+- **Restoring.** `restorePlace()` goes through the same calls a click would (`openWriting`, `openPlanning` + `openPlanPage`, `openReview(book, section)`, `openSubmission`, `openWorldbuilding` + `openEntry` / `openCalendar` / `openFamilyTree`…), each checked against the library (a deleted book or entry falls back). Without a place: the chapter in Writing, else the last book's page.
+- **The window.** `settings.json` `window` {x, y, w, h, maximized} from `GetWindowPlacement` on close; on start the normal rectangle is applied when it's on a monitor (`MonitorFromRect`), and a maximised window opens maximised.
+- **Fixes from the survey.** Review's head lists all eleven sections as tabs (`pageTabs` puts the rest under More; before, six were reachable only through the search box). `viewerHead` keeps the title and note and `viewerHeadNote(right)` draws them once the head's buttons are placed, clipped to the room left of them (Preview's chapter line ran under Back and Next at 1366 px).
+- **The survey.** `tools/wine-survey.py` makes a Wine prefix per display, the demo library, `settings.json` with a `lastPlace` per stop and the interface size in `interface.ini`, starts the app in a Wine virtual desktop (`explorer /desktop=…`, so maximising works as on Windows) on Xvfb, and saves a PNG per stop (39 stops: Library views, Settings, Writing, Planning's four views and a chapter page, the bible's cards, a character, a place and its pages, every Review section, Typesetting, Preview, Publishing, Submission). Wine runs with `env -i`: this container's malloc settings crash it on start. Run at 1366×768, 1920×1080, dark, and 1920×1080 at 150%. Wine shows Kishōtenketsu's ō as a box (its fonts), and WebView2 pages as their notes.
+- **Tested:** studiocore 3,218 checks; the survey's four runs, each stop landing on the page asked for (which also checks the restoring).
+
 ## 0.128.0: typing sounds (suite 0.216.0, 30 Nov 2026)
 
 The director's answers: `claude/studio-dictionary-names-sounds-answers-2026-11-30.md` (typing sounds 1–10).

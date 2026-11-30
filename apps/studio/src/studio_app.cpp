@@ -126,6 +126,13 @@ void StudioApp::loadSettings() {
     settings_.ebookScale = std::clamp(cj::valueOr(j, "ebookScale", 1.0), 0.7, 2.0);
     settings_.lastBook = cj::valueOr(j, "lastBook", "");
     settings_.lastNode = cj::valueOr(j, "lastNode", "");
+    if (j.contains("lastPlace") && j["lastPlace"].is_object()) settings_.lastPlace = j["lastPlace"].dump();
+    if (j.contains("window") && j["window"].is_object()) {
+        const json& wj = j["window"];
+        settings_.winX = cj::valueOr(wj, "x", 0); settings_.winY = cj::valueOr(wj, "y", 0);
+        settings_.winW = cj::valueOr(wj, "w", 0); settings_.winH = cj::valueOr(wj, "h", 0);
+        settings_.winMax = cj::valueOr(wj, "maximized", false);
+    }
     settings_.lastInWriting = cj::valueOr(j, "lastInWriting", false);
     settings_.entryList = cj::valueOr(j, "entryList", false);
     settings_.labels = cj::valueOr(j, "labels", std::string("both"));
@@ -165,6 +172,13 @@ void StudioApp::saveSettings() {
     j["ebookScale"] = settings_.ebookScale;
     j["lastBook"] = settings_.lastBook;
     j["lastNode"] = settings_.lastNode;
+    {
+        json lp = json::parse(settings_.lastPlace, nullptr, false);
+        j["lastPlace"] = lp.is_object() ? lp : json::object();
+    }
+    if (settings_.winW > 0 && settings_.winH > 0)
+        j["window"] = {{"x", settings_.winX}, {"y", settings_.winY}, {"w", settings_.winW}, {"h", settings_.winH}, {"maximized", settings_.winMax}};
+    else if (settings_.winMax) j["window"] = {{"maximized", true}};
     j["lastInWriting"] = settings_.lastInWriting;
     j["toolsAsMenus"] = settings_.toolsAsMenus;
     j["iconSize"] = settings_.iconSize;
@@ -218,6 +232,18 @@ bool StudioApp::create(HINSTANCE inst, int show) {
     const std::string folder = settings_.libraryFolder.empty() ? defaultLibraryFolder() : settings_.libraryFolder;
     if (openLibrary(folder, false)) restorePlace();
     else if (folder != defaultLibraryFolder()) openLibrary(defaultLibraryFolder(), false);
+    // Where the window was, and maximised or not (0.129), if that's still on a screen.
+    if (settings_.winW >= 400 && settings_.winH >= 300) {
+        RECT rc{settings_.winX, settings_.winY, settings_.winX + settings_.winW, settings_.winY + settings_.winH};
+        if (MonitorFromRect(&rc, MONITOR_DEFAULTTONULL)) {
+            WINDOWPLACEMENT wp{sizeof wp};
+            GetWindowPlacement(hwnd(), &wp);
+            wp.rcNormalPosition = rc;
+            wp.showCmd = SW_HIDE;
+            SetWindowPlacement(hwnd(), &wp);
+        }
+    }
+    if (settings_.winMax && (show == SW_SHOWNORMAL || show == SW_SHOWDEFAULT || show == SW_SHOW)) show = SW_SHOWMAXIMIZED;
     ShowWindow(hwnd(), show);
     UpdateWindow(hwnd());
     SetTimer(hwnd(), kTickTimer, 2000, nullptr);   // the summary for Launcher and Capture (written only when it changes)
@@ -289,6 +315,14 @@ void StudioApp::onDestroy() {
     editor_.destroy();
     preview_.destroy();
     rememberPlace();
+    {
+        WINDOWPLACEMENT wp{sizeof wp};
+        if (GetWindowPlacement(hwnd(), &wp)) {
+            const RECT& n = wp.rcNormalPosition;
+            settings_.winX = n.left; settings_.winY = n.top; settings_.winW = n.right - n.left; settings_.winH = n.bottom - n.top;
+            settings_.winMax = wp.showCmd == SW_SHOWMAXIMIZED || IsZoomed(hwnd());
+        }
+    }
     saveSettings();
     backupTick();   // what changed since the last backup isn't left without one
     lib_.reset();  // closes the database cleanly (checkpoints the journal)
@@ -343,7 +377,7 @@ bool StudioApp::openLibrary(const std::string& folder, bool interactive) {
     lib_ = std::move(lib);
     changesAtBackup_ = 0;
     mirrorBackups();   // the backup made as it opened, copied to the backup folder too
-    if (settings_.libraryFolder != folder) { settings_.lastBook.clear(); settings_.lastNode.clear(); settings_.lastInWriting = false; settings_.recentBooks.clear(); }
+    if (settings_.libraryFolder != folder) { settings_.lastBook.clear(); settings_.lastNode.clear(); settings_.lastInWriting = false; settings_.recentBooks.clear(); settings_.lastPlace = "{}"; }
     settings_.libraryFolder = folder;
     saveSettings();
     libraryNote_.clear();
@@ -1479,6 +1513,12 @@ void StudioApp::onTimer(UINT_PTR id) {
         refreshConlangs();  // NorthRay Conlang changed a language (0.114)
         static int ticks = 0;
         if (++ticks % 15) return;   // the page itself as before, every 30 s
+        // Where you are, kept every 30 s too (0.129), so a crash or a shutdown still reopens there.
+        if (lib_) {
+            const std::string before = settings_.lastPlace + settings_.lastBook;
+            rememberPlace();
+            if (settings_.lastPlace + settings_.lastBook != before) saveSettings();
+        }
     }
     if (id == kSaveTimer) {
         KillTimer(hwnd(), kSaveTimer);
