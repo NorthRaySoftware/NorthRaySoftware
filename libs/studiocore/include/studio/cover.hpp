@@ -60,6 +60,20 @@ struct WrapResult {
 };
 WrapResult renderWrap(const Spec& spec, const Wrap& wrap, const std::string& fontsFolder, bool pdf);
 
+// An artist sheet (Writing Studio 0.149): a bible page's palette to print or hand to an artist. The name and kind at the
+// top, the page's picture at the right when it has one, and each colour as a large swatch with its name, hex, RGB and a
+// rough CMYK. As many pages as the colours need.
+struct Sheet {
+    std::string title;                   // the page's name
+    std::string kindLine;                // "Character · The Lantern Coast"
+    std::string picturePath;             // "" for none
+    std::vector<std::pair<std::string, std::string>> swatches;   // name -> "#RRGGBB"
+    std::string fontId = "crimson-text";
+    bool letter = false;                 // US Letter rather than A4
+};
+struct SheetResult { bool ok = false; std::string error, pdf; int pages = 0; };
+SheetResult artistSheet(const Sheet& sheet, const std::string& fontsFolder);
+
 // A spec as JSON (kept with the book, so the cover can be changed later) and back.
 std::string toJson(const Spec& spec);
 Spec fromJson(const std::string& json);

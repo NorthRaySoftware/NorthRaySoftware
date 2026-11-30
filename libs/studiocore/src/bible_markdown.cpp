@@ -4,6 +4,7 @@
 #include "studio/asof.hpp"
 #include <ctime>
 #include "studio/bible_export.hpp"
+#include "studio/palette.hpp"
 #include "internal.hpp"
 
 #include <algorithm>
@@ -125,6 +126,7 @@ struct Exact {
     std::string name, kind, pronunciation, symbol, symbolPicture, breakMark, breakPicture, colour, iconStyle, picture, headerPicture, map, summary, details, notes;
     bool hasPicture = false, hasHeader = false, hasMap = false, hasGallery = false, hasPins = false, hasSymbolPicture = false, hasBreakPicture = false;
     std::vector<std::string> aliases;
+    std::vector<Entry::Swatch> palette;   // "Palette colour: Hair | #6B3A2A" (0.149)
     std::vector<std::pair<std::string, std::string>> sections, bookNotes;   // title -> text; book title -> text
     // Book versions (0.136): under a part, "#### Book 2: Title" (from that book on) or "#### Only in book 3: Title".
     struct Version { std::string part, bookTitle; int bookNumber = 0; bool only = false, replaces = false; std::string text;
@@ -272,6 +274,11 @@ Exact readPage(const std::string& text) {
             else if (lab == "Scene break mark") p.breakMark = val;   // (0.122)
             else if (lab == "Scene break mark picture") { p.breakPicture = val; p.hasBreakPicture = true; }
             else if (lab == "Colour") p.colour = val;
+            else if (lab == "Palette colour" || lab == "Palette color") {   // (0.149)
+                Entry::Swatch sw;
+                if (palette::parseLine(val, sw)) p.palette.push_back(sw);
+                else p.unread.push_back(t);
+            }
             else if (lab == "Icon") p.iconStyle = val == "symbol alone" ? "symbol" : "";
             else if (lab == "Picture") { p.picture = val; p.hasPicture = true; }
             else if (lab == "Header picture") { p.headerPicture = val; p.hasHeader = true; }
@@ -412,6 +419,7 @@ MarkdownExport exportMarkdown(const Library& lib, const Id& world, const Id& boo
             } else if (!e->breakMark.empty())
                 t += "Scene break mark: " + oneLine(e->breakMark) + "\n";
             if (!e->colour.empty()) t += "Colour: " + e->colour + "\n";
+            for (const Entry::Swatch& sw : e->palette) t += "Palette colour: " + oneLine(palette::lineOf(sw)) + "\n";   // (0.149)
             if (e->iconStyle == "symbol") t += "Icon: symbol alone\n";
             if (const std::string p = pictureFor(e->imageBlob); !p.empty()) t += "Picture: " + p + "\n";
             if (const std::string p = pictureFor(e->headerBlob); !p.empty()) t += "Header picture: " + p + "\n";
@@ -650,6 +658,7 @@ bool importExact(Library& lib, const Id& world, const Id& book, const std::vecto
             e.breakMark = b.empty() ? std::string() : "blob:" + b;
         }
         e.colour = p.colour.size() == 7 && p.colour[0] == '#' ? p.colour : std::string();
+        e.palette = p.palette;   // (0.149)
         e.iconStyle = p.iconStyle;
         e.summary = p.summary;
         e.details = p.details;
@@ -730,7 +739,7 @@ bool importExact(Library& lib, const Id& world, const Id& book, const std::vecto
     for (size_t i = 0; i < out.updated.size(); ++i) {
         const Entry* now = lib.entry(out.updated[i]);
         const Entry& was = out.before[i];
-        if (now && now->aliases == was.aliases && now->pronunciation == was.pronunciation && now->symbol == was.symbol && now->breakMark == was.breakMark && now->colour == was.colour &&
+        if (now && now->aliases == was.aliases && now->pronunciation == was.pronunciation && now->symbol == was.symbol && now->breakMark == was.breakMark && now->colour == was.colour && now->palette == was.palette &&
             now->iconStyle == was.iconStyle &&
             now->summary == was.summary && now->details == was.details && now->notes == was.notes && now->sections == was.sections &&
             now->bookNotes == was.bookNotes && now->versions == was.versions && now->revealed == was.revealed && now->imageBlob == was.imageBlob &&

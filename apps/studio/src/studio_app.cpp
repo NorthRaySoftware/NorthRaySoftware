@@ -1188,6 +1188,7 @@ void StudioApp::contextMenuFor(const std::string& hitId, float x, float y) {
         return;
     }
     if (hitId.rfind("wb:card:", 0) == 0) { entryKindMenu(hitId.substr(8)); return; }
+    if (hitId.rfind("wb:sw:", 0) == 0) { paletteSwatchMenu(wb_.entry, (size_t)std::atoi(hitId.c_str() + 6)); return; }   // a palette colour (0.149)
     if (hitId.rfind("wb:tree:", 0) == 0) { entryKindMenu(hitId.substr(8)); return; }
     // A corkboard card: whichever of its page and its details a click doesn't open (0.90).
     if (hitId.rfind("pl:card:", 0) == 0) {

@@ -399,6 +399,7 @@ void StudioApp::openEntry(const Id& id) {
     wb_.item.clear();
     wb_.familyRoot.clear();
     wb_.pinning.clear();
+    wb_.palettePicking = false;
     wb_.mapView.clear();
     wb_.checks = false;
     wb_.comparePage = false;
@@ -2033,6 +2034,7 @@ void StudioApp::drawWorldPage(const Rect& r) {
         if (e->kind == "character" || e->kind == "creature") y = drawFamilySection(m, y, *e);
         if (e->kind == "place" || e->kind == "realm") y = drawPlaceSection(m, y, *e);
         if (e->kind == "place" || e->kind == "realm") y = drawMapSection(m, y, *e);
+        y = drawPaletteSection(m, y, *e);   // (0.149)
 
         // Pictures (0.60): the gallery and the entry's boards in one place. Drag a picture onto the main picture to make it
         // the main one, or onto a board to put it there.
@@ -2592,6 +2594,8 @@ std::vector<StudioApp::ToolItem> StudioApp::entryTools(const Entry& e) {
     t.push_back(ToolItem::heading(L"How it looks"));
     t.push_back(ToolItem::item(L"Symbol…", [this, id = e.id] { chooseEntrySymbol(id); }).withIcon(cjui::Icon::Star));
     t.push_back(ToolItem::item(L"Colour…", [this, id = e.id] { chooseEntryColour(id); }).withIcon(cjui::Icon::Spark));
+    t.push_back(ToolItem::menu(e.palette.empty() ? std::wstring(L"Palette") : L"Palette (" + std::to_wstring(e.palette.size()) + L")", paletteTools(e))
+                    .withIcon(cjui::Icon::Gem));   // (0.149)
     {   // How its icon shows (0.101): its picture with the symbol as a badge, or the symbol alone.
         std::vector<ToolItem> how;
         how.push_back(ToolItem::item(L"Its picture, with its symbol as a badge", [this, id = e.id] { setEntryIconStyle(id, false); }, e.iconStyle.empty()));

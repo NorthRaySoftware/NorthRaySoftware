@@ -9,6 +9,7 @@
 #include "studio/conlang.hpp"
 #include "studio/namegen.hpp"
 #include "studio/cover.hpp"
+#include "studio/palette.hpp"
 #include "studio/ebook.hpp"
 #include "studio/document.hpp"
 #include "studio/entry_paste.hpp"
@@ -8817,6 +8818,121 @@ static void testVersionsBySeries() {
 }
 
 // 0.148: eras whose years count from 0, up or down, in dates, the reverse, and the calendar's file and JSON.
+// 0.149: colour palettes on bible pages: the line, palette files, colours from a picture, the page JSON, the Markdown and
+// text imports, merging, and the artist sheet.
+static void testPalettes() {
+    namespace pl = studio::palette;
+    namespace pa = studio::paste;
+    CHECK(pl::normHex("#6b3a2a") == "#6B3A2A" && pl::normHex("abc") == "#AABBCC" && pl::normHex(" #12345 ").empty() && pl::normHex("zzzzzz").empty());
+    pl::Swatch sw;
+    CHECK(pl::parseLine("Hair | #6B3A2A", sw) && sw.name == "Hair" && sw.hex == "#6B3A2A");
+    CHECK(pl::parseLine("Cloak #2e5e8c", sw) && sw.name == "Cloak" && sw.hex == "#2E5E8C");
+    CHECK(pl::parseLine("Eyes: #3A7", sw) && sw.name == "Eyes" && sw.hex == "#33AA77");
+    CHECK(pl::parseLine("#C9A227 Banner gold", sw) && sw.name == "Banner gold" && sw.hex == "#C9A227");
+    CHECK(pl::parseLine("Stone 8A8F96", sw) && sw.name == "Stone" && sw.hex == "#8A8F96");
+    CHECK(pl::parseLine("#FFFFFF", sw) && sw.name.empty() && !pl::parseLine("Hair: brown", sw));
+    CHECK(pl::lineOf({"Hair", "#6B3A2A"}) == "Hair | #6B3A2A" && pl::lineOf({"", "#6B3A2A"}) == "#6B3A2A");
+    const auto list = pl::parseList("Hair #6B3A2A; Eyes #2E5E8C, nothing here");
+    CHECK(list.size() == 2 && list[1].name == "Eyes");
+    CHECK(pl::rgbWords("#6B3A2A") == "R 107  G 58  B 42" && pl::cmykWords("#000000") == "C 0  M 0  Y 0  K 100" && pl::cmykWords("#FF0000") == "C 0  M 100  Y 100  K 0");
+    // Palette files, both ways, names kept (an accented one too).
+    const std::vector<pl::Swatch> sws{{"Hair", "#6B3A2A"}, {"Lèvres", "#B0413E"}, {"", "#2E5E8C"}};
+    const std::string gpl = pl::toGpl("Isla Merrow", sws);
+    CHECK(gpl.rfind("GIMP Palette\nName: Isla Merrow\n", 0) == 0 && gpl.find("107  58  42\tHair") != std::string::npos);
+    CHECK(pl::fromGpl(gpl) == sws);
+    const std::string ase = pl::toAse("Isla Merrow", sws);
+    CHECK(ase.compare(0, 4, "ASEF") == 0 && (unsigned char)ase[11] == 5);   // group start, three colours, group end
+    CHECK(pl::fromAse(ase) == sws && pl::fromFile(ase) == sws && pl::fromFile(gpl) == sws);
+    CHECK(pl::fromAse("ASEF\0\1").empty() && pl::fromGpl("not a palette").empty());
+    // Colours from a picture: half red, a quarter blue, a quarter very slightly different blues (merged).
+    {
+        pl::Pixels px;
+        px.w = 40; px.h = 40;
+        px.rgb.resize(40 * 40 * 3);
+        for (int y = 0; y < 40; ++y)
+            for (int x = 0; x < 40; ++x) {
+                std::uint8_t* q = &px.rgb[((size_t)y * 40 + x) * 3];
+                if (x < 20) { q[0] = 200; q[1] = 30; q[2] = 30; }
+                else if (y < 20) { q[0] = 30; q[1] = 60; q[2] = 200; }
+                else { q[0] = 34; q[1] = 66; q[2] = 196; }
+            }
+        const auto main = pl::mainColours(px, 4);
+        CHECK(main.size() == 2 && main[0] == "#C81E1E");
+        CHECK(pl::colourAt(px, 0.1, 0.5) == "#C81E1E" && pl::colourAt(px, 0.9, 0.1) == "#1E3CC8");
+    }
+    // Merging: by name, none twice.
+    {
+        std::vector<pl::Swatch> have{{"Hair", "#6B3A2A"}};
+        pl::mergeInto(have, {{"hair", "#000000"}, {"Eyes", "#2E5E8C"}, {"", "#2E5E8C"}, {"", "#2E5E8C"}});
+        CHECK(have.size() == 2 && have[0].hex == "#6B3A2A" && have[1].name == "Eyes");   // a nameless colour already there by hex
+    }
+    // The page keeps it, and the Markdown and the text import carry it.
+    const std::string dir = tempLibrary("palette0149");
+    auto lib = openOk(dir);
+    if (!lib) return;
+    const Id w = lib->createWorld("The Lantern Coast");
+    const Id isla = lib->createEntry(w, {}, "character", "Isla Merrow");
+    {
+        Entry e = *lib->entry(isla);
+        e.colour = "#3B7DD8";
+        e.palette = {{"Hair", "#6B3A2A"}, {"Oilskin coat", "#C9A227"}};
+        CHECK(lib->updateEntry(e));
+    }
+    lib.reset();
+    lib = openOk(dir);
+    if (!lib) return;
+    CHECK(lib->entry(isla)->palette.size() == 2 && lib->entry(isla)->palette[1].name == "Oilskin coat" && lib->entry(isla)->colour == "#3B7DD8");
+    pa::MarkdownOptions o;
+    o.picturesFolder.clear();
+    const auto ex = pa::exportMarkdown(*lib, w, {}, o);
+    CHECK(ex.text.find("Colour: #3B7DD8\nPalette colour: Hair | #6B3A2A\nPalette colour: Oilskin coat | #C9A227\n") != std::string::npos);
+    {
+        std::string t = ex.text;
+        const size_t at = t.find("Palette colour: Oilskin coat | #C9A227");
+        t.replace(at, 38, "Palette colour: Oilskin coat | #B8901F\nPalette colour: Eyes | #2e5e8c");
+        const std::vector<Id> order;
+        pa::Import imp;
+        CHECK(pa::importPages(*lib, w, {}, pa::exportPages(t), order, imp));
+        const auto& p = lib->entry(isla)->palette;
+        CHECK(p.size() == 3 && p[1].hex == "#B8901F" && p[2].name == "Eyes" && p[2].hex == "#2E5E8C");
+        CHECK(imp.unchanged == 0);
+        pa::Import again;
+        CHECK(pa::importPages(*lib, w, {}, pa::exportPages(pa::exportMarkdown(*lib, w, {}, o).text), order, again));
+        CHECK(again.unchanged == 1 && lib->entry(isla)->palette.size() == 3);
+    }
+    {
+        const pa::Page pg = pa::parse("Name: Tomas Reed\nPalette colour: Beard | #8A5A3C\nPalette: Scarf #9B2D2D; Boots #3D2B1F\nEyes: brown\n");
+        CHECK(pg.palette.size() == 3 && pg.palette[2].name == "Boots" && pg.details.find("Palette") == std::string::npos);
+        const Id tomas = lib->createEntry(w, {}, "character", "Tomas Reed");
+        pa::Report rep;
+        CHECK(pa::apply(*lib, tomas, pg, {}, rep));
+        CHECK(lib->entry(tomas)->palette.size() == 3 && rep.palette == 3 && rep.words().find("3 palette colours") != std::string::npos);
+        // Merging two pages keeps both palettes.
+        CHECK(lib->mergeEntries(isla, tomas));
+        CHECK(lib->entry(isla)->palette.size() == 6);
+    }
+    // The artist sheet: a PDF, one page, or more for many colours.
+    {
+        studio::cover::Sheet sh;
+        sh.title = "Isla Merrow";
+        sh.kindLine = "Character · The Lantern Coast";
+        for (auto& s : lib->entry(isla)->palette) sh.swatches.push_back({s.name, s.hex});
+        const auto r1 = studio::cover::artistSheet(sh, appFolder("fonts"));
+        CHECK(r1.ok && r1.pages == 1 && r1.pdf.rfind("%PDF-1.4", 0) == 0 && r1.pdf.find("/Count 1") != std::string::npos);
+        for (int i = 0; i < 40; ++i) sh.swatches.push_back({"Shade " + std::to_string(i), "#336699"});
+        const auto r2 = studio::cover::artistSheet(sh, appFolder("fonts"));
+        CHECK(r2.ok && r2.pages >= 2 && r2.pdf.find("/Count " + std::to_string(r2.pages)) != std::string::npos);
+        if (const char* dump = std::getenv("SHEET_DUMP")) std::ofstream(std::string(dump) + "/sheet.pdf", std::ios::binary) << r2.pdf;
+        if (const char* pic = std::getenv("SHEET_PIC")) {   // a look at the sheet with a picture
+            sh.picturePath = pic;
+            sh.swatches.resize(5);
+            const auto r3 = studio::cover::artistSheet(sh, appFolder("fonts"));
+            CHECK(r3.ok && r3.pages == 1);
+            if (const char* dump = std::getenv("SHEET_DUMP")) std::ofstream(std::string(dump) + "/sheet-pic.pdf", std::ios::binary) << r3.pdf;
+        }
+    }
+}
+
 static void testErasFromZero() {
     namespace cal = studio::cal;
     cal::Calendar c = cal::blank();
@@ -8946,6 +9062,7 @@ int main() {
     testImportLinesAndPreview();
     testCalendarTimes();
     testErasFromZero();
+    testPalettes();
     testExcerpts();
     testPlanCalendarDates();
     testPlanReplacesThreads();

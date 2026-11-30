@@ -34,6 +34,7 @@ struct Page {
     std::vector<std::string> formerly, mergeFrom;
     std::string mergeInto;
     bool remove = false;
+    std::vector<Entry::Swatch> palette;   // "Palette colour: Hair | #6B3A2A" lines, or "Palette: Hair #6B3A2A; Eyes #2E5E8C" (0.149)
     // Lines after the page began that went nowhere (0.84): not a part, a field, a section's text or a relationship. An
     // import lists them in its note rather than dropping them without a word.
     std::vector<std::string> unread;
@@ -57,7 +58,7 @@ struct Report {
     bool name = false, summary = false, pronunciation = false, picture = false;
     int gallery = 0;                           // pictures added to the gallery (0.55)
     std::vector<std::string> missingPictures;  // paths that couldn't be read as pictures
-    int aliases = 0, details = 0, sections = 0, bookNotes = 0, links = 0, notes = 0;
+    int aliases = 0, details = 0, sections = 0, bookNotes = 0, links = 0, notes = 0, palette = 0;
     std::vector<std::string> unmatchedBooks;   // books not in Writing Studio yet: their notes are kept for when they are (0.56)
     std::vector<Id> created;                   // entries made for names in Family or Relationships not in the bible yet
     std::vector<std::string> unread;           // the page's lines that went nowhere (0.84)

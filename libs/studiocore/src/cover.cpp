@@ -5,6 +5,7 @@
 #include "internal.hpp"
 #include "typeset_internal.hpp"
 #include "studio/fonts.hpp"
+#include "studio/palette.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -762,6 +763,125 @@ WrapResult renderWrap(const Spec& sp, const Wrap& wp, const std::string& fontsFo
             mz_free(png);
         }
     }
+    r.ok = true;
+    return r;
+}
+
+// The artist sheet (0.149): pages drawn at 150 dpi as pictures, put together as one PDF.
+SheetResult artistSheet(const Sheet& sh, const std::string& fontsFolder) {
+    SheetResult r;
+    const double d = 150;
+    const double wIn = sh.letter ? 8.5 : 8.27, hIn = sh.letter ? 11 : 11.69;
+    const int W = (int)std::lround(wIn * d), H = (int)std::lround(hIn * d);
+    const Colour paper{255, 255, 255}, ink{34, 31, 28}, faint{120, 114, 106}, rule{214, 208, 199};
+    Family fam;
+    if (!openFamily(fontsFolder, sh.fontId.empty() ? "crimson-text" : sh.fontId, fam) && !openFamily(fontsFolder, "crimson-text", fam)) {
+        r.error = "The sheet's typeface couldn't be opened.";
+        return r;
+    }
+    const int reg = fam.regular, bold = fam.pick(true, false);
+    const double margin = 0.6 * d, cw = W - 2 * margin;
+    // The picture's size, to fit it whole in its column.
+    int iw = 0, ih = 0;
+    if (!sh.picturePath.empty()) {
+        std::ifstream in(studio::detail::u8path(sh.picturePath), std::ios::binary);
+        std::ostringstream ss;
+        ss << in.rdbuf();
+        const std::string bytes = ss.str();
+        int n = 0;
+        if (bytes.empty() || !stbi_info_from_memory(reinterpret_cast<const stbi_uc*>(bytes.data()), (int)bytes.size(), &iw, &ih, &n)) iw = ih = 0;
+    }
+    const double rowH = 0.72 * d, block = 1.15 * d;
+    std::vector<Canvas> pages;
+    size_t next = 0;
+    do {
+        Canvas cv = blank(W, H, paper);
+        Writer wr{cv, fam, "en"};
+        double y = margin;
+        const bool first = pages.empty();
+        if (first) {
+            if (!sh.kindLine.empty()) { wr.line(reg, upperCase(sh.kindLine), (float)(0.11 * d), 0.14, margin, y + 0.1 * d, faint, false); y += 0.22 * d; }
+            float size = 0;
+            const auto lines = wr.fit(bold, sh.title.empty() ? std::string("Palette") : sh.title, (float)cw, (float)(0.42 * d), (float)(0.22 * d), 2, 0, size);
+            for (const std::string& l : lines) { y += size; wr.line(bold, l, size, 0, margin, y, ink, false); y += size * 0.25; }
+            y += 0.12 * d;
+            wr.line(reg, "Colour palette", (float)(0.15 * d), 0, margin, y + 0.12 * d, faint, false);
+            y += 0.3 * d;
+        } else {
+            wr.line(reg, sh.title + " (continued)", (float)(0.15 * d), 0, margin, y + 0.12 * d, faint, false);
+            y += 0.35 * d;
+        }
+        cv.fill((int)margin, (int)y, (int)(W - margin), (int)y + 2, rule);
+        y += 0.25 * d;
+        // The picture beside the colours on the first page.
+        double listW = cw;
+        if (first && iw > 0 && ih > 0) {
+            const double colW = cw * 0.42, maxH = H * 0.5;
+            double pw = colW, ph = colW * ih / iw;
+            if (ph > maxH) { ph = maxH; pw = ph * iw / ih; }
+            const int px0 = (int)std::lround(W - margin - pw), py0 = (int)std::lround(y);
+            if (drawPicture(cv, sh.picturePath, px0, py0, (int)std::lround(pw), (int)std::lround(ph), 0.5))
+                cv.frame(px0 - 1, py0 - 1, px0 + (int)std::lround(pw) + 1, py0 + (int)std::lround(ph) + 1, 1, rule);
+            listW = cw - colW - 0.3 * d;
+        }
+        // Two columns of colours when there's room for them.
+        const int cols = listW > 5.2 * d ? 2 : 1;
+        const double colW = (listW - (cols - 1) * 0.3 * d) / cols;
+        const double foot = H - margin - 0.35 * d;
+        const int perCol = std::max(1, (int)((foot - y) / rowH));
+        if (sh.swatches.empty() && first) wr.line(reg, "No colours yet.", (float)(0.16 * d), 0, margin, y + 0.2 * d, faint, false);
+        for (int c = 0; c < cols && next < sh.swatches.size(); ++c)
+            for (int k = 0; k < perCol && next < sh.swatches.size(); ++k, ++next) {
+                const auto& [name, hex] = sh.swatches[next];
+                const double x0 = margin + c * (colW + 0.3 * d), y0 = y + k * rowH;
+                const Colour col = parse(hex, {128, 128, 128});
+                cv.fill((int)x0, (int)y0, (int)(x0 + block), (int)(y0 + rowH - 0.12 * d), col);
+                cv.frame((int)x0, (int)y0, (int)(x0 + block), (int)(y0 + rowH - 0.12 * d), 1, rule);
+                const double tx = x0 + block + 0.18 * d, tw = colW - block - 0.18 * d;
+                float ns = (float)(0.17 * d);
+                std::string label = name.empty() ? std::string("Untitled") : name;
+                while (wr.width(bold, label, ns, 0) > tw && label.size() > 3) label = label.substr(0, label.size() - 4) + "...";
+                wr.line(bold, label, ns, 0, tx, y0 + 0.2 * d, ink, false);
+                wr.line(reg, hex, (float)(0.13 * d), 0.04, tx, y0 + 0.38 * d, ink, false);
+                wr.line(reg, palette::rgbWords(hex) + "    " + palette::cmykWords(hex), (float)(0.1 * d), 0, tx, y0 + 0.53 * d, faint, false);
+            }
+        wr.line(reg, "Screens and printers show colours differently: CMYK is a rough guide. Made with NorthRay Writing Studio.", (float)(0.09 * d), 0,
+                margin, H - margin, faint, false);
+        pages.push_back(std::move(cv));
+    } while (next < sh.swatches.size() && pages.size() < 40);
+    // One PDF of every page.
+    const double wPt = wIn * 72, hPt = hIn * 72;
+    std::vector<std::string> objs = {"<< /Type /Catalog /Pages 2 0 R >>", ""};
+    std::string kids;
+    for (size_t i = 0; i < pages.size(); ++i) {
+        const Canvas& cv = pages[i];
+        mz_ulong n = mz_compressBound((mz_ulong)cv.px.size());
+        std::string img(n, '\0');
+        if (mz_compress2(reinterpret_cast<unsigned char*>(img.data()), &n, cv.px.data(), (mz_ulong)cv.px.size(), 6) != MZ_OK) { r.error = "The sheet couldn't be made."; return r; }
+        img.resize(n);
+        const size_t page = objs.size() + 1, content = page + 1, image = page + 2;
+        kids += std::to_string(page) + " 0 R ";
+        const std::string c = "q " + pdfNum(wPt) + " 0 0 " + pdfNum(hPt) + " 0 0 cm /Im0 Do Q\n";
+        objs.push_back("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + pdfNum(wPt) + " " + pdfNum(hPt) + "] /Resources << /XObject << /Im0 " +
+                       std::to_string(image) + " 0 R >> >> /Contents " + std::to_string(content) + " 0 R >>");
+        objs.push_back("<< /Length " + std::to_string(c.size()) + " >>\nstream\n" + c + "endstream");
+        objs.push_back("<< /Type /XObject /Subtype /Image /Width " + std::to_string(cv.w) + " /Height " + std::to_string(cv.h) +
+                       " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /Length " + std::to_string(img.size()) + " >>\nstream\n" + img + "\nendstream");
+    }
+    objs[1] = "<< /Type /Pages /Kids [" + kids + "] /Count " + std::to_string(pages.size()) + " >>";
+    std::string safeTitle;
+    for (char c : sh.title) { if (c == '(' || c == ')' || c == '\\') safeTitle += '\\'; if ((unsigned char)c >= 0x20 && (unsigned char)c < 0x7F) safeTitle += c; }
+    objs.push_back("<< /Title (" + safeTitle + " - palette) /Producer (NorthRay Writing Studio) >>");
+    std::string out = "%PDF-1.4\n%\xE2\xE3\xCF\xD3\n";
+    std::vector<size_t> at;
+    for (size_t i = 0; i < objs.size(); ++i) { at.push_back(out.size()); out += std::to_string(i + 1) + " 0 obj\n" + objs[i] + "\nendobj\n"; }
+    const size_t xref = out.size();
+    out += "xref\n0 " + std::to_string(objs.size() + 1) + "\n0000000000 65535 f \n";
+    for (size_t a : at) { char b[24]; std::snprintf(b, sizeof b, "%010zu 00000 n \n", a); out += b; }
+    out += "trailer\n<< /Size " + std::to_string(objs.size() + 1) + " /Root 1 0 R /Info " + std::to_string(objs.size()) + " 0 R >>\nstartxref\n" +
+           std::to_string(xref) + "\n%%EOF\n";
+    r.pdf = std::move(out);
+    r.pages = (int)pages.size();
     r.ok = true;
     return r;
 }

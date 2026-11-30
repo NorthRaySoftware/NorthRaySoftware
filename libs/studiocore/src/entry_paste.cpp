@@ -3,6 +3,7 @@
 #include "studio/bible_markdown.hpp"
 #include "studio/document.hpp"
 #include "studio/artwork.hpp"
+#include "studio/palette.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -61,7 +62,7 @@ std::string normalise(const std::string& in) {
 }
 
 enum class Slot { None, Name, Aliases, Say, Summary, Details, Notes, BookNotes, Family, Relations, Spoilers, Section,
-                  Picture, Gallery, Formerly, Remove, MergeInto, MergeFrom };
+                  Picture, Gallery, Formerly, Remove, MergeInto, MergeFrom, Palette };
 
 Slot slotOf(const std::string& k) {
     static const std::vector<std::pair<const char*, Slot>> table{
@@ -86,7 +87,10 @@ Slot slotOf(const std::string& k) {
         {"formerly", Slot::Formerly}, {"former name", Slot::Formerly}, {"former names", Slot::Formerly}, {"previously", Slot::Formerly},
         {"renamed from", Slot::Formerly}, {"old name", Slot::Formerly}, {"remove", Slot::Remove}, {"delete", Slot::Remove},
         {"merge into", Slot::MergeInto}, {"merged into", Slot::MergeInto}, {"merge with", Slot::MergeInto},
-        {"merged from", Slot::MergeFrom}, {"merge in", Slot::MergeFrom}, {"merges in", Slot::MergeFrom}};
+        {"merged from", Slot::MergeFrom}, {"merge in", Slot::MergeFrom}, {"merges in", Slot::MergeFrom},
+        // 0.149: one named colour a line ("Palette colour: Hair | #6B3A2A"), or several ("Palette: Hair #6B3A2A; Eyes #2E5E8C")
+        {"palette colour", Slot::Palette}, {"palette color", Slot::Palette}, {"palette", Slot::Palette}, {"palette colours", Slot::Palette},
+        {"palette colors", Slot::Palette}, {"swatch", Slot::Palette}};
     for (auto& [w, s] : table) if (k == w) return s;
     return Slot::None;
 }
@@ -238,6 +242,7 @@ Page parse(const std::string& raw) {
         if (s == Slot::Formerly) { for (auto& f : splitNames(v)) p.formerly.push_back(unquote(f)); return; }
         if (s == Slot::MergeFrom) { for (auto& f : splitNames(v)) p.mergeFrom.push_back(unquote(f)); return; }
         if (s == Slot::MergeInto) { p.mergeInto = unquote(v); return; }
+        if (s == Slot::Palette) { for (auto& sw : palette::parseList(v)) p.palette.push_back(sw); return; }
         if (s == Slot::Remove) {
             const std::string k = key(v);
             p.remove = k == "yes" || k == "true" || k == "y" || k == "remove" || k == "delete" || k == "remove it" || k == "delete it";
@@ -378,7 +383,7 @@ Page parse(const std::string& raw) {
         if (!bullet && splitField(c, label, value)) {
             const Slot s = slotOf(key(label));
             if (!value.empty() && (s == Slot::Name || s == Slot::Aliases || s == Slot::Say || s == Slot::Picture || s == Slot::Formerly ||
-                                   s == Slot::Remove || s == Slot::MergeInto || s == Slot::MergeFrom || s == Slot::Gallery)) {
+                                   s == Slot::Remove || s == Slot::MergeInto || s == Slot::MergeFrom || s == Slot::Gallery || s == Slot::Palette)) {
                 setSingle(s, value);
                 ++p.parts;
                 ++p.known;
@@ -851,6 +856,7 @@ bool apply(Library& lib, const Id& entryId, const Page& page, const std::vector<
         if (al != e.aliases) { e.aliases = al; r.aliases = (int)al.size(); }
     }
     if (!page.pronunciation.empty() && page.pronunciation != e.pronunciation) { e.pronunciation = page.pronunciation; r.pronunciation = true; }
+    if (!page.palette.empty() && page.palette != e.palette) { e.palette = page.palette; r.palette = (int)page.palette.size(); }   // (0.149)
     if (!page.summary.empty() && page.summary != e.summary) { e.summary = page.summary; r.summary = true; }
 
     // Sections: into the template's, by title or a part of one; else their own. Several headings going into one
@@ -1060,6 +1066,7 @@ std::string Report::words() const {
     if (name) parts.push_back("the name");
     if (aliases) parts.push_back(count(aliases, "other name", "other names"));
     if (pronunciation) parts.push_back("how it's said");
+    if (palette) parts.push_back(count(palette, "palette colour", "palette colours"));
     if (summary) parts.push_back("the summary");
     if (picture) parts.push_back("the picture");
     if (gallery) parts.push_back(count(gallery, "gallery picture", "gallery pictures"));
@@ -1693,7 +1700,7 @@ bool previewImport(Library& lib, const Id& world, const Id& book, const std::vec
                 c.other = now->summary != was->summary || now->details != was->details || now->notes != was->notes ||
                           now->sections != was->sections || now->aliases != was->aliases || now->bookNotes != was->bookNotes ||
                           now->pronunciation != was->pronunciation || now->imageBlob != was->imageBlob || now->symbol != was->symbol ||
-                          now->breakMark != was->breakMark || now->colour != was->colour || now->gallery.size() != was->gallery.size() ||
+                          now->breakMark != was->breakMark || now->colour != was->colour || now->palette != was->palette || now->gallery.size() != was->gallery.size() ||
                           linksNow.size() != lib.linksOf(id).size();
                 if (!c.other && c.renamedTo.empty() && c.linksRemoved.empty()) { ++out.unchanged; continue; }
             }

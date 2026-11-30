@@ -251,6 +251,14 @@ struct Entry {
         bool operator==(const Version&) const = default;
     };
     std::vector<Version> versions;
+    // Its palette (0.149): named colours ("Hair", "#6B3A2A"), in the writer's order, beside the single Colour above. Kept
+    // in the page JSON, written "Palette colour: Hair | #6B3A2A" in its text forms. See studio/palette.hpp.
+    struct Swatch {
+        std::string name;
+        std::string hex;   // "#RRGGBB"
+        bool operator==(const Swatch&) const = default;
+    };
+    std::vector<Swatch> palette;
     const Id& revealedIn(const std::string& key) const;   // "" = not a spoiler
     void setRevealedIn(const std::string& key, const Id& book);
     double order = 0;

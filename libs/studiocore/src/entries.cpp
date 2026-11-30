@@ -3,6 +3,7 @@
 #include "studio/words.hpp"
 #include "studio/document.hpp"
 #include "studio/library.hpp"
+#include "studio/palette.hpp"
 
 #include "internal.hpp"
 
@@ -403,6 +404,11 @@ std::string entryPageText(const Entry& e) {
     if (!e.pronunciation.empty()) j["say"] = e.pronunciation;
     if (!e.symbol.empty()) j["symbol"] = e.symbol;
     if (!e.colour.empty()) j["colour"] = e.colour;
+    if (!e.palette.empty()) {   // (0.149)
+        json pl = json::array();
+        for (auto& sw : e.palette) pl.push_back(json::array({sw.name, sw.hex}));
+        j["palette"] = pl;
+    }
     if (!e.iconStyle.empty()) j["iconStyle"] = e.iconStyle;
     if (!e.headerBlob.empty()) j["header"] = e.headerBlob;
     if (!e.breakMark.empty()) j["breakMark"] = e.breakMark;
@@ -446,6 +452,12 @@ void readEntryPage(Entry& e, const std::string& text) {
     e.symbol = j.value("symbol", std::string());
     e.colour = j.value("colour", std::string());
     if (e.colour.size() != 7 || e.colour[0] != '#') e.colour.clear();
+    if (auto pl = j.find("palette"); pl != j.end() && pl->is_array())   // (0.149)
+        for (auto& x : *pl)
+            if (x.is_array() && x.size() == 2 && x[0].is_string() && x[1].is_string()) {
+                const std::string hex = palette::normHex(x[1].get<std::string>());
+                if (!hex.empty()) e.palette.push_back({x[0].get<std::string>(), hex});
+            }
     e.iconStyle = j.value("iconStyle", std::string()) == "symbol" ? "symbol" : "";
     e.headerBlob = j.value("header", std::string());
     e.breakMark = j.value("breakMark", std::string());
@@ -951,6 +963,7 @@ bool Library::mergeEntries(const Id& keepId, const Id& otherId) {
     if (k.pronunciation.empty()) k.pronunciation = other->pronunciation;
     if (k.symbol.empty()) k.symbol = other->symbol;
     if (k.colour.empty()) k.colour = other->colour;
+    palette::mergeInto(k.palette, other->palette);   // (0.149)
     if (k.iconStyle.empty()) k.iconStyle = other->iconStyle;
     if (k.headerBlob.empty()) k.headerBlob = other->headerBlob;
     if (k.breakMark.empty()) k.breakMark = other->breakMark;

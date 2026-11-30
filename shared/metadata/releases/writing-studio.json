@@ -1,6 +1,17 @@
 {
   "releases": [
     {
+      "version": "0.149.0",
+      "date": "2026-11-30",
+      "notes": [
+        "Colour palettes on bible pages. Any page can hold named colours (Hair, Eyes, Oilskin coat; stone, banners) beside its single Colour. They show as swatches on the page under Palette; click one to change its colour, rename it, copy its hex, move it or remove it.",
+        "Take one from its picture: the page's picture opens in the palette, and a click takes the colour under the pointer. Suggest colours from its picture offers its main colours, leaving out those already in the palette.",
+        "Palette files for artists: export as .gpl (GIMP, Krita) or .ase (Adobe apps), and add colours from either kind of file.",
+        "Artist sheet (PDF): the page's name, its picture and each colour as a large swatch with its name, hex, RGB and a rough CMYK, on A4 or US Letter.",
+        "The bible's Markdown export writes “Palette colour: Hair | #6B3A2A” lines and reads them back, and Import many pages reads them too (or “Palette: Hair #6B3A2A; Eyes #2E5E8C”). Merging two pages keeps both palettes."
+      ]
+    },
+    {
       "version": "0.148.0",
       "date": "2026-11-30",
       "notes": [

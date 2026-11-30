@@ -586,6 +586,16 @@ private:
     void drawSymbolBadge(const studio::Entry& e, const Rect& pic);
     float iconScale() const { return settings_.iconSize == 0 ? 0.8f : settings_.iconSize == 2 ? 1.3f : 1.0f; }
     void chooseEntryColour(const Id& entryId);
+    // Its palette (0.149, studio_palette.cpp).
+    float drawPaletteSection(const Rect& m, float y, const studio::Entry& e);
+    void addPaletteColour(const Id& entryId, const std::string& hex = {}, const std::wstring& name = {});
+    void paletteSwatchMenu(const Id& entryId, size_t index);
+    void suggestPaletteFromPicture(const Id& entryId);
+    void importPaletteFile(const Id& entryId);
+    void exportPaletteFile(const Id& entryId, bool ase);
+    void exportArtistSheet(const Id& entryId);
+    void setPalette(const Id& entryId, const std::vector<studio::Entry::Swatch>& palette, const std::wstring& said);
+    std::vector<ToolItem> paletteTools(const studio::Entry& e);
     void setEntryIconStyle(const Id& entryId, bool symbolAlone);
     // The kind's symbol on a disc of its colour, `r` square; with a tooltip naming the kind when `tipId` is given.
     void drawKindMark(const std::string& kind, const Rect& r, const std::string& tipId = {});
@@ -1289,6 +1299,7 @@ private:
         bool spoilersOpen = false; // the entry's spoilers, in a card at the top of its page (0.68)
         Id familyRoot;             // the family tree shown ("" = none), drawn from this person
         Id pinning;                // placing this entry's pin on the open map: the next click on it says where
+        bool palettePicking = false;   // (0.149) the page's picture shown to take a colour from with a click
         // The map viewer (0.48): a place's or realm's map over the whole page, zoomed and moved about, pins dragged.
         Id mapView;
         float mapZoom = 1, mapCX = 0.5f, mapCY = 0.5f;   // 1 = the whole map fits; the map's point at the board's centre
