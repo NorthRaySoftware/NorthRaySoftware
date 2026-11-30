@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.143.0",
+      "date": "2026-11-30",
+      "notes": [
+        "Export as PowerPoint… with Show as of on All books: each slide lists the summary's and details' book versions under them, labelled like the PDF and website (“From book 2 on: The Second Example (adds): …”). As of a book, the slides show that book's text with no labels, as before."
+      ]
+    },
+    {
       "version": "0.142.0",
       "date": "2026-11-30",
       "notes": [

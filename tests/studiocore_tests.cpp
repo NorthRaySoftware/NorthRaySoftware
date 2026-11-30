@@ -6149,6 +6149,17 @@ static void testBookVersions() {
         CHECK(as2.find("A prisoner.") != std::string::npos && as2.find("(replaces)") == std::string::npos && as2.find("(adds)") == std::string::npos &&
               as2.find("Admiral") == std::string::npos && as2.find("Grey-haired") == std::string::npos);
     }
+    // The PowerPoint deck of all books: the summary's and details' versions under them, labelled.
+    {
+        studio::bible::Options po;
+        po.worldId = w;
+        studio::bible::View pv(*lib, po);
+        const auto deck = studio::publish::biblePptx(*lib, pv, "World bible");
+        std::string slides;
+        for (int k = 1; k <= deck.slides; ++k) slides += unzipped(deck.bytes, ("ppt/slides/slide" + std::to_string(k) + ".xml").c_str());
+        CHECK(slides.find("In book 2: The Second Example (replaces): A prisoner.") != std::string::npos);
+        CHECK(slides.find("From book 3 on: The Third Example (replaces): Title: Admiral") != std::string::npos);
+    }
 }
 
 // 0.137: the bible as PowerPoint: a title slide, a divider per kind, a slide per entry (with its picture).

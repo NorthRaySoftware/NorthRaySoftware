@@ -415,6 +415,14 @@ with small arrows at the edges instead of scroll bars. Every long pop-up list in
   editor on Windows: the right-click menu, and the editor's keys reaching the app.
 
 
+## 0.143.0: book versions in the PowerPoint deck (suite 0.232.0, 30 Nov 2026)
+
+The director said yes to versions in the bible's PowerPoint, too.
+- **What it does:** `publish::biblePptx` follows the view's options as the PDF does. With no `asOf`, the summary's and
+  details' `labelledVersions` go under them, in the muted 14 pt. Each one is on a single line, with new lines turned to
+  semicolons, cut at about 220 characters. Sections aren't on the slides, so neither are their versions.
+- **Tested:** `testBookVersions` unzips the deck's slides and finds both labelled lines. 3,373 checks.
+
 ## 0.142.0: book versions in the shared bible (suite 0.231.0, 30 Nov 2026)
 
 The director's request of 30 Nov, 21:01: an all-books bible's PDF and website showed only the general text, so book

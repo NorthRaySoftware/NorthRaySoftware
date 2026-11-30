@@ -1,5 +1,6 @@
 // Publishing: EPUB 3 packaging, pre-flight checks, spine width.
 #include "studio/publish.hpp"
+#include "studio/asof.hpp"
 #include "studio/bible_export.hpp"
 #include "studio/document.hpp"
 #include "studio/fonts.hpp"
@@ -1781,6 +1782,20 @@ PptxResult biblePptx(const Library& lib, const bible::View& view, const std::str
                 if (sm.size() > 420) sm = sm.substr(0, sm.rfind(' ', 410)) + "…";
                 body.push_back({sm, 1800, false, ink});
             }
+            // Book versions (0.142): in an all-books deck, the summary's and details' versions under them, labelled.
+            const bible::Options& vo = view.options();
+            const bool labelVersions = vo.asOf.empty() && vo.versions && !(vo.readersGuide && !vo.upTo.empty());
+            const std::vector<Id> vorder = labelVersions ? bible::booksInOrder(lib, vo.worldId, vo.bookId) : std::vector<Id>{};
+            auto versionsOf = [&](const std::string& part) {
+                if (!labelVersions) return;
+                for (const auto& x : asof::labelledVersions(lib, *e, part, vorder)) {
+                    std::string t = x.text;
+                    for (auto& c : t) if (c == '\n') c = ';';
+                    if (t.size() > 220) t = t.substr(0, t.rfind(' ', 210)) + "…";
+                    body.push_back({x.label + ": " + t, 1400, false, muted});
+                }
+            };
+            versionsOf("summary");
             // Its first details, as "Label: value" lines.
             int n = 0;
             size_t at = 0;
@@ -1795,6 +1810,7 @@ PptxResult biblePptx(const Library& lib, const bible::View& view, const std::str
                 body.push_back({line, 1600, false, ink, true});
                 ++n;
             }
+            versionsOf("details");
             if (body.empty()) body.push_back({"", 1600});
             sh += textBox(id++, "About", textX, kIn * 2, textW, kSlideH - kIn * 2 - kIn / 2, body);
             s.xml = slideXml(sh, paper);
