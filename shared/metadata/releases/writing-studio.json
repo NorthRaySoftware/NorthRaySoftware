@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.124.0",
+      "date": "2026-11-30",
+      "notes": [
+        "A language moves between libraries whole: the .nrlang file now carries its sounds' recordings and names the language it descends from, so a family keeps its links; a language with sounds but no words yet comes in too.",
+        "Languages export and import as Markdown as well: sounds with their spellings, spelling systems, guides, classes, syllable shapes, stress, sequences not allowed, vowel harmony, inflection tables, sound changes and words with their forms and history, and it reads back exactly.",
+        "Importing a language over one you have can now replace it (sounds, tables, changes and words), after a list of what changes, with Undo; adding only the words is still there."
+      ]
+    },
+    {
       "version": "0.123.0",
       "date": "2026-11-30",
       "notes": [

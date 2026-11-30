@@ -415,6 +415,15 @@ with small arrows at the edges instead of scroll bars. Every long pop-up list in
   editor on Windows: the right-click menu, and the editor's keys reaching the app.
 
 
+## 0.124.0: whole languages in and out (suite 0.211.0, 30 Nov 2026)
+
+- **`conlang::Language::parentName` / `recordingData`** are file-only fields (never in settings). `exportJson` writes them via `fileExtras` (version 2 when present); `importFile` reads them (base64 via `sync::base64Decode`, up to 8 MB a recording) and keeps languages with sounds but no words.
+- **`conlang_text.cpp`:** `exportMarkdown`, `isLanguageMarkdown` (the first line `# Language:`), `readLanguageMarkdown` (sniffed by `importFile` before the text-list readers) and `differences`. Escapes: `\|`, `\;`, `\\`, `\n`. Tables are written with Id, Part of speech, Rows, Columns and one line per row.
+- **App** (`studio_languages.cpp`):
+  - Import stores recordings as blobs, links parents by name, and offers Replace for the selected language (the preview from `differences`; Undo restores the setting).
+  - Export offers .nrlang (with recordings), CSV and Markdown, and fills in the parent's name.
+- **Testing:** `testLanguageFiles124` covers the Markdown round trip (equality of every field, with escapes), .nrlang with recordings and parent, sounds-only, and the differences. 3,169 checks pass. The Windows build compiles; not seen on Windows.
+
 ## 0.123.0: designs as files, calendar import preview (suite 0.210.0, 30 Nov 2026)
 
 - **`studio/designtext.hpp`** (`designtext.cpp`): a table of fields, each with a label, a writer and a reader.

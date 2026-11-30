@@ -8014,7 +8014,66 @@ static void testDesignsCalendars123() {
     CHECK(cal::differences(g, cal::fromText(cal::toText(g))).empty());   // its own text changes nothing
 }
 
+static void testLanguageFiles124() {
+    namespace cl = studio::conlang;
+    cl::Language l;
+    l.name = "Telvani";
+    l.notes = "A river tongue.\nSpoken in the north.";
+    l.consonants = {{"p", {"p", "\xE1\x9A\xB9"}, 5, {}}, {"t", {"t", "t"}, 0, {"t", "t"}}, {"\xCA\x83", {"sh", "s|h"}, 0, {}}};
+    l.vowels = {{"a", {"a", "a"}, 9, {}}, {"i", {}, 0, {}}};
+    l.systems = {"Latin", "Runes; old"};
+    l.guides = {"Plain", "Scholarly"};
+    l.guide = 1;
+    l.classes = {{"N", "m n"}};
+    l.shapes = {"CV", "(C)V(N)"};
+    l.stress = "penult";
+    l.banned = {"VV"};
+    l.harmony = {"a o u", "e i y"};
+    l.harmonyLetters = {{"A", "a e"}};
+    l.paradigms = {{"t1", "Noun cases", "noun", {"nominative", "genitive"}, {"singular", "plural"}, {{"nominative|singular", "-"}, {"nominative|plural", "-i"}, {"genitive|plural", "-is"}}}};
+    l.changes = {"p > f / V_V", "a > e / _i"};
+    l.parentName = "Old Telvani";
+    cl::Word w{"kalari", "lantern | lamp", "noun", "ka\xCB\x88lari", "one;two\nthree"};
+    w.forms = {{"t1|genitive|plural", "kalaris"}};
+    w.from = "kalar";
+    w.history = {"kalar", "kalari"};
+    w.made = "kalari|ka|lantern|noun||";
+    l.words = {w, {"ve-", "towards", "", "", ""}};
+    // Markdown, and back: the same language.
+    const std::string md = cl::exportMarkdown(l);
+    CHECK(cl::isLanguageMarkdown(md) && md.find("# Language: Telvani\n") == 0 && md.find("Descends from: Old Telvani\n") != std::string::npos);
+    std::vector<cl::Language> got;
+    std::string err;
+    CHECK(cl::importFile("telvani.md", md, got, err) && got.size() == 1);
+    if (!got.empty()) {
+        if (!(got[0] == l)) std::printf("%s\n---\n%s\n", md.c_str(), cl::exportMarkdown(got[0]).c_str());
+        CHECK(got[0] == l);
+    }
+    // The .nrlang file carries the parent by name and the recordings' files.
+    cl::Language r = l;
+    r.recordingData = {{"p", {"ogg", std::string("OggS\0\1\2", 7)}}};
+    std::vector<cl::Language> back;
+    CHECK(cl::importFile("t.nrlang", cl::exportJson(r), back, err) && back.size() == 1);
+    if (!back.empty()) CHECK(back[0].parentName == "Old Telvani" && back[0].recordingData == r.recordingData && back[0].consonants == l.consonants);
+    // Sounds alone (no words yet) still come in.
+    cl::Language sounds;
+    sounds.name = "Bare";
+    sounds.vowels = {{"a", {}, 0, {}}};
+    CHECK(cl::importFile("b.nrlang", cl::exportJson(sounds), back, err) && back.size() == 1);
+    // What replacing would change.
+    CHECK(cl::differences(l, l).empty());
+    cl::Language m = l;
+    m.vowels.push_back({"o", {}, 0, {}});
+    m.words.push_back({"orro", "river", "noun", "", ""});
+    m.words[0].meaning = "lamp";
+    m.stress = "first";
+    const auto d = cl::differences(l, m);
+    CHECK(d.size() == 3 && d[0].find("Sounds: 5 \xE2\x86\x92 6; adds o") == 0 && d[1] == "Stress: penult \xE2\x86\x92 first" &&
+          d[2] == "Words: 2 \xE2\x86\x92 3 (1 added, 1 changed, 0 left out)");
+}
+
 int main() {
+    testLanguageFiles124();
     testDesignsCalendars123();
     testTextIo122();
     testBreakMarkExport122();

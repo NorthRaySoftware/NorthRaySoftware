@@ -1,4 +1,5 @@
 #include "studio/conlang.hpp"
+#include "studio/sync.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -236,6 +237,16 @@ json languageJson(const Language& l, bool withId) {
     if (!l.parent.empty()) j["parent"] = l.parent;
     if (!l.changes.empty()) j["changes"] = l.changes;
     if (!l.recordings.empty()) j["recordings"] = l.recordings;
+    return j;
+}
+
+json fileExtras(const Language& l, json j) {   // 0.124: what only a file carries
+    if (!l.parentName.empty()) j["parentName"] = l.parentName;
+    if (!l.recordingData.empty()) {
+        json r = json::object();
+        for (const auto& [ipa, file] : l.recordingData) r[ipa] = {{"ext", file.first}, {"data", sync::base64Encode(file.second)}};
+        j["recordingData"] = std::move(r);
+    }
     return j;
 }
 
@@ -485,6 +496,8 @@ std::string newId(const std::vector<Language>& langs) {
     }
 }
 
+bool readLanguageMarkdown(const std::string& text, Language& out, std::string& error);   // conlang_text.cpp
+
 bool importFile(const std::string& fileName, const std::string& bytes, std::vector<Language>& out, std::string& error) {
     out.clear();
     if (bytes.size() > kMaxFileBytes) {
@@ -511,10 +524,27 @@ bool importFile(const std::string& fileName, const std::string& bytes, std::vect
             Language l = languageFrom(lj);
             l.id.clear();
             if (l.name.empty()) l.name = name;
-            if (!l.words.empty()) out.push_back(std::move(l));
+            // 0.124: its parent by name, and its recordings' files.
+            if (lj.contains("parentName") && lj["parentName"].is_string()) l.parentName = clip(trim(lj["parentName"].get<std::string>()), 80);
+            if (lj.contains("recordingData") && lj["recordingData"].is_object())
+                for (auto& [ipa, f] : lj["recordingData"].items()) {
+                    if (!f.is_object() || !f.contains("data") || !f["data"].is_string() || l.recordingData.size() >= 400) continue;
+                    std::string ext = f.contains("ext") && f["ext"].is_string() ? f["ext"].get<std::string>() : std::string("wav");
+                    if (ext.size() > 5 || ext.find_first_of("/\\.") != std::string::npos) ext = "wav";
+                    std::string bytes = sync::base64Decode(f["data"].get<std::string>());
+                    if (!bytes.empty() && bytes.size() <= 8u * 1024 * 1024) l.recordingData[clip(ipa, 20)] = {ext, std::move(bytes)};
+                }
+            if (!l.words.empty() || !l.consonants.empty() || !l.vowels.empty()) out.push_back(std::move(l));
         }
-        if (out.empty()) error = "There were no words in the file (it needs a \"words\" list).";
+        if (out.empty()) error = "There were no words or sounds in the file (it needs a \"words\" list).";
         return !out.empty();
+    }
+    if (isLanguageMarkdown(text)) {   // 0.124
+        Language l;
+        if (!readLanguageMarkdown(text, l, error)) return false;
+        if (l.name.empty()) l.name = name;
+        out.push_back(std::move(l));
+        return true;
     }
     Language l;
     l.name = name;
@@ -546,9 +576,9 @@ bool importFile(const std::string& fileName, const std::string& bytes, std::vect
 }
 
 std::string exportJson(const Language& lang) {
-    json j = languageJson(lang, false);
+    json j = fileExtras(lang, languageJson(lang, false));
     j["format"] = "northray-conlang";
-    j["version"] = 1;
+    j["version"] = lang.recordingData.empty() && lang.parentName.empty() ? 1 : 2;
     return j.dump(2);
 }
 

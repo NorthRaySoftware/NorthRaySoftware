@@ -71,6 +71,10 @@ struct Language {
     std::string parent;                          // the language it descends from (its id)
     std::vector<std::string> changes;            // the sound changes from the parent, in order ("p > f / V_V")
     std::map<std::string, std::string> recordings;   // a sound's own recording: IPA -> "<blob>.<ext>" in the library
+    // Only in files (0.124), so a language moves between libraries whole: its parent by name (ids differ from library to
+    // library), and its recordings' sound files (IPA -> extension and bytes). Never kept in the library's settings.
+    std::string parentName;
+    std::map<std::string, std::pair<std::string, std::string>> recordingData;
     bool operator==(const Language&) const = default;
 };
 
@@ -90,7 +94,15 @@ std::string newId(const std::vector<Language>& langs);
 // no name in the file is named after the file. False with `error` in words if nothing could be read.
 bool importFile(const std::string& fileName, const std::string& bytes, std::vector<Language>& out, std::string& error);
 
-std::string exportJson(const Language& lang);   // .nrlang
+std::string exportJson(const Language& lang);   // .nrlang (with parentName and recordingData when filled in)
+// 0.124: a language as Markdown that reads back the same (.md): sounds with their spellings, spelling systems, guides,
+// classes, syllable shapes, stress, sequences not allowed, vowel harmony, inflection tables, sound changes and words
+// (with their forms and history). Recordings aren't in it (the .nrlang file carries them).
+std::string exportMarkdown(const Language& lang);
+bool isLanguageMarkdown(const std::string& text);
+// What putting `incoming` in place of `current` changes, a line each, for the question before an import replaces a
+// language (0.124). Empty when they're the same.
+std::vector<std::string> differences(const Language& current, const Language& incoming);
 std::string exportCsv(const Language& lang);    // UTF-8 with a BOM (so Excel reads the accents), CRLF lines
 
 // Adds `incoming` to `lang`: new words are added, words already there (same spelling, ignoring case) get any

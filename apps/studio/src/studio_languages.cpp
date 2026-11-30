@@ -6,6 +6,7 @@
 // Pro, plain word lists, NorthRay's .nrlang) and go out as .nrlang or CSV. The page lists the words; the panel edits the
 // language or the word picked.
 #include "studio_app.hpp"
+#include <filesystem>
 #include "cjui/packages.hpp"
 #include "cjui/dialog.hpp"
 #include "cjui/menu.hpp"
@@ -120,7 +121,7 @@ void StudioApp::importLanguages() {
     commitFields();
     IFileOpenDialog* dlg = nullptr;
     if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dlg)))) return;
-    COMDLG_FILTERSPEC types[] = {{L"Word lists and lexicons (CSV, TSV, SFM, text, .nrlang)", L"*.csv;*.tsv;*.txt;*.sfm;*.db;*.mdf;*.lex;*.nrlang;*.json"},
+    COMDLG_FILTERSPEC types[] = {{L"Languages and word lists (.nrlang, Markdown, CSV, TSV, SFM, text)", L"*.nrlang;*.md;*.csv;*.tsv;*.txt;*.sfm;*.db;*.mdf;*.lex;*.json"},
                                  {L"All files", L"*.*"}};
     dlg->SetFileTypes(2, types);
     dlg->SetTitle(L"Import a language");
@@ -154,7 +155,36 @@ void StudioApp::importLanguages() {
         return;
     }
     auto langs = conlangs(wb_.world, wb_.world.empty() ? wb_.book : Id{});
-    // One language in the file and one picked here: add to it, or keep it as a language of its own.
+    const std::string undoKey = conlangKey(wb_.world, wb_.world.empty() ? wb_.book : Id{});
+    const std::string undoRaw = lib_->setting(undoKey);
+    // 0.124: recordings in the file go into this library; the parent is found by name (ids are this library's own).
+    for (auto& g : got) {
+        for (auto& [ipa, file] : g.recordingData) {
+            const std::string blob = lib_->storeBlob(file.second);
+            if (!blob.empty()) g.recordings[ipa] = blob + "." + file.first;
+        }
+        g.recordingData.clear();
+        // A recording that names a file this library doesn't have is dropped.
+        for (auto it = g.recordings.begin(); it != g.recordings.end();) {
+            const std::string hash = it->second.substr(0, it->second.find('.'));
+            std::error_code ec;
+            it = std::filesystem::exists(std::filesystem::u8path(lib_->blobPath(hash)), ec) ? std::next(it) : g.recordings.erase(it);
+        }
+    }
+    auto linkParents = [&](std::vector<conlang::Language>& all) {
+        for (auto& g : all) {
+            if (g.parentName.empty()) {
+                bool known = g.parent.empty();
+                for (auto& o : all) known = known || (o.id == g.parent && o.id != g.id);
+                if (!known) g.parent.clear();
+                continue;
+            }
+            g.parent.clear();
+            for (auto& o : all) if (&o != &g && lowerAscii(o.name) == lowerAscii(g.parentName)) g.parent = o.id;
+            g.parentName.clear();
+        }
+    };
+    // One language in the file and one picked here: add to it, replace it, or keep it as a language of its own.
     const conlang::Language* picked = nullptr;
     for (auto& l : langs) if (l.id == wb_.language) picked = &l;
     std::size_t words = 0;
@@ -162,8 +192,31 @@ void StudioApp::importLanguages() {
     bool into = false;
     if (got.size() == 1 && picked) {
         const int c = popupAt(hwnd(), {L"A new language: " + w(got[0].name) + L" (" + std::to_wstring(words) + L" words)",
-                                       L"Add the words to " + w(picked->name)});
+                                       L"Add the words to " + w(picked->name),
+                                       L"Replace " + w(picked->name) + L" with it (sounds, tables, changes and words)"});
         if (c < 0) return;
+        if (c == 2) {
+            const auto diffs = conlang::differences(*picked, got[0]);
+            if (diffs.empty()) { flash(w(picked->name) + L" is already the same as that file.", 5); return; }
+            std::wstring q = L"Replace " + w(picked->name) + L" with the language in the file?\n\nWhat changes:";
+            for (size_t i = 0; i < diffs.size() && i < 20; ++i) q += L"\n   \u2022 " + w(diffs[i]);
+            q += L"\n\nWords in it now that the file doesn't have are left out. Undo afterwards puts the language back as it was.";
+            if (cjui::messageBox(hwnd(), q, L"Import a language", MB_OKCANCEL | MB_ICONQUESTION) != IDOK) return;
+            for (auto& l : langs)
+                if (l.id == wb_.language) {
+                    conlang::Language next = got[0];
+                    next.id = l.id;
+                    l = std::move(next);
+                }
+            linkParents(langs);
+            saveConlangs(langs);
+            flashUndo(L"Replaced the language.", [this, undoKey, undoRaw] {
+                lib_->setSetting(undoKey, undoRaw);
+                sendView();
+                invalidate();
+            }, 12);
+            return;
+        }
         into = c == 1;
     }
     std::string firstNew;
@@ -186,6 +239,7 @@ void StudioApp::importLanguages() {
                   L" words. Writing's spell checker knows them now.",
               7);
     }
+    linkParents(langs);
     saveConlangs(langs);
     if (!firstNew.empty()) wb_.language = firstNew;
     setFocus({Focus::Language, wb_.language, {}});
@@ -199,8 +253,9 @@ void StudioApp::exportLanguage(const std::string& id) {
     if (!l) return;
     IFileSaveDialog* dlg = nullptr;
     if (FAILED(CoCreateInstance(CLSID_FileSaveDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dlg)))) return;
-    COMDLG_FILTERSPEC types[] = {{L"NorthRay language (.nrlang)", L"*.nrlang"}, {L"Spreadsheet (CSV)", L"*.csv"}};
-    dlg->SetFileTypes(2, types);
+    COMDLG_FILTERSPEC types[] = {{L"NorthRay language (.nrlang, with recordings)", L"*.nrlang"}, {L"Spreadsheet (CSV, words only)", L"*.csv"},
+                                 {L"Markdown (.md, readable)", L"*.md"}};
+    dlg->SetFileTypes(3, types);
     dlg->SetDefaultExtension(L"nrlang");
     std::wstring name = w(l->name);
     for (auto& c : name)
@@ -228,7 +283,18 @@ void StudioApp::exportLanguage(const std::string& id) {
         lowPath.resize(lowPath.size() - 7);
     }
     const bool csv = type == 2 || (lowPath.size() > 4 && lowPath.substr(lowPath.size() - 4) == L".csv");
-    const std::string data = csv ? conlang::exportCsv(*l) : conlang::exportJson(*l);
+    const bool md = !csv && (type == 3 || (lowPath.size() > 3 && lowPath.substr(lowPath.size() - 3) == L".md"));
+    // 0.124: its parent by name, and (in .nrlang) its recordings' files, so it moves to another library whole.
+    conlang::Language full = *l;
+    for (auto& x : langs) if (!full.parent.empty() && x.id == full.parent) full.parentName = x.name;
+    if (!csv && !md)
+        for (const auto& [ipa, ref] : full.recordings) {
+            const size_t dot = ref.find('.');
+            std::ifstream rf(std::filesystem::u8path(lib_->blobPath(ref.substr(0, dot))), std::ios::binary);
+            std::string bytes((std::istreambuf_iterator<char>(rf)), std::istreambuf_iterator<char>());
+            if (!bytes.empty()) full.recordingData[ipa] = {dot == std::string::npos ? std::string("wav") : ref.substr(dot + 1), bytes};
+        }
+    const std::string data = csv ? conlang::exportCsv(full) : md ? conlang::exportMarkdown(full) : conlang::exportJson(full);
     std::ofstream f(path.c_str(), std::ios::binary | std::ios::trunc);
     f << data;
     f.close();
