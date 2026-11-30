@@ -6082,14 +6082,34 @@ static void testBookVersions() {
         for (const auto& v : e.versions) ok = ok && std::find(vs.begin(), vs.end(), v) != vs.end();
         CHECK(ok);
     }
-    // A hand-written page: "Book 2" by number, the default Adds.
+    // 0.145: a version names its book by title. One whose title isn't in the world is never put on the book of that
+    // number by itself: it's left out (and said) unless the writer chose a book for it; a heading with no title goes
+    // by its number. The default is Adds.
     {
         const std::string page = std::string(pa::kExportMark) + ", format 1. -->\n\n# Characters\n\n## Bo Reed\n\nKind: character\n\n### Section: Appearance\n\nShort.\n\n"
-                                 "#### Book 2: Whatever Title\n\nA red coat.\n\n";
+                                 "#### Book 2: Whatever Title\n\nA red coat.\n\n#### Only in book 1:\n\nA blue coat.\n\n";
+        const auto pagesBo = pa::exportPages(page);
+        const auto vb = pa::versionBooks(*lib, pagesBo, order);
+        CHECK(vb.size() == 2 && vb[0].title == "Whatever Title" && vb[0].found.empty() && vb[0].atNumber == b2 && vb[0].versions == 1 &&
+              vb[0].pages == std::vector<std::string>{"Bo Reed"});
+        CHECK(vb[1].key == "#1" && vb[1].found == b1);
         pa::Import i2;
-        CHECK(pa::importPages(*lib, w, {}, pa::exportPages(page), order, i2));
+        CHECK(pa::importPages(*lib, w, {}, pagesBo, order, i2));
         const Entry* bo = lib->findEntryNamed(w, {}, "Bo Reed");
-        CHECK(bo && bo->versions.size() == 1 && bo->versions[0].book == b2 && !bo->versions[0].replaces && bo->versions[0].text == "A red coat.");
+        CHECK(bo && bo->versions.size() == 1 && bo->versions[0].book == b1 && bo->versions[0].only && bo->versions[0].text == "A blue coat.");
+        bool said = false;
+        for (auto& u : i2.unread) said = said || (u.find("Whatever Title") != std::string::npos && u.find("left out") != std::string::npos);
+        CHECK(said);
+        // Chosen in the preview: onto book 3, or left out.
+        const std::map<std::string, Id> choose{{"Whatever Title", b3}};
+        pa::Import i3;
+        CHECK(pa::importPages(*lib, w, {}, pagesBo, order, i3, false, {}, &choose));
+        bo = lib->findEntryNamed(w, {}, "Bo Reed");
+        CHECK(bo && bo->versions.size() == 2 && bo->versions[0].book == b3 && !bo->versions[0].replaces && bo->versions[0].text == "A red coat.");
+        const std::map<std::string, Id> leave{{"Whatever Title", Id{}}};
+        pa::Import i4;
+        CHECK(pa::importPages(*lib, w, {}, pagesBo, order, i4, false, {}, &leave));
+        CHECK(lib->findEntryNamed(w, {}, "Bo Reed")->versions.size() == 1);
     }
     // Exported as of book 1: no versions and no later secrets.
     o.asOf = b1;

@@ -14,6 +14,7 @@
 
 #include "studio/library.hpp"
 
+#include <map>
 #include <string>
 #include <utility>
 #include <vector>
@@ -203,7 +204,8 @@ bool previewImport(Library& lib, const Id& world, const Id& book, const std::vec
 // into: X" merges it into X (or, when there's no X, renames it X); "Merged from: A, B" merges A and B into the page's
 // entry before the page is applied. `baseFolder` is where relative picture paths start.
 bool importPages(Library& lib, const Id& world, const Id& book, const std::vector<Batch>& pages, const std::vector<Id>& booksInOrder,
-                 Import& out, bool replaceAll = false, const std::string& baseFolder = {});
+                 Import& out, bool replaceAll = false, const std::string& baseFolder = {},
+                 const std::map<std::string, Id>* versionBooks = nullptr);   // 0.145: see bible_markdown.hpp
 // The one import's review (0.132): for each page, whether it adds an entry or replaces one (found by its name, else by
 // any other name on either side, ignoring capitals and apostrophe style; of its kind first), whether that entry was
 // edited after the file was exported (every replace, when the file has no date), and pages that look like a renamed

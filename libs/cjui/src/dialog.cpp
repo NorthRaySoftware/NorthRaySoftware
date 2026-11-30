@@ -171,6 +171,13 @@ struct Dialog {
             }
             return;
         }
+        // Wide enough for every button in one row (suite 0.234: three long choices and Cancel were pushed off the left edge).
+        {
+            float need = 2 * pad;
+            for (size_t i = 0; i < buttons.size(); ++i)
+                need += std::max(92.0f, gfx.measureWidth(buttons[i].label, Font::BodyStrong) + 36) + (i ? 10.0f : 0.0f);
+            if (need > w) w = std::min(860.0f, std::ceil(need));
+        }
         const float tx = icon ? pad + 44 : pad;
         textH = gfx.measureHeight(text, w - tx - pad, Font::Body);
         const float titleH = title.empty() ? 0 : 30;

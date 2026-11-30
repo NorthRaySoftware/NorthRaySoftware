@@ -17,6 +17,7 @@
 #include "studio/entry_paste.hpp"
 #include "studio/library.hpp"
 
+#include <map>
 #include <string>
 #include <utility>
 #include <vector>
@@ -47,8 +48,24 @@ std::vector<Batch> exportPages(const std::string& text);
 // An export page's other names, and its written text (summary, details, sections, notes) for comparing (0.132).
 std::vector<std::string> exportPageAliases(const std::string& pageText);
 std::string exportPageText(const std::string& pageText);
-// Used by importPages for exact pages.
+// Used by importPages for exact pages. `versionBooks` (0.145): the writer's choice for each book a version names that
+// isn't found by its title (see versionBooks below), by key: the book, or empty to leave its versions out.
 bool importExact(Library& lib, const Id& world, const Id& book, const std::vector<Batch>& pages, const std::vector<Id>& booksInOrder,
-                 Import& out, const std::string& baseFolder);
+                 Import& out, const std::string& baseFolder, const std::map<std::string, Id>* versionBooks = nullptr);
+
+// The books the pages' book versions name (0.145), for the import's preview. A version's heading gives a number and a
+// title ("#### Only in book 2: The Second Siege"); the number is the book's place in the world's reading order (each
+// series in its reading order, then the books in no series), as the export counts. A version goes to the book of its
+// title; never to a book by its number alone unless its heading gives no title. Unfound titles wait for the writer.
+struct VersionBook {
+    std::string key;                    // the title, or "#N" for a heading with no title
+    std::string title;
+    int number = 0;
+    int versions = 0;                   // how many versions name it
+    std::vector<std::string> pages;     // the pages they're on
+    Id found;                           // the book of that title (or, for a heading with no title, at that number)
+    Id atNumber;                        // the book at that number here, if any (a suggestion, never used by itself)
+};
+std::vector<VersionBook> versionBooks(const Library& lib, const std::vector<Batch>& pages, const std::vector<Id>& booksInOrder);
 
 }  // namespace studio::paste

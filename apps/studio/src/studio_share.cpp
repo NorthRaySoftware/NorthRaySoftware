@@ -7,6 +7,7 @@
 // choices are kept with the world (setting "bible-share:world:<id>" or "bible-share:book:<id>").
 #include "studio_app.hpp"
 #include "studio/calendar.hpp"
+#include "studio/publish.hpp"
 #include "cjui/dialog.hpp"
 #include "cjui/menu.hpp"
 
@@ -14,6 +15,7 @@
 #include <shobjidl.h>
 
 #include <algorithm>
+#include <fstream>
 #include <nlohmann/json.hpp>
 
 namespace nrs {
@@ -48,6 +50,7 @@ void StudioApp::loadShare() {
     const json j = json::parse(lib_->setting(key), nullptr, false);
     if (j.is_object()) {
         s.pdf = j.value("pdf", false);
+        s.deck = j.value("deck", false);
         s.upTo = j.value("upTo", std::string());
         s.guide = j.value("guide", false);
         s.versions = j.value("versions", std::string("all"));
@@ -70,7 +73,7 @@ void StudioApp::loadShare() {
 
 void StudioApp::saveShare() {
     const ShareState& s = wb_.shareState;
-    json j{{"pdf", s.pdf}, {"upTo", s.upTo}, {"guide", s.guide}, {"versions", s.versions}, {"versionsBook", s.versionsBook}, {"pictures", s.pictures}, {"family", s.family}, {"languages", s.languages},
+    json j{{"pdf", s.pdf}, {"deck", s.deck}, {"upTo", s.upTo}, {"guide", s.guide}, {"versions", s.versions}, {"versionsBook", s.versionsBook}, {"pictures", s.pictures}, {"family", s.family}, {"languages", s.languages},
            {"glossary", s.glossary}, {"plans", s.plans}, {"excerpts", s.excerpts}, {"dateForm", s.dateForm}, {"dateEra", s.dateEra}, {"preset", s.preset}, {"font", s.font}, {"look", json::parse(bible::toJson(s.look))}};
     lib_->setSetting(wb_.shareKey, j.dump());
     invalidate();
@@ -185,7 +188,7 @@ void StudioApp::drawShare(const Rect& r) {
     const bool wide = cw > 860;
     const float colW = wide ? cw - 400 : cw;
     const Rect col{m.x, y, colW, 0};
-    if (wide && !s.pdf) drawSharePreview({m.x + colW + 40, y + 6, 360, 330});
+    if (wide && !s.pdf && !s.deck) drawSharePreview({m.x + colW + 40, y + 6, 360, 330});
     auto label = [&](const std::wstring& t) {
         gfx_.text(t, {col.x, y, col.w, 18}, Font::Label, pal_.inkFaint, {Align::Left, false});
         y += 24;
@@ -228,12 +231,16 @@ void StudioApp::drawShare(const Rect& r) {
     };
 
     label(L"MAKE");
-    segmented("share:what", {col.x, y, std::min(420.0f, col.w), 32}, {L"A website", L"A printable PDF"}, s.pdf ? 1 : 0, [this](int i) {
+    segmented("share:what", {col.x, y, std::min(560.0f, col.w), 32}, {L"A website", L"A printable PDF", L"A PowerPoint deck"},
+              s.deck ? 2 : s.pdf ? 1 : 0, [this](int i) {
         wb_.shareState.pdf = i == 1;
+        wb_.shareState.deck = i == 2;   // 0.145: the deck here too, beside the bible's Export as PowerPoint…
         saveShare();
     });
     y += 44;
-    y += gfx_.text(s.pdf ? L"A book of the bible, typeset like your manuscripts: a part for each kind, an entry after entry, languages and the glossary at the back."
+    y += gfx_.text(s.deck ? L"A slide deck: a title slide, a divider for each kind, and a slide for every entry with its picture, summary and first "
+                            L"details. It opens in PowerPoint, Keynote, Google Slides and LibreOffice Impress."
+                   : s.pdf ? L"A book of the bible, typeset like your manuscripts: a part for each kind, an entry after entry, languages and the glossary at the back."
                          : L"A folder of linked pages that opens in any browser from your computer, and can go online as it is (any web host that takes files).",
                    {col.x, y, col.w, 60}, Font::Small, pal_.inkMuted) + 16;
 
@@ -331,7 +338,7 @@ void StudioApp::drawShare(const Rect& r) {
         y += gfx_.text(L"For example: " + w(cal::formatDateStyled(cc, ex, s.dateForm, s.dateEra)), {col.x, y, col.w, 22}, Font::Small, pal_.inkFaint) + 12;
     }
 
-    if (!s.pdf) {
+    if (!s.pdf && !s.deck) {
         label(L"THEME");
         {
             const auto& ts = bible::themes();
@@ -480,7 +487,7 @@ void StudioApp::drawShare(const Rect& r) {
 
     y += 8;
     {
-        const std::wstring go = s.pdf ? L"Make the PDF…" : L"Make the website…";
+        const std::wstring go = s.deck ? L"Make the deck…" : s.pdf ? L"Make the PDF…" : L"Make the website…";
         const float bw = gfx_.measureWidth(go, Font::BodyStrong) + 48;
         button("share:go", {col.x, y, bw, 40}, go, [this] { makeSharedBible(); }, true);
         y += 60;
@@ -497,7 +504,7 @@ void StudioApp::drawSharePanel(const Rect& r) {
     setHitClip(r);
     const Rect c{r.x + 20, r.y, r.w - 40, 0};
     float y = r.y + 18 - wb_.panelScroll;
-    if (!wb_.shareState.pdf) {
+    if (!wb_.shareState.pdf && !wb_.shareState.deck) {
         panelHeading(c, y, L"THE WEBSITE'S WORDS", true);
         y = panelField(c, y, L"Title (empty: the world's name)", FName);
         y = panelField(c, y, L"A line under the title", FDescription, 70);
@@ -564,6 +571,23 @@ void StudioApp::makeSharedBible() {
     std::wstring name;
     if (const World* wo = lib_->world(wb_.world)) name = w(wo->name);
     else if (const studio::Book* bk = lib_->book(wb_.book)) name = w(bk->title);
+    if (s.deck) {   // the PowerPoint deck (0.145), with the same choices as the PDF
+        bible::View view(*lib_, o);
+        if (view.entries().empty()) { flash(L"The bible has no pages yet.", 5); return; }
+        std::string subtitle = o.readersGuide ? "Reader's guide" : "World bible";
+        if (const studio::Book* ab = o.asOf.empty() ? nullptr : lib_->book(o.asOf)) subtitle += " \xC2\xB7 as it stands in " + ab->title;
+        else if (o.readersGuide)
+            if (const studio::Book* ub = lib_->book(o.upTo)) subtitle += " \xC2\xB7 up to " + ub->title;
+        const std::wstring path = askSavePath(L"PowerPoint", L"*.pptx", L"pptx", (o.readersGuide ? name + L" reader's guide" : name + L" bible"),
+                                              L"Make the bible as a PowerPoint deck");
+        if (path.empty()) return;
+        const auto r = publish::biblePptx(*lib_, view, subtitle);
+        std::ofstream out(path.c_str(), std::ios::binary);
+        out << r.bytes;
+        if (!r.ok || !out) { cjui::messageBox(hwnd(), L"The deck couldn't be saved there.", L"Share the bible", MB_OK | MB_ICONWARNING); return; }
+        flash(L"Saved the deck: " + std::to_wstring(r.slides) + L" slides.", 6);
+        return;
+    }
     if (!s.pdf) {
         IFileOpenDialog* dlg = nullptr;
         if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dlg)))) return;

@@ -1,6 +1,17 @@
 {
   "releases": [
     {
+      "version": "0.145.0",
+      "date": "2026-11-30",
+      "notes": [
+        "Fixed: importing a bible file put a book version whose book isn't in the world onto whichever book had the same number, without a word. A version now goes to the book of its title. A title that isn't here is asked about before anything is imported: put its versions on a book you pick, make the book, or leave them out. The number alone is only used when the heading gives no title.",
+        "The import's preview lists the book versions coming in and which books they're for, marking any book that isn't in this world.",
+        "A book's number in a version's heading (“Book 2”) is its place in the whole world's reading order: each series in its reading order, then the books in no series. The guide says so.",
+        "Share the bible can make a PowerPoint deck too, beside the website and the PDF, with the same choices (who it's for, book versions).",
+        "Message boxes with several long choices are wide enough for all their buttons (the first could be cut off)."
+      ]
+    },
+    {
       "version": "0.144.0",
       "date": "2026-11-30",
       "notes": [

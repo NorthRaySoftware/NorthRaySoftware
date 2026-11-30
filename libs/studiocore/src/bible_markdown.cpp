@@ -471,8 +471,34 @@ std::vector<Batch> exportPages(const std::string& text) {
     return out;
 }
 
+std::vector<VersionBook> versionBooks(const Library& lib, const std::vector<Batch>& pages, const std::vector<Id>& booksInOrder) {
+    std::vector<VersionBook> out;
+    for (const Batch& b : pages) {
+        if (!b.exact || b.kindHeading) continue;
+        const Exact p = readPage(b.text);
+        for (const auto& v : p.versions) {
+            const std::string key = v.bookTitle.empty() ? "#" + std::to_string(v.bookNumber) : v.bookTitle;
+            auto it = std::find_if(out.begin(), out.end(), [&](const VersionBook& x) { return x.key == key; });
+            if (it == out.end()) {
+                VersionBook vb;
+                vb.key = key;
+                vb.title = v.bookTitle;
+                vb.number = v.bookNumber;
+                if (v.bookNumber >= 1 && v.bookNumber <= (int)booksInOrder.size()) vb.atNumber = booksInOrder[(size_t)v.bookNumber - 1];
+                vb.found = v.bookTitle.empty() ? vb.atNumber : bookByTitle(lib, booksInOrder, v.bookTitle);
+                out.push_back(vb);
+                it = out.end() - 1;
+            }
+            ++it->versions;
+            const std::string name = p.name.empty() ? b.name : p.name;
+            if (std::find(it->pages.begin(), it->pages.end(), name) == it->pages.end()) it->pages.push_back(name);
+        }
+    }
+    return out;
+}
+
 bool importExact(Library& lib, const Id& world, const Id& book, const std::vector<Batch>& pages, const std::vector<Id>& booksInOrder,
-                 Import& out, const std::string& baseFolder) {
+                 Import& out, const std::string& baseFolder, const std::map<std::string, Id>* versionBooks) {
     const Id scopeBook = world.empty() ? book : Id{};
     std::vector<Exact> parsed;
     for (const Batch& b : pages) parsed.push_back(readPage(b.text));
@@ -564,11 +590,23 @@ bool importExact(Library& lib, const Id& world, const Id& book, const std::vecto
         e.details = p.details;
         e.notes = p.notes;
         e.sections = p.sections;
-        e.versions.clear();   // book versions (0.136): the book by its title, else by its number in reading order
+        e.versions.clear();
+        // Book versions (0.145): the book of the heading's title. A title that isn't here goes where the writer chose in
+        // the preview (another book, a new one, or left out); never to a book by its number alone. A heading with no
+        // title is placed by its number in the world's reading order.
         for (const auto& v : p.versions) {
-            Id b = bookByTitle(lib, booksInOrder, v.bookTitle);
-            if (b.empty() && v.bookNumber >= 1 && v.bookNumber <= (int)booksInOrder.size()) b = booksInOrder[(size_t)v.bookNumber - 1];
-            if (b.empty()) { out.unread.push_back(e.name + ": a version for a book that isn't here, " + v.bookTitle); continue; }
+            Id b = v.bookTitle.empty() ? Id{} : bookByTitle(lib, booksInOrder, v.bookTitle);
+            const std::string key = v.bookTitle.empty() ? "#" + std::to_string(v.bookNumber) : v.bookTitle;
+            bool chosen = false;
+            if (b.empty() && versionBooks)
+                if (auto it = versionBooks->find(key); it != versionBooks->end()) { b = it->second; chosen = true; }
+            if (b.empty() && !chosen && v.bookTitle.empty() && v.bookNumber >= 1 && v.bookNumber <= (int)booksInOrder.size())
+                b = booksInOrder[(size_t)v.bookNumber - 1];
+            if (b.empty() || !lib.book(b)) {
+                out.unread.push_back(e.name + ": a version for " + (v.bookTitle.empty() ? "book " + std::to_string(v.bookNumber) : "\"" + v.bookTitle + "\"") +
+                                     (chosen ? ", left out as chosen" : ", a book that isn't in this world: left out"));
+                continue;
+            }
             e.versions.push_back({v.part, b, v.only, v.replaces, v.text});
         }
         e.bookNotes.clear();

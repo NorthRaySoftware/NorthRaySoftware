@@ -415,6 +415,37 @@ with small arrows at the edges instead of scroll bars. Every long pop-up list in
   editor on Windows: the right-click menu, and the editor's keys reaching the app.
 
 
+## 0.145.0: book versions on import, and the deck on Share (suite 0.234.0, 30 Nov 2026)
+
+The director's report of 30 Nov, 21:31: an imported `#### Only in book 7: [title]`, whose title was in no book of the
+world, landed on another book by its number, and nothing said so.
+- **Cause:** `importExact` fell back to `booksInOrder[number - 1]` whenever the title wasn't found.
+- **Fix:**
+  - A version goes to the book of its title. With no title in the heading, it goes by its number.
+  - An unfound title goes where the writer chose (`versionBooks` map), else it's left out and listed in `unread`.
+  - `paste::versionBooks` gives the preview its list: each book named, how many versions, the pages they're on, the
+    book found by title, and the book at that number (offered as a suggestion only).
+  - **The app:**
+    - The review box's summary has a "Book versions:" line, with "(a book not in this world: you'll be asked)" where
+      the title isn't found.
+    - After the review, each unfound title gets a choiceBox naming the book at that number here, with three answers:
+      Put them on a book… (a menu of the world's books, in order), Make the book (in the world; not when the bible is
+      an independent book's), or Leave them out (the default).
+    - A book made this way isn't taken back by the import's Ctrl+Z.
+- **Numbering, written down:** "Book N" is the book's place in `bible::booksInOrder`: each series in its reading
+  order, then the books in no series, through the whole world. The export and import count the same way.
+- **Share the bible › MAKE:** a third choice, A PowerPoint deck, made with the same `bible::Options` as the PDF (who
+  it's for, book versions) through `publish::biblePptx`. The bible's Tools › Export as PowerPoint… stays.
+- **cjui `choiceBox`:** the box widens (up to 860) to fit all its buttons in a row. Three long choices and Cancel had
+  pushed the first off the left edge, as Wine showed.
+- **Tested:**
+  - `testBookVersions` (3,380 checks) covers: an unfound title left out and said; `versionBooks` reporting it, with
+    the book at its number as a suggestion; a choice attaching it to another book; a choice leaving it out; and a
+    heading with no title going by number. It replaces 0.136's check, which expected the number fallback.
+  - In Wine, a pasted export with two versions for "The Second Siege": the preview's line, the question with all four
+    buttons, Leave them out (said in the result), and Put them on a book… › book 1. The library then held both versions
+    on book 1.
+
 ## 0.144.0: animations and speed (suite 0.233.0, 30 Nov 2026)
 
 The director's request of 30 Nov, 19:49 (part 3): animations throughout, and a better frame rate. He chose all four:

@@ -1343,11 +1343,11 @@ void restoreLinks(Library& lib, const std::vector<EntryLink>& before) {
 
 namespace {
 bool importPagesImpl(Library& lib, const Id& world, const Id& book, const std::vector<Batch>& pages, const std::vector<Id>& booksInOrder,
-                     Import& out, bool replaceAll, const std::string& baseFolder);
+                     Import& out, bool replaceAll, const std::string& baseFolder, const std::map<std::string, Id>* versionBooks);
 }
 
 bool importPages(Library& lib, const Id& world, const Id& book, const std::vector<Batch>& allPages, const std::vector<Id>& booksInOrder,
-                 Import& out, bool replaceAll, const std::string& baseFolder) {
+                 Import& out, bool replaceAll, const std::string& baseFolder, const std::map<std::string, Id>* versionBooks) {
     out.allLinksBefore = lib.allLinks();
     // Kind headings taken for pages are left out (0.110).
     std::vector<Batch> pages;
@@ -1355,7 +1355,7 @@ bool importPages(Library& lib, const Id& world, const Id& book, const std::vecto
         if (b.kindHeading) out.kindHeadings.push_back(b.name);
         else pages.push_back(b);
     }
-    const bool ok = importPagesImpl(lib, world, book, pages, booksInOrder, out, replaceAll, baseFolder);
+    const bool ok = importPagesImpl(lib, world, book, pages, booksInOrder, out, replaceAll, baseFolder, versionBooks);
     // A relationship now there both ways (a page's "Children: Ann" beside Ann's own "Child of" link, kept since 0.110):
     // the one the page made stays.
     const Id scopeBook = world.empty() ? book : Id{};
@@ -1373,10 +1373,10 @@ bool importPages(Library& lib, const Id& world, const Id& book, const std::vecto
 
 namespace {
 bool importPagesImpl(Library& lib, const Id& world, const Id& book, const std::vector<Batch>& pages, const std::vector<Id>& booksInOrder,
-                     Import& out, bool replaceAll, const std::string& baseFolder) {
+                     Import& out, bool replaceAll, const std::string& baseFolder, const std::map<std::string, Id>* versionBooks) {
 
     // A bible export (0.95): each page is exactly its entry, so Update and Replace come to the same thing.
-    if (!pages.empty() && pages.front().exact) return importExact(lib, world, book, pages, booksInOrder, out, baseFolder);
+    if (!pages.empty() && pages.front().exact) return importExact(lib, world, book, pages, booksInOrder, out, baseFolder, versionBooks);
     const Id scopeBook = world.empty() ? book : Id{};
     std::vector<Page> parsed;
     for (const Batch& b : pages) parsed.push_back(parse(b.text));

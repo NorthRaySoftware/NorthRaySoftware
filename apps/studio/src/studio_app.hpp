@@ -1238,6 +1238,7 @@ private:
     // Share the bible (0.38): the choices, kept with the world.
     struct ShareState {
         bool pdf = false, guide = false;
+        bool deck = false;   // 0.145: a PowerPoint deck (else `pdf` or a website)
         Id upTo;
         // Book versions in your own bible (0.142): "all" (each book's versions under their part, labelled), "asof" (as
         // the page stands in `versionsBook`, no labels, nothing from later books) or "general" (the general text only).

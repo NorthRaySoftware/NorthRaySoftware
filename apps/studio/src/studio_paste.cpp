@@ -644,6 +644,19 @@ void StudioApp::importPagesText(const std::string& text, const std::wstring& fro
         sum += exported ? L"Exported " + w(merge::stamp(exported)) + L". Entries edited since then are marked."
                         : L"This file has no export date, so every page that replaces an entry is marked.";
         if (rv.headings) sum += L"\n" + std::to_wstring(rv.headings) + (rv.headings == 1 ? L" kind heading is left out." : L" kind headings are left out.");
+        // Book versions (0.145): which books they're for, and any book that isn't in this world (asked about next).
+        {
+            const auto order = booksInReadingOrder(*lib_, wb_.world, wb_.book);
+            std::wstring vl;
+            for (const auto& vb : paste::versionBooks(*lib_, pages, order)) {
+                std::wstring name = vb.title.empty() ? L"book " + std::to_wstring(vb.number) : L"\u201C" + w(vb.title) + L"\u201D";
+                if (vb.found.empty()) name += vb.title.empty() ? L" (not in this world)" : L" (a book not in this world: you'll be asked)";
+                else if (vb.title.empty())
+                    if (const Book* fb = lib_->book(vb.found)) name += L" (" + w(fb->title) + L")";
+                vl += (vl.empty() ? L"" : L"; ") + std::to_wstring(vb.versions) + (vb.versions == 1 ? L" for " : L" for ") + name;
+            }
+            if (!vl.empty()) sum += L"\nBook versions: " + vl + L".";
+        }
         sum += L"\nUntick anything to leave it alone. A backup is made first, and Ctrl+Z takes the whole import back.";
         const int c = cjui::reviewBox(hwnd(), L"Import from " + from, sum, rows, {L"Import", L"Advanced…"}, 0);
         if (c < 0) return;
@@ -817,9 +830,47 @@ void StudioApp::importPagesText(const std::string& text, const std::wstring& fro
         return;
     }
     mirrorBackups();
+    // Book versions for a book that isn't here (0.145): asked about one by one, never put on a book by its number.
+    std::map<std::string, Id> versionChoice;
+    {
+        const auto order = booksInReadingOrder(*lib_, wb_.world, wb_.book);
+        for (const auto& vb : paste::versionBooks(*lib_, pages, order)) {
+            if (!vb.found.empty()) continue;
+            std::wstring who;
+            for (size_t i = 0; i < vb.pages.size() && i < 4; ++i) who += (i ? L", " : L"") + w(vb.pages[i]);
+            if (vb.pages.size() > 4) who += L" and " + std::to_wstring(vb.pages.size() - 4) + L" more";
+            const std::wstring bookName = vb.title.empty() ? L"book " + std::to_wstring(vb.number) : L"\u201C" + w(vb.title) + L"\u201D";
+            std::wstring ask = std::to_wstring(vb.versions) + (vb.versions == 1 ? L" book version is" : L" book versions are") + L" for " + bookName +
+                               L" (on " + who + L"), and no book in this world " + (vb.title.empty() ? L"is that number." : L"has that title.");
+            if (const Book* nb = vb.atNumber.empty() ? nullptr : lib_->book(vb.atNumber))
+                ask += L"\n\nThe file calls it book " + std::to_wstring(vb.number) + L". Book " + std::to_wstring(vb.number) +
+                       L" here is \u201C" + w(nb->title) + L"\u201D, but the number alone isn't taken as the same book: books are counted "
+                       L"through the whole world, so a file from another world or series can number them differently.";
+            std::vector<std::wstring> choices{L"Put them on a book\u2026"};
+            const bool canMake = !wb_.world.empty() && !vb.title.empty();
+            if (canMake) choices.push_back(L"Make the book");
+            choices.push_back(L"Leave them out");
+            const int c = cjui::choiceBox(hwnd(), ask, L"A book that isn't here", choices, (int)choices.size() - 1, MB_ICONQUESTION);
+            if (c < 0) return;
+            const std::wstring pick = choices[(size_t)c];
+            if (pick == L"Leave them out") { versionChoice[vb.key] = Id{}; continue; }
+            if (pick == L"Make the book") {
+                const Id nb = lib_->createBook(vb.title, wb_.world);
+                versionChoice[vb.key] = nb;
+                continue;
+            }
+            std::vector<cjui::MenuItem> items;
+            for (size_t k = 0; k < order.size(); ++k)
+                if (const Book* bk = lib_->book(order[k])) items.push_back(cjui::MenuItem::item(L"Book " + std::to_wstring(k + 1) + L": " + w(bk->title), (UINT)k + 1));
+            POINT pt;
+            GetCursorPos(&pt);
+            const UINT m = items.empty() ? 0 : cjui::showMenu(hwnd(), items, pt, pal_);
+            versionChoice[vb.key] = m >= 1 && m <= order.size() ? order[m - 1] : Id{};
+        }
+    }
     paste::Import imp;
     const bool ok = paste::importPages(*lib_, wb_.world, wb_.world.empty() ? wb_.book : Id{}, pages, booksInReadingOrder(*lib_, wb_.world, wb_.book), imp,
-                                       replaceAll, baseFolder);
+                                       replaceAll, baseFolder, &versionChoice);
     wb_.importUndo = imp;
     wb_.pasteUndo.reset();
     wb_.mentionsFor.clear();
