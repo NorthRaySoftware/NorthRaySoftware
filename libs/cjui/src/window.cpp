@@ -236,6 +236,7 @@ Rect AppWindow::beginZoomArea(const Rect& area) {
 
 void AppWindow::endZoomArea() {
     if (!inZoom_) return;
+    drawPressFeedback(true);   // over what was drawn in the area, in its space
     gfx_.endZoom();
     inZoom_ = false;
 }
@@ -298,6 +299,39 @@ bool AppWindow::createWindow(const WindowSpec& spec) {
     return true;
 }
 
+// ---------------------------------------------------------------- pop-ups fading in (suite 0.233)
+
+namespace {
+constexpr UINT_PTR kFadeTimer = 0xC0F1;
+const wchar_t kFadeStart[] = L"cjui.fadeStart";
+void CALLBACK fadeStep(HWND h, UINT, UINT_PTR id, DWORD now) {
+    const auto start = (DWORD)(ULONG_PTR)GetPropW(h, kFadeStart);
+    const float t = std::clamp((float)(now - start) / 110.0f, 0.0f, 1.0f);
+    const float e = 1.0f - (1.0f - t) * (1.0f - t);   // ease-out
+    if (t >= 1.0f) {
+        KillTimer(h, id);
+        RemovePropW(h, kFadeStart);
+        // Back to an ordinary window: a layered one costs the compositor a little on every frame.
+        SetWindowLongPtrW(h, GWL_EXSTYLE, GetWindowLongPtrW(h, GWL_EXSTYLE) & ~WS_EX_LAYERED);
+        RedrawWindow(h, nullptr, nullptr, RDW_INVALIDATE | RDW_UPDATENOW | RDW_FRAME);
+        return;
+    }
+    SetLayeredWindowAttributes(h, 0, (BYTE)(255 * e), LWA_ALPHA);
+}
+}  // namespace
+
+void showFadingIn(HWND popup, int showCommand) {
+    BOOL on = TRUE;
+    if (!SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &on, 0)) on = TRUE;
+    if (!on) { ShowWindow(popup, showCommand); return; }
+    SetWindowLongPtrW(popup, GWL_EXSTYLE, GetWindowLongPtrW(popup, GWL_EXSTYLE) | WS_EX_LAYERED);
+    SetLayeredWindowAttributes(popup, 0, 0, LWA_ALPHA);
+    SetPropW(popup, kFadeStart, (HANDLE)(ULONG_PTR)GetTickCount());
+    ShowWindow(popup, showCommand);
+    UpdateWindow(popup);
+    SetTimer(popup, kFadeTimer, 10, fadeStep);
+}
+
 // ---------------------------------------------------------------- animation
 
 void AppWindow::readAnimationSetting() {
@@ -333,6 +367,28 @@ float AppWindow::anim(const std::string& key, float target, float speed) {
 }
 
 void AppWindow::setAnim(const std::string& key, float value) { anims_[key] = {value, frame_}; }
+
+void AppWindow::pageChanged() {
+    pageStart_ = clockSeconds();
+    invalidate();
+}
+
+// The soft press (suite 0.233): a light shade over the area clicked, at once on the press and fading for a moment after,
+// so even a quick click is seen. Drawn last, over the area's own drawing; never on controls with their own press.
+void AppWindow::drawPressFeedback(bool area) {
+    if (!pressFx_ || pressFxId_.empty() || ownPress_.count(pressFxId_)) return;
+    const Hit* h = nullptr;
+    for (auto it = hits_.rbegin(); it != hits_.rend(); ++it)
+        if (it->id == pressFxId_) { h = &*it; break; }
+    if (!h || h->inArea != area) return;
+    const float a = anim("#pressfx", pressed_ == pressFxId_ ? 1.0f : 0.0f, 11.0f);
+    if (a <= 0.01f) { if (pressed_ != pressFxId_) pressFxId_.clear(); return; }
+    const Rect r = h->rect;
+    if (r.w <= 0 || r.h <= 0 || r.w * r.h > 900.0f * 700.0f) return;   // not a whole page
+    gfx_.pushClip(h->clip);
+    gfx_.fillRounded(r, std::min(8.0f, std::min(r.w, r.h) / 2), (pal_.dark ? Color{1, 1, 1, 1} : pal_.ink).withAlpha((pal_.dark ? 0.07f : 0.06f) * a));
+    gfx_.popClip();
+}
 
 float AppWindow::pageProgress() {
     if (!animationsOn_) return 1.0f;
@@ -468,7 +524,7 @@ void AppWindow::resetScroll() {
 
 void AppWindow::addHit(const std::string& id, const Rect& r, std::function<void()> action, bool focusable) {
     const Rect clip = inScroll_ ? contentClip_ : hitClipSet_ ? hitClip_ : Rect{-1e6f, -1e6f, 2e6f, 2e6f};
-    hits_.push_back({id, r, clip, std::move(action), focusable});
+    hits_.push_back({id, r, clip, std::move(action), focusable, inZoom_});
 }
 
 void AppWindow::focusRing(const Rect& r) { gfx_.strokeRounded(r.inset(-3), calm_ ? 9.0f : 4.0f, pal_.focus, 2); }
@@ -742,6 +798,7 @@ void AppWindow::paint() {
         hits_.clear();
         sliders_.clear();
         tips_.clear();
+        ownPress_.clear();
         g_ambientTime = animationsOn_ && ambientAllowed_ ? std::fmod(double(c.QuadPart) / double(f.QuadPart), 86400.0) : -1;
         g_ambientWanted = false;
         gfx_.clear(pal_.paper);
@@ -749,6 +806,7 @@ void AppWindow::paint() {
         areaZoom_ = 1.0f;
         drawFrame((rc.right - rc.left) / s, (rc.bottom - rc.top) / s);
         endZoomArea();   // an app that didn't close its area
+        drawPressFeedback(false);   // the press on an area outside the zoom area (the bars)
         lastZoomArea_ = zoomArea_;   // the mouse is mapped by this frame's area until the next (0.173)
         lastAreaZoom_ = areaZoom_;
         drawTooltip((rc.right - rc.left) / s, (rc.bottom - rc.top) / s);
@@ -773,7 +831,19 @@ void AppWindow::paint() {
         lastSliders_ = sliders_;
     }
     EndPaint(hwnd_, &ps);
-    if (animating_) SetTimer(hwnd_, kAnimTimer, 15, nullptr);
+    // The next frame while something moves (suite 0.233). Presenting waits for the display's refresh, so asking for the
+    // next paint at once runs animations at the display's rate (60, 120, 144 Hz) instead of a 15 ms timer, which landed
+    // between refreshes and halved it. Where presenting doesn't wait (a covered window, a remote session), frames that
+    // come faster than 240 a second fall back to the timer, so an animation never spins the processor.
+    if (animating_) {
+        LARGE_INTEGER f, now;
+        QueryPerformanceFrequency(&f);
+        QueryPerformanceCounter(&now);
+        const double since = lastPaced_ ? double(now.QuadPart - lastPaced_) / double(f.QuadPart) : 1.0;
+        lastPaced_ = now.QuadPart;
+        if (since < 1.0 / 240 || !IsWindowVisible(hwnd_) || IsIconic(hwnd_)) SetTimer(hwnd_, kAnimTimer, 10, nullptr);
+        else InvalidateRect(hwnd_, nullptr, FALSE);
+    } else lastPaced_ = 0;
     // The stars' slow twinkle (0.72): five frames a second is enough for a breath of 3-10 s, and none while another
     // window is in front, so an idle window costs next to nothing.
     if (ambient_ && windowActive_ && IsWindowVisible(hwnd_) && !IsIconic(hwnd_)) SetTimer(hwnd_, kAmbientTimer, 200, nullptr);
@@ -1088,6 +1158,7 @@ LRESULT AppWindow::handle(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             SetCapture(hwnd);
             if (onMouseDown(mouseX_, mouseY_)) { invalidate(); return 0; }
             pressed_ = hover_;
+            if (!pressed_.empty()) { pressFxId_ = pressed_; setAnim("#pressfx", 1.0f); }
             keyboardFocus_ = false;
             if (!pressed_.empty()) focus_ = pressed_;
             for (auto& sl : lastSliders_)

@@ -49,6 +49,16 @@ void StudioApp::drawFrame(float W, float H) {
     pageToolsLabel_.clear();
     pageToolGroups_.clear();
     toolsShown_ = false;
+    // A new page (0.144: another tab, entry, chapter or workspace) fades and rises in, as a new page always did when its
+    // scroll went back to the top.
+    if (lib_) {
+        std::string key = placeNow().dump();
+        if (ws_ == Workspace::Library) key += "|" + std::to_string((int)view_) + "|" + viewId_;
+        if (key != lastPageKey_) {
+            if (!lastPageKey_.empty()) pageChanged();
+            lastPageKey_ = key;
+        }
+    }
     // Focus mode (Writing): the text alone, without the outline and the details panel.
     const bool focusing = focusMode() && lib_ && lib_->book(writingBook_);
     const bool settingsPage = ws_ == Workspace::Library && view_ == View::Settings;
@@ -108,10 +118,14 @@ void StudioApp::drawFrame(float W, float H) {
                       : (!settings_.showSide && !settingsPage) ? 0 : kSideW;
     const bool sideCard = libCard || writeCard || bookCard;
     cardsStacked_ = sideCard && areaW - sideW - (panel ? kPanelW : 0) - kPanelW - 34 < kMinCardPageW;
-    const float centreW = W - railW - sideW - (panel ? kPanelW : 0) - (sideCard && !cardsStacked_ ? kPanelW + 34 : 0);
+    // Panels slide (0.144): the outline and the card at the right ease in and out as they're shown and hidden, the page
+    // widening or narrowing with them. The outline is drawn at its full width, slid out from under the rail.
+    const float sideShown = anim("#sideW", sideW, 20.0f);
+    const float cardIn = anim("#cardIn", sideCard && !cardsStacked_ ? 1.0f : 0.0f, 20.0f);
+    const float centreW = W - railW - sideShown - (panel ? kPanelW : 0) - cardIn * (kPanelW + 34);
     const float sheetH = std::clamp((H - kTopH) * 0.42f, 240.0f, 420.0f);   // a card under the page
     // Draws a details or choices card at the right edge.
-    Rect cardRect{W - kPanelW - 16, kTopH + 16, kPanelW, H - kTopH - 32};
+    Rect cardRect{W - kPanelW - 16 + (sideCard && !cardsStacked_ ? (1.0f - cardIn) * (kPanelW + 34) : 0.0f), kTopH + 16, kPanelW, H - kTopH - 32};
     auto rightCard = [&](const std::function<void(const Rect&)>& drawIt) {
         panelRect_ = cardRect;
         card(panelRect_, 14);
@@ -119,9 +133,9 @@ void StudioApp::drawFrame(float W, float H) {
         drawIt(panelRect_);
         gfx_.popClip();
     };
-    sideRect_ = {railW, kTopH, sideW, H - kTopH};
+    sideRect_ = {railW - std::max(0.0f, sideW - sideShown), kTopH, sideW, H - kTopH};
     panelRect_ = panel ? Rect{W - kPanelW, kTopH, kPanelW, H - kTopH} : Rect{};
-    pageRect_ = {railW + sideW, kTopH, centreW, H - kTopH};
+    pageRect_ = {railW + sideShown, kTopH, centreW, H - kTopH};
     if (cardsStacked_) {   // under the page, across it
         pageRect_.h -= sheetH;
         cardRect = {pageRect_.x + 16, pageRect_.bottom() + 6, pageRect_.w - 32, sheetH - 22};

@@ -319,10 +319,10 @@ struct Session {
         // Windows 11: rounded corners to match; elsewhere they're square, which is fine.
         const DWORD round = 2;   // DWMWCP_ROUND
         DwmSetWindowAttribute(L->hwnd, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, &round, sizeof round);
-        SetWindowPos(L->hwnd, HWND_TOPMOST, x, top, pw, ph, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+        SetWindowPos(L->hwnd, HWND_TOPMOST, x, top, pw, ph, SWP_NOACTIVATE);
         L->gfx.resize((UINT)pw, (UINT)ph);
         levels.push_back(std::move(L));
-        UpdateWindow(levels.back()->hwnd);
+        showFadingIn(levels.back()->hwnd, SW_SHOWNOACTIVATE);   // fades in (suite 0.233), painted first
         return true;
     }
 

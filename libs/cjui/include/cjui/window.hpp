@@ -10,6 +10,7 @@
 #include "cjui/gfx.hpp"
 
 #include <functional>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -32,6 +33,9 @@ struct Palette {
 // Mirrors shared/metadata/brand/tokens.json.
 Palette makePalette(bool dark);
 bool systemPrefersDark();
+// A pop-up (a menu, a message box) fading in over about a tenth of a second as it's shown (suite 0.233), instead of
+// appearing at once; at once when Windows' animation effects are off. Call in place of ShowWindow.
+void showFadingIn(HWND popup, int showCommand = SW_SHOWNOACTIVATE);
 
 struct Hit {
     std::string id;
@@ -39,6 +43,7 @@ struct Hit {
     Rect clip;
     std::function<void()> action;
     bool focusable = true;
+    bool inArea = false;   // registered inside the zoom area (its space, not the window's)
 };
 
 // Interface zoom (suite 0.172; the content only since 0.173): each NorthRay window's content, between its bars, can be
@@ -175,6 +180,11 @@ protected:
     void setAmbientAllowed(bool on) { ambientAllowed_ = on; }
     // Page fade-in progress, 0..1, eased (fast start, gentle landing).
     float pageProgress();
+    // The page changed without its scroll going back to the top (a tab, another entry): fade it in again (suite 0.233).
+    void pageChanged();
+    // Every clickable area gives a soft press as it's clicked, fading after (suite 0.233); controls that draw their own
+    // pressed look (they ask pressed(id)) are left alone. On by default.
+    void setPressFeedback(bool on) { pressFx_ = on; }
     // A soft shadow under a raised card; `amount` 0..1 (e.g. hoverAmount).
     void softShadow(const Rect& r, float radius, float amount);
     // Status messages fade in and out: draw flashText() in flashColor(c).
@@ -184,7 +194,8 @@ protected:
     bool hovered(const std::string& id) const { return hover_ == id; }
     bool focused(const std::string& id) const { return focus_ == id && keyboardFocus_; }
     bool hasKeyboardFocus() const { return keyboardFocus_ && !focus_.empty(); }
-    bool pressed(const std::string& id) const { return pressed_ == id && hover_ == id; }
+    // Asking marks the control as drawing its own pressed look, so the general press feedback leaves it alone.
+    bool pressed(const std::string& id) const { ownPress_.insert(id); return pressed_ == id && hover_ == id; }
     void addHit(const std::string& id, const Rect& r, std::function<void()> action, bool focusable = true);
     // A tooltip for the hit area `id` (registered each frame, after or before its addHit): shown in a small
     // bubble by the pointer once it has rested there for half a second, and gone when it moves off or clicks.
@@ -270,6 +281,10 @@ private:
     bool tipHidden_ = false;   // clicked: no tip until the pointer moves to something else
     void drawTooltip(float W, float H);
     std::string hover_, pressed_, focus_;
+    mutable std::set<std::string> ownPress_;   // controls drawing their own press, this frame
+    std::string pressFxId_;                     // the area last pressed, for the soft press (suite 0.233)
+    bool pressFx_ = true;
+    void drawPressFeedback(bool area);
     bool keyboardFocus_ = false;
     float mouseX_ = -1, mouseY_ = -1;
     bool trackingMouse_ = false;
@@ -295,6 +310,7 @@ private:
     std::unordered_map<std::string, AnimState> anims_;
     unsigned frame_ = 0;
     float frameDt_ = 1.0f / 60;
+    long long lastPaced_ = 0;   // when the last animation frame was asked for (QPC)
     long long lastFrameCounter_ = 0;
     bool animating_ = false;
     bool animationsOn_ = true;

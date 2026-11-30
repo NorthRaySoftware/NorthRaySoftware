@@ -1066,6 +1066,7 @@ private:
     // Responsive layout (0.99): too narrow for Writing's outline beside the page, it folds into a button and opens as a
     // drawer (not saved); too narrow for a details card beside the page, the card goes under it.
     bool outlineNarrow_ = false, outlineDrawer_ = false, cardsStacked_ = false;
+    std::string lastPageKey_;   // where the last frame was (0.144): a change fades the new page in
     void toggleOutline();
     HBRUSH fieldBrush_ = nullptr;
     HACCEL accel_ = nullptr;

@@ -544,7 +544,7 @@ int runBox(Dialog& d, HWND /*owner*/, const std::wstring& /*text*/, const std::w
     d.gfx.resize((UINT)pw, (UINT)ph);
     const bool ownerWasEnabled = d.owner && IsWindowEnabled(d.owner);
     if (ownerWasEnabled) EnableWindow(d.owner, FALSE);
-    ShowWindow(d.hwnd, SW_SHOW);
+    showFadingIn(d.hwnd, SW_SHOW);
     SetForegroundWindow(d.hwnd);
     SetFocus(d.hwnd);
     MessageBeep(icon == MB_ICONERROR ? MB_ICONHAND : icon == MB_ICONWARNING ? MB_ICONEXCLAMATION : 0);
@@ -699,7 +699,7 @@ bool askText(HWND owner, const std::wstring& title, const std::wstring& text, st
     d.gfx.resize((UINT)pw, (UINT)ph);
     const bool ownerWasEnabled = d.owner && IsWindowEnabled(d.owner);
     if (ownerWasEnabled) EnableWindow(d.owner, FALSE);
-    ShowWindow(d.hwnd, SW_SHOW);
+    showFadingIn(d.hwnd, SW_SHOW);
     SetForegroundWindow(d.hwnd);
     SetFocus(d.edit);
     SendMessageW(d.edit, EM_SETSEL, 0, -1);

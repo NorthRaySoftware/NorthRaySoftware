@@ -415,6 +415,45 @@ with small arrows at the edges instead of scroll bars. Every long pop-up list in
   editor on Windows: the right-click menu, and the editor's keys reaching the app.
 
 
+## 0.144.0: animations and speed (suite 0.233.0, 30 Nov 2026)
+
+The director's request of 30 Nov, 19:49 (part 3): animations throughout, and a better frame rate. He chose all four:
+smoother scrolling, page changes, panels and menus, hover and press.
+
+- **Frame rate (cjui, every app):** the cause was in `AppWindow::paint`.
+  - The cause: while anything animated, the next frame came from `SetTimer(15 ms)`. Windows' timers tick at about
+    15.6 ms and `EndDraw` already waits for the display's refresh, so each frame missed a refresh and animations ran
+    at about 30 fps on a 60 Hz screen, worse on faster ones.
+  - The fix: the next frame is asked for at once, with `InvalidateRect`, so presenting paces it at the display's rate.
+    Frames that come faster than 240 a second (no refresh wait: a covered window, a remote session), or a hidden or
+    minimised window, fall back to a 10 ms timer, so nothing spins.
+  - Smooth scrolling (the eased `scrollTarget_`) and every `anim` benefit with no other change.
+- **Page changes:** `AppWindow::pageChanged()` restarts the fade and rise without moving the scroll. Writing Studio's
+  `drawFrame` calls it when `placeNow()` changes: a tab, an entry, a chapter, a workspace, or the Library's view.
+- **Panels:** the outline's width (`#sideW`) and the right card's presence (`#cardIn`) ease towards their targets.
+  - The outline is drawn at its full width and slid out from under the rail; the zoom area's clip hides the rest.
+  - The card slides in from the right edge as the page narrows.
+  - When a panel is hidden it isn't drawn, so the page simply widens.
+- **Menus and dialogs:** `cjui::showFadingIn` fades in menus, submenus, message boxes and `askText` over 110 ms
+  (layered alpha, eased), then removes `WS_EX_LAYERED`. Menus are painted before they're shown.
+- **Press:**
+  - `drawPressFeedback` gives every pressed hit area a soft shade (6–7 %), at once on the press and fading over about
+    200 ms after.
+  - It's drawn over the area's own drawing, in the zoom area's space (`Hit::inArea`) or the window's.
+  - It's left out where the drawing asked `pressed(id)`; the calm buttons, segmented controls and caption buttons
+    have their own press look.
+  - Areas larger than 900×700 (a whole page) are skipped.
+- **Windows' animation effects off:** `anim`, `pageProgress` and `showFadingIn` jump straight to their ends, as before.
+- **Tested in Wine:**
+  - Writing with F3 off and on, Typesetting's Contents menu, and Glyph's Scale… box all end in their usual state, and
+    nothing crashes.
+  - Wine draws no refresh-paced frames, so the timer fallback is what ran there.
+  - Native core tests pass (3,373).
+- **Needs a real Windows PC:**
+  - The frame rate itself (`NORTHRAY_FRAME_LOG` records each frame's time).
+  - The fades on layered windows.
+  - How the slide and the press feel.
+
 ## 0.143.0: book versions in the PowerPoint deck (suite 0.232.0, 30 Nov 2026)
 
 The director said yes to versions in the bible's PowerPoint, too.

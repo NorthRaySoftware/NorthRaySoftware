@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Application | NorthRay Writing Studio (`WritingStudio.exe`) |
-| Version at the time of writing | 0.143.0 (last checked against it on 30 November 2026). The latest entry in `shared/metadata/releases/writing-studio.json`; the installer carries the suite version, 0.232.0 |
+| Version at the time of writing | 0.144.0 (last checked against it on 30 November 2026). The latest entry in `shared/metadata/releases/writing-studio.json`; the installer carries the suite version, 0.233.0 |
 | Status | **Preview**, released. The suite's most developed app |
 | Source | `apps/studio/` (the Windows app), `apps/studio/editor/` (the ProseMirror editor, bundled to `apps/studio/web/editor.js`), `libs/studiocore/` (the portable core) |
 | Architecture notes | `docs/studio/ARCHITECTURE.md`: decisions, then a section per release, newest near the top |
@@ -107,6 +107,7 @@ Status labels used in this manual:
 - Inner text (0.139): `studio/innertext.hpp`. The editor's `inner` mark (attrs `style`, first in the schema so it wraps the other marks) is sanitised in `document.cpp`; a book's styles and looks live in setting `innertext:<book>` (`bookSettings`/`setBookSettings`). `editorCss` makes `.it-<id>` rules that `sendView` sends as `{type:"inner", styles, css}`, put in a constructed stylesheet (the editor page's CSP allows no inline `<style>`); Alt+Shift+letter is the `innerKeys` plugin and right-click › Mark as is a WebView2 submenu (`WebPane` context items named `"Mark as\x1F<style>"`). `typeset::snapshot` applies `forPrint`, so every output gets the look. The converter (`findIn`, `apply`, `thoughtTags`, `removeTags`, `notesIn`) is used by Review › Inner text (section 11, `rv_.it*`). Markdown export writes `*words*{.id}`, which `markdownRuns` reads back.
 - Glyph fonts in the web pages (0.140): `editor.html` and `ebook.html` list `https://symbols.nrstudio.localhost` in their CSP `font-src`. Without it the `FontFace` loads in `setSymbolFonts` were blocked, and Glyph symbols showed as boxes or empty discs. A bible icon's `.mark.sym` puts `var(--symbol-first)` (Glyph's families with a trailing comma, set by `setSymbolFonts`) before the emoji fonts. The name card's icon has `--s: 100%`, so its badge's sizes are set in px/em there (0.141), not as fractions of `--s`. Checked by `tools/editor-symbol-card-check.cjs` with `editor/test/fixtures/lantern-marks.ttf`, made by glyphcore.
 - Book versions in the shared bible (0.142): `asof::labelledVersions` gives a part's versions in reading order with their labels (book-only runs of the same words joined). `bible::Options::versions` (with no `asOf`) prints them under each part: in the website as `.ver` blocks (and `tr.ver` rows in the details box), in the PDF as indented quotes with an italic label. `ShareState::versions`/`versionsBook` ("all", "asof", "general") replace following `wb_.asOf`. `publish::biblePptx` lists the summary's and details' versions on each slide the same way (0.143).
+- Motion (0.144, cjui suite 0.233): animation frames are paced by presenting (the HWND render target waits for the refresh), so `paint` invalidates again at once while `animating_`, falling back to a 10 ms timer when frames come faster than 240 a second or the window is hidden. `pageChanged()` restarts the page fade; `drawFrame` calls it when `placeNow()` (plus the Library's view) changes. The outline (`#sideW`) and the right card (`#cardIn`) are animated widths; the outline is drawn at full width, slid from under the rail (the zoom area clips it). `drawPressFeedback` shades the pressed hit (in the zoom area's space or the window's, `Hit::inArea`), skipping any id whose drawing asked `pressed(id)` (`ownPress_`). `cjui::showFadingIn` fades menus and dialogs with `WS_EX_LAYERED` alpha over 110 ms, then drops the layered style.
 - `drawInspector` (`studio_inspector.cpp`): `drawInspector` draws a ToolItem list as a card of chips (choices, kind 3, and menus) that open their options in place, and icon tiles (actions) in a grid under headings, choices before tiles within a group. Bible entry pages use it for `entryTools` (no ⋯ or Add a section buttons); it sits under the page when the window is narrow.
 
 ### Comments and review
@@ -374,7 +375,7 @@ Licences: `CREDITS.md` and `apps/studio/licenses/`.
 
 ## 5. Development
 
-**Status:** preview, 0.1 to 0.143 (173 entries in the release notes).
+**Status:** preview, 0.1 to 0.144 (174 entries in the release notes).
 
 **Milestones**
 
@@ -404,7 +405,7 @@ Since then:
 - 0.100 to 0.107: visible toolbars, character icons, viewpoints over the text and in print, Save as Word, chapter date lines.
 - 0.108 to 0.113: scene dates, viewpoint scene breaks, paste fixes, NorthRay Glyph symbols in books and ebooks.
 - 0.114 to 0.117: NorthRay Conlang and Drawing, goals with deadlines, set-ups and pay-offs.
-- 0.126 to 0.143: the size-70 British-first dictionary, bible names in colour, typing sounds (recorded from 0.131), reopening exactly where you left off, the side panel on bible pages and then every page, and one import that adds or replaces with a preview (bible pages, languages, calendars and plans), less text on the page, book versions of bible pages, the bible as PowerPoint, a colour wheel, and inner-text styles with Convert marked text.
+- 0.126 to 0.144: the size-70 British-first dictionary, bible names in colour, typing sounds (recorded from 0.131), reopening exactly where you left off, the side panel on bible pages and then every page, and one import that adds or replaces with a preview (bible pages, languages, calendars and plans), less text on the page, book versions of bible pages, the bible as PowerPoint, a colour wheel, and inner-text styles with Convert marked text.
 - 0.118 to 0.125: series-wide find and replace, manuscript submission, the Word round trip, import-friendly files (plans, comments, designs, calendars, languages) and name ideas.
 
 **Outstanding**

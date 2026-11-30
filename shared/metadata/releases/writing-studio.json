@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "0.144.0",
+      "date": "2026-11-30",
+      "notes": [
+        "Smoother: everything that moves (scrolling, hover, pages fading in, the toasts) now runs at your display's refresh rate. It was held to about half of it by a 15 ms timer that kept missing the screen's refresh.",
+        "Pages fade and rise in whenever you change page: another tab, entry, chapter or workspace, not only when a page opened at the top.",
+        "The outline (F3) and the card at the right slide in and out, the page widening and narrowing with them, instead of jumping.",
+        "Menus and message boxes fade in.",
+        "Every clickable area shows a soft press as you click it, fading just after, so even a quick click is seen. Buttons keep their own press.",
+        "With Windows' animation effects turned off, nothing moves: changes happen at once, as before."
+      ]
+    },
+    {
       "version": "0.143.0",
       "date": "2026-11-30",
       "notes": [
