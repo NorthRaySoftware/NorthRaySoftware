@@ -125,10 +125,10 @@ void StudioApp::drawFonts(const Rect& r) {
     if (const World* wd = lib_->world(wb_.world)) worldName = wd->name;
     const std::string line = (worldName.empty() ? std::string("The light broke over the harbour") : worldName + ": the light broke over the harbour") + " \xE2\x80\x94 1234";
     if (fams.empty()) {
-        y += gfx_.text(L"None yet. Import TrueType font files (.ttf): a family's regular, italic, bold and bold italic files are put "
+        y += emptyState({m.x, y, m.w, 170}, cjui::Icon::Font, L"No fonts of this world's own yet.", L"", {});
+        y += helpText("fonts128", L"Import TrueType font files (.ttf): a family's regular, italic, bold and bold italic files are put "
                        L"together by their names. Fonts with PostScript outlines (many .otf files) can't be put in print PDFs yet, so "
-                       L"they're turned away with a note; most fonts also come as .ttf.",
-                       {m.x, y, m.w, 90}, Font::Small, pal_.inkMuted) + 20;
+                       L"they're turned away with a note; most fonts also come as .ttf.", {m.x, y, m.w, 90}) + 20;
     }
     for (const auto& f : fams) {
         const std::string id = "fonts:row:" + f.id;
@@ -163,16 +163,15 @@ void StudioApp::drawFonts(const Rect& r) {
     y += 16;
     gfx_.text(L"WHERE THEY'RE USED", {m.x, y, m.w, 18}, Font::Label, pal_.inkFaint, {Align::Left, false});
     y += 24;
-    y += gfx_.text(L"Typesetting › Typeface, for a book's pages and PDFs. The cover designer › Typeface. Publishing › an ebook "
+    y += helpText("fonts166", L"Typesetting › Typeface, for a book's pages and PDFs. The cover designer › Typeface. Publishing › an ebook "
                    L"with the book's typeface, which goes inside the EPUB when its licence allows. Share the bible › Headings and "
-                   L"Text for the website (copied into it), and the typeface of the bible's PDF.",
-                   {m.x, y, m.w, 120}, Font::Small, pal_.inkMuted) + 16;
+                   L"Text for the website (copied into it), and the typeface of the bible's PDF.", {m.x, y, m.w, 120}) + 16;
     {
-        std::wstring built;
-        for (auto& f : typeset::fontFamilies(narrow(exeDir() + L"\\fonts"))) built += (built.empty() ? L"" : L", ") + w(f.name);
-        gfx_.text(L"BUILT IN", {m.x, y, m.w, 18}, Font::Label, pal_.inkFaint, {Align::Left, false});
+        std::vector<std::wstring> built;
+        for (auto& f : typeset::fontFamilies(narrow(exeDir() + L"\\fonts"))) built.push_back(w(f.name));
+        gfx_.text(L"BUILT IN, FOR EVERY WORLD", {m.x, y, m.w, 18}, Font::Label, pal_.inkFaint, {Align::Left, false});
         y += 24;
-        y += gfx_.text(built + L": always there for every world.", {m.x, y, m.w, 60}, Font::Small, pal_.inkMuted) + 20;
+        y += chipFlow(built, m.x, y, m.w) + 20;
     }
     wb_.content = y + wb_.scroll - r.y + 40;
     wb_.scroll = std::clamp(wb_.scroll, 0.0f, std::max(0.0f, wb_.content - r.h));

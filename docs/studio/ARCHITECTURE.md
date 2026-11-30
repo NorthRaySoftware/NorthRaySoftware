@@ -415,6 +415,29 @@ with small arrows at the edges instead of scroll bars. Every long pop-up list in
   editor on Windows: the right-click menu, and the editor's keys reaching the app.
 
 
+## 0.135.0: less text on the page (suite 0.223.0, 30 Nov 2026)
+
+Release 4 of the five from the director's request of 30 Nov (`claude/studio-panel-visual-import-answers-2026-11-30.md`).
+- **`StudioApp::helpText(id, full, rect, font)`** draws a help paragraph's first sentence (up to ". ", "? " or "! ")
+  and a 16 px "?" disc after it. The disc's tooltip holds the whole text, and clicking it (or Enter) toggles the
+  whole text in place, kept per id in `helpOpen_`. A paragraph of one sentence is drawn as it is.
+  - All 26 `gfx_.text` calls drawing a literal help paragraph over 110 characters in `Font::Small`/`inkMuted` were
+    converted. Their ids are `<file><line>`.
+  - Composed help strings are left as they were.
+- **`pageTabs`:** a tab with no dot draws an icon, either its own or one looked up by name (`tabIcon`, a table of the
+  Library, book page, Planning, Review, calendar and bible tabs, falling back to `cjui::iconFor`). The chosen tab's
+  icon is in the accent.
+- **Empty pages:** `emptyState` with no button (an empty label) is used for fonts, relationships, board pictures,
+  language words, Review's snapshots and comments.
+- **`chipFlow(items, x, y, w)`:** words as wrapped chips, used for the built-in relationships (each pair "X / Y") and
+  fonts.
+- **Not done in this release:** pictures in place of the remaining lists (the Library's lists, Review's tables).
+  These are candidates for later passes.
+- **Tested in Wine** at 1366×768 (light) and 1920×1080 (dark, interface size 150%) on the book page, Planning,
+  Fonts, Relationships and Review (Snapshots, Comments, Revision).
+  - Wine's fonts show some arrows as boxes, so the chips use " / ".
+  - **Needs Windows:** the ? disc's look with Segoe UI, and keyboard focus on it.
+
 ## 0.134.0: the one import for plans (suite 0.222.0, 30 Nov 2026)
 
 The last of the four kinds the director named for this round (bible pages 0.132; languages and calendars 0.133).

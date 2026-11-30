@@ -205,7 +205,7 @@ void StudioApp::drawBoard(const Rect& r) {
     wb_.boardOriginX = ox;
     wb_.boardOriginY = oy;
     const auto& items = (*board)["items"];
-    if (items.empty()) gfx_.text(L"No pictures yet.", {m.x, y, std::min(cw, 620.0f), 30}, Font::Body, pal_.inkMuted);
+    if (items.empty()) emptyState({m.x, y, std::min(cw, 620.0f), 200}, cjui::Icon::Picture, L"No pictures yet.", L"", {});
     float bottom = y + 60;
     for (auto& it : items) {
         const std::string iid = it.value("id", ""), blob = it.value("blob", "");

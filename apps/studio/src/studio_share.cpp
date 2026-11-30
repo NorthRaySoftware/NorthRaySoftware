@@ -469,9 +469,8 @@ void StudioApp::drawSharePanel(const Rect& r) {
                        pal_.inkFaint) + 12;
     } else {
         panelHeading(c, y, L"THE PDF", true);
-        y += gfx_.text(L"Entries follow one another by kind, each headed by its name with its picture, details and sections. Maps and gallery "
-                       L"pictures come after.",
-                       {c.x, y, c.w, 100}, Font::Small, pal_.inkMuted) + 12;
+        y += helpText("share472", L"Entries follow one another by kind, each headed by its name with its picture, details and sections. Maps and gallery "
+                       L"pictures come after.", {c.x, y, c.w, 100}) + 12;
     }
     wb_.panelContent = y + wb_.panelScroll - r.y + 20;
     clearHitClip();

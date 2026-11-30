@@ -859,6 +859,12 @@ private:
     float viewSwitch(const std::string& id, float left, float x, float y, float right);
     void quietEdit(const std::string& id, const Rect& section, float x, float y, const std::wstring& label, std::function<void()> act);
     float emptyState(const Rect& area, cjui::Icon icon, const std::wstring& line, const std::wstring& label, std::function<void()> act);
+    // A page's help as its first sentence and a "?" (0.135): resting the pointer on the "?" shows the rest, and
+    // clicking it (or Enter) opens the whole text in place, for touch and the keyboard. Returns the height drawn.
+    float helpText(const std::string& id, const std::wstring& full, const Rect& r, cjui::Font f = cjui::Font::Small);
+    std::set<std::string> helpOpen_;
+    // Words as a flow of small chips (0.135: pictures instead of lists), wrapping at `w`. Returns the height.
+    float chipFlow(const std::vector<std::wstring>& items, float x, float y, float w);
     float bookCollection(const Rect& r, const std::vector<const studio::Book*>& books, const std::string& listKey,
                          const Id& seriesId, bool chronological, bool reorderable);
     void bookCard(const Rect& r, const studio::Book& b, const Id& seriesId, const std::string& hitId);

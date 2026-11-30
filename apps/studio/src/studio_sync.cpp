@@ -500,10 +500,9 @@ void StudioApp::drawSync(const Rect& r) {
         }
         gfx_.text(L"WHEN IT SYNCS", {m.x, y, cw, 16}, Font::Label, pal_.inkFaint, {Align::Left, false});
         y += 24;
-        y += gfx_.text(L"When the library opens; every few minutes while you're changing things (and every ten minutes anyway, for changes from "
+        y += helpText("sync503", L"When the library opens; every few minutes while you're changing things (and every ten minutes anyway, for changes from "
                        L"your other computers); and when Writing Studio closes. If the same chapter was changed on two computers before they "
-                       L"synced, the newer text is kept and the other is a saved version in Review, Changes.",
-                       {m.x, y, cw, 120}, Font::Small, pal_.inkMuted) + 24;
+                       L"synced, the newer text is kept and the other is a saved version in Review, Changes.", {m.x, y, cw, 120}) + 24;
         gfx_.text(L"A NEW TOKEN", {m.x, y, cw, 16}, Font::Label, pal_.inkFaint, {Align::Left, false});
         y += 22;
         const Rect fr{m.x, y, std::min(cw, 560.0f), 0};
@@ -522,9 +521,8 @@ void StudioApp::drawSyncPanel(const Rect& r) {
     const Rect c{r.x + 20, r.y, r.w - 40, 0};
     float y = r.y + 18 - wb_.panelScroll;
     panelHeading(c, y, L"SYNC", true);
-    y += gfx_.text(L"Your own repository holds the world as small readable files: one for each chapter, entry, series and book, and each "
-                   L"picture once under a name made from its contents. Change things in Writing Studio rather than on GitHub's site.",
-                   {c.x, y, c.w, 200}, Font::Small, pal_.inkMuted) + 12;
+    y += helpText("sync525", L"Your own repository holds the world as small readable files: one for each chapter, entry, series and book, and each "
+                   L"picture once under a name made from its contents. Change things in Writing Studio rather than on GitHub's site.", {c.x, y, c.w, 200}) + 12;
     y += gfx_.text(L"No NorthRay account is involved: Writing Studio talks only to GitHub, with your token.", {c.x, y, c.w, 80}, Font::Small,
                    pal_.inkFaint) + 12;
     wb_.panelContent = y + wb_.panelScroll - r.y + 20;

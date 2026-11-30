@@ -531,7 +531,7 @@ void StudioApp::drawReviewPage(const Rect& r) {
         }, true);
         y += 54;
         const auto snaps = lib_->snapshotsOf(rv_.book);
-        if (snaps.empty()) y += gfx_.text(L"No snapshots yet.", {m.x, y, cw, 24}, Font::Body, pal_.inkMuted) + 12;
+        if (snaps.empty()) y += emptyState({m.x, y, cw, 180}, cjui::Icon::Camera, L"No snapshots yet.", L"", {});
         for (const Snapshot& s : snaps) {
             const std::string id = "rv:snap:" + s.id;
             const Rect rr{m.x - 8, y, cw + 16, 52};
@@ -1463,27 +1463,24 @@ void StudioApp::drawReviewPanel(const Rect& r) {
                        {c.x, y, c.w, 300}, Font::Small, pal_.inkMuted) + 14;
     } else if (rv_.section == 5) {
         panelHeading(c, y, L"QUOTES", true);
-        y += gfx_.text(L"Pasting and typing already make quotes curly. Paste as plain text (Ctrl+Shift+V, or the text's right-click menu) "
-                       L"leaves the source's bold and italics behind.", {c.x, y, c.w, 300}, Font::Small, pal_.inkMuted) + 14;
+        y += helpText("review1466", L"Pasting and typing already make quotes curly. Paste as plain text (Ctrl+Shift+V, or the text's right-click menu) "
+                       L"leaves the source's bold and italics behind.", {c.x, y, c.w, 300}) + 14;
     } else if (rv_.section == 8) {
         panelHeading(c, y, L"FIND AND REPLACE", true);
-        y += gfx_.text(L"Untick a chapter to leave it as it is. Words are found within text that has the same look: a word half in italics isn't "
-                       L"found. Names are safer changed from Names, which also updates the bible.", {c.x, y, c.w, 300}, Font::Small, pal_.inkMuted) + 14;
+        y += helpText("review1470", L"Untick a chapter to leave it as it is. Words are found within text that has the same look: a word half in italics isn't "
+                       L"found. Names are safer changed from Names, which also updates the bible.", {c.x, y, c.w, 300}) + 14;
     } else if (rv_.section == 10) {
         panelHeading(c, y, L"EDITOR'S CHANGES", true);
-        y += gfx_.text(L"Struck-through words are what the editor took out; shaded words are what they put in. A change is found again by "
+        y += helpText("review1474", L"Struck-through words are what the editor took out; shaded words are what they put in. A change is found again by "
                        L"the words around it, so it still works after other edits nearby; if those words have changed too, it says so and "
-                       L"you can reject it and make it by hand. The editor's comments are with the book's other comments.",
-                       {c.x, y, c.w, 300}, Font::Small, pal_.inkMuted) + 14;
+                       L"you can reject it and make it by hand. The editor's comments are with the book's other comments.", {c.x, y, c.w, 300}) + 14;
     } else if (rv_.section == 9) {
         panelHeading(c, y, L"CHARTS", true);
-        y += gfx_.text(L"Worked out again whenever the book changes. A viewpoint is set on each chapter or scene in Planning or from its scene break.",
-                       {c.x, y, c.w, 300}, Font::Small, pal_.inkMuted) + 14;
+        y += helpText("review1480", L"Worked out again whenever the book changes. A viewpoint is set on each chapter or scene in Planning or from its scene break.", {c.x, y, c.w, 300}) + 14;
     } else if (rv_.section == 7) {
         panelHeading(c, y, L"SET-UPS AND PAY-OFFS", true);
-        y += gfx_.text(L"A set-up is something planted early (an object, a skill, a promise) and its pay-off is where it matters. Each is a comment "
-                       L"on the words, labelled Set-up or Pays off; delete the comment to take it away. A set-up can have more than one pay-off.",
-                       {c.x, y, c.w, 200}, Font::Small, pal_.inkMuted) + 14;
+        y += helpText("review1484", L"A set-up is something planted early (an object, a skill, a promise) and its pay-off is where it matters. Each is a comment "
+                       L"on the words, labelled Set-up or Pays off; delete the comment to take it away. A set-up can have more than one pay-off.", {c.x, y, c.w, 200}) + 14;
     } else if (rv_.section == 6) {
         // The checklist itself (0.116): the book's own, or the suggested one until it's changed.
         panelHeading(c, y, L"YOUR CHECKLIST", true);

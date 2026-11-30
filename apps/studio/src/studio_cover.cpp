@@ -460,9 +460,8 @@ void StudioApp::drawCoverPanel(const Rect& r) {
     if (cv_.print) y = panelField(c, y, L"Back cover (the blurb)", FSynopsis, 170);
     y += gfx_.text(L"These are only for the cover. The book's own details don't change.", {c.x, y, c.w, 60}, Font::Small, pal_.inkFaint) + 14;
     panelHeading(c, y, L"GOOD COVERS", false);
-    y += gfx_.text(L"Covers are seen as small thumbnails first. Check the title can be read at the size of a stamp: a short title "
-                   L"large, few words, strong contrast.",
-                   {c.x, y, c.w, 160}, Font::Small, pal_.inkMuted) + 14;
+    y += helpText("cover463", L"Covers are seen as small thumbnails first. Check the title can be read at the size of a stamp: a short title "
+                   L"large, few words, strong contrast.", {c.x, y, c.w, 160}) + 14;
     clearHitClip();
     gfx_.popClip();
 }

@@ -853,9 +853,8 @@ void StudioApp::drawPlanStructure(const Rect& r) {
             gfx_.fillRounded(c, 6, pal_.surface.withAlpha(0.5f + 0.5f * hv));
             gfx_.strokeRounded(c, 6, pal_.rule.mix(pal_.ribbon, 0.4f + 0.6f * hv), 1.5f);
             gfx_.text(L"+ Make your own", {c.x + 18, c.y + 16, c.w - 36, 24}, Font::Heading, pal_.ribbon, {Align::Left, false, true});
-            gfx_.text(L"Start from a simple shape and write your own beats beside them, as plain text. Or bring them in with "
-                      L"Import planning in Plan tools.",
-                      {c.x + 18, c.y + 48, c.w - 36, c.h - 62}, Font::Small, pal_.inkMuted);
+            helpText("plot856", L"Start from a simple shape and write your own beats beside them, as plain text. Or bring them in with "
+                      L"Import planning in Plan tools.", {c.x + 18, c.y + 48, c.w - 36, c.h - 62});
             if (focused(id)) focusRing(c);
         }
         if (col) y += cardH + gap;
@@ -1130,8 +1129,8 @@ void StudioApp::planPanelExtras(const Rect& c, float& y) {
             if (c2) { commitFields(); setTimelineUnit(pl_.book, units[c2 - 1]); loadedFocus_ = {Focus::None, "-", ""}; invalidate(); }
         });
         if (cur == 4) {
-            y += gfx_.text(L"Story days are the world's calendar dates: give a card its date in its details, or drag it along a day at a "
-                           L"time. Full and new moons show along the top.", {c.x, y, c.w, 120}, Font::Small, pal_.inkMuted) + 14;
+            y += helpText("plot1133", L"Story days are the world's calendar dates: give a card its date in its details, or drag it along a day at a "
+                           L"time. Full and new moons show along the top.", {c.x, y, c.w, 120}) + 14;
         } else
             y += gfx_.text(L"Start counting wherever you like; words such as \"Midsummer, 1204\" can show instead.",
                            {c.x, y, c.w, 120}, Font::Small, pal_.inkMuted) + 14;
@@ -1338,9 +1337,8 @@ void StudioApp::drawOwnStructurePanel(const Rect& c, float& y) {
     const Structure* s = plan::findStructure(own, focus_.id);
     if (!s) { selectCard({}); return; }
     panelHeading(c, y, L"YOUR STRUCTURE", true);
-    y += gfx_.text(L"Write it as text: its name, what it's for, then a line for each beat, starting with how far into the book it "
-                   L"falls. Lines without a percentage are spaced out evenly.",
-                   {c.x, y, c.w, 120}, Font::Small, pal_.inkMuted) + 10;
+    y += helpText("plot1341", L"Write it as text: its name, what it's for, then a line for each beat, starting with how far into the book it "
+                   L"falls. Lines without a percentage are spaced out evenly.", {c.x, y, c.w, 120}) + 10;
     y = panelField(c, y, L"The structure", FTemplate, 330);
     y += gfx_.text(L"Structure: The heist\nAbout: A job, a crew, a double-cross.\n0% The job: what they're after\n25% The crew: ...\n"
                    L"50% The plan goes wrong: ...",
@@ -1399,9 +1397,8 @@ void StudioApp::cardThreads(const Rect& c, float& y) {
         y += 28;
     }
     if (th.threads.empty())
-        y += gfx_.text(L"Follow a subplot, a relationship or a mystery through the book: make a thread, then tick it on each card it "
-                       L"runs through.",
-                       {c.x, y, c.w, 80}, Font::Small, pal_.inkMuted) + 8;
+        y += helpText("plot1402", L"Follow a subplot, a relationship or a mystery through the book: make a thread, then tick it on each card it "
+                       L"runs through.", {c.x, y, c.w, 80}) + 8;
     y += 4;
     linkText("pl:newthread", c.x, y, L"+ New thread", [this] { newThread(pl_.node); });
     y += 30;

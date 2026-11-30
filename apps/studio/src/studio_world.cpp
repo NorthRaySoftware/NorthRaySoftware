@@ -1508,8 +1508,7 @@ void StudioApp::drawWorldPage(const Rect& r) {
             card(cr, 12);
             gfx_.text(L"Spoilers", {cr.x + 18, cr.y + 14, cr.w - 120, 26}, Font::Heading, pal_.ink, {Align::Left, false});
             linkText("wb:spoildone", cr.right() - 18 - gfx_.measureWidth(L"Done", Font::Small), cr.y + 18, L"Done", [this] { wb_.spoilersOpen = false; invalidate(); });
-            gfx_.text(L"Mark what readers only learn in a later book. A reader's guide or shared wiki for an earlier book leaves it out.",
-                      {cr.x + 18, cr.y + 42, cr.w - 36, 36}, Font::Small, pal_.inkMuted);
+            helpText("world1511", L"Mark what readers only learn in a later book. A reader's guide or shared wiki for an earlier book leaves it out.", {cr.x + 18, cr.y + 42, cr.w - 36, 36});
             float sy = cr.y + 82;
             for (auto& [key, label] : facts) {
                 const studio::Book* rb = lib_->book(e->revealedIn(key));

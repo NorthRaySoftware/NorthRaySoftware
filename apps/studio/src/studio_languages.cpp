@@ -580,7 +580,7 @@ void StudioApp::drawLanguages(const Rect& r) {
                      [this, id = l->id] { removeLanguage(id); });
             y += 50;
             if (l->words.empty()) {
-                y += gfx_.text(L"No words yet: add some, or import a word list into it.", {m.x, y, cw, 24}, Font::Small, pal_.inkFaint) + 20;
+                y += emptyState({m.x, y, cw, 180}, cjui::Icon::Speech, L"No words yet: add some, or import a word list into it.", L"", {});
             } else {
                 // The words, like a dictionary: only the rows on screen are drawn (a language can have thousands).
                 const float rowH = 30;
@@ -657,8 +657,7 @@ void StudioApp::drawLanguagePanel(const Rect& r) {
         y += 4;
         linkText("lang:conlang", c.x, y, L"Open in NorthRay Conlang", [this, id = focus_.id] { openInConlang(id); });
         y += 24;
-        y += gfx_.text(L"Its sounds, pronunciation guides, word generator, tables and sound changes. Changes there arrive here as they're made.",
-                       {c.x, y, c.w, 60}, Font::Small, pal_.inkMuted) + 12;
+        y += helpText("languages660", L"Its sounds, pronunciation guides, word generator, tables and sound changes. Changes there arrive here as they're made.", {c.x, y, c.w, 60}) + 12;
     } else {
         panelHeading(c, y, L"LANGUAGES", true);
         y += gfx_.text(L"Pick a language or a word to edit it here. Changes save as you type.", {c.x, y, c.w, 60}, Font::Small, pal_.inkMuted) + 12;

@@ -1,6 +1,16 @@
 {
   "releases": [
     {
+      "version": "0.135.0",
+      "date": "2026-11-30",
+      "notes": [
+        "Less text on the page. Long help paragraphs (26 of them, on Fonts, Relationships, Sync, Share, Submission, Review's sections, Planning, the book's page, Settings and others) now show their first sentence and a small ?. Rest the pointer on the ? for the rest, or click it (or press Enter on it) to open the whole text in place; click again to close it.",
+        "Every tab has an icon: the Library's (Your worlds, All books, Artwork, Trash), a book's page, Planning's views, Review's sections and the calendar's.",
+        "Empty pages are drawn: no fonts, no relationships of the world's own, no pictures on a board, no words in a language, no snapshots and no comments each show a picture with one line, instead of a paragraph.",
+        "The built-in relationships and fonts show as chips instead of a long run of text."
+      ]
+    },
+    {
       "version": "0.134.0",
       "date": "2026-11-30",
       "notes": [

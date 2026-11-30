@@ -1266,6 +1266,23 @@ void StudioApp::card(const Rect& r, float radius, float lift) {
     if (pal_.dark) gfx_.strokeRounded(r, radius, pal_.rule);
 }
 
+// A tab's icon by its name (0.135: icons on every tab), when it has none of its own and no dot.
+static cjui::Icon tabIcon(const std::wstring& label) {
+    using I = cjui::Icon;
+    static const std::pair<const wchar_t*, I> known[] = {
+        {L"Your worlds", I::World}, {L"All books", I::Book}, {L"Independent books", I::Book}, {L"Artwork", I::Picture},
+        {L"Trash", I::Trash}, {L"Corkboard", I::Cards}, {L"Timeline", I::Timeline}, {L"Structure", I::Flag},
+        {L"Threads", I::Thread}, {L"Changes", I::Pencil}, {L"Snapshots", I::Camera}, {L"Names", I::Person},
+        {L"Goals", I::Target}, {L"Comments", I::Comment}, {L"Quotes", I::Speech}, {L"Revision", I::Check},
+        {L"Set-ups", I::Pin}, {L"Find and replace", I::Search}, {L"Charts", I::Spark}, {L"Editor's changes", I::Eye},
+        {L"Overview", I::Book}, {L"Book settings", I::Settings}, {L"Editions", I::Publish}, {L"Import & export", I::Import},
+        {L"History", I::Clock}, {L"The year", I::Calendar}, {L"Month by month", I::Moon}, {L"Make the calendar", I::Pencil},
+        {L"Everything", I::Cards}, {L"Submission", I::Scroll}};
+    for (const auto& [name, icon] : known)
+        if (label == name) return icon;
+    return cjui::iconFor(label);
+}
+
 float StudioApp::pageTabs(const std::string& id, float x, float y, float right, const std::vector<PageTab>& tabs, const std::vector<PageTab>& more) {
     const float h = 40;
     gfx_.line(x, y + h - 0.5f, right, y + h - 0.5f, pal_.rule);
@@ -1273,6 +1290,7 @@ float StudioApp::pageTabs(const std::string& id, float x, float y, float right, 
         float tw = gfx_.measureWidth(t.label, t.on ? Font::BodyStrong : Font::Body) + 24;
         if (t.count >= 0) tw += gfx_.measureWidth(std::to_wstring(t.count), Font::Small) + 7;
         if (t.hasDot) tw += t.icon != cjui::Icon::None ? 20 : 14;
+        else if (tabIcon(t.label) != cjui::Icon::None || t.icon != cjui::Icon::None) tw += 21;
         return tw;
     };
     // What fits; the rest (and those given as "more") under More.
@@ -1304,6 +1322,10 @@ float StudioApp::pageTabs(const std::string& id, float x, float y, float right, 
             cjui::drawIcon(gfx_, t.icon, {lx, b.y + h / 2 - 7.5f, 15, 15}, t.dot, 1.4f);
             lx += 20;
         } else if (t.hasDot) { gfx_.circle(lx + 3.5f, b.y + h / 2, 3.5f, t.dot, true); lx += 14; }
+        else if (const cjui::Icon ic = t.icon != cjui::Icon::None ? t.icon : tabIcon(t.label); ic != cjui::Icon::None) {
+            cjui::drawIcon(gfx_, ic, {lx, b.y + h / 2 - 8, 16, 16}, t.on ? pal_.ribbon : pal_.inkFaint.mix(pal_.ink, hv), 1.4f);
+            lx += 21;
+        }
         const Font f = t.on ? Font::BodyStrong : Font::Body;
         const float lw = gfx_.measureWidth(t.label, f);
         gfx_.text(t.label, {lx, b.y, lw + 2, h}, f, t.on ? pal_.ink : pal_.inkMuted.mix(pal_.ink, hv), {Align::Left, false, false, true});
@@ -1776,6 +1798,51 @@ float StudioApp::emptyState(const Rect& area, cjui::Icon icon, const std::wstrin
         y += 30;
     }
     return y - area.y + 20;
+}
+
+float StudioApp::helpText(const std::string& id, const std::wstring& full, const Rect& r, Font f) {
+    // The first sentence: up to the first ". ", "? " or "! " (and its mark).
+    size_t cut = std::wstring::npos;
+    for (size_t i = 0; i + 1 < full.size(); ++i)
+        if ((full[i] == L'.' || full[i] == L'?' || full[i] == L'!') && full[i + 1] == L' ') { cut = i + 1; break; }
+    const std::string hid = "help:" + id;
+    const bool open = helpOpen_.count(id) > 0;
+    if (cut == std::wstring::npos || cut + 2 >= full.size()) return gfx_.text(full, r, f, pal_.inkMuted);
+    const std::wstring first = open ? full : full.substr(0, cut);
+    const float d = 16;   // the "?" disc
+    const float textW = std::max(40.0f, r.w - d - 8);
+    const float oneLine = gfx_.measureWidth(first, f);
+    const float h = gfx_.text(first, {r.x, r.y, textW, r.h}, f, pal_.inkMuted);
+    const float lineH = gfx_.measureHeight(L"Ag", 400, f);
+    // After the line when it fits on one, else at the end of the first line's room.
+    const float dx = oneLine + 6 <= textW ? r.x + oneLine + 6 : r.x + textW + 6;
+    const Rect disc{dx, r.y + std::max(0.0f, (lineH - d) / 2), d, d};
+    const float hv = hoverAmount(hid);
+    gfx_.circle(disc.x + d / 2, disc.y + d / 2, d / 2 - 0.5f, open ? pal_.ribbon.withAlpha(0.18f) : pal_.surface.mix(pal_.sunken, 0.4f + 0.4f * hv), true);
+    gfx_.circle(disc.x + d / 2, disc.y + d / 2, d / 2 - 0.5f, open ? pal_.ribbon : pal_.inkFaint.mix(pal_.ink, hv), false, 1.1f);
+    gfx_.text(open ? L"\u2212" : L"?", {disc.x, disc.y - 1, d, d}, Font::SmallStrong, open ? pal_.ribbon : pal_.inkMuted.mix(pal_.ink, hv), {Align::Center, false, true});
+    addHit(hid, {disc.x - 4, disc.y - 4, d + 8, d + 8}, [this, id] {
+        if (!helpOpen_.erase(id)) helpOpen_.insert(id);
+        invalidate();
+    });
+    if (!open) tooltip(hid, full);
+    if (focused(hid)) focusRing(disc);
+    return h;
+}
+
+float StudioApp::chipFlow(const std::vector<std::wstring>& items, float x, float y, float w) {
+    const float h = 26, gap = 6;
+    float cx = x, cy = y;
+    for (const std::wstring& t : items) {
+        const float cw = std::min(w, gfx_.measureWidth(t, Font::Small) + 20);
+        if (cx > x && cx + cw > x + w) { cx = x; cy += h + gap; }
+        const Rect c{cx, cy, cw, h};
+        gfx_.fillRounded(c, h / 2, pal_.surface.mix(pal_.sunken, 0.45f));
+        gfx_.strokeRounded(c, h / 2, pal_.rule);
+        gfx_.text(t, {c.x + 10, c.y, c.w - 20, h}, Font::Small, pal_.inkMuted, {Align::Left, false, true, true});
+        cx += cw + gap;
+    }
+    return items.empty() ? 0 : cy + h - y;
 }
 
 float StudioApp::pageAllBooks(const Rect& r) {
@@ -2262,8 +2329,8 @@ float StudioApp::pageBook(const Rect& r) {
         y += 34;
         const auto top = lib_->childrenOf(b.id, {});
         if (top.empty())
-            y += gfx_.text(L"No chapters yet. Start writing, or import an EPUB, Word, OpenDocument, PDF, web page, Markdown or text file "
-                           L"(Import & export).", {r.x, y, measure, 40}, Font::Small, pal_.inkMuted) + 12;
+            y += helpText("pages2295", L"No chapters yet. Start writing, or import an EPUB, Word, OpenDocument, PDF, web page, Markdown or text file "
+                           L"(Import & export).", {r.x, y, measure, 40}) + 12;
         int shown = 0;
         for (auto* n : lib_->manuscriptOf(b.id)) {
             if (n->kind == NodeKind::Scene) continue;
@@ -2402,8 +2469,8 @@ float StudioApp::pageBook(const Rect& r) {
         // Editions: each with its ISBN; they're made and changed in Publishing.
         const auto eds = lib_->editionsOf(b.id);
         if (eds.empty()) {
-            y += gfx_.text(L"No editions yet. Publishing makes a paperback and an ebook the first time it opens, each with its own ISBN, trim "
-                           L"and design.", {r.x, y, std::min(r.w, 720.0f), 40}, Font::Small, pal_.inkMuted) + 12;
+            y += helpText("pages2435", L"No editions yet. Publishing makes a paperback and an ebook the first time it opens, each with its own ISBN, trim "
+                           L"and design.", {r.x, y, std::min(r.w, 720.0f), 40}) + 12;
         }
         const float gap = 16, ew = 260;
         const int cols = std::max(1, (int)((r.w + gap) / (ew + gap)));
@@ -2832,10 +2899,9 @@ float StudioApp::pageSettings(const Rect& r0) {
 
     section(L"LIBRARY");
     y += gfx_.text(w(lib_->folder()), {r.x, y, r.w, 40}, Font::BodyStrong, pal_.ink) + 4;
-    y += gfx_.text(L"Your library is a folder. library.db holds your worlds, series, books and text (every change is saved at once); "
+    y += helpText("pages2865", L"Your library is a folder. library.db holds your worlds, series, books and text (every change is saved at once); "
                    L"objects holds covers and pictures; backups has full copies (see Backups below). "
-                   L"Keep it out of OneDrive or Dropbox while the Studio is open.",
-                   {r.x, y, r.w, 100}, Font::Small, pal_.inkMuted) + 14;
+                   L"Keep it out of OneDrive or Dropbox while the Studio is open.", {r.x, y, r.w, 100}) + 14;
     {
         float bx = r.x, bw = 0;
         smallButton("set:open", bx, y, L"Open or create a library...", [this] { chooseLibraryFolder(); }, &bw); bx += bw + 8;
@@ -2848,13 +2914,11 @@ float StudioApp::pageSettings(const Rect& r0) {
     }
 
     section(L"BACKUPS");
-    y += gfx_.text(L"A full copy of the library is made when it opens, every 30 minutes while you're working (if anything changed) "
-                   L"and when you close the Studio. The newest are kept in the library's backups folder.",
-                   {r.x, y, r.w, 80}, Font::Small, pal_.inkMuted) + 10;
+    y += helpText("pages2881", L"A full copy of the library is made when it opens, every 30 minutes while you're working (if anything changed) "
+                   L"and when you close the Studio. The newest are kept in the library's backups folder.", {r.x, y, r.w, 80}) + 10;
     if (settings_.backupFolder.empty()) {
-        y += gfx_.text(L"For safety, keep copies somewhere else too: another drive, a USB stick or a synced folder such as OneDrive. "
-                       L"Only finished backups are copied there, so syncing them is safe.",
-                       {r.x, y, r.w, 60}, Font::Small, pal_.inkMuted) + 10;
+        y += helpText("pages2885", L"For safety, keep copies somewhere else too: another drive, a USB stick or a synced folder such as OneDrive. "
+                       L"Only finished backups are copied there, so syncing them is safe.", {r.x, y, r.w, 60}) + 10;
         float bw = 0;
         smallButton("set:bkfolder", r.x, y, L"Also copy backups to a folder...", [this] { chooseBackupFolder(); }, &bw);
         y += 48;
@@ -2997,11 +3061,10 @@ float StudioApp::pageSettings(const Rect& r0) {
     section(L"ABOUT");
     y += gfx_.text(L"NorthRay Writing Studio " CJ_VERSION_WSTR L", from " CJ_DEVELOPER_WSTR L".", {r.x, y, r.w, 22},
                    Font::BodyStrong, pal_.ink) + 6;
-    y += gfx_.text(L"The Author Library, the manuscript editor with saved versions and comments, planning, worldbuilding, review, an "
+    y += helpText("pages3030", L"The Author Library, the manuscript editor with saved versions and comments, planning, worldbuilding, review, an "
                    L"artwork library, typesetting, print and ebook previews, and print-ready PDF and EPUB files. It imports EPUB, Word, "
                    L"OpenDocument, web pages, Markdown and text (PDF importing is experimental). No account or subscription is needed; "
-                   L"your work stays on this PC.",
-                   {r.x, y, r.w, 100}, Font::Small, pal_.inkMuted) + 8;
+                   L"your work stays on this PC.", {r.x, y, r.w, 100}) + 8;
     y += gfx_.text(L"Uses SQLite (public domain), ProseMirror (MIT), miniz (MIT), PDFium (BSD/Apache), HarfBuzz (MIT), FreeType (FreeType "
                    L"Licence), stb_image and stb_image_write (public domain), hyph-utf8 hyphenation patterns, the Crimson Text and Gentium Book fonts (SIL Open "
                    L"Font License) and Microsoft Edge WebView2. "

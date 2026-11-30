@@ -456,8 +456,8 @@ void StudioApp::drawBreakPanel(const Rect& c, float& y, const ManuscriptNode& n)
     CharUpperBuffW(kicker.data(), (DWORD)kicker.size());
     panelHeading(c, y, kicker, true);
     y = panelField(c, y, L"Name (for you; never printed)", FName);   // 0.109
-    y += gfx_.text(L"Its own date, when it happens on another day (or at another time) than the chapter's. "
-                   L"Writing shows it under the scene break.", {c.x, y, c.w, 60}, Font::Small, pal_.inkMuted) + 10;
+    y += helpText("headers459", L"Its own date, when it happens on another day (or at another time) than the chapter's. "
+                   L"Writing shows it under the scene break.", {c.x, y, c.w, 60}) + 10;
     panelHeading(c, y, L"WHEN IN THE STORY", false);
     const bool inCal = timelineInCalendar(n.bookId);
     y = panelField(c, y, inCal ? L"Date (blank: the chapter's)" : L"Story day (blank: the chapter's)", FStoryDay);

@@ -367,9 +367,10 @@ float StudioApp::drawReviewComments(const Rect& m, float y) {
         y += rr.h + 10;
     }
     if (!shown)
-        y += gfx_.text(all.empty() ? L"No comments yet. In Writing, select some words and choose Comment (✎) in the toolbar (or press Ctrl+Alt+M) to leave one."
-                                   : L"Every comment is resolved.",
-                       {m.x, y, cw, 50}, Font::Body, pal_.inkMuted) + 12;
+        y += emptyState({m.x, y, cw, 200}, all.empty() ? cjui::Icon::Comment : cjui::Icon::Check,
+                        all.empty() ? L"No comments yet. In Writing, select some words and press Ctrl+Alt+M to leave one."
+                                    : L"Every comment is resolved.",
+                        L"", {});
     return y;
 }
 

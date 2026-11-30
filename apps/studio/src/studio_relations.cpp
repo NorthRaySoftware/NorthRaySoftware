@@ -62,10 +62,11 @@ void StudioApp::drawRelations(const Rect& r) {
     }
     gfx_.text(L"YOUR WORLD'S OWN", {m.x, y, m.w, 18}, Font::Label, pal_.inkFaint, {Align::Left, false});
     y += 26;
-    if (list.empty())
-        y += gfx_.text(L"None yet. Make one here, or paste a page whose Relationships use a wording Writing Studio doesn't know "
-                       L"(“Admires: Jim”): it becomes one of these.",
-                       {m.x, y, m.w, 60}, Font::Small, pal_.inkMuted) + 16;
+    if (list.empty()) {
+        y += emptyState({m.x, y, m.w, 160}, cjui::Icon::People, L"No relationships of your world's own yet.", L"", {});
+        y += helpText("relations66", L"Make one here, or paste a page whose Relationships use a wording Writing Studio doesn't know "
+                       L"(“Admires: Jim”): it becomes one of these.", {m.x, y, m.w, 60}) + 16;
+    }
     for (const auto& c : list) {
         const Rect row{m.x, y, m.w, 46};
         const std::string id = "rel:row:" + c.label;
@@ -96,13 +97,13 @@ void StudioApp::drawRelations(const Rect& r) {
     gfx_.text(L"BUILT IN", {m.x, y, m.w, 18}, Font::Label, pal_.inkFaint, {Align::Left, false});
     y += 24;
     {
-        std::wstring all;
+        std::vector<std::wstring> pairs;
         int n = 0;
         for (auto& rr : relations()) {
             if (n++ % 2) continue;   // listed in pairs: each and its other side
-            all += (all.empty() ? L"" : L"   ·   ") + w(rr.label) + L" / " + w(rr.reverse);
+            pairs.push_back(rr.label == rr.reverse ? w(rr.label) : w(rr.label) + L" / " + w(rr.reverse));
         }
-        y += gfx_.text(all, {m.x, y, m.w, 400}, Font::Small, pal_.inkMuted) + 20;
+        y += chipFlow(pairs, m.x, y, m.w) + 20;
     }
     wb_.content = y + wb_.scroll - r.y + 40;
     wb_.scroll = std::clamp(wb_.scroll, 0.0f, std::max(0.0f, wb_.content - r.h));

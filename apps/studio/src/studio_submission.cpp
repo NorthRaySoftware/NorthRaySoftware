@@ -498,11 +498,10 @@ void StudioApp::drawSubmissionPage(const Rect& r) {
 
 void StudioApp::drawSubmissionPanel(const Rect& c, float& y) {
     panelHeading(c, y, L"SUBMISSION", true);
-    y += gfx_.text(L"Agents' guidelines differ: some ask for the first three chapters, some for the first ten pages or the whole book, and "
+    y += helpText("submission501", L"Agents' guidelines differ: some ask for the first three chapters, some for the first ten pages or the whole book, and "
                    L"most want them pasted into an email or attached as Word. Check each agent's page before sending.\n\nThe query letter "
                    L"and synopsis are edited in Writing like any chapter; Save as Word or PDF here sets them single-spaced with your name "
-                   L"and the title at the top of each page.",
-                   {c.x, y, c.w, 600}, Font::Small, pal_.inkMuted) + 14;
+                   L"and the title at the top of each page.", {c.x, y, c.w, 600}) + 14;
 }
 
 }  // namespace nrs
