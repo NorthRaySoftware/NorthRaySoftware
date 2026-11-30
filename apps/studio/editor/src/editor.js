@@ -874,7 +874,11 @@ function hintDecorations(doc) {
         // Near a word of one of the bible's languages: it's that word misspelt.
         const near = spell.conlangNear(m.word);
         const dict = `the ${document.documentElement.lang === "en-US" ? "American" : "British"} English dictionary`;
-        const msg = near
+        const otherSp = spell.otherSpelling(m.word);
+        const us = document.documentElement.lang === "en-US";
+        const msg = otherSp
+          ? `"${m.word}" is the ${us ? "British" : "American"} spelling. In ${us ? "American" : "British"} English it's "${otherSp}".`
+          : near
           ? `"${m.word}" isn't in ${dict} or in ${near.lang || "your language"}. Did you mean the ${near.lang || "language"} word "${near.word}"${near.meaning ? ` (${near.meaning})` : ""}?`
           : `"${m.word}" isn't in ${dict}${style.languages && style.languages.length ? " or your world's languages" : ""}.`;
         res.hints.push({ from: b.pos + m.from, to: b.pos + m.to, key: "spell", cat: "spell", name: "Spelling", text: m.word, context, msg, why: "" });

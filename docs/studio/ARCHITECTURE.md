@@ -415,6 +415,18 @@ with small arrows at the edges instead of scroll bars. Every long pop-up list in
   editor on Windows: the right-click menu, and the editor's keys reaching the app.
 
 
+## 0.126.0: a size-70 British-first dictionary (suite 0.214.0, 30 Nov 2026)
+
+The director's answers: `claude/studio-dictionary-names-sounds-answers-2026-11-30.md` (dictionary 1–10).
+
+- **Source.** `tools/build-dictionaries.py <ESDB checkout> [70]` reads the English Speller Database's data files as text (`data/scowl-pre.txt`, `basic`, `extra`, `signature`; lemmas in `exclude` are dropped, so calender and irregardless stay out). It doesn't run the database's own scripts. Built from en-wl/wordlist commit f7f278c (28 Nov 2026).
+- **Rules.** A line's size is the smallest of its sizes that isn't for another region ("60 US [town]" counts only for American). British keeps spellings B, Z and unmarked; American A and unmarked; variant levels up to 5 (`~`). Derived forms marked `!` (nearly non-existent) or `~` (inapplicable) are left out, and possessives (the checker takes 's off itself), multi-word entries and abbreviations with dots too. `offensive-1/2` and `vulgar-1` words are accepted but never suggested (`/!`, the .aff's NOSUGGEST).
+- **Output.** `web/dict/en-GB.dic` (153,996 SCOWL forms plus the lists, 154,174 lines) and `en-US.dic` (151,133), one word a line without affix flags; the .aff files and the ordinal-number lines are kept. nspell loads the British list in about 120 ms. `en-GB.alt.json` (1,357 American → British forms) and `en-US.alt.json` (4,354 British → American, including -ise forms), paired line by line within a group (color/colour, colors/colours). `en-common.txt`: 65,676 lower-case forms of size 50 or less.
+- **NorthRay's lists** (`tools/dict-extra/`): `gb-*.txt` British only (Scots, British informal), `common-*.txt` both (archaic, fantasy and medieval, science fiction, historical and nautical, horror and mythology, names and places, modern). Whitespace-separated forms in full, `#` comments.
+- **spell.js.** Loads the alt map and the common list with the dictionary. A word in the alt map isn't in this English's list, so it's misspelt; its card says it's the other English's spelling and names this one, which is the first suggestion (in the word's capitals). Suggestion scores take 0.5 off for everyday words and add 0.25 for capitalised ones (names), so "Skelington" gives Skeleton, not Sherrington.
+- **Tested:** editor `npm test` 40 of 40, including a new test (Scots, genre, names, modern words, -ize and -ise, American spellings flagged with the British first, calender kept out). Not run inside WebView2 on Windows.
+- **Licences:** `licenses/dictionary-en-GB-LICENSE.txt` and `-en-US-` now hold the ESDB notice in full (it covers the AU and affix notices too).
+
 ## 0.125.1: examples from the demo world (suite 0.213.0, 30 Nov 2026)
 
 - **Rule (the director, 30 Nov):** examples in the user manual, this manual and the app's own hints, templates and placeholders come from the invented Lantern Coast world of `studio_seed_demo` (Isla Merrow, Tomas Reed, Harrow Point, Saltmarket, the Coast Reckoning calendar with Saltfrost and the eras FL and SL) or are generic. Never from a user's library.

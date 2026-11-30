@@ -1,0 +1,48 @@
+# Fantasy and medieval: weapons, armour, castles, creatures, magic.
+glaive glaives halberd halberds poleaxe poleaxes pollaxe bardiche bardiches partisan voulge guisarme
+falchion falchions scimitar scimitars claymore claymores zweihander zweihanders longsword longswords
+broadsword broadswords shortsword shortswords greatsword greatswords rapier rapiers
+sabre sabres cutlass cutlasses dirk dirks stiletto stilettos misericorde misericordes rondel
+seax seaxes kukri kukris flail flails morningstar morningstars mace maces warhammer warhammers
+warhorse warhorses destrier destriers palfrey palfreys courser coursers rouncey charger chargers
+crossbow crossbows crossbowman crossbowmen arbalest arbalests arbalester longbow longbows
+longbowman longbowmen quarrel quarrels fletching fletchings fletcher fletchers bowyer bowyers
+quiver quivers buckler bucklers pavise pavises targe targes
+pauldron pauldrons vambrace vambraces gauntlet gauntlets greave greaves sabaton sabatons
+cuirass cuirasses gorget gorgets bevor bevors hauberk hauberks haubergeon brigandine brigandines
+gambeson gambesons aketon chainmail coif coifs bascinet bascinets sallet sallets
+armet armets barbute barbutes visor visors aventail aventails poleyn poleyns couter couters
+tasset tassets faulds cuisse cuisses besagew surcoat surcoats tabard tabards
+portcullis portcullises barbican barbicans bailey baileys motte mottes keep keeps donjon donjons
+battlement battlements crenel crenels crenellation crenellations crenellated merlon merlons
+embrasure embrasures machicolation machicolations arrowslit arrowslits loophole loopholes
+drawbridge drawbridges gatehouse gatehouses postern posterns bastion bastions
+rampart ramparts parapet parapets oubliette oubliettes garderobe garderobes solar undercroft undercrofts
+trebuchet trebuchets mangonel mangonels onager onagers ballista ballistae ballistas
+catapult catapults sapper sappers
+wyvern wyverns dragonling dragonlings drake drakes wyrm wyrms basilisk basilisks cockatrice cockatrices
+griffin griffins gryphon gryphons hippogriff hippogriffs hippogryph manticore manticores chimera chimeras
+kraken krakens leviathan leviathans hydra hydras roc rocs phoenix phoenixes
+centaur centaurs minotaur minotaurs satyr satyrs faun fauns dryad dryads naiad naiads nereid nereids
+nymph nymphs sylph sylphs salamander undine undines gnome gnomes kobold kobolds goblin goblins
+hobgoblin hobgoblins bugbear bugbears orc orcs orcish ogre ogres ogress troll trolls trollish
+giant giants ettin ettins dwarf dwarves dwarfish dwarven elf elves elven elfin elvish halfling halflings
+fae faerie faeries fey changeling changelings pixie pixies sprite sprites brownie brownies
+banshee banshees wraith wraiths revenant revenants lich liches ghoul ghouls ghast wight wights
+werewolf werewolves werebear lycanthrope lycanthropes lycanthropy vampire vampires vampiric
+necromancer necromancers necromancy necromantic warlock warlocks sorcerer sorcerers sorceress sorceresses
+wizard wizards wizardry mage mages magus magi enchanter enchanters enchantress enchantresses
+witch witches witchcraft witchery spellcaster spellcasters spellcasting spellbook spellbooks
+cantrip cantrips grimoire grimoires scry scries scried scrying scryer scryers augury auguries
+divination diviner diviners soothsayer soothsayers seer seers seeress oracle oracles
+rune runes runic runestone runestones runecraft glyph glyphs sigil sigils ward wards warding
+hex hexes hexed hexing jinx curse curses cursed familiar familiars golem golems homunculus homunculi
+elixir elixirs philtre philtres potion potions alchemy alchemist alchemists alchemical transmute transmutation
+arcane arcana arcanum eldritch thaumaturgy thaumaturge mana
+paladin paladins ranger rangers druid druids druidic bard bards cleric clerics acolyte acolytes
+squire squires knighthood liege lieges vassal vassals fealty fief fiefs fiefdom fiefdoms seneschal seneschals
+chamberlain chamberlains castellan castellans reeve reeves bailiff bailiffs steward stewards
+herald heralds heraldry escutcheon escutcheons argent azure gules sable vert purpure or tincture tinctures
+chevron chevrons saltire saltires rampant passant couchant dexter sinister blazon blazons
+jerkin jerkins doublet doublets hose kirtle kirtles wimple wimples cloak cloaks mantle mantles
+tavern taverns inn inns innkeeper innkeepers alehouse alehouses

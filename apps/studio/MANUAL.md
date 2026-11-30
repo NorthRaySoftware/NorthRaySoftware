@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Application | NorthRay Writing Studio (`WritingStudio.exe`) |
-| Version at the time of writing | 0.125.1 (last checked against it on 30 November 2026). The latest entry in `shared/metadata/releases/writing-studio.json`; the installer carries the suite version, 0.213.0 |
+| Version at the time of writing | 0.126.0 (last checked against it on 30 November 2026). The latest entry in `shared/metadata/releases/writing-studio.json`; the installer carries the suite version, 0.214.0 |
 | Status | **Preview**, released. The suite's most developed app |
 | Source | `apps/studio/` (the Windows app), `apps/studio/editor/` (the ProseMirror editor, bundled to `apps/studio/web/editor.js`), `libs/studiocore/` (the portable core) |
 | Architecture notes | `docs/studio/ARCHITECTURE.md`: decisions, then a section per release, newest near the top |
@@ -77,7 +77,7 @@ Status labels used in this manual:
 - The page's own zoom (0.97), 50–200%: Ctrl and + / − / 0 while writing, Ctrl+wheel over the page, Aa › Page zoom. Separate from the interface size; the writing bar follows the interface.
 
 **Checks while writing**
-- Spell checker (nspell with SCOWL en-GB and en-US) with per-world dictionaries.
+- Spell checker (nspell) with per-world dictionaries. The dictionaries (0.126) are built by `tools/build-dictionaries.py` from the English Speller Database at size 70 (British -ise and -ize, about 154,000 word forms; American about 151,000) plus NorthRay's lists in `tools/dict-extra/` (Scots and British informal for British only; archaic, four genre lists, names and places, modern words for both). An American spelling in a British book (and the reverse) is a mistake with the other spelling suggested first (`en-GB.alt.json`, `en-US.alt.json`); everyday words (`en-common.txt`, size 50) are suggested before rare ones.
 - Constructed-language words are known to the checker, including words added in NorthRay Conlang while the book is open (they arrive within a couple of seconds).
 - Thesaurus (WordNet 3.1).
 - Style hints with fixes (Off, Quiet, Full), plus your own rules (`.nrstyle.json`).
@@ -277,7 +277,7 @@ From 15 and 18 Nov 2026:
 | UI | `libs/cjui` (Win32, Direct2D, DirectWrite); WebView2 for the editor, the ebook preview and review copies |
 | Storage | SQLite 3.54.1 (WAL), schema version 8 (`Library::kSchemaVersion`); columns added since through an "adds" list without a schema bump |
 | Typesetting | HarfBuzz 10.1.0 (with the subsetter); FreeType 2.13.3; stb_image and stb_image_write; miniz; Liang hyphenation patterns from hyph-utf8 |
-| Editor | ProseMirror, nspell, re2js, SCOWL dictionaries, WordNet 3.1 thesaurus (`tools/build-thesaurus.mjs`) |
+| Editor | ProseMirror, nspell, re2js, ESDB (SCOWL) dictionaries, WordNet 3.1 thesaurus (`tools/build-thesaurus.mjs`) |
 | Import | miniz (EPUB, DOCX, ODT); PDFium (bblanchon/pdfium-binaries) for PDF |
 | Fonts | `apps/studio/fonts` (OFL; one Apache 2.0), `fonts/symbols` (Noto) |
 
@@ -358,7 +358,7 @@ Licences: `CREDITS.md` and `apps/studio/licenses/`.
 
 ## 5. Development
 
-**Status:** preview, 0.1 to 0.125 (154 entries in the release notes).
+**Status:** preview, 0.1 to 0.126 (156 entries in the release notes).
 
 **Milestones**
 
@@ -388,6 +388,7 @@ Since then:
 - 0.100 to 0.107: visible toolbars, character icons, viewpoints over the text and in print, Save as Word, chapter date lines.
 - 0.108 to 0.113: scene dates, viewpoint scene breaks, paste fixes, NorthRay Glyph symbols in books and ebooks.
 - 0.114 to 0.117: NorthRay Conlang and Drawing, goals with deadlines, set-ups and pay-offs.
+- 0.126: the size-70 British-first dictionary.
 - 0.118 to 0.125: series-wide find and replace, manuscript submission, the Word round trip, import-friendly files (plans, comments, designs, calendars, languages) and name ideas.
 
 **Outstanding**
@@ -418,7 +419,7 @@ timeout 1500 cmake --build build/windows --target WritingStudio -j6   # after to
 | Suite | How to run | Result on 30 Nov 2026 |
 |---|---|---|
 | Core | `ninja -C build/native studiocore_tests && ASAN_OPTIONS=detect_leaks=0 build/native/studiocore_tests` | 3,218 checks, all passing (`ctest` in `build/native`: 7 of 7) |
-| Editor | `cd apps/studio/editor && npm test` | 39 tests, all passing |
+| Editor | `cd apps/studio/editor && npm test` | 40 tests, all passing |
 
 **Inspection tools** (built with the native tests)
 

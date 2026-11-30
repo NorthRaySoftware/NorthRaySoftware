@@ -1,7 +1,7 @@
 // NorthRay Writing Studio: the spell checker.
 //
-// Hunspell dictionaries from SCOWL (British or American, by the book's language),
-// read by nspell. Unlike the browser's own checker it knows the book: every name
+// Hunspell dictionaries from SCOWL (British or American, by the book's language), size 70 with NorthRay's
+// own lists added (tools/build-dictionaries.py, 0.126), read by nspell. Unlike the browser's own checker it knows the book: every name
 // in the world's bible is a word, and each world (or independent book) has its own
 // dictionary of words the writer adds. British -ize spellings are accepted wherever
 // the -ise form is a word (Oxford spelling).
@@ -12,6 +12,8 @@ let checker = null, lang = "", loading = null;
 let stems = [];              // the dictionary's base words, for suggestions further off than one or two letters
 const cache = new Map();
 let extra = new Set();       // lower-cased: the bible's names and the world's dictionary
+let common = new Set();      // lower-case everyday words (SCOWL size 50 or less): suggested before rare ones, 0.126
+let alt = {};                // the other English's spelling -> this one's ("color" -> "colour" in British), 0.126
 const COMMON = ["the", "and", "that", "have", "for", "not", "with", "you", "this", "but", "his", "from", "they", "say", "her", "she",
   "will", "one", "all", "would", "there", "their", "what", "out", "about", "who", "get", "which", "when", "make", "can", "like",
   "time", "just", "him", "know", "take", "into", "your", "some", "could", "them", "see", "other", "than", "then", "now", "look",
@@ -29,10 +31,14 @@ export function load(language, onReady) {
   checker = null;
   cache.clear();
   const base = "dict/" + want;
-  loading = Promise.all([fetch(base + ".aff").then((r) => r.text()), fetch(base + ".dic").then((r) => r.text())])
-    .then(([aff, dic]) => {
+  loading = Promise.all([fetch(base + ".aff").then((r) => r.text()), fetch(base + ".dic").then((r) => r.text()),
+    fetch(base + ".alt.json").then((r) => r.json()).catch(() => ({})),
+    fetch("dict/en-common.txt").then((r) => r.text()).catch(() => "")])
+    .then(([aff, dic, pairs, everyday]) => {
       if (lang !== want) return;
       checker = nspell(aff, dic);
+      alt = pairs && typeof pairs === "object" ? pairs : {};
+      common = new Set(String(everyday || "").split(/\r?\n/).filter(Boolean));
       stems = dic.split(/\r?\n/).slice(1).map((l) => l.split("/")[0]).filter((w) => w.length > 1);
       loading = null;
       onReady && onReady(true);
@@ -199,10 +205,15 @@ export function suggestions(word, n = 5) {
   // Closest first; the same letters in another order count as nearly there.
   const sorted = (x) => [...x].sort().join("");
   const lowSorted = sorted(low);
-  const score = (s) => { const k = s.toLocaleLowerCase(); return distance(low, k) - (sorted(k) === lowSorted ? 1.5 : 0); };
+  // Everyday words before rare ones and names that are as close ("Skelington": Skeleton, not Sherrington).
+  const score = (s) => { const k = s.toLocaleLowerCase();
+    return distance(low, k) - (sorted(k) === lowSorted ? 1.5 : 0) - (common.has(k) ? 0.5 : 0) + (s !== k ? 0.25 : 0); };
   list.sort((a, b) => score(a) - score(b) ||
     (commonRank.get(a.toLocaleLowerCase()) ?? 999) - (commonRank.get(b.toLocaleLowerCase()) ?? 999) ||
     (a === a.toLocaleLowerCase() ? -1 : 1) + (b === b.toLocaleLowerCase() ? 1 : -1));
+  // The other English's spelling of a word (color in a British book): this English's spelling comes first.
+  const other = alt[low];
+  if (other) list = [other, ...list.filter((s) => s.toLocaleLowerCase() !== other)];
   const cap = w[0] === w[0].toLocaleUpperCase() && w.slice(1) === w.slice(1).toLocaleLowerCase();
   return list.slice(0, n).map((s) => (cap && s === s.toLocaleLowerCase() ? s[0].toLocaleUpperCase() + s.slice(1) : s))
     .map((s) => (word.includes("’") ? s.replace(/'/g, "’") : s));
@@ -210,6 +221,9 @@ export function suggestions(word, n = 5) {
 
 // Is this a word (the dictionary, the bible's names, the world's own words)?
 export function isWord(word) { return !!checker && known(word); }
+
+// This English's spelling of a word spelt the other English's way ("colour" for "color" in British), or "".
+export function otherSpelling(word) { return alt[String(word).toLocaleLowerCase().replace(/’/g, "'")] || ""; }
 
 // ---------------------------------------------------------------- thesaurus
 // WordNet 3.1 (Princeton's licence, see licenses/), boiled down by tools/build-thesaurus.mjs to

@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.126.0",
+      "date": "2026-11-30",
+      "notes": [
+        "A much bigger dictionary: about 154,000 British words (up from about 50,000), with -ise and -ize spellings, rarer standard words, and NorthRay's own lists: Scottish and Scots words (dreich, outwith, wheesht), old and literary words (thou, betwixt, ere), fantasy and medieval, science fiction, historical and nautical, and folklore and mythology vocabulary, real places and first names (Siobhan, Aberdeenshire, Aberystwyth), and newer and British informal words (doomscroll, livestream, faff, scran). The American dictionary grows the same way.",
+        "In a British book an American spelling is a spelling mistake that says so (\"color\" is the American spelling; in British English it's \"colour\"), with the British spelling as the first suggestion. In an American book it's the other way round.",
+        "Suggestions put everyday words before rare words and names that are just as close."
+      ]
+    },
+    {
       "version": "0.125.1",
       "date": "2026-11-30",
       "notes": [
