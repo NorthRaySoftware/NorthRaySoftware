@@ -1132,7 +1132,7 @@ void StudioApp::drawTypesetHead(const Rect& r) {
         });
         right -= 8;
     }
-    right -= toggleButton("ts:head:design", right, by, L"Design", settings_.typesetDesign, [this] {
+    if (!toolsInPanel()) right -= toggleButton("ts:head:design", right, by, L"Design", settings_.typesetDesign, [this] {
         settings_.typesetDesign = !settings_.typesetDesign;
         saveSettings();
         invalidate();

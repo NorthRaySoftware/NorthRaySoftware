@@ -215,4 +215,52 @@ float StudioApp::drawInspector(const Rect& r, const std::string& id, const std::
     return content;
 }
 
+// The card at the right of a page (0.131): the page's own card (its design, an edition, the chapter's details) and
+// its tools as two tabs; or the tools alone.
+void StudioApp::toolsCard(const Rect& r, const std::string& key, const std::wstring& ownLabel, const std::function<void(const Rect&)>& drawOwn,
+                          const std::vector<ToolItem>& extra) {
+    std::vector<ToolItem> tools = extra;
+    // Each tools menu the page registered, as a group headed by its name when there are several (a calendar's tools,
+    // then the bible's); the same menu registered twice counts once.
+    std::vector<std::wstring> seen;
+    const bool several = pageToolGroups_.size() > 1;
+    for (const auto& [label, fn] : pageToolGroups_) {
+        if (!fn || std::find(seen.begin(), seen.end(), label) != seen.end()) continue;
+        seen.push_back(label);
+        auto items = fn();
+        if (items.empty()) continue;
+        if (!tools.empty()) tools.push_back(ToolItem::line());
+        if (several || !extra.empty()) {
+            const bool startsWithHeading = items[0].kind == 2;
+            if (!startsWithHeading) tools.push_back(ToolItem::heading(label));
+        }
+        for (auto& t : items) tools.push_back(t);
+    }
+    const bool hasOwn = (bool)drawOwn, hasTools = !tools.empty();
+    if (!hasOwn && !hasTools) return;
+    int& tab = cardTab_[key];
+    if (!hasTools) tab = 0;
+    if (!hasOwn) tab = 1;
+    Rect body = r;
+    if (hasOwn && hasTools) {
+        segmented("card:" + key, {r.x + 14, r.y + 12, r.w - 28, 30}, {ownLabel, L"Tools"}, tab, [this, key](int i) {
+            cardTab_[key] = i;
+            if (key == "writing") {   // Writing's tabs are its Details setting (F4)
+                settings_.writingDetails = i == 0;
+                if (i == 1) settings_.writingPanel = true;
+                saveSettings();
+            }
+            toolsScroll_ = 0;
+            inspectorOpen_.clear();
+            invalidate();
+        });
+        body = {r.x, r.y + 48, r.w, r.h - 48};
+    }
+    if (tab == 0) { drawOwn(body); return; }
+    toolsShown_ = true;
+    std::wstring title = pageToolGroups_.size() == 1 ? pageToolGroups_[0].first : std::wstring();
+    for (auto& ch : title) ch = (wchar_t)towupper(ch);
+    drawInspector(body.inset(0, 2), "tools:" + key, hasOwn ? std::wstring() : title, tools, toolsScroll_, toolsContent_);
+}
+
 }  // namespace nrs

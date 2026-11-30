@@ -116,6 +116,7 @@ struct Settings {
     int winX = 0, winY = 0, winW = 0, winH = 0;
     bool winMax = false;
     bool writingDetails = false;
+    bool writingPanel = true;     // Writing's side panel of tools (0.131); folded with its cross, back with Details or F4
     bool outlineScenes = true;    // Writing's outline lists each chapter's scenes under it, with their dates (0.108)
     std::string contact;   // (0.119) the writer's contact details for manuscripts, as studio::submission::contactJson; kept on this PC only
     bool typesetDesign = true;    // Typesetting's design choices shown in a card (0.71)
@@ -712,6 +713,20 @@ private:
     float drawInspector(const Rect& r, const std::string& id, const std::wstring& title, const std::vector<ToolItem>& items, float& scroll,
                         float& content);
     std::string inspectorOpen_;   // the chip or group whose options are open in the panel
+    // 0.131: every page's "… tools ▾" menu goes into the side panel. A page registers its tools as it draws
+    // (menuButton with a label ending in "tools" does this instead of drawing a button); the frame draws the panel
+    // after the page, with the page's own card (a design, an edition, details) as a second tab when it has one.
+    std::function<std::vector<ToolItem>()> pageTools_;
+    std::wstring pageToolsLabel_;
+    // Every tools menu a page registered as it drew (a calendar's and the bible's, say), in order: each a group.
+    std::vector<std::pair<std::wstring, std::function<std::vector<ToolItem>()>>> pageToolGroups_;
+    std::map<std::string, int> cardTab_;   // per workspace: 0 its own card, 1 the tools
+    float toolsScroll_ = 0, toolsContent_ = 0;
+    bool toolsShown_ = false;
+    bool planDetailsWas_ = false;
+    bool toolsInPanel() const { return !settings_.toolsAsMenus; }
+    void toolsCard(const Rect& r, const std::string& key, const std::wstring& ownLabel, const std::function<void(const Rect&)>& drawOwn,
+                   const std::vector<ToolItem>& extra = {});
     // A choice made from a function that would ask with a menu: run once to learn its options (nothing changes), and
     // again with the index picked. `choose` is what such a function calls in place of popupAt.
     struct ChoiceCapture { std::vector<std::wstring> options; int current = -1; bool asked = false; };

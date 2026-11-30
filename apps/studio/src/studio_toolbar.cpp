@@ -38,6 +38,10 @@ std::vector<StudioApp::ToolItem> tidyMenu(std::vector<StudioApp::ToolItem> in) {
 }  // namespace
 
 bool StudioApp::toolBarOn(const std::string& bar) const {
+    // 0.131: the tools are in the side panel (or, with Settings › Show tools as › Menus, behind "… tools" buttons);
+    // the rows of tools under the pages are gone.
+    (void)bar;
+    return false;
     if (settings_.toolsAsMenus) return false;
     const auto it = settings_.toolBars.find(bar);
     return it == settings_.toolBars.end() || !it->second.off;
@@ -50,10 +54,7 @@ void StudioApp::changeBar(const std::string& bar, const std::function<void(tb::C
 }
 
 std::vector<StudioApp::ToolItem> StudioApp::withBarItem(const std::string& bar, std::vector<ToolItem> items) {
-    if (!settings_.toolsAsMenus) {   // the bar was hidden: bring it back from its menu
-        items.push_back(ToolItem::line());
-        items.push_back(ToolItem::item(L"Show the toolbar", [this, bar] { changeBar(bar, [](tb::Custom& c) { c.off = false; }); }));
-    }
+    (void)bar;   // 0.131: no rows of tools any more; the side panel (or the menus) has them all
     return items;
 }
 

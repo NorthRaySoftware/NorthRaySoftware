@@ -44,6 +44,10 @@ static std::wstring plural(size_t n, const wchar_t* one, const wchar_t* many) {
 
 void StudioApp::drawFrame(float W, float H) {
     drops_.clear();
+    pageTools_ = nullptr;   // registered again by the page as it draws (0.131)
+    pageToolsLabel_.clear();
+    pageToolGroups_.clear();
+    toolsShown_ = false;
     // Focus mode (Writing): the text alone, without the outline and the details panel.
     const bool focusing = focusMode() && lib_ && lib_->book(writingBook_);
     const bool settingsPage = ws_ == Workspace::Library && view_ == View::Settings;
@@ -59,21 +63,26 @@ void StudioApp::drawFrame(float W, float H) {
     // or picture's details are a card at the right.
     // Settings too (0.77): no sidebar there either; the rail leads back to the Library.
     const bool libLayout = ws_ == Workspace::Library && !focusing;
-    const bool libCard = libLayout && lib_ && !settingsPage && view_ != View::Book && view_ != View::FromGitHub &&
-                         (focus_.kind == Focus::World || focus_.kind == Focus::Series || focus_.kind == Focus::Artwork ||
-                          focus_.kind == Focus::Picture);
+    const bool libOwn = libLayout && lib_ && !settingsPage && view_ != View::Book && view_ != View::FromGitHub &&
+                        (focus_.kind == Focus::World || focus_.kind == Focus::Series || focus_.kind == Focus::Artwork ||
+                         focus_.kind == Focus::Picture);
+    // The side panel of tools (0.131) on every page that has tools, unless Settings asks for menus.
+    const bool panelTools = toolsInPanel() && !focusing && lib_;
+    const bool libCard = libOwn || (libLayout && panelTools && !settingsPage && view_ != View::FromGitHub);
     // Writing (0.70): a narrower outline (F3 hides it), a bar over the page for the chapter, and the details only when
     // there's something to show: a picture or comment chosen in the text, or the chapter's details asked for (F4).
     const bool writeLayout = ws_ == Workspace::Writing && !focusing && lib_ && lib_->book(writingBook_);
-    const bool writeCard = writeLayout && (focus_.kind == Focus::Picture || focus_.kind == Focus::Comment || settings_.writingDetails);
+    const bool writeOwn = writeLayout && (focus_.kind == Focus::Picture || focus_.kind == Focus::Comment || settings_.writingDetails);
+    const bool writeCard = writeOwn || (writeLayout && panelTools && settings_.writingPanel);
     // Review, Typesetting, Preview and Publishing (0.71): a header with the book, its parts as tabs where it has them and
     // a tools menu; their choices or details as a card at the right (Typesetting's design and Preview's reader's
     // settings can be put away).
     const bool bookWs = !focusing && lib_ && (ws_ == Workspace::Review || ws_ == Workspace::Typesetting || ws_ == Workspace::Preview ||
                                               ws_ == Workspace::Publishing);
-    const bool bookCard = bookWs && ((ws_ == Workspace::Review && ((rv_.section == 1 && !rv_.snapshot.empty()) || rv_.section == 3)) ||
-                                     (ws_ == Workspace::Typesetting && settings_.typesetDesign) ||
-                                     (ws_ == Workspace::Preview && settings_.previewChoices) || ws_ == Workspace::Publishing);
+    const bool bookOwn = bookWs && ((ws_ == Workspace::Review && ((rv_.section == 1 && !rv_.snapshot.empty()) || rv_.section == 3)) ||
+                                    (ws_ == Workspace::Typesetting && (settings_.typesetDesign || panelTools)) ||
+                                    (ws_ == Workspace::Preview && (settings_.previewChoices || panelTools)) || ws_ == Workspace::Publishing);
+    const bool bookCard = bookOwn || (bookWs && panelTools);
     const bool panel = !focusing && !worldLayout && !planLayout && !libLayout && !writeLayout && !bookWs && settings_.showPanel && lib_ && !settingsPage;
     panelAsCard_ = worldCard || planLayout || libCard || writeCard || bookCard;
     // The workspaces' rail down the left edge (UI pass, 0.64); gone in focus mode, like everything but the text.
@@ -145,7 +154,9 @@ void StudioApp::drawFrame(float W, float H) {
         if (sideRect_.w > 0) drawPreviewSidebar(sideRect_);
         if (panel) drawPreviewPanel(panelRect_);
         if (headRect.w > 0) drawPreviewHead(headRect);
-        if (bookCard) rightCard([this](const Rect& rr) { drawPreviewSidebar(rr); });
+        if (bookCard) rightCard([&](const Rect& rr) {
+            toolsCard(rr, "preview", L"Reader", bookOwn ? std::function<void(const Rect&)>([this](const Rect& x) { drawPreviewSidebar(x); }) : nullptr);
+        });
         { StudioTimer t_("drawRail"); endZoomArea(); drawRail(railRect_); }
         { StudioTimer t_("drawTopBar"); drawTopBar({0, 0, realW, kTopH}); }
         drawStatusBar({0, realH, realW, 0});
@@ -166,7 +177,9 @@ void StudioApp::drawFrame(float W, float H) {
         if (sideRect_.w > 0) drawTypesetSidebar(sideRect_);
         if (panel) drawTypesetPanel(panelRect_);
         if (headRect.w > 0) drawTypesetHead(headRect);
-        if (bookCard) rightCard([this](const Rect& rr) { drawTypesetSidebar(rr); });
+        if (bookCard) rightCard([&](const Rect& rr) {
+            toolsCard(rr, "typeset", L"Design", bookOwn ? std::function<void(const Rect&)>([this](const Rect& x) { drawTypesetSidebar(x); }) : nullptr);
+        });
         endZoomArea();
         drawRail(railRect_);
         drawTopBar({0, 0, realW, kTopH});
@@ -189,7 +202,11 @@ void StudioApp::drawFrame(float W, float H) {
         else { StudioTimer t_("drawPublishPage"); drawPublishPage(pageRect_); }
         if (sideRect_.w > 0) drawPublishSidebar(sideRect_);
         if (panel) { if (designing) drawCoverPanel(panelRect_); else drawPublishPanel(panelRect_); }
-        if (bookCard) rightCard([this, designing](const Rect& rr) { if (designing) drawCoverPanel(rr); else drawPublishPanel(rr); });
+        if (bookCard) rightCard([&](const Rect& rr) {
+            if (designing) { drawCoverPanel(rr); return; }
+            toolsCard(rr, pb_.submission ? "submission" : "publish", pb_.submission ? L"Submission" : L"Edition",
+                      [this](const Rect& x) { drawPublishPanel(x); });
+        });
         endZoomArea();
         drawRail(railRect_);
         drawTopBar({0, 0, realW, kTopH});
@@ -206,17 +223,18 @@ void StudioApp::drawFrame(float W, float H) {
         const bool worldSub = worldCard || !wb_.familyRoot.empty() || !wb_.mapView.empty() || wb_.checks || wb_.glossary || wb_.calendarPage;
         if (worldSub) {
             // One of the bible's tools: a strip along its top back to the bible, and any details as a card at the right.
-            const float cardW = worldCard ? std::min(kPanelW + 10, pageRect_.w * 0.4f) : 0;
-            const bool under = worldCard && pageRect_.w - kPanelW - 34 < kMinCardPageW;   // narrow: the card under the page (0.99)
-            const Rect page{pageRect_.x, pageRect_.y + 44, pageRect_.w - (worldCard && !under ? cardW + 24 : 0), pageRect_.h - 44 - (under ? sheetH : 0)};
+            const bool anyCard = worldCard || panelTools;   // 0.131: the bible's tools at the right, the page's card as a tab
+            const float cardW = anyCard ? std::min(kPanelW + 10, pageRect_.w * 0.4f) : 0;
+            const bool under = anyCard && pageRect_.w - kPanelW - 34 < kMinCardPageW;   // narrow: the card under the page (0.99)
+            const Rect page{pageRect_.x, pageRect_.y + 44, pageRect_.w - (anyCard && !under ? cardW + 24 : 0), pageRect_.h - 44 - (under ? sheetH : 0)};
             { StudioTimer t_("drawWorldPage"); drawWorldPage(page); }
             drawWorldStrip({pageRect_.x, pageRect_.y, page.w, 44});
-            if (worldCard) {
+            if (anyCard) {
                 panelRect_ = under ? Rect{page.x + 16, page.bottom() + 6, page.w - 32, sheetH - 22}
                                    : Rect{pageRect_.right() - cardW - 16, pageRect_.y + 16, cardW, pageRect_.h - 32};
                 card(panelRect_, 14);
                 gfx_.pushClip(panelRect_.inset(0, 6));
-                drawWorldPanel(panelRect_);
+                toolsCard(panelRect_, "world", L"Details", worldCard ? std::function<void(const Rect&)>([this](const Rect& x) { drawWorldPanel(x); }) : nullptr);
                 gfx_.popClip();
             }
         } else if (const Entry* oe = wb_.board.empty() ? lib_->entry(wb_.entry) : nullptr; oe && !oe->deleted) {
@@ -232,6 +250,18 @@ void StudioApp::drawFrame(float W, float H) {
             if (const Entry* e2 = lib_->entry(wb_.entry))
                 drawInspector(panelRect_.inset(0, 4), "wb:insp", upper(w(entryKindLabel(e2->kind))) + L" · " + upper(w(e2->name)),
                               entryTools(*e2), wb_.panelScroll, wb_.panelContent);
+        } else if (panelTools) {
+            // The bible's cards, with its tools at the right (0.131).
+            const float cardW = std::min(kPanelW + 10, pageRect_.w * 0.36f);
+            const bool under = pageRect_.w - cardW - 34 < kMinCardPageW;
+            const Rect page{pageRect_.x, pageRect_.y, pageRect_.w - (under ? 0 : cardW + 24), pageRect_.h - (under ? sheetH : 0)};
+            { StudioTimer t_("drawWorldPage"); drawWorldPage(page); }
+            panelRect_ = under ? Rect{page.x + 16, page.bottom() + 6, page.w - 32, sheetH - 22}
+                               : Rect{pageRect_.right() - cardW - 16, pageRect_.y + 16, cardW, pageRect_.h - 32};
+            card(panelRect_, 14);
+            gfx_.pushClip(panelRect_.inset(0, 6));
+            toolsCard(panelRect_, "bible", L"", nullptr);
+            gfx_.popClip();
         } else {
             { StudioTimer t_("drawWorldPage"); drawWorldPage(pageRect_); }
         }
@@ -276,8 +306,9 @@ void StudioApp::drawFrame(float W, float H) {
         const bool details = !focusing && !popover && ((seln && pl_.panelOpen) || focus_.kind == Focus::Thread || focus_.kind == Focus::Beat ||
                                                        focus_.kind == Focus::Structure || pl_.targetOpen);
         const float cardW = std::min(kPanelW + 10, pageRect_.w * 0.4f);
-        const bool under = details && pageRect_.w - kPanelW - 34 < kMinCardPageW;   // narrow: the details under the board (0.99)
-        const Rect page{pageRect_.x, pageRect_.y, pageRect_.w - (details && !under ? cardW + 24 : 0), pageRect_.h - (under ? sheetH : 0)};
+        const bool planCard = details || panelTools;   // 0.131: the plan's tools beside the board, with the details as a tab
+        const bool under = planCard && pageRect_.w - kPanelW - 34 < kMinCardPageW;   // narrow: the details under the board (0.99)
+        const Rect page{pageRect_.x, pageRect_.y, pageRect_.w - (planCard && !under ? cardW + 24 : 0), pageRect_.h - (under ? sheetH : 0)};
         if (pl_.view == 1) { StudioTimer t_("drawPlanTimeline"); drawPlanTimeline(page); }
         else if (pl_.view == 2) { StudioTimer t_("drawPlanStructure"); drawPlanStructure(page); }
         else if (pl_.view == 3) { StudioTimer t_("drawPlanThreads"); drawPlanThreads(page); }
@@ -312,7 +343,33 @@ void StudioApp::drawFrame(float W, float H) {
             const float py = std::clamp(sc.y - 10, page.y + 12, page.bottom() - ph - 12);
             dr = {px, py, pw, ph};
             softShadow(dr, 14, 3.5f);
-        } else if (details) {
+        }
+        // The plan's tools, and the selected card's (0.131: the panel follows what's selected), with the details as the
+        // card's other tab when there are any (a thread, a beat, the target, a card's details on the other views).
+        if (panelTools) {
+            const Rect tr = under ? Rect{page.x + 16, page.bottom() + 6, page.w - 32, sheetH - 22}
+                                  : Rect{pageRect_.right() - cardW - 16, pageRect_.y + 16, cardW, pageRect_.h - 32};
+            card(tr, 14);
+            gfx_.pushClip(tr.inset(0, 6));
+            std::vector<ToolItem> sel;
+            if (seln) {
+                sel.push_back(ToolItem::heading(w(seln->title.empty() ? std::string(label(seln->kind)) : seln->title)));
+                const Id nid = seln->id;
+                sel.push_back(ToolItem::item(L"Its page", [this, nid] { openPlanPage(nid); }).withIcon(cjui::Icon::Open));
+                sel.push_back(ToolItem::item(L"Write it", [this, nid] { showInWriting(pl_.book, nid, {}); }).withIcon(cjui::Icon::Writing));
+                sel.push_back(ToolItem::item(L"Whose eyes…", [this, nid] { chooseViewpoint(nid); }).withIcon(cjui::Icon::Eye));
+                sel.push_back(ToolItem::item(L"Where…", [this, nid] { choosePlace(nid); }).withIcon(cjui::Icon::Pin));
+                sel.push_back(ToolItem::item(L"Who's there…", [this, nid] { addToCast(nid); }).withIcon(cjui::Icon::People));
+                sel.push_back(ToolItem::item(L"Move up", [this, nid] { moveNodeBy(nid, -1); }).withIcon(cjui::Icon::Up));
+                sel.push_back(ToolItem::item(L"Move down", [this, nid] { moveNodeBy(nid, 1); }).withIcon(cjui::Icon::Down));
+            }
+            if (details && !planDetailsWas_) cardTab_["plan"] = 0;   // details just asked for: show them
+            planDetailsWas_ = details;
+            panelRect_ = tr;
+            if (details) addHit("pl:details", tr, nullptr, false);   // clicks on it stay on it
+            toolsCard(tr, "plan", L"Details", details ? std::function<void(const Rect&)>([this](const Rect& x) { drawPlanPanel(x); }) : nullptr, sel);
+            gfx_.popClip();
+        } else if (!popover && details) {
             dr = under ? Rect{page.x + 16, page.bottom() + 6, page.w - 32, sheetH - 22}
                        : Rect{pageRect_.right() - cardW - 16, pageRect_.y + 16, cardW, pageRect_.h - 32};
         }
@@ -332,7 +389,7 @@ void StudioApp::drawFrame(float W, float H) {
             const float cx = xr.x + xr.w / 2, cy = xr.y + xr.h / 2;
             gfx_.line(cx - 4.5f, cy - 4.5f, cx + 4.5f, cy + 4.5f, pal_.inkMuted, 1.5f);
             gfx_.line(cx - 4.5f, cy + 4.5f, cx + 4.5f, cy - 4.5f, pal_.inkMuted, 1.5f);
-        } else {
+        } else if (!panelTools) {
             panelRect_ = {};
         }
         endZoomArea();
@@ -350,7 +407,10 @@ void StudioApp::drawFrame(float W, float H) {
         { StudioTimer t_("drawReviewPage"); drawReviewPage(pageRect_); }
         if (sideRect_.w > 0) drawReviewSidebar(sideRect_);
         if (panel) drawReviewPanel(panelRect_);
-        if (bookCard) rightCard([this](const Rect& rr) { drawReviewPanel(rr); });
+        if (bookCard) rightCard([&](const Rect& rr) {
+            toolsCard(rr, "review", rv_.section == 3 ? L"Goal" : L"Snapshot",
+                      bookOwn ? std::function<void(const Rect&)>([this](const Rect& x) { drawReviewPanel(x); }) : nullptr);
+        });
         else if (bookWs) panelRect_ = {};
         endZoomArea();
         drawRail(railRect_);
@@ -408,11 +468,17 @@ void StudioApp::drawFrame(float W, float H) {
             panelRect_ = cardRect;
             card(panelRect_, 14);
             gfx_.pushClip(panelRect_.inset(0, 6));
-            drawPanel(panelRect_);
+            // 0.131: the chapter's tools, with its details (or a picture's or comment's) as the other tab. A picture or
+            // comment picked in the text, or Details (F4), shows that tab.
+            if (focus_.kind == Focus::Picture || focus_.kind == Focus::Comment) drawPanel(panelRect_);
+            else {
+                cardTab_["writing"] = settings_.writingDetails ? 0 : 1;   // the tab follows Details (F4)
+                toolsCard(panelRect_, "writing", L"Details", [this](const Rect& x) { drawPanel(x); });
+            }
             gfx_.popClip();
             if (focus_.kind != Focus::Picture && focus_.kind != Focus::Comment) {
                 const Rect xr{panelRect_.right() - 38, panelRect_.y + 10, 28, 28};
-                addHit("wr:details:close", xr, [this] { settings_.writingDetails = false; saveSettings(); invalidate(); });
+                addHit("wr:details:close", xr, [this] { settings_.writingDetails = false; settings_.writingPanel = false; saveSettings(); invalidate(); });
                 tooltip("wr:details:close", L"Close   F4");
                 const float hv = hoverAmount("wr:details:close");
                 if (hv > 0.01f) gfx_.fillRounded(xr, 7, pal_.sunken.withAlpha(hv));
@@ -492,7 +558,8 @@ void StudioApp::drawFrame(float W, float H) {
         panelRect_ = cardRect;
         card(panelRect_, 14);
         gfx_.pushClip(panelRect_.inset(0, 6));
-        drawPanel(panelRect_);
+        toolsCard(panelRect_, "library", focus_.kind == Focus::World ? L"World" : focus_.kind == Focus::Series ? L"Series" : L"Picture",
+                  libOwn ? std::function<void(const Rect&)>([this](const Rect& x) { drawPanel(x); }) : nullptr);
         gfx_.popClip();
     } else if (libLayout) {
         panelRect_ = {};
@@ -1032,8 +1099,11 @@ float StudioApp::workspaceHeader(const Rect& m, const std::wstring& kicker, cons
     gfx_.text(kicker, {m.x, y, m.w, 16}, Font::Label, gold_, {Align::Left, false, true});
     float tbw = 0;
     if (tools) {
-        tbw = gfx_.measureWidth(toolsLabel, Font::Body) + 44;
-        menuButton(tabsId + ":tools", m.right() - tbw, y + 10, toolsLabel, std::move(tools));
+        if (toolsInPanel()) { pageTools_ = tools; pageToolsLabel_ = toolsLabel; pageToolGroups_.push_back({toolsLabel, std::move(tools)}); }
+        else {
+            tbw = gfx_.measureWidth(toolsLabel, Font::Body) + 44;
+            menuButton(tabsId + ":tools", m.right() - tbw, y + 10, toolsLabel, std::move(tools));
+        }
     }
     y += 20;
     y += gfx_.text(title, {m.x, y, std::max(160.0f, m.w - tbw - 20), 90}, Font::SerifTitle, pal_.ink) + 8;
@@ -1315,6 +1385,13 @@ void StudioApp::showTools(const std::vector<ToolItem>& items, float x, float y, 
 
 float StudioApp::menuButton(const std::string& id, float x, float y, const std::wstring& label, std::function<std::vector<ToolItem>()> items,
                             bool primary) {
+    // A page's tools (0.131): into the side panel, not behind a button.
+    if (toolsInPanel() && label.size() > 6 && label.compare(label.size() - 5, 5, L"tools") == 0) {
+        pageTools_ = items;
+        pageToolsLabel_ = label;
+        pageToolGroups_.push_back({label, items});
+        return 0;
+    }
     const float bw = gfx_.measureWidth(label, Font::Body) + 26 + 18;
     const Rect b{x, y, bw, 32};
     // A button on the right half of the page opens its menu leftwards, so it stays in the window.
@@ -2843,27 +2920,16 @@ float StudioApp::pageSettings(const Rect& r0) {
                    L"whether its icon shows its picture or its symbol alone.",
                    {cx, y, cw, 60}, Font::Small, pal_.inkFaint) + 12;
     rowLabel(L"Show tools as");   // (0.100)
-    segmented("set:toolsas", {cx, y, cw, 28}, {L"A toolbar", L"Menus"}, settings_.toolsAsMenus ? 1 : 0, [this](int i) {
+    segmented("set:toolsas", {cx, y, cw, 28}, {L"A side panel", L"Menus"}, settings_.toolsAsMenus ? 1 : 0, [this](int i) {
         settings_.toolsAsMenus = i == 1;
         saveSettings();
         invalidate();
     });
     y += 34;
-    y += gfx_.text(L"A toolbar shows each workspace's tools in one row under its tabs (right-click a tool to pin, hide or move it). "
-                   L"Menus keep them in the “… tools” button instead. Ctrl+K finds any tool by name either way.",
+    y += gfx_.text(L"A side panel shows each page's tools at its right: choices as chips that open in place, actions as tiles, "
+                   L"and the page's own card (a design, an edition, details) as its other tab. Menus keep them behind a "
+                   L"“… tools” button instead. Ctrl+K finds any tool by name either way.",
                    {cx, y, cw, 60}, Font::Small, pal_.inkFaint) + 12;
-    {
-        bool changed = false;
-        for (const auto& [k, c] : settings_.toolBars) changed = changed || !c.empty();
-        if (changed) {
-            linkText("set:toolsreset", cx, y - 4, L"Put every toolbar back as it came", [this] {
-                settings_.toolBars.clear();
-                saveSettings();
-                flash(L"Every toolbar is back as it came, and shown.");
-            });
-            y += 26;
-        }
-    }
     rowLabel(L"Chapter details in Writing");   // (the other workspaces show details where they're needed, 0.71)
     segmented("set:panel", {cx, y, cw, 28}, {L"Shown", L"Hidden"}, settings_.writingDetails ? 0 : 1, [this](int i) {
         settings_.writingDetails = i == 0; saveSettings();
@@ -2876,10 +2942,12 @@ float StudioApp::pageSettings(const Rect& r0) {
         using json = nlohmann::json;
         json view = json::parse(settings_.writingView, nullptr, false);
         if (!view.is_object()) view = json::object();
-        static const char* sets[] = {"off", "keyboard", "typewriter", "laptop", "pencil"};
-        const std::string cur = view.value("sound", std::string("off"));
+        static const char* sets[] = {"off", "soft", "mechanical", "typewriter"};
+        std::string cur = view.value("sound", std::string("off"));
+        if (cur == "keyboard") cur = "mechanical";              // the made-in-code sets before 0.132
+        else if (cur == "laptop" || cur == "pencil") cur = "soft";
         int si = 0;
-        for (int i = 0; i < 5; ++i) if (cur == sets[i]) si = i;
+        for (int i = 0; i < 4; ++i) if (cur == sets[i]) si = i;
         auto setView = [this](const char* key, json value) {
             json v = json::parse(settings_.writingView, nullptr, false);
             if (!v.is_object()) v = json::object();
@@ -2890,16 +2958,17 @@ float StudioApp::pageSettings(const Rect& r0) {
             invalidate();
         };
         rowLabel(L"Typing sounds");
-        segmented("set:sound", {cx, y, std::min(460.0f, r.w - 200), 28}, {L"Off", L"Keyboard", L"Typewriter", L"Laptop", L"Pencil"}, si,
+        segmented("set:sound", {cx, y, std::min(460.0f, r.w - 200), 28}, {L"Off", L"Soft", L"Mechanical", L"Typewriter"}, si,
                   [setView](int i) { setView("sound", sets[i]); });
         y += 40;
         rowLabel(L"Volume", 22);
         const double vol = std::clamp(view.value("soundVolume", 0.6), 0.0, 1.0);
         slider("set:soundvol", {cx, y, cw, 22}, (float)vol, [setView](float f) { setView("soundVolume", std::round(f * 100) / 100.0); });
         y += 30;
-        y += gfx_.text(L"Made by the Studio as you type on the writing page, one sound a key press: letters, Space, Enter and Backspace "
-                       L"each sound different, and the typewriter rings its bell near the end of a line. Quiet while the Studio isn't the "
-                       L"window in front, and for pasting, undo and held-down keys. Also in Writing's Aa.",
+        y += gfx_.text(L"Recorded key presses as you type on the writing page, one a press: letters, Space, Enter and Backspace each "
+                       L"sound different, and no two presses are quite alike. The typewriter's bell and carriage return can be turned "
+                       L"off in Writing's Aa, which also keeps them quiet in Focus mode if you like. Quiet while the Studio isn't the "
+                       L"window in front, and for pasting, undo and held-down keys.",
                        {cx, y, std::min(460.0f, r.w - 200), 60}, Font::Small, pal_.inkFaint) + 16;
     }
 
@@ -2937,6 +3006,11 @@ float StudioApp::pageSettings(const Rect& r0) {
                    L"Licence), stb_image and stb_image_write (public domain), hyph-utf8 hyphenation patterns, the Crimson Text and Gentium Book fonts (SIL Open "
                    L"Font License) and Microsoft Edge WebView2. "
                    L"Licences are in the licenses folder next to the program.",
+                   {r.x, y, r.w, 60}, Font::Small, pal_.inkFaint) + 10;
+    // The typing sounds' recordings (0.132): the CC BY ones need their credit here.
+    y += gfx_.text(L"Typing sounds: the soft keyboard is Keyboard Soundpack #1 by unicaegames (CC0); the mechanical keyboard uses "
+                   L"key presses by eklee, cut by qubodup (CC BY 3.0), and \u201cMechanical keyboard sound\u201d by looneybits (CC BY 3.0); "
+                   L"the typewriter keys are \u201cTypewriter sounds\u201d by Cassie-OrbitGames (CC0). All from opengameart.org.",
                    {r.x, y, r.w, 60}, Font::Small, pal_.inkFaint) + 10;
     smallButton("set:website", r.x, y + 4, L"Visit the website", [] { cjui::northray::openWebsite(L"writing-studio/"); });
     y += 44;

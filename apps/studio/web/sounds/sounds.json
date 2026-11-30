@@ -1,0 +1,96 @@
+{
+ "soft": {
+  "letter": [
+   "sounds/soft/letter-01.wav",
+   "sounds/soft/letter-02.wav",
+   "sounds/soft/letter-03.wav",
+   "sounds/soft/letter-04.wav",
+   "sounds/soft/letter-05.wav",
+   "sounds/soft/letter-06.wav",
+   "sounds/soft/letter-07.wav",
+   "sounds/soft/letter-08.wav",
+   "sounds/soft/letter-09.wav",
+   "sounds/soft/letter-10.wav",
+   "sounds/soft/letter-11.wav",
+   "sounds/soft/letter-12.wav",
+   "sounds/soft/letter-13.wav",
+   "sounds/soft/letter-14.wav",
+   "sounds/soft/letter-15.wav",
+   "sounds/soft/letter-16.wav",
+   "sounds/soft/letter-17.wav",
+   "sounds/soft/letter-18.wav",
+   "sounds/soft/letter-19.wav",
+   "sounds/soft/letter-20.wav"
+  ],
+  "space": [
+   "sounds/soft/space-01.wav",
+   "sounds/soft/space-02.wav",
+   "sounds/soft/space-03.wav",
+   "sounds/soft/space-04.wav"
+  ],
+  "enter": [
+   "sounds/soft/enter-01.wav",
+   "sounds/soft/enter-02.wav",
+   "sounds/soft/enter-03.wav",
+   "sounds/soft/enter-04.wav"
+  ],
+  "backspace": [
+   "sounds/soft/backspace-01.wav",
+   "sounds/soft/backspace-02.wav",
+   "sounds/soft/backspace-03.wav",
+   "sounds/soft/backspace-04.wav"
+  ]
+ },
+ "mechanical": {
+  "letter": [
+   "sounds/mechanical/letter-01.wav",
+   "sounds/mechanical/letter-02.wav",
+   "sounds/mechanical/letter-03.wav",
+   "sounds/mechanical/letter-04.wav",
+   "sounds/mechanical/letter-05.wav",
+   "sounds/mechanical/letter-06.wav",
+   "sounds/mechanical/letter-07.wav",
+   "sounds/mechanical/letter-08.wav",
+   "sounds/mechanical/letter-09.wav",
+   "sounds/mechanical/letter-10.wav",
+   "sounds/mechanical/letter-11.wav"
+  ],
+  "space": [
+   "sounds/mechanical/space-01.wav",
+   "sounds/mechanical/space-02.wav"
+  ],
+  "enter": [
+   "sounds/mechanical/enter-01.wav",
+   "sounds/mechanical/enter-02.wav"
+  ],
+  "backspace": [
+   "sounds/mechanical/backspace-01.wav",
+   "sounds/mechanical/backspace-02.wav"
+  ]
+ },
+ "typewriter": {
+  "letter": [
+   "sounds/typewriter/letter-01.wav",
+   "sounds/typewriter/letter-02.wav",
+   "sounds/typewriter/letter-03.wav",
+   "sounds/typewriter/letter-04.wav",
+   "sounds/typewriter/letter-05.wav",
+   "sounds/typewriter/letter-06.wav",
+   "sounds/typewriter/letter-07.wav",
+   "sounds/typewriter/letter-08.wav",
+   "sounds/typewriter/letter-09.wav",
+   "sounds/typewriter/letter-10.wav",
+   "sounds/typewriter/letter-11.wav",
+   "sounds/typewriter/letter-12.wav"
+  ],
+  "space": [
+   "sounds/typewriter/space-01.wav",
+   "sounds/typewriter/space-02.wav"
+  ],
+  "enter": [],
+  "backspace": [
+   "sounds/typewriter/backspace-01.wav",
+   "sounds/typewriter/backspace-02.wav"
+  ]
+ }
+}

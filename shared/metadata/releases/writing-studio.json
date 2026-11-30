@@ -1,6 +1,17 @@
 {
   "releases": [
     {
+      "version": "0.131.0",
+      "date": "2026-11-30",
+      "notes": [
+        "Every page's tools are in a panel down its right side instead of “… tools” menus and rows of small buttons: the Library and a book's page, the bible and its pages, Planning, Writing, Review, Typesetting, Preview and Publishing. Choices show as chips that open in place, actions as icon tiles under small headings. Where a page has its own card (Typesetting's design, Preview's reader settings, an edition, a world's details, a goal, a chapter's details), the panel has two tabs: that card and Tools. On a narrow window the panel sits under the page.",
+        "The panel follows what's selected: pick a card on the corkboard and its tiles (its page, write it, whose eyes, where, who's there, move up or down) come first. Right-click still opens menus.",
+        "Writing's panel has Details and Tools tabs; its cross folds it away, Details (F4) brings it back, and Focus mode hides it.",
+        "Settings › Show tools as: A side panel (the start) or Menus, for anyone who prefers the old buttons.",
+        "Typing sounds are now real recordings: Soft (a quiet keyboard), Mechanical and Typewriter, from open-licensed packs, credited in Settings › About. Ordinary keys, Space, Enter and Backspace each have their own recordings, and every press picks one at random with a slightly different pitch and level. The recordings are loaded as soon as a set is chosen, so the first key sounds at once. The typewriter's bell and carriage return can each be turned off, and Aa › Quiet in Focus mode silences them while you focus. The Laptop and Pencil sets are gone; anyone using them hears Soft."
+      ]
+    },
+    {
       "version": "0.130.0",
       "date": "2026-11-30",
       "notes": [

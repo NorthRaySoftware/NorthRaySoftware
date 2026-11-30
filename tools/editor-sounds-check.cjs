@@ -1,5 +1,5 @@
 // Usage: node tools/editor-sounds-check.cjs  (needs Playwright with Chromium).
-// Typing sounds (0.128) in the real editor: counts the sounds started while typing, with a stand-in AudioContext.
+// Typing sounds (0.128; recorded since 0.132) in the real editor: counts the sounds started while typing, with a stand-in AudioContext.
 // Checks: off makes none; a set makes one per key; held keys, Ctrl shortcuts and arrows make none; the typewriter's
 // bell rings once per line; the bell doesn't ring with other sets.
 const { chromium } = require('playwright');
@@ -23,6 +23,7 @@ const check = (ok, what) => { console.log((ok ? 'ok   ' : 'FAIL ') + what); if (
     // A stand-in for Web Audio that records each sound started (its length tells the bell and return apart).
     class Ctx { constructor() { this.sampleRate = 44100; this.state = 'running'; this.destination = {}; }
       resume() {} createBuffer(c, n) { return { length: n, copyToChannel() {} }; }
+      decodeAudioData(b) { return Promise.resolve({ length: Math.floor(b.byteLength / 2) }); }
       createBufferSource() { const s = { buffer: null, playbackRate: { value: 1 }, connect: (g) => g, start: () => window.__plays.push(s.buffer.length) }; return s; }
       createGain() { const g = { gain: { value: 1 }, connect: () => g }; return g; } }
     window.AudioContext = Ctx;
@@ -37,7 +38,7 @@ const check = (ok, what) => { console.log((ok ? 'ok   ' : 'FAIL ') + what); if (
       window.__send({ type: 'load', id: 'n1', title: 'The Lamp Goes Out', chapters: [], doc: { type: 'doc', content: [{ type: 'paragraph', attrs: { style: 'body' } }] }, language: 'en-GB' });
       window.__plays = [];
     }, settings);
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(900);   // the recordings fetched and decoded
     await page.click('#page .ProseMirror');
     await page.evaluate(() => { window.__plays = []; });
   };
@@ -45,9 +46,9 @@ const check = (ok, what) => { console.log((ok ? 'ok   ' : 'FAIL ') + what); if (
   await load({ sound: 'off' });
   await page.keyboard.type('Isla ran.');
   check((await plays()).length === 0, 'off: no sounds');
-  await load({ sound: 'keyboard', soundVolume: 0.5 });
+  await load({ sound: 'mechanical', soundVolume: 0.5 });
   await page.keyboard.type('Isla ran.');
-  check((await plays()).length === 9, 'keyboard: one sound per key (' + (await plays()).length + ')');
+  check((await plays()).length === 9, 'mechanical (recorded): one sound per key (' + (await plays()).length + ')');
   await page.evaluate(() => { window.__plays = []; });
   await page.keyboard.press('Control+z'); await page.keyboard.press('Control+a'); await page.keyboard.press('ArrowLeft');
   check((await plays()).length === 0, 'shortcuts and arrows: no sounds');
@@ -65,13 +66,26 @@ const check = (ok, what) => { console.log((ok ? 'ok   ' : 'FAIL ') + what); if (
   await page.keyboard.press('Enter');
   p = await plays();
   check(p.length === 1 && p[0] > 44100 * 0.5, 'typewriter: Enter is the carriage return');
-  await load({ sound: 'laptop', soundVolume: 0.5 });
+  await load({ sound: 'soft', soundVolume: 0.5 });
   await page.keyboard.type(line, { delay: 2 });
   await page.waitForTimeout(300);
-  check((await plays()).every((n) => n < 44100), 'laptop: no bell');
+  check((await plays()).every((n) => n < 44100), 'soft: no bell');
+  await load({ sound: 'typewriter', soundVolume: 0.5, soundBell: false, soundReturn: false });
+  await page.keyboard.type(line, { delay: 2 });
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(300);
+  check((await plays()).every((n) => n < 44100 * 0.5), 'typewriter with the bell and return off: neither plays');
+  await load({ sound: 'soft', soundVolume: 0.5, focus: true, soundFocusOff: true });
+  await page.keyboard.type('Isla ran.');
+  check((await plays()).length === 0, 'quiet in Focus mode when ticked');
+  await load({ sound: 'keyboard', soundVolume: 0.5 });
+  await page.keyboard.type('ab');
+  check((await plays()).length === 2, 'an old made-in-code set (keyboard) plays the mechanical recordings');
+  await load({ sound: 'typewriter', soundVolume: 0.5 });
   await page.click('#viewbtn'); await page.waitForTimeout(200);
   await page.screenshot({ path: (process.argv[2] || '.') + '/sounds-aa.png' });
   await b.close(); srv.close();
   console.log(failed ? failed + ' failed' : 'all passed');
   process.exit(failed ? 1 : 0);
 })();
+

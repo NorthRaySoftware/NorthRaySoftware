@@ -334,7 +334,7 @@ void StudioApp::drawPreviewHead(const Rect& r) {
         });
         right -= 8;
     }
-    right -= toggleButton("pv:head:settings", right, by, L"Reader's settings", settings_.previewChoices, [this] {
+    if (!toolsInPanel()) right -= toggleButton("pv:head:settings", right, by, L"Reader's settings", settings_.previewChoices, [this] {
         settings_.previewChoices = !settings_.previewChoices;
         saveSettings();
         invalidate();

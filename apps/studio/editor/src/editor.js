@@ -738,7 +738,7 @@ const rules = inputRules({
 
 // -------------------------------------------------------------- writing view
 
-const VIEW_DEFAULTS = { v: 3, zoom: 1, font: "serif", size: 1, width: "normal", focus: false, typewriter: false, spellcheck: true, hints: "quiet", hintCats: {}, names: true, nameColour: true, nameKindsOff: [], sound: "off", soundVolume: 0.6, paper: "usual", spacing: "normal", heads: true, povName: true, dates: true, povMarks: "auto" };
+const VIEW_DEFAULTS = { v: 3, zoom: 1, font: "serif", size: 1, width: "normal", focus: false, typewriter: false, spellcheck: true, hints: "quiet", hintCats: {}, names: true, nameColour: true, nameKindsOff: [], sound: "off", soundVolume: 0.6, soundBell: true, soundReturn: true, soundFocusOff: false, paper: "usual", spacing: "normal", heads: true, povName: true, dates: true, povMarks: "auto" };
 const hintMode = () => (viewSettings.hints === true ? "full" : viewSettings.hints === false ? "off" : ["off", "quiet", "full"].includes(viewSettings.hints) ? viewSettings.hints : "quiet");
 let viewSettings = { ...VIEW_DEFAULTS };
 const FONTS = {
@@ -767,6 +767,7 @@ function applyView() {
     // The Studio's own checker once its dictionary is loaded (it knows the bible's names); the browser's until then.
     view.dom.setAttribute("spellcheck", v.spellcheck && !spell.ready() ? "true" : "false");
     nameColourRules();   // the paper may have changed (0.127)
+    if (sounds.SETS.includes(sounds.setName(v.sound))) sounds.prepare(v.sound);   // decoded before the first key (0.132)
     renderNameKinds();
     view.dispatch(view.state.tr.setMeta("view", true));
     keepCaretCentred();
@@ -781,13 +782,14 @@ function applyView() {
 // caret nears the right-hand edge.
 let bellLine = null;
 function typingSound(e) {
-  const set = viewSettings.sound;
+  const set = sounds.setName(viewSettings.sound);
   if (!sounds.SETS.includes(set) || readOnly || e.repeat || e.isComposing || document.hidden || !document.hasFocus()) return;
+  if (viewSettings.focus && viewSettings.soundFocusOff) return;   // quiet in Focus mode, when asked (0.132)
   const kind = sounds.kindOf(e);
   if (!kind) return;
   const vol = Math.max(0, Math.min(1, +viewSettings.soundVolume || 0));
-  sounds.play(set, kind, vol);
-  if (set !== "typewriter") return;
+  sounds.play(set, kind, vol, { carriageReturn: viewSettings.soundReturn !== false });
+  if (set !== "typewriter" || viewSettings.soundBell === false) return;
   if (kind === "enter") { bellLine = null; return; }
   if (kind !== "letter") return;
   requestAnimationFrame(() => {
@@ -801,8 +803,10 @@ function typingSound(e) {
   });
 }
 function previewSound(set) {
+  set = sounds.setName(set);
+  sounds.prepare(set);
   const vol = Math.max(0, Math.min(1, +viewSettings.soundVolume || 0)) || 0.6;
-  ["letter", "letter", "space", "letter"].forEach((k, i) => setTimeout(() => sounds.play(set, k, vol), i * 120));
+  sounds.prepare(set).then(() => ["letter", "letter", "space", "letter", "backspace"].forEach((k, i) => setTimeout(() => sounds.play(set, k, vol), i * 130)));
 }
 
 function changeView(patch) {
@@ -1309,7 +1313,7 @@ function buildViewMenu() {
     volume.addEventListener("input", () => { viewSettings = { ...viewSettings, soundVolume: +volume.value / 100 }; });
     volume.addEventListener("change", () => {
       changeView({ soundVolume: +volume.value / 100 });
-      if (sounds.SETS.includes(viewSettings.sound)) sounds.play(viewSettings.sound, "letter", +volume.value / 100);
+      if (sounds.SETS.includes(sounds.setName(viewSettings.sound))) sounds.play(viewSettings.sound, "letter", +volume.value / 100);
     });
   }
   const follow = document.getElementById("vm-povfollow");
@@ -1348,7 +1352,10 @@ function syncViewMenu() {
   });
   menu.querySelectorAll("input[type=checkbox][name]").forEach((el) => { el.checked = !!viewSettings[el.name]; });
   const vol = document.getElementById("vm-volume");
-  if (vol) { vol.value = String(Math.round(Math.max(0, Math.min(1, +viewSettings.soundVolume || 0)) * 100)); vol.disabled = !sounds.SETS.includes(viewSettings.sound); }
+  if (vol) { vol.value = String(Math.round(Math.max(0, Math.min(1, +viewSettings.soundVolume || 0)) * 100)); vol.disabled = !sounds.SETS.includes(sounds.setName(viewSettings.sound)); }
+  menu.querySelectorAll("[data-set=sound]").forEach((el) => { if (sounds.setName(viewSettings.sound) === el.dataset.value) el.setAttribute("aria-pressed", "true"); });
+  const tw = document.getElementById("vm-typewriter");
+  if (tw) tw.hidden = sounds.setName(viewSettings.sound) !== "typewriter";
   renderNameKinds();   // each kind's switch, and greyed while colour is off (0.127)
   // Viewpoint marks (0.111): ticked as they show now; "Follow Typesetting" when set here rather than following the book.
   const pm = menu.querySelector("input[name=povMarks]");

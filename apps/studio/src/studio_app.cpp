@@ -139,6 +139,7 @@ void StudioApp::loadSettings() {
     cjui::setLabelStyle(settings_.labels == "icons" ? cjui::LabelStyle::IconsOnly : settings_.labels == "words" ? cjui::LabelStyle::WordsOnly
                                                                                                               : cjui::LabelStyle::Both);
     settings_.writingDetails = cj::valueOr(j, "writingDetails", false);
+    settings_.writingPanel = cj::valueOr(j, "writingPanel", true);
     settings_.outlineScenes = cj::valueOr(j, "outlineScenes", true);
     settings_.contact = cj::valueOr(j, "contact", std::string());
     settings_.typesetDesign = cj::valueOr(j, "typesetDesign", true);
@@ -191,6 +192,7 @@ void StudioApp::saveSettings() {
     j["entryList"] = settings_.entryList;
     j["labels"] = settings_.labels;
     j["writingDetails"] = settings_.writingDetails;
+    j["writingPanel"] = settings_.writingPanel;
     j["outlineScenes"] = settings_.outlineScenes;
     if (!settings_.contact.empty()) j["contact"] = settings_.contact;
     j["typesetDesign"] = settings_.typesetDesign;
@@ -1871,6 +1873,11 @@ bool StudioApp::onRightClick(float x, float y) {
 }
 
 bool StudioApp::onWheel(float x, float y, float lines) {
+    if (toolsShown_ && panelRect_.contains(x, y)) {   // the side panel's tools (0.131)
+        toolsScroll_ = std::clamp(toolsScroll_ + lines * 20, 0.0f, std::max(0.0f, toolsContent_ - panelRect_.h + 20));
+        invalidate();
+        return true;
+    }
     if (ws_ == Workspace::Preview) {
         if (sideRect_.contains(x, y)) pv_.sideScroll = std::clamp(pv_.sideScroll + lines * 20, 0.0f, std::max(0.0f, pv_.sideContent - sideRect_.h));
         // The reader's settings drawn as a card at the right (0.71) scroll there (0.85).

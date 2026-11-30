@@ -415,6 +415,32 @@ with small arrows at the edges instead of scroll bars. Every long pop-up list in
   editor on Windows: the right-click menu, and the editor's keys reaching the app.
 
 
+## 0.131.0: the side panel on every page; recorded typing sounds (suite 0.219.0, 30 Nov 2026)
+
+The director's answers: `claude/studio-panel-visual-import-answers-2026-11-30.md` (release 3 of 5) and `claude/studio-sounds-import-answers-2026-11-30.md` (sounds).
+
+**The panel everywhere.**
+- Pages register their tools while drawing: `menuButton` with a label ending in "tools" stores the item builder in `pageToolGroups_` (and `pageTools_`) instead of drawing a button when `toolsInPanel()` (Settings › Show tools as › A side panel, the default; `toolsAsMenus` keeps the buttons); `workspaceHeader` does the same with its tools. `drawFrame` clears them first, draws the page, then the card.
+- `toolsCard(r, key, ownLabel, drawOwn, extra)`: the page's own card and Tools as a segmented pair (`cardTab_[key]`), or the tools alone; the groups in order, each headed by its menu's name when there are several (a calendar's tools, then the bible's). Its scroll is `toolsScroll_`, taken by `onWheel` first while `toolsShown_`.
+- Wired in: Library (every place but Settings and From GitHub; a world's, series' or picture's details as the own tab), Writing (`writingPanel`, default on; tabs Details | Tools mirror `writingDetails`; the cross folds it; F4 and Details bring it back), Planning (the plan's tools, with the selected card's tiles first; details as the own tab, switched to when they appear; the corkboard's pop-over stays), Worldbuilding (cards page; tool pages with the strip, their card as the own tab), Review (goal, snapshot), Typesetting (design), Preview (reader), Publishing (edition, submission; the cover designer keeps its own panel).
+- `toolBarOn` is always false: the rows of tools (0.100) are gone, and `withBarItem` no longer adds Show the toolbar. Typesetting's Design and Preview's Reader's settings toggles show only with menus.
+
+**Recorded typing sounds.**
+- `tools/build-sounds.py <packs>` (numpy; ffmpeg for Ogg) cuts each recording into single presses by onset, takes off DC and rumble (a 70 Hz high-pass), trims the tail into the noise floor, fades out and levels each to −6 dB, then sorts a set's presses by spectral centroid, energy under 400 Hz and length: the deepest and longest to Space and Enter (pitched to 0.92–0.95), the sharpest to Backspace, the rest to ordinary keys. It writes `web/sounds/<set>/<kind>-NN.wav` (16-bit mono, 44.1 kHz) and `sounds.json`.
+- Sources, each licence read in the files, not only on the page:
+  - Soft: 32 presses from Keyboard Soundpack #1 (unicaegames, CC0).
+  - Mechanical: 17 presses from eklee and qubodup's key presses (CC BY 3.0: the zip's name says cc0, its licence file says CC BY 3.0, which is followed) and looneybits' "Mechanical keyboard sound" (CC BY 3.0).
+  - Typewriter: 16 strikes from Cassie-OrbitGames' "Typewriter sounds" (CC0).
+  - About about 1 MB in all. Credits in Settings › About, `CREDITS.md` and `licenses/typing-sounds.txt`.
+- `sounds.js`: `SETS` soft, mechanical and typewriter; `setName` maps the old made-in-code sets (keyboard → mechanical, laptop and pencil → soft). `prepare(set)` fetches and decodes a set's files as soon as it's chosen or the view is applied, so the first press plays at once. `play` picks a recording at random (Enter falls back to letters where a kind is missing), pitch ±4%, level ±15%. The typewriter's bell and carriage return stay made in code (`render`, `MADE`). Options: `soundBell`, `soundReturn` (without it, Enter is a strike) and `soundFocusOff` (Aa: Quiet in Focus mode). The keyboard, laptop and pencil synthesis is gone.
+- Settings › Writing offers Off, Soft, Mechanical and Typewriter.
+
+**Tested:**
+- `npm test` 44 of 44. The sounds test reads every recorded file's WAV header and samples: mono 44.1 kHz, under 0.4 s, audible, unclipped, ending in silence, at least 8 letters and 2 of each other kind. The made-in-code bell and return are checked, and so is the mapping of old set names.
+- `editor-sounds-check.cjs` in Chromium (a stand-in AudioContext that records each sound started): 10 checks (adds bell and return off, quiet in Focus mode, an old set playing the mechanical recordings).
+- The Wine survey at 1366×768 and 1920×1080: every page with its panel (Library, book page, world card's two tabs, bible and its tool pages, Planning with the corkboard, Writing's Details | Tools, every Review section, Typesetting's Design | Tools, Preview, Publishing's Edition and Submission).
+- Demo recordings of the three sets were rendered from the same files for the director. They haven't been heard through WebView2 on Windows; the latency is the browser's.
+
 ## 0.130.0: the side panel on bible pages (suite 0.218.0, 30 Nov 2026)
 
 The director's answers: `claude/studio-panel-visual-import-answers-2026-11-30.md` (release 2 of 5).

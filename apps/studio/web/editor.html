@@ -124,12 +124,16 @@
   <div class="vm-label">Typing sounds</div>
   <div class="vm-row">
     <button data-set="sound" data-value="off">Off</button>
-    <button data-set="sound" data-value="keyboard" title="A mechanical keyboard">Keyboard</button>
-    <button data-set="sound" data-value="typewriter" title="Keys, the carriage return on Enter and the bell near the end of a line">Typewriter</button>
-    <button data-set="sound" data-value="laptop" title="Soft laptop keys">Laptop</button>
-    <button data-set="sound" data-value="pencil" title="A pencil on paper">Pencil</button>
+    <button data-set="sound" data-value="soft" title="A soft, quiet keyboard">Soft</button>
+    <button data-set="sound" data-value="mechanical" title="A clicky mechanical keyboard">Mechanical</button>
+    <button data-set="sound" data-value="typewriter" title="A typewriter">Typewriter</button>
   </div>
   <label class="vm-volume">Volume <input type="range" id="vm-volume" min="0" max="100" step="1" aria-label="Typing sound volume"></label>
+  <div id="vm-typewriter" class="vm-kinds" hidden>
+    <label class="vm-kind"><input type="checkbox" name="soundBell"> Bell near the end of a line</label>
+    <label class="vm-kind"><input type="checkbox" name="soundReturn"> Carriage return on Enter</label>
+  </div>
+  <label class="vm-check"><input type="checkbox" name="soundFocusOff"> Quiet in Focus mode</label>
   <div class="vm-rule"></div>
   <label class="vm-check"><input type="checkbox" name="focus"> Focus mode <span class="vm-key">Ctrl+Shift+F</span>
     <span class="vm-note">Hides the side panels and fades everything but the paragraph you're in.</span></label>
