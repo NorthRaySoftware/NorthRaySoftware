@@ -4,7 +4,7 @@ NorthRay Drawing is for painting your art and drawing your maps. You paint on la
 
 Everything is drawn by hand. NorthRay Drawing has no generative AI.
 
-**Status:** in development (0.1.0). Built and cross-compiled; **not yet run on Windows**. Its drawing engine (layers, brushes, map brushes, shapes, lettering, selections, blend modes, masks, undo, the file and the timelapse) is tested on Linux. Touch drawing uses Windows' pointer input and should work on a touch screen. Pen pressure is untested until a pen is available.
+**Status:** in development (0.1.1). 0.1.1 adds bible palettes: link a drawing to bible pages and their named colours open under Colour (the ⋯ beside a page adds the colour in use, adds from or exports .gpl and .ase); the palette is the page's own, shared with Writing Studio. Built and cross-compiled; **not yet run on Windows**. Its drawing engine (layers, brushes, map brushes, shapes, lettering, selections, blend modes, masks, undo, the file and the timelapse) is tested on Linux. Touch drawing uses Windows' pointer input and should work on a touch screen. Pen pressure is untested until a pen is available.
 
 ## The window
 

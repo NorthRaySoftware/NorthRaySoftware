@@ -136,6 +136,13 @@ private:
     void chooseFromLibrary(bool maps);
     void saveToLibrary();
 
+    // ---- bible palettes (0.2): the palettes of the pages this drawing is linked to, shared with Writing Studio
+    std::vector<std::string> linkedPages() const;   // the pages, then the map's place
+    void drawBiblePalettes(float x, float& y, float w);
+    void linkPage(const std::string& id = {});
+    void pageMenu(const std::string& id);
+    void setPagePalette(const std::string& id, const std::vector<studio::Entry::Swatch>& p);
+
     // ---- files
     void newDrawing();
     void openFile();

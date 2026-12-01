@@ -150,6 +150,8 @@ struct Document {
     std::string title;
     // Where it belongs in a Writing Studio library (set by the app): an Artwork id, or a place's entry id for its map.
     std::string artworkId, mapEntryId;
+    // Bible pages this drawing is linked to (0.2, Writing Studio 0.151): their palettes open in the colour panel.
+    std::vector<std::string> pageIds;
 };
 
 Document newDocument(int w, int h, Rgba paper = {255, 255, 255, 255}, bool map = false);

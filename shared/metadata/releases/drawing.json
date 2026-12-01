@@ -1,6 +1,16 @@
 {
   "releases": [
     {
+      "version": "0.1.1",
+      "date": "2026-12-01",
+      "notes": [
+        "Bible palettes in the colour panel. Link a drawing to one or more bible pages (a portrait to a character, a crest to a house) and their named colours open under Colour: click one to paint with it; the name shows as you pick it. A place's map links its own page automatically.",
+        "The ⋯ beside each page adds the colour in use to its palette (with a name), adds colours from a .gpl or .ase file, and exports the palette as .gpl (GIMP, Krita) or .ase (Adobe). The palette is the page's own, so Writing Studio shows the change and Drawing shows what you change there.",
+        "Links are kept in the drawing file. Writing Studio's “Draw with it…” on a page's palette opens Drawing with that page linked.",
+        "In development: not yet run on Windows."
+      ]
+    },
+    {
       "version": "0.1.0",
       "date": "2026-11-29",
       "notes": [

@@ -490,6 +490,7 @@ static void testFiles() {
     Document d = newDocument(300, 200, {250, 245, 235, 255}, true);
     d.title = "Coast";
     d.mapEntryId = "entry-1";
+    d.pageIds = {"page-a", "page-b"};
     paint(d.layers[0].pixels, fill({ellipsePolygon(150, 100, 60, 40)}, {0, 0, 300, 200}), {90, 140, 60, 255}, 1, PaintMode::Normal);
     Layer& w = addLayer(d, Layer::Kind::Raster, "Water");
     paint(w.pixels, fill({rectPolygon(0, 0, 300, 40)}, {0, 0, 300, 200}), {60, 110, 200, 200}, 1, PaintMode::Normal);
@@ -523,6 +524,7 @@ static void testFiles() {
     std::string err;
     CHECK(loadFile(bytes, back, &t2, err));
     CHECK(back.w == 300 && back.h == 200 && back.title == "Coast" && back.map && back.mapEntryId == "entry-1");
+    CHECK(back.pageIds == std::vector<std::string>({"page-a", "page-b"}));   // 0.2: linked bible pages
     CHECK(back.paper == d.paper);
     CHECK(back.layers.size() == 3);
     CHECK(back.layers[0].locked && !back.layers[1].locked);

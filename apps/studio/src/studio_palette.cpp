@@ -252,6 +252,7 @@ float StudioApp::drawPaletteSection(const Rect& m, float y, const Entry& e) {
             linkText(id, lx, y - 2, t, std::move(f));
             lx -= 22;
         };
+        act("wb:paldraw", L"Draw with it\u2026", [this, id = e.id] { openInDrawing("--page", id); });
         if (!e.palette.empty()) act("wb:palsheet", L"Artist sheet…", [this, id = e.id] { exportArtistSheet(id); });
         if (!e.imageBlob.empty() && !wb_.palettePicking)
             act("wb:palpickon", L"Take one from its picture", [this] { wb_.palettePicking = true; invalidate(); });

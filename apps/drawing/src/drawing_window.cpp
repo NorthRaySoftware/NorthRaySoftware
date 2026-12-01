@@ -4,6 +4,7 @@
 #include "cjui/menu.hpp"
 #include "cjui/northray.hpp"
 #include "resource.h"
+#include "studio/palette.hpp"
 #include "version.hpp"
 
 #include <nlohmann/json.hpp>
@@ -172,18 +173,23 @@ void DrawingWindow::openFromCommand(const std::wstring& command) {
     int argc = 0;
     LPWSTR* argv = CommandLineToArgvW(command.c_str(), &argc);
     if (!argv) return;
-    std::string folder, artwork, map;
+    std::string folder, artwork, map, page;
     std::wstring file;
     for (int i = 0; i < argc; ++i) {
         const std::wstring a = argv[i];
         if (a == L"--library" && i + 1 < argc) folder = narrow(argv[++i]);
         else if (a == L"--artwork" && i + 1 < argc) artwork = narrow(argv[++i]);
         else if (a == L"--map" && i + 1 < argc) map = narrow(argv[++i]);
+        else if (a == L"--page" && i + 1 < argc) page = narrow(argv[++i]);
         else if (!a.empty() && a[0] != L'-') file = a;
     }
     LocalFree(argv);
-    if ((!artwork.empty() || !map.empty() || !file.empty()) && !confirmDiscard()) return;
-    if (!artwork.empty() || !map.empty()) {
+    if (!page.empty()) {
+        // From a page's palette in Writing Studio: link the page to the drawing that's open (or a fresh one) and show its palette.
+        if (ensureLibrary(folder)) linkPage(page);
+    } else if ((!artwork.empty() || !map.empty() || !file.empty()) && !confirmDiscard()) return;
+    if (!page.empty()) {
+    } else if (!artwork.empty() || !map.empty()) {
         if (!ensureLibrary(folder)) return;
         if (!map.empty()) openMap(map);
         else openArtwork(artwork);
@@ -1637,7 +1643,165 @@ void DrawingWindow::drawColour(float x, float& y, float w) {
         for (auto& s : hexes) ptrs.push_back(s.c_str());
         swatches(ptrs.data(), (int)ptrs.size(), "sw:r");
     }
+    drawBiblePalettes(x, y, w);
     y += 8;
+}
+
+// ------------------------------------------------------------------ bible palettes (0.2)
+
+std::vector<std::string> DrawingWindow::linkedPages() const {
+    std::vector<std::string> out = doc_.pageIds;
+    if (!doc_.mapEntryId.empty() && std::find(out.begin(), out.end(), doc_.mapEntryId) == out.end()) out.push_back(doc_.mapEntryId);
+    return out;
+}
+
+// The palette is the page's own, so a change here is a change on the page, and one made in Writing Studio shows here when
+// the library timer reloads. Each write starts from the page as it is now, so neither side puts back an old copy.
+void DrawingWindow::setPagePalette(const std::string& id, const std::vector<studio::Entry::Swatch>& p) {
+    if (!lib_) return;
+    lib_->reload();
+    const studio::Entry* e = lib_->entry(id);
+    if (!e) { flash(L"That page isn't in the bible any more.", 6); return; }
+    studio::Entry u = *e;
+    u.palette = p;
+    if (!lib_->updateEntry(u)) { flash(L"The palette couldn't be saved: " + widen(lib_->lastError()), 8); return; }
+    lib_->changedElsewhere();   // our own write isn't news
+    invalidate();
+}
+
+void DrawingWindow::linkPage(const std::string& given) {
+    if (!lib_ && !ensureLibrary()) return;
+    std::string id = given;
+    if (id.empty()) {
+        using cjui::MenuItem;
+        std::vector<MenuItem> items = {MenuItem::heading(L"LINK A BIBLE PAGE")};
+        std::vector<std::string> ids;
+        const auto have = linkedPages();
+        for (const auto& w : lib_->worlds()) {
+            if (w.deleted) continue;
+            for (const studio::Entry* e : lib_->entriesOf(w.id)) {
+                if (ids.size() >= 80 || std::find(have.begin(), have.end(), e->id) != have.end()) continue;
+                ids.push_back(e->id);
+                items.push_back(MenuItem::item(widen(e->name) + L"   (" + widen(e->kind) + L")" + (e->palette.empty() ? L"" : L"   ·  " + std::to_wstring(e->palette.size()) + L" colours"), (UINT)ids.size()));
+            }
+        }
+        if (ids.empty()) { flash(L"There are no more bible pages to link.", 6); return; }
+        POINT pt;
+        GetCursorPos(&pt);
+        const UINT c = cjui::showMenu(hwnd(), items, pt, pal_);
+        if (c < 1 || c > ids.size()) return;
+        id = ids[c - 1];
+    }
+    if (!lib_->entry(id)) { flash(L"That page isn't in the bible.", 6); return; }
+    if (std::find(doc_.pageIds.begin(), doc_.pageIds.end(), id) == doc_.pageIds.end() && doc_.pageIds.size() < 12) {
+        doc_.pageIds.push_back(id);
+        unsaved_ = true;
+    }
+    invalidate();
+}
+
+void DrawingWindow::pageMenu(const std::string& id) {
+    using cjui::MenuItem;
+    enum { Add = 1, Import, Gpl, Ase, Unlink, Picture };
+    const studio::Entry* e = lib_ ? lib_->entry(id) : nullptr;
+    if (!e) return;
+    std::vector<MenuItem> items = {
+        MenuItem::item(L"Add the colour in use (" + widen(draw::hex(colour_)) + L")…", Add),
+        MenuItem::item(L"Add colours from a palette file…", Import),
+        MenuItem::sep(),
+        MenuItem::item(L"Export as .gpl (GIMP, Krita)…", Gpl, L"", !e->palette.empty()),
+        MenuItem::item(L"Export as .ase (Adobe)…", Ase, L"", !e->palette.empty()),
+    };
+    const bool own = std::find(doc_.pageIds.begin(), doc_.pageIds.end(), id) != doc_.pageIds.end();
+    if (own) { items.push_back(MenuItem::sep()); items.push_back(MenuItem::item(L"Unlink this page", Unlink)); }
+    POINT pt;
+    GetCursorPos(&pt);
+    const UINT c = cjui::showMenu(hwnd(), items, pt, pal_);
+    auto swatches = e->palette;
+    switch (c) {
+        case Add: {
+            const std::string hx = draw::hex(colour_);
+            std::wstring name;
+            if (!cjui::askText(hwnd(), L"Add to the palette", L"What is this colour for? (Hair, Cloak, Banner.) It can stay blank.", name, L"Add it")) return;
+            std::string n = narrow(name);
+            while (!n.empty() && n.back() == ' ') n.pop_back();
+            const size_t before = swatches.size();
+            studio::palette::mergeInto(swatches, {{n, studio::palette::normHex(hx)}});
+            if (swatches.size() == before) { flash(L"The palette has that already.", 5); return; }
+            setPagePalette(id, swatches);
+            flash(L"Added to " + widen(e->name) + L"'s palette. It shows in Writing Studio too.", 5);
+            break;
+        }
+        case Import: {
+            const COMDLG_FILTERSPEC types[] = {{L"Palette files", L"*.gpl;*.ase"}};
+            std::wstring path;
+            if (!fileDialog(hwnd(), false, L"Add colours from a palette file", types, 1, nullptr, path)) return;
+            const auto got = studio::palette::fromFile(readAll(path));
+            if (got.empty()) { flash(L"That file has no colours this can read (GIMP, Krita .gpl; Adobe .ase).", 6); return; }
+            const size_t before = swatches.size();
+            studio::palette::mergeInto(swatches, got);
+            if (swatches.size() == before) { flash(L"Every colour in that file is in the palette already.", 5); return; }
+            setPagePalette(id, swatches);
+            flash(L"Added " + std::to_wstring(swatches.size() - before) + L" colours.", 5);
+            break;
+        }
+        case Gpl:
+        case Ase: {
+            const bool ase = c == Ase;
+            const COMDLG_FILTERSPEC types[] = {{ase ? L"Adobe palette" : L"GIMP and Krita palette", ase ? L"*.ase" : L"*.gpl"}};
+            std::wstring path;
+            if (!fileDialog(hwnd(), true, L"Export the palette", types, 1, ase ? L"ase" : L"gpl", path, widen(e->name) + L" palette")) return;
+            std::ofstream out(path.c_str(), std::ios::binary);
+            out << (ase ? studio::palette::toAse(e->name, e->palette) : studio::palette::toGpl(e->name, e->palette));
+            flash(out ? L"Palette saved." : L"Couldn't save the palette there.", 5);
+            break;
+        }
+        case Unlink:
+            doc_.pageIds.erase(std::remove(doc_.pageIds.begin(), doc_.pageIds.end(), id), doc_.pageIds.end());
+            unsaved_ = true;
+            invalidate();
+            break;
+        default: break;
+    }
+}
+
+void DrawingWindow::drawBiblePalettes(float x, float& y, float w) {
+    y += 6;
+    y += sectionLabel(x, y, w, L"BIBLE PALETTES");
+    const auto pages = linkedPages();
+    if (!lib_ || pages.empty()) {
+        gfx_.text(L"Link a bible page to use its named colours here, and add the ones you find back to it.", {x, y, w, 40}, Font::Small, pal_.inkMuted,
+                  {Align::Left, true, false, false});
+        y += 44;
+    }
+    for (const std::string& id : pages) {
+        const studio::Entry* e = lib_ ? lib_->entry(id) : nullptr;
+        if (!e) continue;
+        gfx_.text(widen(e->name), {x, y, w - 36, 22}, Font::Small, pal_.ink, {Align::Left, false, false, true});
+        addHit("bp:menu:" + id, {x + w - 30, y, 30, 22}, [this, id] { pageMenu(id); });
+        gfx_.text(L"\u22EF", {x + w - 30, y, 30, 22}, Font::Small, pal_.inkMuted, {Align::Center, false, false, true});
+        y += 24;
+        float cx = x;
+        for (size_t i = 0; i < e->palette.size() && i < 60; ++i) {
+            const auto& s = e->palette[i];
+            const Rgba c = draw::hex(s.hex);
+            const Rect b{cx, y, 22, 22};
+            addHit("bp:" + id + ":" + std::to_string(i), b, [this, c, n = widen(s.name), hx = s.hex] {
+                setColour(c);
+                flash((n.empty() ? std::wstring(L"Unnamed") : n) + L"   " + widen(hx), 3);
+            });
+            gfx_.fillRounded(b, 5, colourOf(c));
+            gfx_.strokeRounded(b, 5, c == colour_ ? pal_.focus : pal_.rule, c == colour_ ? 2.0f : 1.0f);
+            cx += 26;
+            if (cx + 22 > x + w) { cx = x; y += 26; }
+        }
+        if (cx > x || e->palette.empty()) y += 26;
+        if (e->palette.empty()) {
+            gfx_.text(L"No colours yet. \u22EF adds the one in use.", {x, y - 24, w, 22}, Font::Small, pal_.inkMuted, {Align::Left, false, false, true});
+        }
+    }
+    linkButton("bp:link", x, y, L"Link a bible page\u2026", [this] { linkPage(); });
+    y += 30;
 }
 
 void DrawingWindow::drawToolOptions(float x, float& y, float w) {

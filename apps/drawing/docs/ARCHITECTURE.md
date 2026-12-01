@@ -62,6 +62,16 @@ libs/studiocore          Library::changedElsewhere (0.194): SQLite's data_versio
   - Writing Studio's 2-second tick sees `changedElsewhere()`, saves what's being typed, and reloads.
 - **Fonts:** seven open-licence families copied from Writing Studio's fonts into `fonts\` beside the app (by CMake), and four of Windows' own. All of them are FreeType fallbacks for each other.
 
+## Bible palettes (0.1.1, suite 0.240.0)
+
+From the director's Drawing suggestions 15–18 and 22 (palette check, character sheet and palette history, points 19–21, are not built).
+
+- `draw::Document::pageIds` (up to 12 entry ids; `drawing.json` `pages`). `DrawingWindow::linkedPages()` is those plus a map's own place.
+- The colour panel's BIBLE PALETTES block (`drawBiblePalettes`): per linked page its name, its swatches (click paints with it and flashes the name and hex) and a ⋯ menu (`pageMenu`): add the colour in use (asks for a name), add from a .gpl or .ase file, export as .gpl or .ase (all through `studio::palette`), unlink. "Link a bible page…" (`linkPage`) lists pages in every world.
+- **Two-way sync is shared storage, not copying:** the palette is `Entry::palette`, so there is nothing to drift. Each write (`setPagePalette`) reloads the library and starts from the page as it is now, then `updateEntry`; Writing Studio sees it by `changedElsewhere`, and Drawing reloads on its own library timer, so a change in Writing Studio shows in the panel. Because each write starts from the current page, a colour added on one side is never undone by the other. There is no ask-which-to-keep box: a swatch edited in both places at once is last-write-wins, which the director's point 17 would have asked about; add it if it matters.
+- `--page <entry id>` (from Writing Studio's palette, Draw with it…) links the page to the open drawing.
+- Tested: `drawcore_tests` 196 (the links round-trip in the file). Both apps cross-compile. **Drawing's window didn't start under Wine here, so the panel hasn't been seen running anywhere.**
+
 ## Testing
 
 - `drawcore_tests` (195 checks): tiles and sharing; coverage (areas, holes, clipping, pressure, halos); painting (normal, erase, alpha lock); blend modes; masks; merging; strokes (no build-up, pressure, erasing, smoothing, the airbrush, masks); every map brush; selections and moving; flood fill; undo and its cost; vector caches; canvas size; pictures; text along paths; roses and bars; the file's round trip; PNG; the GIF.

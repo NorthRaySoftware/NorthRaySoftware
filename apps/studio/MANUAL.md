@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Application | NorthRay Writing Studio (`WritingStudio.exe`) |
-| Version at the time of writing | 0.150.0 (last checked against it on 30 November 2026). The latest entry in `shared/metadata/releases/writing-studio.json`; the installer carries the suite version, 0.239.0 |
+| Version at the time of writing | 0.151.0 (last checked against it on 30 November 2026). The latest entry in `shared/metadata/releases/writing-studio.json`; the installer carries the suite version, 0.240.0 |
 | Status | **Preview**, released. The suite's most developed app |
 | Source | `apps/studio/` (the Windows app), `apps/studio/editor/` (the ProseMirror editor, bundled to `apps/studio/web/editor.js`), `libs/studiocore/` (the portable core) |
 | Architecture notes | `docs/studio/ARCHITECTURE.md`: decisions, then a section per release, newest near the top |
@@ -114,6 +114,7 @@ Status labels used in this manual:
 - Eras from 0 (0.148): `cal::Era::fromZero` (JSON `fromZero`; text `, counting from 0` / `, counting down to 0`, also read as `counts from 0`, `from 0`, ` to 0`). `eraYear` and `plainYear` use base 0 or 1; the era chooser in `studio_calendar.cpp` has four counts.
 - Palettes (0.149): `Entry::palette` (`Entry::Swatch` name and hex; page JSON `palette` as `[name, hex]` pairs; kept by `mergeEntries`). `studio/palette.hpp`: `normHex`, `lineOf`/`parseLine`/`parseList`, `.gpl` and `.ase` both ways, `loadPicture`/`colourAt`/`mainColours`, `mergeInto`. The Markdown writes `Palette colour: Name | #HEX`; `paste::parse` reads it and `Palette:`. `cover::artistSheet` draws the sheet (150 dpi pages in one PDF). App: `studio_palette.cpp` (`drawPaletteSection` on every page, `wb_.palettePicking`, the swatch menu, the panel's Palette menu).
 - Relationship reads (0.150): `reverseRelation` and `guessReverseRelation` return "" when the other side isn't known (they used to return the label); `looksSymmetric`; `CustomRelation::same`; `Library::readLinks` (an entry's links as they read from it, each once, `ReadLink::arrow` for an unknown other side) and `linkCovered`. Export, pages and imports all read through them; new labels are asked for in `askRelationWords` (`cjui::askTextChoice`).
+- Drawing hand-off for palettes (0.151): the Palette section's Draw with it… runs `openInDrawing("--page", id)`. The palette is `Entry::palette` in the shared library, so Drawing's colour panel reads and writes the same list (see `apps/drawing/docs/ARCHITECTURE.md`).
 - `drawInspector` (`studio_inspector.cpp`): `drawInspector` draws a ToolItem list as a card of chips (choices, kind 3, and menus) that open their options in place, and icon tiles (actions) in a grid under headings, choices before tiles within a group. Bible entry pages use it for `entryTools` (no ⋯ or Add a section buttons); it sits under the page when the window is narrow.
 
 ### Comments and review
@@ -387,7 +388,7 @@ Licences: `CREDITS.md` and `apps/studio/licenses/`.
 
 ## 5. Development
 
-**Status:** preview, 0.1 to 0.150 (180 entries in the release notes).
+**Status:** preview, 0.1 to 0.151 (181 entries in the release notes).
 
 **Milestones**
 
@@ -419,7 +420,7 @@ Since then:
 - 0.114 to 0.117: NorthRay Conlang and Drawing, goals with deadlines, set-ups and pay-offs.
 - 0.118 to 0.125: series-wide find and replace, manuscript submission, the Word round trip, import-friendly files (plans, comments, designs, calendars, languages) and name ideas.
 - 0.126 to 0.135: the size-70 British-first dictionary, bible names in colour, typing sounds (recorded from 0.131), reopening exactly where you left off, the side panel on bible pages and then every page, one import that adds or replaces with a preview (bible pages, languages, calendars and plans), and less text on the page.
-- 0.136 to 0.150: book versions of bible pages (in every export from 0.142 and 0.143, imported by title from 0.145, numbered by series from 0.147), the bible as PowerPoint, a colour wheel, inner-text styles with Convert marked text, Glyph symbols on name cards, animations at the display's rate, inner text converted as it's pasted, calendar eras that count from 0, colour palettes on bible pages, and two-way relationship wording.
+- 0.136 to 0.151: book versions of bible pages (in every export from 0.142 and 0.143, imported by title from 0.145, numbered by series from 0.147), the bible as PowerPoint, a colour wheel, inner-text styles with Convert marked text, Glyph symbols on name cards, animations at the display's rate, inner text converted as it's pasted, calendar eras that count from 0, colour palettes on bible pages, two-way relationship wording, and palettes shared with NorthRay Drawing.
 
 **Outstanding**
 - Verify the editor features on Windows.

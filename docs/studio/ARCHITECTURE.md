@@ -415,6 +415,10 @@ with small arrows at the edges instead of scroll bars. Every long pop-up list in
   editor on Windows: the right-click menu, and the editor's keys reaching the app.
 
 
+## 0.151.0: palettes shared with NorthRay Drawing (suite 0.240.0, 1 Dec 2026)
+
+The Writing Studio half of the director's Drawing suggestions 15–18: a page's Palette section has Draw with it… (`openInDrawing("--page", id)`), which starts Drawing with the page linked. Nothing else changes here: the palette was already `Entry::palette`, which Drawing now reads and writes (`Library::reload` on its side, `changedElsewhere` on ours). See `apps/drawing/docs/ARCHITECTURE.md`, "Bible palettes". Not run on Windows.
+
 ## 0.150.0: relationships that read correctly from the other page (suite 0.239.0, 30 Nov 2026)
 
 The director's request "two-way relationship labels (bug and request)", from a bible PDF where a link written from A showed on B in the same words. Answers: an arrow line as the fallback, and ask for new labels with a guess filled in (`claude/studio-relationship-reverses-answers-2026-11-30.md`).

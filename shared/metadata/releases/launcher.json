@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.240.0",
+      "date": "2026-12-01",
+      "notes": [
+        "Brings NorthRay Writing Studio 0.151.0 and NorthRay Drawing 0.1.1: a page's palette shared with Drawing's colour panel."
+      ]
+    },
+    {
       "version": "0.239.0",
       "date": "2026-11-30",
       "notes": [
