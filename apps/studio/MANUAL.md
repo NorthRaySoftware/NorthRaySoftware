@@ -3,14 +3,14 @@
 | | |
 |---|---|
 | Application | NorthRay Writing Studio (`WritingStudio.exe`) |
-| Version at the time of writing | 0.151.0 (last checked against it on 30 November 2026). The latest entry in `shared/metadata/releases/writing-studio.json`; the installer carries the suite version, 0.240.0 |
+| Version at the time of writing | 0.151.0 (last checked against it on 1 December 2026). The latest entry in `shared/metadata/releases/writing-studio.json`; the installer carries the suite version, 0.240.0 |
 | Status | **Preview**, released. The suite's most developed app |
 | Source | `apps/studio/` (the Windows app), `apps/studio/editor/` (the ProseMirror editor, bundled to `apps/studio/web/editor.js`), `libs/studiocore/` (the portable core) |
 | Architecture notes | `docs/studio/ARCHITECTURE.md`: decisions, then a section per release, newest near the top |
 | Library format | `docs/studio/FORMAT.md` |
 | World bible roadmap | `docs/studio/BIBLE-ROADMAP.md` |
 | User guide | A separate user manual is kept as a Claude Doc. Its PDF is in `02_Application_Manuals` of the project archive (see the note there) |
-| Manual last checked against code | 30 November 2026 |
+| Manual last checked against code | 1 December 2026 |
 
 Status labels used in this manual:
 - **Implemented**: in the code and released.
@@ -239,11 +239,10 @@ Status labels used in this manual:
 
 ### Planned (the director's answers; not in the release notes yet)
 
-From 30 Nov 2026 (the director's outstanding list, in his chosen order):
-- Calendars: eras whose years count from 0, chosen per era, in the calendar file too.
-- Colour palettes on bible pages (named swatches, an eyedropper, `.gpl`/`.ase` export, an artist sheet, shared with NorthRay Drawing).
+From 30 Nov 2026 (the director's outstanding list, in his chosen order; built since: eras from 0, colour palettes and their sharing with Drawing, relationship wording, the relationship web, review copies and the season and moon view):
 - Signs in NorthRay Conlang (a 2D signer first; Writing Studio's Signed inner-text style is built).
-- Sixteen features across the suite; Writing Studio's: name clash finder, timeline clash check, travel calculator, relationship web, chapter balance chart, beta reader pack, publishing checklist, a dyslexia-friendly option.
+- Palette check, character sheet template and palette history in NorthRay Drawing (suggestions 19–21).
+- Features across the suite, Writing Studio's: name clash finder, timeline clash check, travel calculator, chapter balance chart, publishing checklist, a dyslexia-friendly option; with idioms and proverbs and naming rules per people (Conlang), a heraldry builder and map symbol sets, race body templates and storyboard mode, and an era converter.
 
 From 15 and 18 Nov 2026:
 - Ambience sounds while writing (typing sounds are built, 0.128).
@@ -447,7 +446,7 @@ timeout 1500 cmake --build build/windows --target WritingStudio -j6   # after to
 
 **Test**
 
-| Suite | How to run | Result on 30 Nov 2026 |
+| Suite | How to run | Result on 1 Dec 2026 |
 |---|---|---|
 | Core | `ninja -C build/native studiocore_tests && ASAN_OPTIONS=detect_leaks=0 build/native/studiocore_tests` | 3,486 checks, all passing (`ctest` in `build/native`: 7 of 7) |
 | Editor | `cd apps/studio/editor && npm test` | 50 tests, all passing; in Chromium, `node tools/editor-names-check.cjs <folder>` (19 checks), `node tools/editor-sounds-check.cjs <folder>` (7 checks), `node tools/editor-inner-check.cjs <folder>` (13 checks) and `node tools/editor-symbol-card-check.cjs <folder>` (5 checks) |
