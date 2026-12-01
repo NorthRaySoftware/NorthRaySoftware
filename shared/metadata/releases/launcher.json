@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.241.0",
+      "date": "2026-12-01",
+      "notes": [
+        "Brings NorthRay Writing Studio 0.152.0: a name clash finder in Review."
+      ]
+    },
+    {
       "version": "0.240.0",
       "date": "2026-12-01",
       "notes": [

@@ -415,6 +415,10 @@ with small arrows at the edges instead of scroll bars. Every long pop-up list in
   editor on Windows: the right-click menu, and the editor's keys reaching the app.
 
 
+## 0.152.0: name clash finder (suite 0.241.0, 1 Dec 2026)
+
+First of the director's remaining suite features. The request file wasn't in the session, so the rules follow the one-line summary ("name clash finder") and are deliberately simple and listed in the manual. `review::nameClashes` (see the manual). UI in `studio_review.cpp` under the Names section. Tested in `studiocore_tests` (3,488 checks) and looked at under Wine. If the director's file asks for more (sound-alikes, clashes with the manuscript's words, across a series), extend the same function.
+
 ## 0.151.0: palettes shared with NorthRay Drawing (suite 0.240.0, 1 Dec 2026)
 
 The Writing Studio half of the director's Drawing suggestions 15–18: a page's Palette section has Draw with it… (`openInDrawing("--page", id)`), which starts Drawing with the page linked. Nothing else changes here: the palette was already `Entry::palette`, which Drawing now reads and writes (`Library::reload` on its side, `changedElsewhere` on ours). See `apps/drawing/docs/ARCHITECTURE.md`, "Bible palettes". Not run on Windows.

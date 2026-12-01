@@ -3317,6 +3317,20 @@ static void testReview() {
     // Names: a near miss of an entry's name, and a name used often that isn't in the bible.
     CHECK(lib->saveNodeContent(ch, docOf("Maren walked slowly to the harbour. Then Marren saw Tobias, and Tobias waved; Tobias was late. The Harbour was quiet.")));
     lib->createEntry(world, {}, "character", "Maren");
+    // Names that could be confused (0.152).
+    {
+        lib->createEntry(world, {}, "character", "Mira Vale");
+        lib->createEntry(world, {}, "character", "Mara Quinn");
+        lib->createEntry(world, {}, "character", "Tomas Reed");
+        lib->createEntry(world, {}, "place", "Marenport");
+        const auto cl = review::nameClashes(*lib, book);
+        auto has = [&](const std::string& x, const std::string& y) {
+            for (auto& c : cl) if ((c.nameA == x && c.nameB == y) || (c.nameA == y && c.nameB == x)) return true;
+            return false;
+        };
+        CHECK(has("Mira", "Mara") && has("Maren", "Mara") && !has("Maren", "Mira"));   // one or two letters apart; three is too far
+        CHECK(!has("Tomas", "Mira") && !has("Marenport", "Mira"));                     // other names; a place isn't compared with a person
+    }
     auto issues = review::nameChecks(*lib, book);
     bool variant = false, unknown = false;
     for (auto& is : issues) {

@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.152.0",
+      "date": "2026-12-01",
+      "notes": [
+        "Name clash finder. Review › Names now also lists names in the bible that are easy to mix up: two characters, places or groups whose first names are the same, start alike and differ by a letter or two, or share a start and an ending (Mira and Mara). Each pair says why, opens either page, and can be marked They're fine."
+      ]
+    },
+    {
       "version": "0.151.0",
       "date": "2026-12-01",
       "notes": [

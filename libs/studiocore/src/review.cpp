@@ -429,6 +429,54 @@ std::vector<std::pair<Id, std::string>> fixStraightQuotes(Library& lib, const Id
     return before;
 }
 
+std::vector<NameClash> nameClashes(const Library& lib, const Id& bookId) {
+    std::vector<NameClash> out;
+    const Book* b = lib.book(bookId);
+    if (!b) return out;
+    auto group = [](const std::string& kind) -> int {
+        if (kind == "character" || kind == "creature") return 1;
+        if (kind == "place" || kind == "realm") return 2;
+        if (kind == "group") return 3;
+        return 0;
+    };
+    struct N { std::u32string w; std::string shown; const Entry* e; };
+    std::vector<N> names;
+    for (const Entry* e : b->worldId.empty() ? lib.entriesOf({}, bookId) : lib.entriesOf(b->worldId)) {
+        if (!group(e->kind)) continue;
+        std::vector<std::string> all{e->name};
+        all.insert(all.end(), e->aliases.begin(), e->aliases.end());
+        for (const std::string& nm : all) {
+            std::u32string u = typeset::utf32(nm), first;
+            for (char32_t c : u) { if (c == ' ') break; first += c; }
+            if (first.size() >= 3) names.push_back({lowered(first), typeset::utf8(first), e});
+        }
+    }
+    std::set<std::pair<Id, Id>> seen;
+    for (size_t i = 0; i < names.size(); ++i)
+        for (size_t j = i + 1; j < names.size(); ++j) {
+            const N &x = names[i], &y = names[j];
+            if (x.e == y.e || group(x.e->kind) != group(y.e->kind)) continue;
+            std::string why;
+            if (x.w == y.w) why = "The same first name";
+            else if (x.w[0] == y.w[0] && editDistance(x.w, y.w, 1) <= 1) why = "Same first letter, one letter apart";
+            else if (x.w[0] == y.w[0] && x.w.size() >= 4 && y.w.size() >= 4 && editDistance(x.w, y.w, 2) <= 2 &&
+                     std::abs((int)x.w.size() - (int)y.w.size()) <= 1)
+                why = "Same first letter, two letters apart";
+            else if (x.w.size() == y.w.size() && x.w.size() >= 4 && x.w.front() == y.w.front() && x.w.back() == y.w.back() &&
+                     editDistance(x.w, y.w, 2) <= 2)
+                why = "Start and end alike";
+            else if (x.w.size() >= 4 && y.w.size() >= 4 && x.w.substr(x.w.size() - 3) == y.w.substr(y.w.size() - 3) &&
+                     x.w[0] == y.w[0])
+                why = "Same start and ending";
+            if (why.empty()) continue;
+            const auto key = x.e->id < y.e->id ? std::make_pair(x.e->id, y.e->id) : std::make_pair(y.e->id, x.e->id);
+            if (!seen.insert(key).second) continue;
+            out.push_back({x.e->id, y.e->id, x.shown, y.shown, why});
+        }
+    std::sort(out.begin(), out.end(), [](const NameClash& l, const NameClash& r) { return l.nameA < r.nameA; });
+    return out;
+}
+
 std::vector<NameIssue> nameChecks(const Library& lib, const Id& bookId) {
     std::vector<NameIssue> out;
     const Book* b = lib.book(bookId);

@@ -48,6 +48,16 @@ struct NameIssue {
 // entries of its world or of the independent book.
 std::vector<NameIssue> nameChecks(const Library& lib, const Id& bookId);
 
+// Names in the bible that are easy to mix up (0.152): two characters or creatures (or places, or groups) whose names start
+// alike and differ by a letter or two, share the same first and last letters at the same length, or rhyme. Compared by each
+// entry's name (its first word, and the whole name when it has more than one word) and its aliases.
+struct NameClash {
+    Id a, b;
+    std::string nameA, nameB;   // the two names that clash (an alias, or a first name)
+    std::string why;            // "Same first letter, one letter apart", "Start and end alike", "Rhyme"
+};
+std::vector<NameClash> nameClashes(const Library& lib, const Id& bookId);
+
 // ----------------------------------------------------------- continuity
 
 // The world bible checked against itself and the manuscripts (a world's, or an independent book's).

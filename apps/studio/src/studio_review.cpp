@@ -732,6 +732,44 @@ void StudioApp::drawReviewPage(const Rect& r) {
             y += gfx_.text(rv_.names.empty() ? L"Nothing to check: every name used often is in the bible, and none looks like a misspelling of one."
                                              : L"Everything here has been checked.",
                            {m.x, y, cw, 40}, Font::Body, pal_.inkMuted) + 12;
+        // ---- Names that could be confused (0.152): in the bible itself, whatever the manuscript says.
+        {
+            std::set<std::string> fine;
+            {
+                const json j = json::parse(lib_->setting("clash-ok:" + rv_.book), nullptr, false);
+                if (j.is_array()) for (auto& x : j) if (x.is_string()) fine.insert(x.get<std::string>());
+            }
+            const auto clashes = rv::nameClashes(*lib_, rv_.book);
+            y += 18;
+            gfx_.text(L"NAMES THAT COULD BE CONFUSED", {m.x, y, cw, 16}, Font::Label, pal_.inkFaint, {Align::Left, false});
+            y += 22;
+            int n = 0;
+            for (const auto& c : clashes) {
+                const std::string key = c.a < c.b ? c.a + "|" + c.b : c.b + "|" + c.a;
+                if (fine.count(key)) continue;
+                const Entry *ea = lib_->entry(c.a), *eb = lib_->entry(c.b);
+                if (!ea || !eb) continue;
+                ++n;
+                gfx_.text(w(ea->name) + L"  \u00B7  " + w(eb->name), {m.x, y + 2, cw, 22}, Font::BodyStrong, pal_.ink, {Align::Left, false, true});
+                gfx_.text(w(c.why) + L" (" + w(c.nameA) + L", " + w(c.nameB) + L")", {m.x, y + 24, cw, 18}, Font::Small, pal_.inkMuted, {Align::Left, false, true});
+                float ax = m.x;
+                const float ay = y + 46;
+                for (const Entry* e : {ea, eb})
+                    ax += linkButton("rv:cl:" + key + ":" + e->id, ax, ay, L"Open " + w(e->name), [this, id = e->id] {
+                        if (const Entry* x = lib_->entry(id)) { openWorldbuilding(x->worldId, x->worldId.empty() ? x->bookId : Id{}); openEntry(id); }
+                    });
+                linkButton("rv:clf:" + key, ax, ay, L"They're fine", [this, key, fine] {
+                    json arr = json::array();
+                    for (auto& f : fine) arr.push_back(f);
+                    arr.push_back(key);
+                    lib_->setSetting("clash-ok:" + rv_.book, arr.dump());
+                    invalidate();
+                });
+                y += 84;
+                gfx_.line(m.x, y - 8.5f, m.right(), y - 8.5f, pal_.rule.withAlpha(0.5f));
+            }
+            if (!n) y += gfx_.text(L"None: no two characters, places or groups have names that look or sound close.", {m.x, y, cw, 40}, Font::Body, pal_.inkMuted) + 12;
+        }
         if (!ignored.empty()) {
             y += 10;
             linkText("rv:nm:reset", m.x, y, L"Check the names marked as fine again (" + std::to_wstring(ignored.size()) + L")", [this] {
