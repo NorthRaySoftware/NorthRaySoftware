@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.242.0",
+      "date": "2026-12-03",
+      "notes": [
+        "Brings NorthRay Writing Studio 0.153.0: Planning works in calendar dates."
+      ]
+    },
+    {
       "version": "0.241.0",
       "date": "2026-12-01",
       "notes": [

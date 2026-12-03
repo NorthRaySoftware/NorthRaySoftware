@@ -309,7 +309,10 @@ static void testCalendar() {
         CHECK(all.size() == 4 && all[0].label == "Born" && all[2].kind == DatedFact::EventDate);
         // A book's timeline in calendar dates: story day 0 is 1 January 2024, and things placed 0 and 400 days in.
         const Id bk = lib2->createBook("Dragonfall", w2), bk2 = lib2->createBook("Before", w2);
-        CHECK(!storySpan(*lib2, bk).on);
+        // Planning starts out in the world's calendar dates (0.153); a timeline set to weeks stays in weeks.
+        CHECK(storySpan(*lib2, bk).on && storySpan(*lib2, bk).start == toDay(g2, {2026, 0, 1}));
+        lib2->setSetting("timeline:" + bk2, R"({"unit":"week"})");
+        CHECK(!storySpan(*lib2, bk2).on);
         CHECK(setTimelineCalendar(*lib2, bk, true, toDay(g2, {2024, 0, 1})));
         lib2->setSetting("timeline:" + bk, R"({"calendar":true,"start":)" + std::to_string(toDay(g2, {2024, 0, 1})) +
                                                R"(,"nodes":{"a":{"day":0},"b":{"day":400}},"events":{"x":{"day":10}}})");

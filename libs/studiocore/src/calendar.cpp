@@ -1468,12 +1468,23 @@ std::vector<DatedFact> datedFacts(const Calendar& c, const std::vector<const Ent
     return out;
 }
 
+std::int64_t defaultStoryStart(const Calendar& c) {
+    std::int64_t y = c.eras.empty() ? 1 : c.eras.back().start;
+    if (c.name == "Gregorian") y = 2026;
+    return toDay(c, {y, 0, 1});
+}
+
 StorySpan storySpan(const Library& lib, const Id& book) {
     StorySpan s;
     json j = json::parse(lib.setting("timeline:" + book), nullptr, false);
-    if (!j.is_object()) return s;
+    if (!j.is_object()) j = json::object();
     s.on = j.value("calendar", false);
+    const Calendar bookCal = calendarOfBook(lib, book);
     if (j.contains("start") && j["start"].is_number()) s.start = (std::int64_t)std::floor(j["start"].get<double>());
+    else if (!bookCal.empty()) s.start = defaultStoryStart(bookCal);
+    // Planning works in the world's calendar dates unless the writer chose story days, weeks, months or years (0.153): a
+    // book whose world has a calendar and whose timeline was never set starts out in dates.
+    if (!j.contains("calendar") && !j.contains("unit") && !bookCal.empty()) s.on = true;
     if (!s.on) return s;
     auto widen = [&](double d) {
         const std::int64_t abs = s.start + (std::int64_t)std::floor(d);

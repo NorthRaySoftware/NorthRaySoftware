@@ -76,6 +76,9 @@ void StudioApp::setStoryTime(const Id& bookId, const Id& nodeId, const StoryTime
     }
     if (v.empty()) j["nodes"].erase(nodeId);
     else j["nodes"][nodeId] = v;
+    // Dates by default (0.153): the first date placed fixes where the timeline starts, so a later change to the eras
+    // doesn't move what's been placed.
+    if (!j.contains("start") && timelineInCalendar(bookId)) j["start"] = (double)cal::storySpan(*lib_, bookId).start;
     lib_->setSetting("timeline:" + bookId, j.dump());
 }
 
@@ -94,11 +97,7 @@ void StudioApp::setTimelineUnit(const Id& bookId, const std::string& unit) {
         const cal::Calendar c = cal::calendarOfBook(*lib_, bookId);
         j["unit"] = "day";
         j["calendar"] = true;
-        if (!j.contains("start") || !j["start"].is_number()) {
-            std::int64_t y = c.eras.empty() ? 1 : c.eras.back().start;
-            if (c.name == "Gregorian") y = 2026;
-            j["start"] = cal::toDay(c, {y, 0, 1});
-        }
+        if (!j.contains("start") || !j["start"].is_number()) j["start"] = cal::defaultStoryStart(c);
     } else {
         j["unit"] = unit;
         j["calendar"] = false;

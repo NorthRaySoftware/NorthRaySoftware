@@ -356,7 +356,7 @@ Continuity continuityChecks(const Library& lib, const Id& worldId, const Id& boo
         const cal::Calendar c = cal::calendarOfBook(lib, b->id);
         const nlohmann::json tl = nlohmann::json::parse(lib.setting("timeline:" + b->id), nullptr, false);
         if (!tl.is_object() || !tl.contains("nodes") || !tl["nodes"].is_object()) continue;
-        const bool inDates = tl.value("calendar", false) && !c.empty();
+        const bool inDates = cal::storySpan(lib, b->id).on && !c.empty();
         const std::string unit = tl.value("unit", std::string("day"));
         const double yearLen = inDates ? cal::meanYear(c) : 365.25;
         const double monthLen = inDates && !c.months.empty() ? yearLen / (double)c.months.size() : 30.44;

@@ -415,6 +415,10 @@ with small arrows at the edges instead of scroll bars. Every long pop-up list in
   editor on Windows: the right-click menu, and the editor's keys reaching the app.
 
 
+## 0.153.0: Planning in calendar dates by default (suite 0.242.0, 3 Dec 2026)
+
+The director: "planning should work in calendar dates"; his answer was dates on by default when the world has a calendar. `cal::storySpan` now treats a timeline with no `calendar` and no `unit` key as in dates when `calendarOfBook` isn't empty, with `cal::defaultStoryStart` (shared with the Calendar dates choice); `StudioApp::setStoryTime` writes `start` on the first placement; `continuity.cpp` reads `storySpan` rather than the raw key. Choosing Days, Weeks, Months or Years sets `unit`, so it stays. Not changed (the director could still want them): other day numbers in Planning that don't go through the timeline. Tested in `studiocore_tests` (3,489) and looked at under Wine with a calendar added.
+
 ## 0.152.0: name clash finder (suite 0.241.0, 1 Dec 2026)
 
 First of the director's remaining suite features. The request file wasn't in the session, so the rules follow the one-line summary ("name clash finder") and are deliberately simple and listed in the manual. `review::nameClashes` (see the manual). UI in `studio_review.cpp` under the Names section. Tested in `studiocore_tests` (3,488 checks) and looked at under Wine. If the director's file asks for more (sound-alikes, clashes with the manuscript's words, across a series), extend the same function.

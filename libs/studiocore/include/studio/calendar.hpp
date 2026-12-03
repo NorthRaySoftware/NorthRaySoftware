@@ -255,6 +255,9 @@ std::vector<DatedFact> datedFactsOf(const Calendar& c, const Entry& e);
 
 // A book's timeline in calendar dates (0.75): "timeline:<book>" holds "calendar": true and "start", the calendar day
 // of story day 0. Story days stay as they were, so switching back and forth loses nothing.
+// Where a timeline in calendar dates starts when the writer has not chosen: the start of the latest era (this year, in the
+// Gregorian calendar) (0.153).
+std::int64_t defaultStoryStart(const Calendar& c);
 struct StorySpan { bool on = false; std::int64_t start = 0; bool any = false; std::int64_t first = 0, last = 0; };
 StorySpan storySpan(const Library& lib, const Id& book);   // first/last: the calendar days of everything placed
 bool setTimelineCalendar(Library& lib, const Id& book, bool on, std::optional<std::int64_t> start = std::nullopt);

@@ -1,6 +1,14 @@
 {
   "releases": [
     {
+      "version": "0.153.0",
+      "date": "2026-12-03",
+      "notes": [
+        "Planning works in calendar dates. When a book's world has a calendar, the timeline, the date boxes on cards and chapters, and the dates under them start out in the calendar's dates instead of story days. Choose Days, Weeks, Months or Years on the timeline to count in those instead; that choice is kept.",
+        "The first date placed fixes where the timeline starts, so changing the calendar's eras later doesn't move what you've placed."
+      ]
+    },
+    {
       "version": "0.152.0",
       "date": "2026-12-01",
       "notes": [
