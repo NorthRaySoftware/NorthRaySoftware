@@ -76,6 +76,14 @@ const std::vector<Preset>& presets() {
         comic.chapterStyle = "title";
         comic.chapterSinkLines = 0;
         p.push_back({"comic-script", "Comic script", "Courier Prime on US Letter, the layout artists and letterers expect: each comic page on a new page, panels and balloons numbered.", comic});
+        Design play = comic;
+        play.comicScript = false;
+        play.screenplay = true;
+        play.marginInside = 1.5;
+        play.marginOutside = 1.0;
+        play.marginTop = 1.0;
+        play.marginBottom = 1.0;
+        p.push_back({"screenplay", "Screenplay", "Courier Prime 12 pt on US Letter with the usual screenplay margins: scene headings, action, character names, speech and transitions where readers expect them; each script on its own, no cover or contents.", play});
         return p;
     }();
     return v;
@@ -372,6 +380,33 @@ void comicBlocks(const json& content, std::vector<Block>& out, int& pageNo) {
         // Anything else (notes to the artist, body text): plain, left-aligned.
         b.spans = spans;
         if (st == "note") for (auto& s : b.spans) s.italic = true;
+        out.push_back(std::move(b));
+    }
+}
+
+// A screenplay's chapter (a script, or a sequence of it) as blocks, with the margins readers expect (0.154): Courier 12,
+// action and scene headings at the left, characters 2.2in in, speech 1in in and 2.5in wide, parentheticals 1.6in in,
+// transitions at the right. Scene headings and characters are set in capitals as typed.
+void screenplayBlocks(const json& content, std::vector<Block>& out) {
+    if (!content.is_array()) return;
+    for (const json& n : content) {
+        const std::string t = n.value("type", "");
+        if (t != "paragraph") { collectBlocks(json::array({n}), out, Block{}, 0); continue; }
+        const std::string st = n.value("attrs", json::object()).value("style", "body");
+        std::vector<Span> spans;
+        inlineSpans(n.value("content", json::array()), spans, Span{});
+        Block b;
+        b.align = Align::Left;
+        b.indent = false;
+        b.spaceAfter = 1;
+        b.spans = spans;
+        auto upper = [&] { for (auto& s : b.spans) s.text = upperAscii(s.text); };
+        if (st == "slug") { upper(); b.spaceBefore = 1; b.keepWithNext = true; b.heading = true; for (auto& s : b.spans) s.bold = true; }
+        else if (st == "character") { upper(); b.leftEm = 13.2; b.spaceAfter = 0; b.keepWithNext = true; }
+        else if (st == "paren") { b.leftEm = 9.6; b.rightEm = 9.6; b.spaceAfter = 0; b.keepWithNext = true; }
+        else if (st == "speech") { b.leftEm = 6; b.rightEm = 6; }
+        else if (st == "transition") { upper(); b.align = Align::Right; b.spaceBefore = 1; }
+        else if (st == "note") for (auto& s : b.spans) s.italic = true;
         out.push_back(std::move(b));
     }
 }
@@ -1537,6 +1572,7 @@ Design designFromJson(const std::string& text) {
         if (sb.size() == 64 && std::all_of(sb.begin(), sb.end(), [](char c) { return std::isxdigit((unsigned char)c); })) d.sceneBreakBlob = sb;
     }
     d.comicScript = j.value("comicScript", d.comicScript);
+    d.screenplay = j.value("screenplay", d.screenplay);
     d.chapterDates = j.value("chapterDates", d.chapterDates);
     d.dateForm = j.value("dateForm", d.dateForm);
     if (d.dateForm != "numbers") d.dateForm = "words";
@@ -1560,7 +1596,7 @@ std::string designToJson(const Design& d) {
                 {"marginBottom", d.marginBottom}, {"marginInside", d.marginInside}, {"marginOutside", d.marginOutside},
                 {"indentEm", d.indentEm}, {"justify", d.justify}, {"hyphenate", d.hyphenate}, {"titlePage", d.titlePage}, {"copyrightPage", d.copyrightPage}, {"contents", d.contents}, {"leadIn", d.leadIn}, {"dropCap", d.dropCap}, {"frontRoman", d.frontRoman}, {"chapterStyle", d.chapterStyle},
                 {"chaptersOnRecto", d.chaptersOnRecto}, {"runningHeads", d.runningHeads}, {"chapterSinkLines", d.chapterSinkLines},
-                {"sceneBreak", d.sceneBreak}, {"sceneBreakBlob", d.sceneBreakBlob}, {"comicScript", d.comicScript}, {"chapterDates", d.chapterDates}, {"dateForm", d.dateForm},
+                {"sceneBreak", d.sceneBreak}, {"sceneBreakBlob", d.sceneBreakBlob}, {"comicScript", d.comicScript}, {"screenplay", d.screenplay}, {"chapterDates", d.chapterDates}, {"dateForm", d.dateForm},
                 {"dateEra", d.dateEra}, {"povIcon", d.povIcon}, {"povBreaks", d.povBreaks}, {"povShow", d.povShow}, {"povPlace", d.povPlace}, {"povColour", d.povColour},
                 {"povKey", d.povKey}}
         .dump();
@@ -1954,6 +1990,7 @@ Book typesetBook(const Source& src, const Design& design, const Resources& res) 
         std::vector<Block> blocks;
         if (docj.is_object()) {
             if (d.comicScript) comicBlocks(docj.value("content", json::array()), blocks, comicPage);
+            else if (d.screenplay) screenplayBlocks(docj.value("content", json::array()), blocks);
             else collectBlocks(docj.value("content", json::array()), blocks, Block{}, 0);
         }
         // Drop empty paragraphs (they'd be blank lines).
@@ -1969,7 +2006,7 @@ Book typesetBook(const Source& src, const Design& design, const Resources& res) 
             if (entryNo < entries.size()) entries[entryNo++].openingFlow = flow.size();
             newPage(Page::PartTitle, true, title);
             bodyStarted = true;
-            const bool head = n->hasHeader && !d.comicScript;
+            const bool head = n->hasHeader && !d.comicScript && !d.screenplay;
             space(head && !n->header.blob.empty() && n->header.size != "ornament" ? capacity / 8 : head ? capacity / 5 : capacity / 3);
             const size_t headStart = flow.size();
             Block t;
@@ -1997,8 +2034,8 @@ Book typesetBook(const Source& src, const Design& design, const Resources& res) 
             newPage(Page::ChapterOpening, d.chaptersOnRecto || (d.frontRoman && !bodyStarted && !front), title);
             if (!front) bodyStarted = true;
             // The viewpoint's icon (0.103) takes the place of the ornament their symbol gives by default, so it isn't printed twice.
-            const bool pov = d.povIcon && n->hasPov && n->matter == 0 && !d.comicScript && !d.manuscript;
-            const bool head = n->hasHeader && !d.comicScript && !d.manuscript && !(pov && n->headerFrom == "viewpoint" && n->header.blob.empty());
+            const bool pov = d.povIcon && n->hasPov && n->matter == 0 && !d.comicScript && !d.screenplay && !d.manuscript;
+            const bool head = n->hasHeader && !d.comicScript && !d.screenplay && !d.manuscript && !(pov && n->headerFrom == "viewpoint" && n->header.blob.empty());
             const bool bigHead = head && !n->header.blob.empty() && n->header.size != "ornament";
             space(bigHead ? std::min(d.chapterSinkLines, 2) : head ? std::max(0, d.chapterSinkLines - 3) : d.chapterSinkLines);
             const size_t headStart = flow.size();

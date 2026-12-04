@@ -21,6 +21,9 @@ const std::vector<StyleInfo> kParagraphStyles = {
     // Comic scripts
     {"page", "Page"},         {"panel", "Panel"},                       {"dialogue", "Dialogue"},
     {"caption", "Caption"},   {"sfx", "SFX"},
+    // Screenplays (0.154)
+    {"slug", "Scene heading"}, {"action", "Action"},                    {"character", "Character"},
+    {"paren", "Parenthetical"}, {"speech", "Speech"},                   {"transition", "Transition"},
 };
 
 namespace {

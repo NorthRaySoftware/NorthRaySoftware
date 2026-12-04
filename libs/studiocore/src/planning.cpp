@@ -2259,4 +2259,46 @@ std::vector<PlanItemReview> reviewPlan(const Library& lib, const Id& book, const
     return out;
 }
 
+// ------------------------------------------------------------------ 0.154: starting the plan again
+
+PlanReset resetPlan(Library& lib, const Id& book, bool dryRun) {
+    PlanReset r;
+    const auto all = lib.manuscriptOf(book);
+    std::map<Id, std::vector<const ManuscriptNode*>> kids;
+    for (const ManuscriptNode* n : all) kids[n->parentId].push_back(n);
+    // Text anywhere in a node or beneath it.
+    std::map<Id, bool> hasText;
+    std::function<bool(const ManuscriptNode*)> text = [&](const ManuscriptNode* n) {
+        bool t = n->wordCount > 0;
+        for (const ManuscriptNode* c : kids[n->id]) t = text(c) || t;
+        return hasText[n->id] = t;
+    };
+    for (const ManuscriptNode* n : kids[""]) text(n);
+    std::vector<Id> toTrash;
+    std::vector<ManuscriptNode> toClear;
+    std::function<void(const ManuscriptNode*)> walk = [&](const ManuscriptNode* n) {
+        if (n->matter != 0 && n->kind == NodeKind::Chapter) return;   // front and back matter aren't plan
+        if (!hasText[n->id]) { toTrash.push_back(n->id); ++r.removed; return; }
+        ManuscriptNode c = *n;
+        c.synopsis.clear(); c.povId.clear(); c.targetWords = 0; c.status = NodeStatus::Draft;
+        if (!n->synopsis.empty() || !n->povId.empty() || n->targetWords != 0 || n->status != NodeStatus::Draft) toClear.push_back(c);
+        ++r.kept;
+        for (const ManuscriptNode* k : kids[n->id]) walk(k);
+    };
+    for (const ManuscriptNode* n : kids[""]) walk(n);
+    r.cleared = (int)toClear.size();
+    if (dryRun) return r;
+    for (const ManuscriptNode& c : toClear) lib.updateNode(c);
+    for (const Id& id : toTrash) lib.trashNode(id);
+    // What the plan was: threads, structure and its notes, who and where, and where chapters sit on the timeline.
+    for (const char* k : {"threads:", "structure:", "nodeplaces:", "nodenotes:", "nodecast:"})
+        if (!lib.setting(k + book).empty()) lib.setSetting(k + book, "");
+    json tl = parseObj(lib.setting("timeline:" + book));
+    if (tl.is_object() && (tl.contains("nodes") || tl.contains("events"))) {
+        tl.erase("nodes"); tl.erase("events");
+        lib.setSetting("timeline:" + book, tl.dump());
+    }
+    return r;
+}
+
 }  // namespace studio::plan

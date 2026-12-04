@@ -550,6 +550,14 @@ article { max-width: var(--page-width, 44rem); margin: 36px auto 120px; backgrou
 .ProseMirror .cs-name { font-weight: 700; text-transform: uppercase; letter-spacing: .02em; }
 .ProseMirror p.s-page.is-empty::after, .ProseMirror p.s-panel:empty::after { content: ""; }
 
+/* Screenplays (0.154): the page as readers expect it, in the writer's own font; the margins are the printed script's. */
+.ProseMirror p.s-slug, .ProseMirror p.s-action, .ProseMirror p.s-character, .ProseMirror p.s-paren, .ProseMirror p.s-speech, .ProseMirror p.s-transition { text-indent: 0; margin: .25em 0; }
+.ProseMirror p.s-slug { margin-top: 1.4em; font-weight: 700; text-transform: uppercase; letter-spacing: .02em; }
+.ProseMirror p.s-character { margin-left: 22%; margin-bottom: 0; text-transform: uppercase; }
+.ProseMirror p.s-paren { margin-left: 16%; margin-right: 24%; margin-bottom: 0; font-style: italic; }
+.ProseMirror p.s-speech { margin-left: 10%; margin-right: 18%; }
+.ProseMirror p.s-transition { text-align: right; text-transform: uppercase; margin-top: 1em; }
+
 /* Words in a world typeface: a faint underline so they're easy to find while writing. */
 .ProseMirror .ff { text-decoration: underline dotted color-mix(in srgb, var(--accent) 45%, transparent); text-underline-offset: 3px; }
 

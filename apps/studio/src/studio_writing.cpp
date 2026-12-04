@@ -451,6 +451,7 @@ void StudioApp::sendView() {
     }
     // Comic scripts: the styles, and where this chapter's page numbers start (pages in the chapters before it).
     msg["comic"] = isComic(writingBook_);
+    msg["screen"] = isScreen(writingBook_);
     if (msg["comic"].get<bool>()) {
         int pages = 0;
         for (const ManuscriptNode* n : lib_->manuscriptOf(writingBook_)) {
@@ -1225,6 +1226,7 @@ nlohmann::json StudioApp::placeNow() const {
             p["ws"] = (int)Workspace::Library;
             p["view"] = (int)view_;
             p["id"] = viewId_;
+            p["tab"] = bookTab_;
             break;
     }
     return p;
@@ -1296,7 +1298,7 @@ void StudioApp::restorePlace() {
             default: {
                 const auto v = (View)p.value("view", 0);
                 const std::string id = str("id");
-                if (v == View::Book && liveBook(id)) { goTo(View::Book, id); return; }
+                if (v == View::Book && liveBook(id)) { goTo(View::Book, id); bookTab_ = std::clamp(p.value("tab", 0), 0, 4); return; }
                 if (v == View::World && lib_->world(id)) { goTo(View::World, id); return; }
                 if (v == View::Settings) { openSettings(); return; }
                 if (v == View::AllBooks || v == View::Independent || v == View::Artwork) { goTo(v, {}); return; }

@@ -375,6 +375,7 @@ std::unique_ptr<Library> Library::open(const std::string& folder, OpenResult& r,
         static const Add adds[] = {
             {"books", "trim", "ALTER TABLE books ADD COLUMN trim TEXT NOT NULL DEFAULT ''"},
             {"books", "type", "ALTER TABLE books ADD COLUMN type TEXT NOT NULL DEFAULT ''"},
+            {"books", "adaptation_of", "ALTER TABLE books ADD COLUMN adaptation_of TEXT NOT NULL DEFAULT ''"},
             {"memberships", "role", "ALTER TABLE memberships ADD COLUMN role TEXT NOT NULL DEFAULT ''"},
             {"memberships", "during_book", "ALTER TABLE memberships ADD COLUMN during_book TEXT NOT NULL DEFAULT ''"},
             {"nodes", "pov_id", "ALTER TABLE nodes ADD COLUMN pov_id TEXT NOT NULL DEFAULT ''"},
@@ -458,7 +459,7 @@ bool Library::load() {
     }
     {
         Stmt q(db_, "SELECT id, world_id, title, subtitle, author, pen_name, synopsis, genre, language, isbn, edition, status, tags, "
-                    "cover_blob, word_count, sort_order, created, modified, deleted, trim, type FROM books ORDER BY sort_order, created");
+                    "cover_blob, word_count, sort_order, created, modified, deleted, trim, type, adaptation_of FROM books ORDER BY sort_order, created");
         if (!q) { error_ = sqlite3_errmsg(db_); return false; }
         while (q.row()) {
             Book b;
@@ -471,6 +472,7 @@ bool Library::load() {
             b.coverBlob = q.text(13); b.wordCount = q.i64(14); b.order = q.dbl(15);
             b.created = q.i64(16); b.modified = q.i64(17); b.deleted = q.i64(18); b.trim = q.text(19);
             b.type = q.text(20);
+            b.adaptationOf = q.text(21);
             books_.push_back(std::move(b));
         }
     }
@@ -523,6 +525,10 @@ bool Library::seriesVisible(const Series& s) const {
 }
 bool Library::bookVisible(const Book& b) const {
     if (b.deleted) return false;
+    if (!b.adaptationOf.empty()) {          // a script of a book goes with the book
+        const Book* base = book(b.adaptationOf);
+        if (!base || !bookVisible(*base)) return false;
+    }
     if (b.worldId.empty()) return true;
     const World* w = world(b.worldId);
     return w && !w->deleted;
@@ -541,7 +547,7 @@ std::vector<const Series*> Library::seriesIn(const Id& worldId) const {
 std::vector<const Book*> Library::standaloneBooksIn(const Id& worldId) const {
     std::vector<const Book*> out;
     for (auto& b : books_) {
-        if (b.worldId != worldId || !bookVisible(b)) continue;
+        if (b.worldId != worldId || !bookVisible(b) || !b.adaptationOf.empty()) continue;
         bool inSeries = false;
         for (auto& m : memberships_) {
             if (m.bookId != b.id) continue;
@@ -598,8 +604,44 @@ const Membership* Library::membership(const Id& seriesId, const Id& bookId) cons
 }
 std::vector<const Book*> Library::liveBooks() const {
     std::vector<const Book*> out;
-    for (auto& b : books_) if (bookVisible(b)) out.push_back(&b);
+    for (auto& b : books_) if (bookVisible(b) && b.adaptationOf.empty()) out.push_back(&b);
     return out;
+}
+std::vector<const Book*> Library::adaptationsOf(const Id& bookId) const {
+    std::vector<const Book*> out;
+    for (auto& b : books_) if (b.adaptationOf == bookId && bookVisible(b)) out.push_back(&b);
+    std::sort(out.begin(), out.end(), [](const Book* a, const Book* b) { return a->created < b->created; });
+    return out;
+}
+Id Library::createAdaptation(const Id& bookId, const std::string& format, bool fromText, const std::string& title) {
+    const Book* base = book(bookId);
+    if (!base || !base->adaptationOf.empty() || format.empty()) return {};
+    Book b = *base;
+    b.id = newId();
+    b.adaptationOf = bookId;
+    b.title = title.empty() ? base->title : title;
+    b.isbn.clear(); b.edition.clear(); b.coverBlob.clear(); b.wordCount = 0; b.tags.clear();
+    b.status = BookStatus::Idea;
+    b.created = b.modified = now();
+    b.deleted = 0;
+    if (!saveBook(b)) return {};
+    books_.push_back(b);
+    setSetting("format:" + b.id, format);
+    std::map<Id, Id> copy;
+    std::vector<ManuscriptNode> source;   // by value: making nodes moves the library's own
+    for (const ManuscriptNode* n : manuscriptOf(bookId)) source.push_back(*n);
+    for (const ManuscriptNode* n = source.data(); n != source.data() + source.size(); ++n) {
+        if (n->matter == 3) continue;                       // the query letter and synopsis stay with the book
+        const Id parent = n->parentId.empty() ? Id{} : copy.count(n->parentId) ? copy[n->parentId] : Id{};
+        const Id id = createNode(b.id, parent, n->kind, n->title);
+        if (id.empty()) continue;
+        copy[n->id] = id;
+        ManuscriptNode c = *node(id);
+        c.synopsis = n->synopsis; c.povId = n->povId; c.targetWords = 0; c.matter = n->matter;
+        updateNode(c);
+        if (fromText && n->wordCount > 0) saveNodeContent(id, nodeContent(n->id));
+    }
+    return b.id;
 }
 
 // ------------------------------------------------------------------ saving
@@ -629,18 +671,18 @@ bool Library::saveSeries(const Series& x) {
 }
 bool Library::saveBook(const Book& b) {
     Stmt s(db_, "INSERT INTO books(id, world_id, title, subtitle, author, pen_name, synopsis, genre, language, isbn, edition, status, "
-                "tags, cover_blob, word_count, sort_order, created, modified, deleted, trim, type) VALUES "
-                "(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21) ON CONFLICT(id) DO UPDATE SET "
+                "tags, cover_blob, word_count, sort_order, created, modified, deleted, trim, type, adaptation_of) VALUES "
+                "(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22) ON CONFLICT(id) DO UPDATE SET "
                 "world_id=excluded.world_id, title=excluded.title, subtitle=excluded.subtitle, author=excluded.author, "
                 "pen_name=excluded.pen_name, synopsis=excluded.synopsis, genre=excluded.genre, language=excluded.language, "
                 "isbn=excluded.isbn, edition=excluded.edition, status=excluded.status, tags=excluded.tags, "
                 "cover_blob=excluded.cover_blob, word_count=excluded.word_count, sort_order=excluded.sort_order, "
-                "modified=excluded.modified, deleted=excluded.deleted, trim=excluded.trim, type=excluded.type");
+                "modified=excluded.modified, deleted=excluded.deleted, trim=excluded.trim, type=excluded.type, adaptation_of=excluded.adaptation_of");
     s.bind(1, b.id).bindIdOrNull(2, b.worldId).bind(3, b.title).bind(4, b.subtitle).bind(5, b.author).bind(6, b.penName)
         .bind(7, b.synopsis).bind(8, b.genre).bind(9, b.language).bind(10, b.isbn).bind(11, b.edition)
         .bind(12, std::string(toString(b.status))).bind(13, json(b.tags).dump()).bind(14, b.coverBlob)
         .bind(15, (std::int64_t)b.wordCount).bind(16, b.order).bind(17, (std::int64_t)b.created)
-        .bind(18, (std::int64_t)b.modified).bind(19, (std::int64_t)b.deleted).bind(20, b.trim).bind(21, b.type);
+        .bind(18, (std::int64_t)b.modified).bind(19, (std::int64_t)b.deleted).bind(20, b.trim).bind(21, b.type).bind(22, b.adaptationOf);
     if (!s.run()) { error_ = sqlite3_errmsg(db_); return false; }
     return true;
 }

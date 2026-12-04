@@ -1746,6 +1746,44 @@ void StudioApp::importPlanText() {
     }, 15);
 }
 
+// Start the plan again (0.154): chapters with no writing go to the Trash, the others stay with their text and lose their
+// plan details, and the threads, structure, notes and timeline go. One Undo puts it all back.
+void StudioApp::resetPlanUi() {
+    const Book* b = lib_->book(pl_.book);
+    if (!b) return;
+    commitFields();
+    if (editor_.ready()) editor_.send(R"({"type":"flush"})");
+    const plan::PlanReset d = plan::resetPlan(*lib_, pl_.book, true);
+    std::wstring q = L"Start \u201C" + w(b->title) + L"\u201D\u2019s plan again?\n\n";
+    q += std::to_wstring(d.removed) + L" empty part(s), chapter(s) and scene(s) with no writing go to the Trash.\n";
+    q += std::to_wstring(d.kept) + L" with writing stay, with their text untouched; " + std::to_wstring(d.cleared) +
+         L" of them lose their summary, viewpoint, target and status.\n\n";
+    q += L"The plot threads, structure, notes, who and where, and timeline placements are cleared. Comments, set-ups and the book's goal stay. "
+         L"The message that says it's done has an Undo.";
+    if (cjui::messageBox(hwnd(), q, L"Start the plan again", MB_OKCANCEL | MB_ICONWARNING) != IDOK) return;
+    auto before = std::make_shared<Library::PlanState>(lib_->planState(pl_.book, {"structures:" + plan::structureScope(*lib_, pl_.book)}));
+    plan::resetPlan(*lib_, pl_.book, false);
+    sceneCache_.clear();
+    pl_.appearances = lib_->appearancesIn(pl_.book);
+    pl_.node.clear();
+    if (!currentNode_.empty() && !lib_->node(currentNode_)) currentNode_.clear();
+    if (!currentNode_.empty()) sendLoad();
+    selectCard({});
+    invalidate();
+    flashUndo(L"Started the plan again.", [this, before] {
+        commitFields();
+        if (!lib_->restorePlanState(*before)) { flash(w("Couldn't undo: " + lib_->lastError()), 8); return; }
+        sceneCache_.clear();
+        pl_.appearances = lib_->appearancesIn(pl_.book);
+        pl_.node.clear();
+        if (!currentNode_.empty() && !lib_->node(currentNode_)) currentNode_.clear();
+        if (!currentNode_.empty()) sendLoad();
+        selectCard({});
+        flash(L"Put the plan back as it was.", 5);
+        invalidate();
+    }, 15);
+}
+
 void StudioApp::exportPlanText() {
     const Book* b = lib_->book(pl_.book);
     if (!b) return;

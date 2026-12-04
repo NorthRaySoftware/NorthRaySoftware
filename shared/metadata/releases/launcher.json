@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.243.0",
+      "date": "2026-12-04",
+      "notes": [
+        "Brings NorthRay Writing Studio 0.154.0: script versions of a book, screenplays, starting a plan again, and template export."
+      ]
+    },
+    {
       "version": "0.242.0",
       "date": "2026-12-03",
       "notes": [

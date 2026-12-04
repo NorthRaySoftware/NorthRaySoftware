@@ -348,7 +348,13 @@ private:
     nlohmann::json placeNow() const;
     void ensureEditor();
     void sendLoad();
-    bool isComic(const Id& book) const { return lib_ && lib_->setting("format:" + book) == "comic"; }
+    std::string formatOf(const Id& book) const { return lib_ ? lib_->setting("format:" + book) : std::string{}; }
+    bool isComic(const Id& book) const { return formatOf(book) == "comic"; }
+    bool isScreen(const Id& book) const { return formatOf(book) == "screenplay"; }      // 0.154
+    static std::wstring formatLabel(const std::string& f) { return f == "comic" ? L"Comic script" : f == "screenplay" ? L"Screenplay" : L"Novel or prose"; }
+    void chooseFormat(const Id& bookId);                // Novel, comic script or screenplay (the Format choice)
+    void newScript(const Id& bookId);                   // a script version of a book, under its Editions (0.154)
+    void resetPlanUi();                                 // the plan started again, keeping chapters with writing (0.154)
     void showInWriting(const Id& book, const Id& node, std::vector<std::string> words);
     void changeNameEverywhere(const std::string& from, const std::string& to);
     // A name from the text into the bible: asks what kind, never makes a second copy, relinks the editor.

@@ -1884,6 +1884,28 @@ void StudioApp::drawWorldPage(const Rect& r) {
                 loadedFocus_ = {Focus::None, "-", ""};
                 invalidate();
             });
+            // The template out as a file (0.154): a blank page of the kind, to fill in elsewhere, and its sections as lines.
+            linkText("wb:tplexport", cr.x + 18, cr.y + 64 + h + 52, L"Export this template\u2026", [this] {
+                const Entry* x = lib_->entry(wb_.entry);
+                if (!x) return;
+                const std::vector<std::string> secs = lib_->entryTemplate(x->worldId, x->kind);
+                const std::string kind = entryKindLabel(x->kind);
+                std::string md = "# " + kind + " name\n\n";
+                for (const std::string& line : secs) {
+                    // "Status: Alive | Dead (any)" keeps its choices as a hint under the heading.
+                    const size_t colon = line.find(':');
+                    md += "## " + (colon == std::string::npos ? line : line.substr(0, colon)) + "\n\n";
+                    if (colon != std::string::npos) md += "<!-- Choose from:" + line.substr(colon + 1) + " -->\n\n";
+                }
+                md += "<!-- The sections of a " + kind + " page, one per line, as the template editor takes them:\n" + entryTemplateText(secs) + "\n-->\n";
+                const std::wstring ttl = L"Export the " + w(kind) + L" template";
+                const std::wstring path = askSavePath(L"Markdown", L"*.md", L"md", w(kind) + L" template", ttl.c_str());
+                if (path.empty()) return;
+                std::ofstream out(path.c_str(), std::ios::binary);
+                out << md;
+                if (!out) { cjui::messageBox(hwnd(), L"Couldn't save the template there.", L"Export template", MB_OK | MB_ICONWARNING); return; }
+                flash(L"Saved the " + w(kind) + L" template.", 5);
+            });
             gfx_.text(L"For buttons to pick from, write the choices after a colon: “Status: Alive | Dead | Missing”. Add (any) to the name to "
                       L"pick several. Writing in a section you take out stays on the page.",
                       {cr.x + 230, cr.y + 64 + h + 26, cr.w - 248, 40}, Font::Small, pal_.inkFaint);

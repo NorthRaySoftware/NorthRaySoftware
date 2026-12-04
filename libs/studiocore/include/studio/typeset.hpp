@@ -51,6 +51,7 @@ struct Design {
     // A comic script: Page, Panel, Dialogue, Caption and SFX paragraphs set in the industry layout
     // (PAGE ONE (four panels), Panel 1, numbered balloons), each comic page on a new page.
     bool comicScript = false;
+    bool screenplay = false;      // 0.154: scene headings, action, character, parenthetical, speech, transition
     std::string sceneBreak = "* * *";
     // A small picture for the scene break instead of the mark (0.91): an Artwork picture's blob, set about a fifth of the
     // text's width ("" = the mark above).

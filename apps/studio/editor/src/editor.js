@@ -55,8 +55,12 @@ export const STYLES = [
 // Comic scripts (a book marked as a comic): numbered for the writer as they type.
 export const COMIC_STYLES = [["page", "Page"], ["panel", "Panel"], ["dialogue", "Dialogue"], ["caption", "Caption"], ["sfx", "SFX"]];
 const COMIC_IDS = COMIC_STYLES.map((s) => s[0]);
-const STYLE_IDS = [...STYLES.map((s) => s[0]), ...COMIC_IDS];
+// Screenplays (0.154): scene headings, action, character names, parentheticals, speech and transitions.
+export const SCREEN_STYLES = [["slug", "Scene heading"], ["action", "Action"], ["character", "Character"], ["paren", "Parenthetical"], ["speech", "Speech"], ["transition", "Transition"]];
+const SCREEN_IDS = SCREEN_STYLES.map((s) => s[0]);
+const STYLE_IDS = [...STYLES.map((s) => s[0]), ...COMIC_IDS, ...SCREEN_IDS];
 let comicMode = false;
+let screenMode = false;
 const OBJECTS = "https://objects.nrstudio.localhost/";
 
 export const schema = new Schema({
@@ -455,8 +459,28 @@ function deleteWord(dir) {
 
 // ----------------------------------------------------------------- comic scripts
 
-function comicStyle(style) {
-  return (state, dispatch) => (comicMode ? setStyle(style)(state, dispatch) : false);
+// Alt+1 to Alt+6: the nth style of the script format the book is in (a comic's or a screenplay's).
+function comicStyle(n) {
+  return (state, dispatch) => {
+    const ids = comicMode ? COMIC_IDS : screenMode ? SCREEN_IDS : null;
+    return ids && ids[n] ? setStyle(ids[n])(state, dispatch) : false;
+  };
+}
+
+// Enter in a screenplay: the next line takes the likely next style; Enter on an empty line goes back to action.
+const NEXT_SCREEN = { slug: "action", action: "action", character: "speech", paren: "speech", speech: "character", transition: "slug" };
+function screenEnter(state, dispatch) {
+  if (!screenMode) return false;
+  const { $from, empty } = state.selection;
+  const p = $from.parent;
+  if (!empty || p.type !== S.paragraph || !NEXT_SCREEN[p.attrs.style] || $from.parentOffset !== p.content.size) return false;
+  if (p.content.size === 0 && p.attrs.style !== "action") {
+    if (dispatch) dispatch(state.tr.setNodeMarkup($from.before(), null, { style: "action" }));
+    return true;
+  }
+  if (!dispatch) return true;
+  dispatch(state.tr.split($from.pos, 1, [{ type: S.paragraph, attrs: { style: NEXT_SCREEN[p.attrs.style] } }]).scrollIntoView());
+  return true;
 }
 
 // Enter at the end of a comic paragraph: the next line takes the likely next style
@@ -706,9 +730,9 @@ const keys = {
   "Mod-Enter": insertSceneBreak, "Shift-Enter": hardBreak,
   "Mod-Alt-0": setStyle("body"), "Mod-Alt-1": setBlockType(S.heading, { level: 1 }),
   "Mod-Alt-2": setBlockType(S.heading, { level: 2 }), "Mod-Alt-3": setBlockType(S.heading, { level: 3 }),
-  "Enter": chainCommands(comicEnter, splitListItem(S.list_item)), "Tab": sinkListItem(S.list_item), "Shift-Tab": liftListItem(S.list_item),
+  "Enter": chainCommands(comicEnter, screenEnter, splitListItem(S.list_item)), "Tab": sinkListItem(S.list_item), "Shift-Tab": liftListItem(S.list_item),
   "Mod-[": lift,
-  "Alt-1": comicStyle("page"), "Alt-2": comicStyle("panel"), "Alt-3": comicStyle("dialogue"), "Alt-4": comicStyle("caption"), "Alt-5": comicStyle("sfx"),
+  "Alt-1": comicStyle(0), "Alt-2": comicStyle(1), "Alt-3": comicStyle(2), "Alt-4": comicStyle(3), "Alt-5": comicStyle(4), "Alt-6": comicStyle(5),
   "F3": () => { send({ type: "togglePanel", which: "side" }); return true; },
   "F4": () => { send({ type: "togglePanel", which: "details" }); return true; },
   "Mod-Shift-f": toggleFocus, "Mod-Shift-t": toggleTypewriter, "Mod-Shift-o": () => { otherWords(); return true; },
@@ -734,6 +758,13 @@ const rules = inputRules({
       const $s = state.doc.resolve(start);
       if ($s.parent.type !== S.paragraph || $s.depth !== 1 || $s.parent.attrs.style === "dialogue" || /^(PAGE|PANEL|CAPTION|SFX)$/.test(match[1])) return null;
       return state.tr.setNodeMarkup($s.before(), null, { style: "dialogue" }).insertText(" ");
+    }),
+    // Screenplays: "INT. " or "EXT. " at the start of a line is a scene heading.
+    new InputRule(/^(INT|EXT|INT\.\/EXT|I\/E)\.\s$/i, (state, match, start, end) => {
+      if (!screenMode) return null;
+      const $s = state.doc.resolve(start);
+      if ($s.parent.type !== S.paragraph || $s.depth !== 1) return null;
+      return state.tr.insertText(match[1].toUpperCase() + ". ", start, end).setNodeMarkup($s.before(), null, { style: "slug" });
     }),
     // "***" or "* * *" on its own line: a scene break.
     new InputRule(/^(\*\s?\*\s?\*|#)$/, (state, match, start, end) => {
@@ -2247,6 +2278,12 @@ function buildToolbar() {
   comic.hidden = true;
   for (const [id, label] of COMIC_STYLES) comic.append(new Option(label, id));
   sel.add(comic);
+  const screen = document.createElement("optgroup");
+  screen.label = "Screenplay";
+  screen.id = "screenstyles";
+  screen.hidden = true;
+  for (const [id, label] of SCREEN_STYLES) screen.append(new Option(label, id));
+  sel.add(screen);
   sel.addEventListener("change", () => {
     const v = sel.value;
     run(v.startsWith("h") ? setBlockType(S.heading, { level: +v.slice(1) }) : setStyle(v));
@@ -2343,6 +2380,12 @@ function receive(msg) {
   else if (msg.type === "styleImported") styleImported(msg.data);
   else if (msg.type === "notice") notice(String(msg.text || ""));
   else if (msg.type === "view") {
+    if ("screen" in msg) {
+      screenMode = !!msg.screen;
+      const g = document.getElementById("screenstyles");
+      if (g) g.hidden = !screenMode;
+      document.documentElement.classList.toggle("screenplay", screenMode);
+    }
     if ("comic" in msg) {
       comicMode = !!msg.comic;
       comicPageStart = Math.max(0, msg.comicPageStart | 0);

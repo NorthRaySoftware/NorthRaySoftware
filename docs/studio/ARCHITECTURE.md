@@ -415,6 +415,14 @@ with small arrows at the edges instead of scroll bars. Every long pop-up list in
   editor on Windows: the right-click menu, and the editor's keys reaching the app.
 
 
+## 0.154.0: Script versions, screenplays, start the plan again (suite 0.243.0, 4 Dec 2026)
+
+- **Script versions** are hidden `Book` rows (`adaptation_of` column, added by the existing column-upgrade list) in the base book's world. Everything that lists books (`liveBooks`, `standaloneBooksIn`, series) skips them; `bookVisible` is false when the base book is gone or in the Trash. They appear in the base book's Editions tab, with Write and Settings. The bible, calendar and world settings are shared because they belong to the world; the plan's own settings (threads, timeline) are per book and are not copied. Decision: separate text, not separate books (director, 3 Dec 22:15).
+- **Formats** are one setting, `format:<book>`: novel, comic or screenplay. A book can be a screenplay on its own (stand-alone script project) or as a version.
+- **Screenplay**: six paragraph styles in `document.cpp`; `typeset.cpp` `screenplayBlocks` lays them out (character 2.2 in, speech 1 in in and 2.5 in wide, parenthetical 1.6 in, transition right-aligned) on the "screenplay" preset; scene headings and characters print in capitals. Checked by `tools/editor-screenplay-check.cjs` (Chromium) and the core tests; the printed pages have not been looked at on a Windows PC.
+- **resetPlan** keeps the parts, chapters and scenes with writing in them or beneath them; others go to the Trash. Settings cleared: `threads:`, `structure:`, `nodeplaces:`, `nodenotes:`, `nodecast:` and the timeline's `nodes`/`events`. One Undo through `planState`.
+- **Template export** writes a blank Markdown page of a kind from the sections in the template editor.
+
 ## 0.153.0: Planning in calendar dates by default (suite 0.242.0, 3 Dec 2026)
 
 The director: "planning should work in calendar dates"; his answer was dates on by default when the world has a calendar. `cal::storySpan` now treats a timeline with no `calendar` and no `unit` key as in dates when `calendarOfBook` isn't empty, with `cal::defaultStoryStart` (shared with the Calendar dates choice); `StudioApp::setStoryTime` writes `start` on the first placement; `continuity.cpp` reads `storySpan` rather than the raw key. Choosing Days, Weeks, Months or Years sets `unit`, so it stays. Not changed (the director could still want them): other day numbers in Planning that don't go through the timeline. Tested in `studiocore_tests` (3,489) and looked at under Wine with a calendar added.

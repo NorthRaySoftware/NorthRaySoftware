@@ -297,4 +297,10 @@ std::string planningMarkdown(const Library& lib, const Id& book, const std::stri
 // Where the author's own structures for a book are kept.
 std::string structureScope(const Library& lib, const Id& book);
 
+// 0.154: the plan started again without losing writing. Chapters and parts with no text (and none inside them) go to
+// the Trash; those with text stay, with their summary, viewpoint, target and status cleared; the threads, structure,
+// notes, people, places and timeline placements go. Front and back matter, comments and set-ups are left alone.
+struct PlanReset { int removed = 0, kept = 0, cleared = 0; };
+PlanReset resetPlan(Library& lib, const Id& book, bool dryRun = false);
+
 }  // namespace studio::plan

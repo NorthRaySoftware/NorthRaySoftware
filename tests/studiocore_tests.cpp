@@ -9057,6 +9057,67 @@ static void testRelationReverses() {
     CHECK(lib->renameRelation(w, {}, "Kin to", {"Kin of", "", true}) && lib->relationReverse(w, {}, "Kin of") == "Kin of");
 }
 
+// Scripts of a book (adaptations) and starting a plan again (0.154).
+static void testAdaptations154() {
+    const std::string dir = tempLibrary("adapt");
+    auto lib = openOk(dir);
+    const Id world = lib->createWorld("Lantern Coast");
+    const Id book = lib->createBook("The Last Light at Harrow Point", world);
+    auto docOf = [](const std::string& st, const std::string& t) {
+        return std::string(R"({"type":"doc","content":[{"type":"paragraph","attrs":{"style":")") + st + R"("},"content":[{"type":"text","text":")" + t + R"("}]}]})";
+    };
+    const Id c1 = lib->createNode(book, {}, NodeKind::Chapter, "The Lamp");
+    const Id c2 = lib->createNode(book, {}, NodeKind::Chapter, "The Tide");
+    const Id c3 = lib->createNode(book, {}, NodeKind::Chapter, "The Bell");
+    CHECK(lib->saveNodeContent(c1, docOf("body", "Isla climbed the stairs to the lamp room.")));
+    { ManuscriptNode n = *lib->node(c1); n.synopsis = "Isla finds the lamp dark."; n.targetWords = 2000; CHECK(lib->updateNode(n)); }
+    { ManuscriptNode n = *lib->node(c2); n.synopsis = "Planned only."; CHECK(lib->updateNode(n)); }
+    // A script of the book: its own text, off the shelves, under the book.
+    const Id sp = lib->createAdaptation(book, "screenplay", true);
+    CHECK(!sp.empty() && lib->book(sp)->adaptationOf == book && lib->book(sp)->worldId == world);
+    CHECK(lib->setting("format:" + sp) == "screenplay");
+    CHECK(lib->adaptationsOf(book).size() == 1 && lib->adaptationsOf(book)[0]->id == sp);
+    CHECK(lib->standaloneBooksIn(world).size() == 1 && lib->liveBooks().size() == 1);
+    CHECK(lib->manuscriptOf(sp).size() == 3);
+    bool copied = false, kept = false;
+    for (const ManuscriptNode* n : lib->manuscriptOf(sp)) {
+        if (n->title == "The Lamp") copied = doc::plainText(lib->nodeContent(n->id)).find("lamp room") != std::string::npos && n->synopsis == "Isla finds the lamp dark.";
+        if (n->title == "The Tide") kept = n->synopsis == "Planned only.";
+    }
+    CHECK(copied && kept);
+    // Its own text: changing the script leaves the novel alone.
+    for (const ManuscriptNode* n : lib->manuscriptOf(sp))
+        if (n->title == "The Lamp") CHECK(lib->saveNodeContent(n->id, docOf("slug", "INT. LAMP ROOM - NIGHT")));
+    CHECK(doc::plainText(lib->nodeContent(c1)).find("lamp room") != std::string::npos);
+    { const std::string j = lib->nodeContent(lib->manuscriptOf(sp)[0]->id); CHECK(j.find("\"slug\"") != std::string::npos); }
+    // Without the text: the chapters and their summaries only.
+    const Id bare = lib->createAdaptation(book, "comic", false, "The Last Light (comic)");
+    CHECK(lib->book(bare)->title == "The Last Light (comic)" && lib->bookWordCount(bare) == 0 && lib->adaptationsOf(book).size() == 2);
+    // An adaptation of an adaptation isn't made; the trashed book takes its scripts with it.
+    CHECK(lib->createAdaptation(sp, "comic", false).empty());
+    // Starting the plan again keeps chapters with writing.
+    lib->setSetting("threads:" + book, "{\"threads\":[{\"id\":\"t\",\"name\":\"Light\"}],\"nodes\":{}}");
+    lib->setSetting("timeline:" + book, "{\"unit\":\"day\",\"nodes\":{\"x\":{\"day\":3}}}");
+    const plan::PlanReset dry = plan::resetPlan(*lib, book, true);
+    CHECK(dry.removed == 2 && dry.kept == 1 && dry.cleared == 1);
+    CHECK(lib->manuscriptOf(book).size() == 3);
+    const plan::PlanReset r = plan::resetPlan(*lib, book);
+    CHECK(r.removed == 2 && r.kept == 1 && r.cleared == 1);
+    CHECK(lib->manuscriptOf(book).size() == 1 && lib->manuscriptOf(book)[0]->id == c1);
+    CHECK(lib->node(c1)->synopsis.empty() && lib->node(c1)->targetWords == 0);
+    CHECK(doc::plainText(lib->nodeContent(c1)).find("lamp room") != std::string::npos);
+    CHECK(lib->setting("threads:" + book).empty());
+    CHECK(lib->setting("timeline:" + book).find("\"day\":") == std::string::npos && lib->setting("timeline:" + book).find("unit") != std::string::npos);
+    // The script keeps its own plan.
+    CHECK(lib->manuscriptOf(sp).size() == 3);
+    // Kept after closing and opening again; hidden with the book.
+    lib.reset();
+    lib = openOk(dir);
+    CHECK(lib->adaptationsOf(book).size() == 2 && lib->standaloneBooksIn(world).size() == 1);
+    CHECK(lib->trashBook(book));
+    CHECK(lib->adaptationsOf(book).empty());
+}
+
 static void testErasFromZero() {
     namespace cal = studio::cal;
     cal::Calendar c = cal::blank();
@@ -9185,6 +9246,7 @@ int main() {
     testAges();
     testImportLinesAndPreview();
     testCalendarTimes();
+    testAdaptations154();
     testErasFromZero();
     testPalettes();
     testRelationReverses();

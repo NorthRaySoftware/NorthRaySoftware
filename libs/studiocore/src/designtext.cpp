@@ -152,6 +152,7 @@ std::vector<Field> fields(const std::vector<FontFamilyInfo>& fonts) {
                  [](Design& d, dates::Format&, const std::string& v) { d.sceneBreak = unquote(v); return !d.sceneBreak.empty(); }});
     f.push_back(flag("Viewpoint marks on scene breaks", &Design::povBreaks));
     f.push_back(flag("Comic script", &Design::comicScript));
+    f.push_back(flag("Screenplay", &Design::screenplay));
     f.push_back(flag("Viewpoint icons", &Design::povIcon));
     f.push_back(oneOf("Viewpoint icon shows", &Design::povShow, {"portrait", "symbol", "initials"}));
     f.push_back(oneOf("Viewpoint icon place", &Design::povPlace, {"above", "before", "beside"}));

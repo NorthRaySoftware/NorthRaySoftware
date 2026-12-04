@@ -1,6 +1,16 @@
 {
   "releases": [
     {
+      "version": "0.154.0",
+      "date": "2026-12-04",
+      "notes": [
+        "Script versions. A book can have scripts of itself, written in the same app: on the book's page, Editions › Script versions › New script version makes a screenplay or a comic script that starts from the book's chapters (with the book's text to turn into script, or just the chapters and their summaries). A script version has text of its own, so changing it never changes the novel, and it isn't another book on the shelf or in a series. It uses the book's bible, calendar and world.",
+        "Screenplays. A book's Format can now be Screenplay (also for a script that stands alone). Writing gets Scene heading, Action, Character, Parenthetical, Speech and Transition (Alt+1 to Alt+6); typing INT. or EXT. starts a scene heading, and Enter chooses the likely next style. Typesetting has a Screenplay layout: Courier Prime 12 pt on US Letter with the usual script margins, no cover or contents.",
+        "Start the plan again. Plan tools › Start the plan again… moves the parts, chapters and scenes with no writing to the Trash and clears the plan on the ones that have writing (summary, viewpoint, target, status, threads, structure, notes, who and where, timeline), keeping their text. Comments, set-ups and the goal stay, and it has an Undo.",
+        "Export a template. When you change the sections of a kind of bible page, Export this template… saves a blank page of that kind as Markdown."
+      ]
+    },
+    {
       "version": "0.153.0",
       "date": "2026-12-03",
       "notes": [

@@ -2389,16 +2389,7 @@ float StudioApp::pageBook(const Rect& r) {
             cy = pageField(c, cy, L"Subtitle", FSubtitle);
             panelChoice("book:status", c, cy, L"Status", w(label(b.status)), [this] { popupStatusMenu(); });
             panelChoice("book:type", c, cy, L"Type of book", bookTypeValue(b), [this, bid = b.id] { chooseBookType(bid); });
-            panelChoice("book:format", c, cy, L"Format", isComic(b.id) ? L"Comic script" : L"Novel or prose", [this] {
-                const Id bid = viewId_;
-                const int i = popupAt(hwnd(), {L"Novel or prose", L"Comic script"}, isComic(bid) ? 1 : 0);
-                if (i < 0) return;
-                lib_->setSetting("format:" + bid, i == 1 ? "comic" : "");
-                if (i == 1 && lib_->setting("typeset:" + bid).empty()) lib_->setSetting("typeset:" + bid, R"({"preset":"comic-script"})");
-                if (ts_.book == bid) ts_.book.clear();
-                sendView();
-                invalidate();
-            });
+            panelChoice("book:format", c, cy, L"Format", formatLabel(formatOf(b.id)), [this, bid = b.id] { chooseFormat(bid); });
             cy = pageField(c, cy, L"Tags, with commas between", FTags);
             const float nh = cy - c1.y + 6;
             if (std::abs(nh - *h) > 0.5f) { *h = nh; invalidate(); }
@@ -2518,6 +2509,33 @@ float StudioApp::pageBook(const Rect& r) {
         y += 6;
         smallButton("book:editions", r.x, y, L"Change them in Publishing", [this, id = b.id] { openPublishing(id); });
         y += 50;
+        // Script versions (0.154): the book's story in another form, with text of its own. Not books on the shelf.
+        gfx_.text(L"Script versions", {r.x, y, r.w, 28}, Font::Heading, pal_.ink, {Align::Left, false});
+        y += 34;
+        if (!b.adaptationOf.empty()) {
+            const Book* base = lib_->book(b.adaptationOf);
+            y += helpText("book:scriptof", L"This is a script version" + (base ? L" of " + w(base->title) : std::wstring{}) + L". It has its own text; the bible, "
+                              L"the calendar and the world's settings are the book's.", {r.x, y, std::min(r.w, 720.0f), 40}) + 8;
+            if (base) { smallButton("book:scriptbase", r.x, y, L"Open the book", [this, id = base->id] { goTo(View::Book, id); }); y += 44; }
+        } else {
+            const auto ads = lib_->adaptationsOf(b.id);
+            if (ads.empty())
+                y += helpText("book:noscripts", L"A script of this book (a screenplay or a comic script) is written here, in the same app, as separate text under the book: "
+                              L"it isn't another book on the shelf, and it uses the same bible, calendar and world.", {r.x, y, std::min(r.w, 720.0f), 40}) + 10;
+            for (const Book* a : ads) {
+                const Rect rr{r.x, y, std::min(r.w, 720.0f), 64};
+                card(rr, 12);
+                gfx_.text(w(a->title), {rr.x + 18, rr.y + 10, rr.w - 300, 24}, Font::BodyStrong, pal_.ink, {Align::Left, false, true});
+                gfx_.text(formatLabel(formatOf(a->id)) + L", " + std::to_wstring(a->wordCount) + L" words", {rr.x + 18, rr.y + 34, rr.w - 300, 20}, Font::Small, pal_.inkMuted,
+                          {Align::Left, false, true});
+                const float w1 = buttonWidth(L"Write"), w2 = buttonWidth(L"Settings");
+                smallButton("book:script:w:" + a->id, rr.right() - 18 - w1, rr.y + 17, L"Write", [this, id = a->id] { openWriting(id); });
+                smallButton("book:script:s:" + a->id, rr.right() - 30 - w1 - w2, rr.y + 17, L"Settings", [this, id = a->id] { goTo(View::Book, id); });
+                y += 64 + 10;
+            }
+            smallButton("book:newscript", r.x, y, L"+ New script version…", [this, id = b.id] { newScript(id); });
+            y += 50;
+        }
     } else if (bookTab_ == 3) {
         // Bringing things in, and sending the book out.
         auto row = [&](const std::string& id, const std::wstring& title, const std::wstring& about, const std::wstring& label,
@@ -2835,18 +2853,7 @@ void StudioApp::drawPanel(const Rect& r) {
             // A novel or a comic script: comics get Page, Panel, Dialogue, Caption and SFX in Writing,
             // and the comic script layout in Typesetting.
             panelChoice("panel:btype", c, y, L"Type of book", bookTypeValue(*b), [this] { chooseBookType(focus_.id); });
-            panelChoice("panel:format", c, y, L"Format", isComic(b->id) ? L"Comic script" : L"Novel or prose", [this] {
-                const Id bid = focus_.id;
-                const int i = popupAt(hwnd(), {L"Novel or prose", L"Comic script"}, isComic(bid) ? 1 : 0);
-                if (i < 0) return;
-                lib_->setSetting("format:" + bid, i == 1 ? "comic" : "");
-                // A comic with no typesetting design of its own starts with the comic script layout.
-                if (i == 1 && lib_->setting("typeset:" + bid).empty()) lib_->setSetting("typeset:" + bid, R"({"preset":"comic-script"})");
-                if (ts_.book == bid) ts_.book.clear();   // its design is read again
-                sendView();
-                flash(i == 1 ? L"A comic script: Page, Panel, Dialogue, Caption and SFX are in Writing's style menu (Alt+1 to Alt+5)." : L"A novel.", 6);
-                invalidate();
-            });
+            panelChoice("panel:format", c, y, L"Format", formatLabel(formatOf(b->id)), [this] { chooseFormat(focus_.id); });
             heading(L"PUBLISHING DETAILS");
             panelChoice("panel:trim", c, y, L"Trim size (for print)", w(trimSize(b->trim).label), [this] { popupTrimMenu(); });
             y = panelField(c, y, L"Author", FAuthor);
@@ -3129,5 +3136,41 @@ float StudioApp::pageSettings(const Rect& r0) {
     return y - r.y + 20;
 }
 
+// ------------------------------------------------------------- formats and script versions (0.154)
+
+void StudioApp::chooseFormat(const Id& bid) {
+    static const char* ids[] = {"", "comic", "screenplay"};
+    const std::string now = formatOf(bid);
+    const int i = popupAt(hwnd(), {L"Novel or prose", L"Comic script", L"Screenplay"}, now == "comic" ? 1 : now == "screenplay" ? 2 : 0);
+    if (i < 0) return;
+    lib_->setSetting("format:" + bid, ids[i]);
+    // A script with no typesetting design of its own starts with its layout.
+    if (i && lib_->setting("typeset:" + bid).empty())
+        lib_->setSetting("typeset:" + bid, i == 1 ? R"({"preset":"comic-script"})" : R"({"preset":"screenplay"})");
+    if (ts_.book == bid) ts_.book.clear();   // its design is read again
+    sendView();
+    flash(i == 1 ? L"A comic script: Page, Panel, Dialogue, Caption and SFX are in Writing's style menu (Alt+1 to Alt+5)."
+          : i == 2 ? L"A screenplay: Scene heading, Action, Character, Parenthetical, Speech and Transition are in Writing's style menu (Alt+1 to Alt+6); \u201cINT. \u201d starts a scene heading."
+                   : L"A novel.", 7);
+    invalidate();
+}
+
+void StudioApp::newScript(const Id& bookId) {
+    const Book* b = lib_->book(bookId);
+    if (!b) return;
+    commitFields();
+    const int f = popupAt(hwnd(), {L"Screenplay", L"Comic script"}, 0);
+    if (f < 0) return;
+    const int t = popupAt(hwnd(), {L"Start with the book's text (in Body style, to turn into script)", L"Start with the chapters and their summaries only"}, 0);
+    if (t < 0) return;
+    const std::string fmt = f == 0 ? "screenplay" : "comic";
+    const Id id = lib_->createAdaptation(bookId, fmt, t == 0, b->title + (f == 0 ? " (screenplay)" : " (comic script)"));
+    if (id.empty()) { flash(w("Couldn't make the script version: " + lib_->lastError()), 8); return; }
+    lib_->setSetting("typeset:" + id, f == 0 ? R"({"preset":"screenplay"})" : R"({"preset":"comic-script"})");
+    flash(L"Made the script version. It has its own text; the bible and calendar are the book's.", 6);
+    invalidate();
+}
+
 }  // namespace nrs
+
 

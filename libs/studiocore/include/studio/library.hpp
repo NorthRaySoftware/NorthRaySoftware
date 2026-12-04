@@ -98,6 +98,7 @@ struct Book {
     std::vector<std::string> tags;
     std::string coverBlob;
     std::string trim;            // print trim size id (studio/artwork.hpp); empty = the default
+    Id adaptationOf;             // 0.154: a script (or other version) of this book: its own text, not a book on the shelf
     std::string type;            // a BookType id (0.73); empty = not chosen (the Studio suggests one from the words)
     std::int64_t wordCount = 0;  // filled in by the manuscript editor (Milestone 2)
     double order = 0;            // position among the world's standalone books
@@ -414,7 +415,13 @@ public:
     std::vector<const Book*> booksInSeries(const Id& seriesId, bool chronological = false) const;
     std::vector<const Series*> seriesOfBook(const Id& bookId) const;
     const Membership* membership(const Id& seriesId, const Id& bookId) const;
-    std::vector<const Book*> liveBooks() const;
+    std::vector<const Book*> liveBooks() const;                        // not the adaptations (0.154)
+    // Adaptations (0.154): a script of a book is a version with its own text, kept under the book (not on the shelves, not
+    // in a series). It shares the book's world: the bible, the calendar and the planning settings by world.
+    std::vector<const Book*> adaptationsOf(const Id& bookId) const;    // newest last
+    // `format` is a format id ("comic", "screenplay"…). `fromText`: starts with the book's chapters, their text and plan
+    // notes (as paragraphs in Body style, for the writer to turn into script); else just the chapters' names and summaries.
+    Id createAdaptation(const Id& bookId, const std::string& format, bool fromText, const std::string& title = {});
     bool inTrash(const World& w) const { return w.deleted != 0; }
     bool bookVisible(const Book& b) const;      // not trashed, and its world isn't trashed
     bool seriesVisible(const Series& s) const;
