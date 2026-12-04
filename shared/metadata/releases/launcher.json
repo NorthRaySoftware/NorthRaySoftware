@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.245.0",
+      "date": "2026-12-04",
+      "notes": [
+        "Brings NorthRay Writing Studio 0.156.0: in-app guidance for changing prose into a script."
+      ]
+    },
+    {
       "version": "0.244.0",
       "date": "2026-12-04",
       "notes": [

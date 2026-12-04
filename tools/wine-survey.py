@@ -73,6 +73,7 @@ STOPS = [
     ("library-allbooks", {"ws": LIBRARY, "view": 1}),
     ("library-world", {"ws": LIBRARY, "view": 2, "id": world}),
     ("library-book", {"ws": LIBRARY, "view": 6, "id": B}),
+    ("library-book-settings", {"ws": LIBRARY, "view": 6, "id": B, "tab": 1}),
     ("library-book-editions", {"ws": LIBRARY, "view": 6, "id": B, "tab": 2}),
     ("library-artwork", {"ws": LIBRARY, "view": 8}),
     ("settings", {"ws": LIBRARY, "view": 7}),

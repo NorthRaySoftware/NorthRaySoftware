@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.156.0",
+      "date": "2026-12-04",
+      "notes": [
+        "Guidance for changing prose into script. Under a book's Format (on its page and in its side panel), a short note says what each format is and how to get to it: New script version for a separate script, or Format to make the whole book a script. It names the styles and their keys, and says that changing the format never changes your text and that you turn prose lines into script by selecting them and choosing a style. The Format choices are described too."
+      ]
+    },
+    {
       "version": "0.155.0",
       "date": "2026-12-04",
       "notes": [

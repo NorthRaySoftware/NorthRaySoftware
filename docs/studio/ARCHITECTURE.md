@@ -415,6 +415,10 @@ with small arrows at the edges instead of scroll bars. Every long pop-up list in
   editor on Windows: the right-click menu, and the editor's keys reaching the app.
 
 
+## 0.156.0: Guidance for changing prose into script (suite 0.245.0, 4 Dec 2026)
+
+- `formatHelp` (`studio_pages.cpp`) gives one note per format under the Format choice (book page and side panel) saying how to reach it from prose (New script version, or Format), what styles and keys it has, and that changing format never changes the text. The Format popups carry short descriptions. Checked in Wine (the note shows on Book settings); not on Windows.
+
 ## 0.155.0: TV script, stage play and audio drama (suite 0.244.0, 4 Dec 2026)
 
 - One mechanism, four kinds: `format:<book>` is "screenplay", "tv", "stage" or "audio" (comic is separate). The editor gets the kind in the view message's `screen` field and shows only that kind's styles (`SCRIPT_SETS`); `NEXT_BY_KIND` overrides what Enter gives next. New styles are in the shared list in `document.cpp`, so every kind survives Word export and import.

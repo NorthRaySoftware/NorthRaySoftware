@@ -2390,6 +2390,7 @@ float StudioApp::pageBook(const Rect& r) {
             panelChoice("book:status", c, cy, L"Status", w(label(b.status)), [this] { popupStatusMenu(); });
             panelChoice("book:type", c, cy, L"Type of book", bookTypeValue(b), [this, bid = b.id] { chooseBookType(bid); });
             panelChoice("book:format", c, cy, L"Format", formatLabel(formatOf(b.id)), [this, bid = b.id] { chooseFormat(bid); });
+            cy += helpText("book:formathelp", formatHelp(formatOf(b.id), !b.adaptationOf.empty()), {c.x, cy, c.w, 40}) + 8;
             cy = pageField(c, cy, L"Tags, with commas between", FTags);
             const float nh = cy - c1.y + 6;
             if (std::abs(nh - *h) > 0.5f) { *h = nh; invalidate(); }
@@ -2854,6 +2855,7 @@ void StudioApp::drawPanel(const Rect& r) {
             // and the comic script layout in Typesetting.
             panelChoice("panel:btype", c, y, L"Type of book", bookTypeValue(*b), [this] { chooseBookType(focus_.id); });
             panelChoice("panel:format", c, y, L"Format", formatLabel(formatOf(b->id)), [this] { chooseFormat(focus_.id); });
+            y += helpText("panel:formathelp", formatHelp(formatOf(b->id), !b->adaptationOf.empty()), {c.x, y, c.w, 40}) + 8;
             heading(L"PUBLISHING DETAILS");
             panelChoice("panel:trim", c, y, L"Trim size (for print)", w(trimSize(b->trim).label), [this] { popupTrimMenu(); });
             y = panelField(c, y, L"Author", FAuthor);
@@ -3138,12 +3140,36 @@ float StudioApp::pageSettings(const Rect& r0) {
 
 // ------------------------------------------------------------- formats and script versions (0.154)
 
+// What a format is and how to get to it from prose (0.155): shown under the Format choice, in the book's page and panel.
+std::wstring StudioApp::formatHelp(const std::string& f, bool isVersion) {
+    std::wstring t;
+    if (f.empty())
+        t = L"To write a script of this book while keeping the novel, open Editions and choose New script version\u2026 (a screenplay, TV script, stage play, "
+            L"audio drama or comic script, with text of its own). To make this whole book a script instead, change Format: the text you've written stays "
+            L"as it is, in Body style, and you turn lines into script by selecting them and choosing a style from Writing's style menu (or Alt+1 onwards).";
+    else if (f == "comic")
+        t = L"Writing has Page, Panel, Dialogue, Caption and SFX (Alt+1 to Alt+5); pages and panels number themselves. Change Format back to Novel or prose "
+            L"to write ordinary paragraphs again; your text is kept.";
+    else if (f == "screenplay")
+        t = L"Writing has Scene heading, Action, Character, Parenthetical, Speech and Transition (Alt+1 to Alt+6). Type INT. or EXT. to start a scene "
+            L"heading. Enter gives the likely next style.";
+    else if (f == "tv")
+        t = L"The screenplay styles, plus Act heading (Alt+7), which starts a new page. Enter gives the likely next style.";
+    else if (f == "stage")
+        t = L"Act heading, Scene heading, Stage direction, Character, Parenthetical, Speech and Setting (Alt+1 to Alt+7). Enter gives the likely next style.";
+    else if (f == "audio")
+        t = L"Scene heading, Sound cue, Music cue, Narration, Character, Parenthetical and Speech (Alt+1 to Alt+7). Enter gives the likely next style.";
+    if (!f.empty()) t += L" To turn existing prose into script, select the lines and pick a style; changing the format never changes your text.";
+    if (isVersion) t += L" This is a script version of a book; its Format can be changed here like any other.";
+    return t;
+}
+
 void StudioApp::chooseFormat(const Id& bid) {
     static const char* ids[] = {"", "comic", "screenplay", "tv", "stage", "audio"};
     const std::string now = formatOf(bid);
     int cur = 0;
     for (int k = 0; k < 6; ++k) if (now == ids[k]) cur = k;
-    const int i = popupAt(hwnd(), {L"Novel or prose", L"Comic script", L"Screenplay", L"TV script", L"Stage play", L"Audio drama"}, cur);
+    const int i = popupAt(hwnd(), {L"Novel or prose", L"Comic script (pages, panels, balloons)", L"Screenplay (film)", L"TV script (with acts)", L"Stage play", L"Audio drama (radio, podcasts)"}, cur);
     if (i < 0) return;
     lib_->setSetting("format:" + bid, ids[i]);
     // A script with no typesetting design of its own starts with its layout.
@@ -3165,7 +3191,7 @@ void StudioApp::newScript(const Id& bookId) {
     const Book* b = lib_->book(bookId);
     if (!b) return;
     commitFields();
-    const int f = popupAt(hwnd(), {L"Screenplay", L"TV script", L"Stage play", L"Audio drama", L"Comic script"}, 0);
+    const int f = popupAt(hwnd(), {L"Screenplay (film)", L"TV script (with acts)", L"Stage play", L"Audio drama (radio, podcasts)", L"Comic script (pages, panels, balloons)"}, 0);
     if (f < 0) return;
     const int t = popupAt(hwnd(), {L"Start with the book's text (in Body style, to turn into script)", L"Start with the chapters and their summaries only"}, 0);
     if (t < 0) return;

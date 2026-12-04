@@ -360,6 +360,7 @@ private:
     static const char* presetOfFormat(const std::string& f) {
         return f == "comic" ? "comic-script" : f == "screenplay" ? "screenplay" : f == "tv" ? "tv-script" : f == "stage" ? "stage-play" : f == "audio" ? "audio-drama" : "";
     }
+    static std::wstring formatHelp(const std::string& format, bool isVersion);   // how to get to it from prose
     void chooseFormat(const Id& bookId);                // Novel, comic script or screenplay (the Format choice)
     void newScript(const Id& bookId);                   // a script version of a book, under its Editions (0.154)
     void resetPlanUi();                                 // the plan started again, keeping chapters with writing (0.154)
