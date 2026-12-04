@@ -415,6 +415,12 @@ with small arrows at the edges instead of scroll bars. Every long pop-up list in
   editor on Windows: the right-click menu, and the editor's keys reaching the app.
 
 
+## 0.155.0: TV script, stage play and audio drama (suite 0.244.0, 4 Dec 2026)
+
+- One mechanism, four kinds: `format:<book>` is "screenplay", "tv", "stage" or "audio" (comic is separate). The editor gets the kind in the view message's `screen` field and shows only that kind's styles (`SCRIPT_SETS`); `NEXT_BY_KIND` overrides what Enter gives next. New styles are in the shared list in `document.cpp`, so every kind survives Word export and import.
+- Typesetting: the three presets reuse the screenplay design (`Design::screenplay`) and `screenplayBlocks` lays out the new styles: acts centred, underlined and starting a page, stage directions and settings in italics, sound and music cues in bold capitals, narration set in.
+- Checked by the core tests (all four presets typeset, acts on separate pages) and `tools/editor-screenplay-check.cjs` (Enter and Alt flows for each kind). Not looked at on a Windows PC. Decision: released as one 0.155 instead of 0.155 and 0.156, because the audio formats came with the same mechanism.
+
 ## 0.154.0: Script versions, screenplays, start the plan again (suite 0.243.0, 4 Dec 2026)
 
 - **Script versions** are hidden `Book` rows (`adaptation_of` column, added by the existing column-upgrade list) in the base book's world. Everything that lists books (`liveBooks`, `standaloneBooksIn`, series) skips them; `bookVisible` is false when the base book is gone or in the Trash. They appear in the base book's Editions tab, with Write and Settings. The bible, calendar and world settings are shared because they belong to the world; the plan's own settings (threads, timeline) are per book and are not copied. Decision: separate text, not separate books (director, 3 Dec 22:15).

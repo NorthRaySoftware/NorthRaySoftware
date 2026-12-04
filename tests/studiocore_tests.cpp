@@ -1801,6 +1801,31 @@ static void testTypeset() {
     size_t mapped = 0, glyphs = 0;
     for (auto& p : tb.pages) for (auto& r : p.runs) for (auto g : r.glyphs) { ++glyphs; if (tb.fonts[r.font].toUnicode.count(g)) ++mapped; }
     CHECK(glyphs > 1000 && mapped == glyphs);
+    // A TV script and a stage play: each act on a new page, caps for headings (0.155).
+    for (const char* pid : {"tv-script", "stage-play", "audio-drama", "screenplay"}) {
+        const Id sb = lib->createBook(std::string("Script ") + pid, {});
+        const Id ch = lib->createNode(sb, {}, NodeKind::Chapter, "Pilot");
+        auto para = [](const char* style, const char* text) {
+            return std::string(R"({"type":"paragraph","attrs":{"style":")") + style + R"("},"content":[{"type":"text","text":")" + text + R"("}]})";
+        };
+        const std::string d = std::string(R"({"type":"doc","content":[)") + para("act", "Act one") + "," + para("slug", "int. lamp room - night") + "," +
+            para("action", "Isla enters.") + "," + para("character", "Isla") + "," + para("speech", "It is out.") + "," + para("act", "Act two") + "," +
+            para("sound", "waves") + "," + para("stage", "She leaves.") + "]}";
+        CHECK(lib->saveNodeContent(ch, d));
+        auto ts2 = typesetBook(*lib, sb, preset(pid).design, res);
+        CHECK(ts2.error.empty() && preset(pid).design.screenplay);
+        std::string all;
+        for (auto& p : ts2.pages) for (auto& r : p.runs) for (auto g : r.glyphs) all += ts2.fonts[r.font].toUnicode[g];
+        CHECK(all.find("ACT") != std::string::npos && all.find("INT.") != std::string::npos && all.find("WAVES") != std::string::npos);
+        // The second act starts a page of its own.
+        int acts = 0;
+        for (auto& p : ts2.pages) {
+            std::string tx;
+            for (auto& r : p.runs) for (auto g : r.glyphs) tx += ts2.fonts[r.font].toUnicode[g];
+            if (tx.find("ACT") != std::string::npos) ++acts;
+        }
+        CHECK(acts >= 2);
+    }
     // A comic script: pages, panels and balloons numbered; each comic page on a new page.
     {
         const Id cb = lib->createBook("Bone Boys #1", {});

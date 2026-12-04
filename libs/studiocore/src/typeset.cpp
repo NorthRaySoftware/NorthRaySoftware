@@ -83,7 +83,12 @@ const std::vector<Preset>& presets() {
         play.marginOutside = 1.0;
         play.marginTop = 1.0;
         play.marginBottom = 1.0;
+        // The same layout under the names a TV, stage or audio script goes by (0.155, 0.156).
+        auto play2 = [&](const char* id, const char* name, const char* about) { p.push_back({id, name, about, play}); };
         p.push_back({"screenplay", "Screenplay", "Courier Prime 12 pt on US Letter with the usual screenplay margins: scene headings, action, character names, speech and transitions where readers expect them; each script on its own, no cover or contents.", play});
+        play2("tv-script", "TV script", "A television script: Courier Prime 12 pt on US Letter, with each act starting on a new page, centred and underlined.");
+        play2("stage-play", "Stage play", "A stage play: acts on new pages, scene headings, stage directions in italics set in from the margin, and speeches under centred-left character names.");
+        play2("audio-drama", "Audio drama", "An audio drama or radio play: scene headings, sound and music cues in bold capitals, narration and speech with the usual script margins.");
         return p;
     }();
     return v;
@@ -406,6 +411,11 @@ void screenplayBlocks(const json& content, std::vector<Block>& out) {
         else if (st == "paren") { b.leftEm = 9.6; b.rightEm = 9.6; b.spaceAfter = 0; b.keepWithNext = true; }
         else if (st == "speech") { b.leftEm = 6; b.rightEm = 6; }
         else if (st == "transition") { upper(); b.align = Align::Right; b.spaceBefore = 1; }
+        else if (st == "act") { upper(); b.align = Align::Center; b.breakBefore = true; b.spaceAfter = 2; b.heading = true; b.keepWithNext = true; for (auto& s : b.spans) { s.bold = true; s.underline = true; } }
+        else if (st == "setting") { b.leftEm = 0; b.spaceAfter = 1; for (auto& s : b.spans) s.italic = true; }
+        else if (st == "stage") { b.leftEm = 3; b.rightEm = 3; for (auto& s : b.spans) s.italic = true; }
+        else if (st == "sound" || st == "music") { upper(); b.leftEm = 3; b.rightEm = 3; for (auto& s : b.spans) s.bold = true; }
+        else if (st == "narrator") { b.leftEm = 6; b.rightEm = 6; }
         else if (st == "note") for (auto& s : b.spans) s.italic = true;
         out.push_back(std::move(b));
     }

@@ -26,7 +26,7 @@ const check = (ok, what) => { console.log((ok ? 'ok   ' : 'FAIL ') + what); if (
   await page.goto('http://127.0.0.1:8769/editor.html');
   await page.waitForTimeout(400);
   await page.evaluate(() => {
-    window.__send({ type: 'view', settings: {}, names: [], screen: true, comic: false });
+    window.__send({ type: 'view', settings: {}, names: [], screen: 'screenplay', comic: false });
     window.__send({ type: 'load', id: 'n1', title: 'Pilot', chapters: [{ id: 'n1', title: 'Pilot', kind: 'chapter', depth: 0, words: 0 }],
       doc: { type: 'doc', content: [{ type: 'paragraph', attrs: { style: 'body' } }] }, language: 'en-GB' });
   });
@@ -67,8 +67,25 @@ const check = (ok, what) => { console.log((ok ? 'ok   ' : 'FAIL ') + what); if (
   const group = await page.evaluate(() => { const g = document.getElementById('screenstyles'); return g && !g.hidden; });
   check(group === true, 'the Screenplay styles are in the style menu');
   await page.screenshot({ path: path.join(S, 'screenplay.png') });
+  // TV, stage and audio scripts (0.155, 0.156): their own style sets on Alt+1 onwards, and their own Enter flow.
+  const run = async (kind, keys, want) => {
+    await page.evaluate((kind) => {
+      window.__send({ type: 'view', screen: kind });
+      window.__send({ type: 'load', id: 'n2' + kind, title: 'T', chapters: [{ id: 'n2' + kind, title: 'T', kind: 'chapter', depth: 0, words: 0 }],
+        doc: { type: 'doc', content: [{ type: 'paragraph', attrs: { style: 'body' } }] }, language: 'en-GB' });
+    }, kind);
+    await page.waitForTimeout(500);
+    await page.click('.ProseMirror');
+    for (const k of keys) { if (k.startsWith('Alt') || k === 'Enter') await page.keyboard.press(k); else await page.keyboard.type(k); }
+    await page.waitForTimeout(250);
+    const got = await page.evaluate(() => [...document.querySelectorAll('.ProseMirror p')].map((p) => p.dataset.style));
+    check(JSON.stringify(got) === JSON.stringify(want), kind + ': ' + got.join(','));
+  };
+  await run('tv', ['Alt+7', 'ACT ONE', 'Enter', 'Alt+1', 'x'], ['act', 'slug']);
+  await run('stage', ['Alt+1', 'ACT ONE', 'Enter', 'Enter', 'The stage is bare.', 'Enter', 'Alt+4', 'MAREN', 'Enter', 'Hello.', 'Enter'], ['act', 'stage', 'character', 'speech', 'character']);
+  await run('audio', ['Alt+2', 'Waves.', 'Enter', 'Alt+5', 'ISLA', 'Enter', 'Hi.'], ['sound', 'character', 'speech']);
   // Back to a novel: the group is hidden and Alt+1 does nothing.
-  await page.evaluate(() => window.__send({ type: 'view', screen: false }));
+  await page.evaluate(() => window.__send({ type: 'view', screen: '' }));
   const hidden = await page.evaluate(() => document.getElementById('screenstyles').hidden);
   check(hidden === true, 'a novel hides them');
   await b.close(); srv.close();

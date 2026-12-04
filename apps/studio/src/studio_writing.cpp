@@ -451,7 +451,7 @@ void StudioApp::sendView() {
     }
     // Comic scripts: the styles, and where this chapter's page numbers start (pages in the chapters before it).
     msg["comic"] = isComic(writingBook_);
-    msg["screen"] = isScreen(writingBook_);
+    msg["screen"] = scriptKind(writingBook_);
     if (msg["comic"].get<bool>()) {
         int pages = 0;
         for (const ManuscriptNode* n : lib_->manuscriptOf(writingBook_)) {

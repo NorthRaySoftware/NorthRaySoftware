@@ -2520,7 +2520,7 @@ float StudioApp::pageBook(const Rect& r) {
         } else {
             const auto ads = lib_->adaptationsOf(b.id);
             if (ads.empty())
-                y += helpText("book:noscripts", L"A script of this book (a screenplay or a comic script) is written here, in the same app, as separate text under the book: "
+                y += helpText("book:noscripts", L"A script of this book (a screenplay, TV script, stage play, audio drama or comic script) is written here, in the same app, as separate text under the book: "
                               L"it isn't another book on the shelf, and it uses the same bible, calendar and world.", {r.x, y, std::min(r.w, 720.0f), 40}) + 10;
             for (const Book* a : ads) {
                 const Rect rr{r.x, y, std::min(r.w, 720.0f), 64};
@@ -3139,19 +3139,25 @@ float StudioApp::pageSettings(const Rect& r0) {
 // ------------------------------------------------------------- formats and script versions (0.154)
 
 void StudioApp::chooseFormat(const Id& bid) {
-    static const char* ids[] = {"", "comic", "screenplay"};
+    static const char* ids[] = {"", "comic", "screenplay", "tv", "stage", "audio"};
     const std::string now = formatOf(bid);
-    const int i = popupAt(hwnd(), {L"Novel or prose", L"Comic script", L"Screenplay"}, now == "comic" ? 1 : now == "screenplay" ? 2 : 0);
+    int cur = 0;
+    for (int k = 0; k < 6; ++k) if (now == ids[k]) cur = k;
+    const int i = popupAt(hwnd(), {L"Novel or prose", L"Comic script", L"Screenplay", L"TV script", L"Stage play", L"Audio drama"}, cur);
     if (i < 0) return;
     lib_->setSetting("format:" + bid, ids[i]);
     // A script with no typesetting design of its own starts with its layout.
     if (i && lib_->setting("typeset:" + bid).empty())
-        lib_->setSetting("typeset:" + bid, i == 1 ? R"({"preset":"comic-script"})" : R"({"preset":"screenplay"})");
+        lib_->setSetting("typeset:" + bid, std::string("{\"preset\":\"") + presetOfFormat(ids[i]) + "\"}");
     if (ts_.book == bid) ts_.book.clear();   // its design is read again
     sendView();
-    flash(i == 1 ? L"A comic script: Page, Panel, Dialogue, Caption and SFX are in Writing's style menu (Alt+1 to Alt+5)."
-          : i == 2 ? L"A screenplay: Scene heading, Action, Character, Parenthetical, Speech and Transition are in Writing's style menu (Alt+1 to Alt+6); \u201cINT. \u201d starts a scene heading."
-                   : L"A novel.", 7);
+    static const wchar_t* say[] = {L"A novel.",
+        L"A comic script: Page, Panel, Dialogue, Caption and SFX are in Writing's style menu (Alt+1 to Alt+5).",
+        L"A screenplay: Scene heading, Action, Character, Parenthetical, Speech and Transition are in Writing's style menu (Alt+1 to Alt+6); \u201cINT. \u201d starts a scene heading.",
+        L"A TV script: the screenplay styles, and Act heading (Alt+7) which starts a new page.",
+        L"A stage play: Act heading, Scene heading, Stage direction, Character, Parenthetical, Speech and Setting (Alt+1 to Alt+7).",
+        L"An audio drama: Scene heading, Sound cue, Music cue, Narration, Character, Parenthetical and Speech (Alt+1 to Alt+7)."};
+    flash(say[i], 7);
     invalidate();
 }
 
@@ -3159,14 +3165,16 @@ void StudioApp::newScript(const Id& bookId) {
     const Book* b = lib_->book(bookId);
     if (!b) return;
     commitFields();
-    const int f = popupAt(hwnd(), {L"Screenplay", L"Comic script"}, 0);
+    const int f = popupAt(hwnd(), {L"Screenplay", L"TV script", L"Stage play", L"Audio drama", L"Comic script"}, 0);
     if (f < 0) return;
     const int t = popupAt(hwnd(), {L"Start with the book's text (in Body style, to turn into script)", L"Start with the chapters and their summaries only"}, 0);
     if (t < 0) return;
-    const std::string fmt = f == 0 ? "screenplay" : "comic";
-    const Id id = lib_->createAdaptation(bookId, fmt, t == 0, b->title + (f == 0 ? " (screenplay)" : " (comic script)"));
+    static const char* fmts[] = {"screenplay", "tv", "stage", "audio", "comic"};
+    static const wchar_t* tags[] = {L" (screenplay)", L" (TV script)", L" (stage play)", L" (audio drama)", L" (comic script)"};
+    const std::string fmt = fmts[f];
+    const Id id = lib_->createAdaptation(bookId, fmt, t == 0, b->title + narrow(tags[f]));
     if (id.empty()) { flash(w("Couldn't make the script version: " + lib_->lastError()), 8); return; }
-    lib_->setSetting("typeset:" + id, f == 0 ? R"({"preset":"screenplay"})" : R"({"preset":"comic-script"})");
+    lib_->setSetting("typeset:" + id, std::string("{\"preset\":\"") + presetOfFormat(fmt) + "\"}");
     flash(L"Made the script version. It has its own text; the bible and calendar are the book's.", 6);
     invalidate();
 }

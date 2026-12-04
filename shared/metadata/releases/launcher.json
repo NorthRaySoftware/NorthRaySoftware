@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.244.0",
+      "date": "2026-12-04",
+      "notes": [
+        "Brings NorthRay Writing Studio 0.155.0: TV script, stage play and audio drama formats."
+      ]
+    },
+    {
       "version": "0.243.0",
       "date": "2026-12-04",
       "notes": [

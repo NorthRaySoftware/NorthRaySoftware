@@ -55,12 +55,20 @@ export const STYLES = [
 // Comic scripts (a book marked as a comic): numbered for the writer as they type.
 export const COMIC_STYLES = [["page", "Page"], ["panel", "Panel"], ["dialogue", "Dialogue"], ["caption", "Caption"], ["sfx", "SFX"]];
 const COMIC_IDS = COMIC_STYLES.map((s) => s[0]);
-// Screenplays (0.154): scene headings, action, character names, parentheticals, speech and transitions.
-export const SCREEN_STYLES = [["slug", "Scene heading"], ["action", "Action"], ["character", "Character"], ["paren", "Parenthetical"], ["speech", "Speech"], ["transition", "Transition"]];
-const SCREEN_IDS = SCREEN_STYLES.map((s) => s[0]);
+// Scripts other than comics (0.154 to 0.156): each format has its own set of styles for Alt+1 onwards.
+const SCRIPT_LABELS = { slug: "Scene heading", action: "Action", character: "Character", paren: "Parenthetical", speech: "Speech", transition: "Transition",
+  act: "Act heading", setting: "Setting", stage: "Stage direction", sound: "Sound cue", music: "Music cue", narrator: "Narration" };
+const SCRIPT_SETS = {
+  screenplay: ["slug", "action", "character", "paren", "speech", "transition"],
+  tv: ["slug", "action", "character", "paren", "speech", "transition", "act"],
+  stage: ["act", "slug", "stage", "character", "paren", "speech", "setting"],
+  audio: ["slug", "sound", "music", "narrator", "character", "paren", "speech"],
+};
+const SCRIPT_NAMES = { screenplay: "Screenplay", tv: "TV script", stage: "Stage play", audio: "Audio drama" };
+const SCREEN_IDS = Object.keys(SCRIPT_LABELS);
 const STYLE_IDS = [...STYLES.map((s) => s[0]), ...COMIC_IDS, ...SCREEN_IDS];
 let comicMode = false;
-let screenMode = false;
+let screenMode = "";   // "", "screenplay", "tv", "stage" or "audio"
 const OBJECTS = "https://objects.nrstudio.localhost/";
 
 export const schema = new Schema({
@@ -462,24 +470,31 @@ function deleteWord(dir) {
 // Alt+1 to Alt+6: the nth style of the script format the book is in (a comic's or a screenplay's).
 function comicStyle(n) {
   return (state, dispatch) => {
-    const ids = comicMode ? COMIC_IDS : screenMode ? SCREEN_IDS : null;
+    const ids = comicMode ? COMIC_IDS : screenMode ? SCRIPT_SETS[screenMode] : null;
     return ids && ids[n] ? setStyle(ids[n])(state, dispatch) : false;
   };
 }
 
 // Enter in a screenplay: the next line takes the likely next style; Enter on an empty line goes back to action.
 const NEXT_SCREEN = { slug: "action", action: "action", character: "speech", paren: "speech", speech: "character", transition: "slug" };
+const NEXT_BY_KIND = {
+  tv: { act: "slug" },
+  stage: { act: "slug", slug: "stage", stage: "stage", setting: "stage", speech: "character" },
+  audio: { slug: "sound", sound: "character", music: "character", narrator: "character", speech: "character" },
+};
+const nextScreen = (st) => (NEXT_BY_KIND[screenMode] && NEXT_BY_KIND[screenMode][st]) || NEXT_SCREEN[st];
 function screenEnter(state, dispatch) {
   if (!screenMode) return false;
   const { $from, empty } = state.selection;
   const p = $from.parent;
-  if (!empty || p.type !== S.paragraph || !NEXT_SCREEN[p.attrs.style] || $from.parentOffset !== p.content.size) return false;
-  if (p.content.size === 0 && p.attrs.style !== "action") {
-    if (dispatch) dispatch(state.tr.setNodeMarkup($from.before(), null, { style: "action" }));
+  if (!empty || p.type !== S.paragraph || !nextScreen(p.attrs.style) || $from.parentOffset !== p.content.size) return false;
+  const back = screenMode === "stage" ? "stage" : screenMode === "audio" ? "narrator" : "action";
+  if (p.content.size === 0 && p.attrs.style !== back) {
+    if (dispatch) dispatch(state.tr.setNodeMarkup($from.before(), null, { style: back }));
     return true;
   }
   if (!dispatch) return true;
-  dispatch(state.tr.split($from.pos, 1, [{ type: S.paragraph, attrs: { style: NEXT_SCREEN[p.attrs.style] } }]).scrollIntoView());
+  dispatch(state.tr.split($from.pos, 1, [{ type: S.paragraph, attrs: { style: nextScreen(p.attrs.style) } }]).scrollIntoView());
   return true;
 }
 
@@ -732,7 +747,7 @@ const keys = {
   "Mod-Alt-2": setBlockType(S.heading, { level: 2 }), "Mod-Alt-3": setBlockType(S.heading, { level: 3 }),
   "Enter": chainCommands(comicEnter, screenEnter, splitListItem(S.list_item)), "Tab": sinkListItem(S.list_item), "Shift-Tab": liftListItem(S.list_item),
   "Mod-[": lift,
-  "Alt-1": comicStyle(0), "Alt-2": comicStyle(1), "Alt-3": comicStyle(2), "Alt-4": comicStyle(3), "Alt-5": comicStyle(4), "Alt-6": comicStyle(5),
+  "Alt-1": comicStyle(0), "Alt-2": comicStyle(1), "Alt-3": comicStyle(2), "Alt-4": comicStyle(3), "Alt-5": comicStyle(4), "Alt-6": comicStyle(5), "Alt-7": comicStyle(6),
   "F3": () => { send({ type: "togglePanel", which: "side" }); return true; },
   "F4": () => { send({ type: "togglePanel", which: "details" }); return true; },
   "Mod-Shift-f": toggleFocus, "Mod-Shift-t": toggleTypewriter, "Mod-Shift-o": () => { otherWords(); return true; },
@@ -2279,10 +2294,10 @@ function buildToolbar() {
   for (const [id, label] of COMIC_STYLES) comic.append(new Option(label, id));
   sel.add(comic);
   const screen = document.createElement("optgroup");
-  screen.label = "Screenplay";
+  screen.label = "Script";
   screen.id = "screenstyles";
   screen.hidden = true;
-  for (const [id, label] of SCREEN_STYLES) screen.append(new Option(label, id));
+  for (const id of SCREEN_IDS) screen.append(new Option(SCRIPT_LABELS[id], id));
   sel.add(screen);
   sel.addEventListener("change", () => {
     const v = sel.value;
@@ -2381,9 +2396,15 @@ function receive(msg) {
   else if (msg.type === "notice") notice(String(msg.text || ""));
   else if (msg.type === "view") {
     if ("screen" in msg) {
-      screenMode = !!msg.screen;
+      screenMode = SCRIPT_SETS[msg.screen] ? msg.screen : "";
       const g = document.getElementById("screenstyles");
-      if (g) g.hidden = !screenMode;
+      if (g) {
+        g.hidden = !screenMode;
+        g.label = SCRIPT_NAMES[screenMode] || "Script";
+        // Only this format's styles, in its order.
+        const set = SCRIPT_SETS[screenMode] || [];
+        for (const o of g.children) o.hidden = o.disabled = !set.includes(o.value);
+      }
       document.documentElement.classList.toggle("screenplay", screenMode);
     }
     if ("comic" in msg) {

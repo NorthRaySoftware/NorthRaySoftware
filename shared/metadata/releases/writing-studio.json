@@ -1,6 +1,14 @@
 {
   "releases": [
     {
+      "version": "0.155.0",
+      "date": "2026-12-04",
+      "notes": [
+        "More script formats. A book's Format (and a new script version) can now be TV script, Stage play or Audio drama, as well as Screenplay and Comic script. Each has its own styles in Writing, on Alt+1 onwards, and Enter chooses the likely next one.",
+        "TV script: the screenplay styles and an Act heading (Alt+7) that starts a new page. Stage play: Act heading, Scene heading, Stage direction, Character, Parenthetical, Speech and Setting. Audio drama: Scene heading, Sound cue, Music cue, Narration, Character, Parenthetical and Speech. Typesetting has a layout for each, with acts on new pages and sound and music cues in bold capitals."
+      ]
+    },
+    {
       "version": "0.154.0",
       "date": "2026-12-04",
       "notes": [

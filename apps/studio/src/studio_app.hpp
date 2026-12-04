@@ -350,8 +350,16 @@ private:
     void sendLoad();
     std::string formatOf(const Id& book) const { return lib_ ? lib_->setting("format:" + book) : std::string{}; }
     bool isComic(const Id& book) const { return formatOf(book) == "comic"; }
-    bool isScreen(const Id& book) const { return formatOf(book) == "screenplay"; }      // 0.154
-    static std::wstring formatLabel(const std::string& f) { return f == "comic" ? L"Comic script" : f == "screenplay" ? L"Screenplay" : L"Novel or prose"; }
+    // Script formats other than comics (0.154 to 0.156): "screenplay", "tv", "stage" or "audio"; else "".
+    std::string scriptKind(const Id& book) const { const std::string f = formatOf(book); return f == "screenplay" || f == "tv" || f == "stage" || f == "audio" ? f : std::string{}; }
+    bool isScreen(const Id& book) const { return !scriptKind(book).empty(); }
+    static std::wstring formatLabel(const std::string& f) {
+        return f == "comic" ? L"Comic script" : f == "screenplay" ? L"Screenplay" : f == "tv" ? L"TV script" : f == "stage" ? L"Stage play"
+             : f == "audio" ? L"Audio drama" : L"Novel or prose";
+    }
+    static const char* presetOfFormat(const std::string& f) {
+        return f == "comic" ? "comic-script" : f == "screenplay" ? "screenplay" : f == "tv" ? "tv-script" : f == "stage" ? "stage-play" : f == "audio" ? "audio-drama" : "";
+    }
     void chooseFormat(const Id& bookId);                // Novel, comic script or screenplay (the Format choice)
     void newScript(const Id& bookId);                   // a script version of a book, under its Editions (0.154)
     void resetPlanUi();                                 // the plan started again, keeping chapters with writing (0.154)
