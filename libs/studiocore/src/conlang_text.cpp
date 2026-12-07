@@ -142,8 +142,10 @@ std::string exportMarkdown(const Language& l) {
         }
     }
     if (!l.changes.empty()) { o += "\n## Sound changes\n\n"; for (auto& x : l.changes) o += "- " + esc(x) + "\n"; }
-    if (!l.recordings.empty() || !l.recordingData.empty())
-        o += "\n(Recordings of its sounds aren't in this file; export it as .nrlang to bring them.)\n";
+    bool anyWordVoice = false;
+    for (const Word& w : l.words) anyWordVoice = anyWordVoice || !w.recording.empty() || !w.recordingData.second.empty();
+    if (!l.recordings.empty() || !l.recordingData.empty() || anyWordVoice)
+        o += "\n(Recordings of its sounds and words aren't in this file; export it as .nrlang to bring them.)\n";
     o += "\n## Words\n\n";
     for (const Word& w : l.words) {
         o += "- " + esc(w.word) + " | " + esc(w.meaning) + " | " + esc(w.part) + " | " + esc(w.pronunciation) + " | " + esc(w.notes) + "\n";

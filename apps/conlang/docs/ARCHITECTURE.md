@@ -74,6 +74,10 @@ apps/conlang                 the Windows app (cjui, Win32 + Direct2D)
   - two apps editing the same library at once;
   - Open in NorthRay Conlang from Writing Studio.
 
+## 0.1.2: recordings of words (suite 0.248.0, 7 Dec 2026)
+
+`Word::recording` ("<blob>.<ext>", as a sound's) is saved with the word; `Word::recordingData` (extension and bytes) exists only in .nrlang files, where each word object carries `recordingData` next to the language's sound recordings. The window's Record, Choose and Play take a key: a sound's IPA, or `#<index>` for the word at that place in the list (`recordingOf`/`setRecordingOf`). Writing Studio's word panel does the same (`StudioApp::recordWord` and friends). The world ZIP needed nothing: `Library::worldFiles` collects every blob named in the world's settings. Updating a word from a file that has no recording keeps its recording. Tested in `testWordRecordings158`; Record and Play use MCI and **haven't run on Windows**.
+
 ## 0.1.1: the director's feedback on 0.1 (suite 0.193.0, 29 Nov 2026)
 
 The director's eight points from "NorthRay Conlang: feedback on 0.1.0", all in one release, as he chose.

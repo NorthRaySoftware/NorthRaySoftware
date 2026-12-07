@@ -137,6 +137,14 @@ Language languageFrom(const json& j) {
                 if (w.contains("history") && w["history"].is_array())
                     for (auto& h : w["history"]) if (h.is_string() && x.history.size() < 60) x.history.push_back(clip(h.get<std::string>(), 120));
                 x.made = clip(str(w, "made"), 2000);
+                x.recording = clip(str(w, "recording"), 80);
+                if (w.contains("recordingData") && w["recordingData"].is_object()) {   // only in files
+                    const json& f = w["recordingData"];
+                    std::string ext = f.contains("ext") && f["ext"].is_string() ? f["ext"].get<std::string>() : std::string("wav");
+                    if (ext.size() > 5 || ext.find_first_of("/\\.") != std::string::npos) ext = "wav";
+                    std::string bytes = f.contains("data") && f["data"].is_string() ? sync::base64Decode(f["data"].get<std::string>()) : std::string();
+                    if (!bytes.empty() && bytes.size() <= 8u * 1024 * 1024) x.recordingData = {ext, std::move(bytes)};
+                }
                 addWord(l, std::move(x));
             }
         }
@@ -207,6 +215,7 @@ json languageJson(const Language& l, bool withId) {
         if (!w.from.empty()) o["from"] = w.from;
         if (!w.history.empty()) o["history"] = w.history;
         if (!w.made.empty()) o["made"] = w.made;
+        if (!w.recording.empty()) o["recording"] = w.recording;
         words.push_back(std::move(o));
     }
     j["words"] = std::move(words);
@@ -246,6 +255,10 @@ json languageJson(const Language& l, bool withId) {
 
 json fileExtras(const Language& l, json j) {   // 0.124: what only a file carries
     if (!l.parentName.empty()) j["parentName"] = l.parentName;
+    if (j.contains("words") && j["words"].is_array() && j["words"].size() == l.words.size())
+        for (std::size_t i = 0; i < l.words.size(); ++i)
+            if (!l.words[i].recordingData.second.empty())
+                j["words"][i]["recordingData"] = {{"ext", l.words[i].recordingData.first}, {"data", sync::base64Encode(l.words[i].recordingData.second)}};
     if (!l.recordingData.empty()) {
         json r = json::object();
         for (const auto& [ipa, file] : l.recordingData) r[ipa] = {{"ext", file.first}, {"data", sync::base64Encode(file.second)}};
@@ -583,7 +596,9 @@ std::string exportJson(const Language& lang) {
     json j = fileExtras(lang, languageJson(lang, false));
     j["format"] = "northray-conlang";
     j["exported"] = merge::stamp((Time)std::time(nullptr));
-    j["version"] = lang.recordingData.empty() && lang.parentName.empty() ? 1 : 2;
+    bool wordVoices = false;
+    for (const Word& w : lang.words) wordVoices = wordVoices || !w.recordingData.second.empty();
+    j["version"] = lang.recordingData.empty() && lang.parentName.empty() && !wordVoices ? 1 : 2;
     return j.dump(2);
 }
 
@@ -640,7 +655,12 @@ Language replaceParts(const Language& current, const Language& in) {
     for (const Word& raw : in.words) {
         const Word w = cleanWord(raw);
         if (w.word.empty()) continue;
-        if (auto it = at.find(lowerAscii(w.word)); it != at.end()) { l.words[it->second] = w; continue; }
+        if (auto it = at.find(lowerAscii(w.word)); it != at.end()) {
+            Word keep = w;
+            if (keep.recording.empty() && keep.recordingData.second.empty()) keep.recording = l.words[it->second].recording;   // the voice stays
+            l.words[it->second] = std::move(keep);
+            continue;
+        }
         if (l.words.size() >= kMaxWords) break;
         at.emplace(lowerAscii(w.word), l.words.size());
         l.words.push_back(w);

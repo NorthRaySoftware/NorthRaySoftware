@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.1.2",
+      "date": "2026-12-07",
+      "notes": [
+        "Your own recording of a word. Choose a word and its panel has Record, Choose a recording…, Play and Remove this recording, as sounds have. Word recordings show up in Writing Studio too and go with the language in a .nrlang file or a world's ZIP."
+      ]
+    },
+    {
       "version": "0.1.1",
       "date": "2026-11-29",
       "notes": [

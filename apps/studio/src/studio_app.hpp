@@ -414,6 +414,13 @@ private:
     void addLanguageWord();
     void importLanguages();
     void exportLanguage(const std::string& id);
+    // 0.158: a word's own recording (Languages page, the word's panel).
+    void playWordRecording(const std::string& langId, const std::string& word);
+    void recordWord(const std::string& langId, const std::string& word);
+    void chooseWordRecording(const std::string& langId, const std::string& word);
+    void setWordRecording(const std::string& langId, const std::string& word, const std::string& recording);
+    bool wordRecording_ = false;
+    std::string wordRecordingLang_, wordRecordingWord_;
     void removeLanguage(const std::string& id);
     void loadLanguageFields();
     void commitLanguageFields(const Focus& f);

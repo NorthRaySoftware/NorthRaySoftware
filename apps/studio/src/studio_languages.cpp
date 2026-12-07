@@ -13,6 +13,7 @@
 #include "cjui/menu.hpp"
 
 #include <shobjidl.h>
+#include <mmsystem.h>
 
 #include <algorithm>
 #include <ctime>
@@ -183,6 +184,17 @@ void StudioApp::importLanguages() {
             if (!blob.empty()) g.recordings[ipa] = blob + "." + file.first;
         }
         g.recordingData.clear();
+        for (auto& wd : g.words) {   // 0.158: a word's own recording
+            if (!wd.recordingData.second.empty()) {
+                const std::string blob = lib_->storeBlob(wd.recordingData.second);
+                wd.recording = blob.empty() ? std::string() : blob + "." + wd.recordingData.first;
+                wd.recordingData = {};
+            }
+            if (wd.recording.size() >= 64) {
+                std::error_code ec;
+                if (!std::filesystem::exists(std::filesystem::u8path(lib_->blobPath(wd.recording.substr(0, 64))), ec)) wd.recording.clear();
+            } else wd.recording.clear();
+        }
         // A recording that names a file this library doesn't have is dropped.
         for (auto it = g.recordings.begin(); it != g.recordings.end();) {
             const std::string hash = it->second.substr(0, it->second.find('.'));
@@ -434,6 +446,14 @@ void StudioApp::exportLanguage(const std::string& id) {
             std::string bytes((std::istreambuf_iterator<char>(rf)), std::istreambuf_iterator<char>());
             if (!bytes.empty()) full.recordingData[ipa] = {dot == std::string::npos ? std::string("wav") : ref.substr(dot + 1), bytes};
         }
+    if (!csv && !md)
+        for (auto& wd : full.words) {   // 0.158: and each word's own
+            if (wd.recording.size() < 64) continue;
+            const size_t dot = wd.recording.find('.');
+            std::ifstream rf(std::filesystem::u8path(lib_->blobPath(wd.recording.substr(0, 64))), std::ios::binary);
+            std::string bytes((std::istreambuf_iterator<char>(rf)), std::istreambuf_iterator<char>());
+            if (!bytes.empty()) wd.recordingData = {dot == std::string::npos ? std::string("wav") : wd.recording.substr(dot + 1), bytes};
+        }
     const std::string data = csv ? conlang::exportCsv(full) : md ? conlang::exportMarkdown(full) : conlang::exportJson(full);
     std::ofstream f(path.c_str(), std::ios::binary | std::ios::trunc);
     f << data;
@@ -637,6 +657,26 @@ void StudioApp::drawLanguagePanel(const Rect& r) {
         y = panelField(c, y, L"Part of speech (noun, verb…)", FGenre);
         y = panelField(c, y, L"How it's said", FAlt);
         y = panelField(c, y, L"Notes", FNotes, 110);
+        {
+            const std::string lid = focus_.id, word = focus_.contextSeries.substr(2);
+            std::string rec;
+            for (auto& l : conlangs(wb_.world, wb_.world.empty() ? wb_.book : Id{}))
+                if (l.id == lid) for (auto& x : l.words) if (x.word == word) rec = x.recording;
+            y += 6;
+            y += gfx_.text(L"RECORDING", {c.x, y, c.w, 16}, Font::Label, pal_.inkFaint, {Align::Left, false}) + 4;
+            y += gfx_.text(rec.empty() ? L"No recording of this word yet. Record it with your microphone or choose a file."
+                                       : L"Your own recording of this word.", {c.x, y, c.w, 40}, Font::Small, pal_.inkMuted) + 6;
+            float bx = c.x, bw = 0;
+            if (!rec.empty()) { smallButton("lang:wplay", bx, y, L"Play", [this, lid, word] { playWordRecording(lid, word); }, &bw); bx += bw + 8; }
+            smallButton("lang:wrec", bx, y, wordRecording_ ? L"Stop and keep it" : L"Record", [this, lid, word] { recordWord(lid, word); }, &bw);
+            bx += bw + 8;
+            smallButton("lang:wfile", bx, y, L"Choose a file…", [this, lid, word] { chooseWordRecording(lid, word); }, &bw);
+            y += 40;
+            if (!rec.empty()) {
+                linkText("lang:wnorec", c.x, y, L"Remove this recording", [this, lid, word] { setWordRecording(lid, word, std::string()); });
+                y += 28;
+            }
+        }
         linkText("lang:delword", c.x, y, L"Remove this word", [this] {
             const Focus f = focus_;
             loadedFocus_ = focus_ = Focus{};   // nothing to save from the panel
@@ -665,6 +705,100 @@ void StudioApp::drawLanguagePanel(const Rect& r) {
     wb_.panelContent = y + wb_.panelScroll - r.y + 20;
     clearHitClip();
     gfx_.popClip();
+}
+
+// ---------------------------------------------------------------- word recordings (0.158)
+
+void StudioApp::setWordRecording(const std::string& langId, const std::string& word, const std::string& recording) {
+    auto langs = conlangs(wb_.world, wb_.world.empty() ? wb_.book : Id{});
+    for (auto& l : langs)
+        if (l.id == langId)
+            for (auto& x : l.words)
+                if (x.word == word) x.recording = recording;
+    saveConlangs(langs);
+    invalidate();
+}
+
+void StudioApp::playWordRecording(const std::string& langId, const std::string& word) {
+    std::string rec;
+    for (auto& l : conlangs(wb_.world, wb_.world.empty() ? wb_.book : Id{}))
+        if (l.id == langId) for (auto& x : l.words) if (x.word == word) rec = x.recording;
+    const std::string src = rec.size() >= 64 ? lib_->blobPath(rec.substr(0, 64)) : std::string();
+    if (src.empty()) { flash(L"There's no recording of this word.", 5); return; }
+    const std::string ext = rec.size() > 65 ? rec.substr(65) : "wav";
+    wchar_t tmp[MAX_PATH];
+    GetTempPathW(MAX_PATH, tmp);
+    const std::wstring file = std::wstring(tmp) + L"northray-play." + w(ext);
+    CopyFileW(w(src).c_str(), file.c_str(), FALSE);
+    mciSendStringW(L"close nrplay", nullptr, 0, nullptr);
+    if (mciSendStringW((L"open \"" + file + L"\" type mpegvideo alias nrplay").c_str(), nullptr, 0, nullptr) != 0) {
+        flash(L"That recording couldn't be played.", 5);
+        return;
+    }
+    mciSendStringW(L"play nrplay from 0", nullptr, 0, nullptr);
+}
+
+// Record from the microphone (MCI's waveaudio): click to start, again to stop and keep it.
+void StudioApp::recordWord(const std::string& langId, const std::string& word) {
+    if (!wordRecording_) {
+        mciSendStringW(L"close nrrec", nullptr, 0, nullptr);
+        if (mciSendStringW(L"open new type waveaudio alias nrrec", nullptr, 0, nullptr) != 0 ||
+            mciSendStringW(L"set nrrec bitspersample 16 channels 1 samplespersec 22050", nullptr, 0, nullptr) != 0 ||
+            mciSendStringW(L"record nrrec", nullptr, 0, nullptr) != 0) {
+            mciSendStringW(L"close nrrec", nullptr, 0, nullptr);
+            flash(L"Recording couldn't start. Check that a microphone is connected and Windows lets apps use it.", 8);
+            return;
+        }
+        wordRecording_ = true;
+        wordRecordingLang_ = langId;
+        wordRecordingWord_ = word;
+        invalidate();
+        return;
+    }
+    wordRecording_ = false;
+    wchar_t tmp[MAX_PATH];
+    GetTempPathW(MAX_PATH, tmp);
+    const std::wstring file = std::wstring(tmp) + L"northray-recording.wav";
+    mciSendStringW(L"stop nrrec", nullptr, 0, nullptr);
+    mciSendStringW((L"save nrrec \"" + file + L"\"").c_str(), nullptr, 0, nullptr);
+    mciSendStringW(L"close nrrec", nullptr, 0, nullptr);
+    std::ifstream f(std::filesystem::path(file), std::ios::binary);
+    std::string bytes((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    if (bytes.size() < 1000) { flash(L"Nothing was recorded.", 5); invalidate(); return; }
+    const std::string blob = lib_->storeBlob(bytes);
+    if (blob.empty()) { flash(L"It couldn't be kept in the library.", 6); return; }
+    setWordRecording(wordRecordingLang_, wordRecordingWord_, blob + ".wav");
+    flash(L"Your recording is used for this word.", 4);
+}
+
+void StudioApp::chooseWordRecording(const std::string& langId, const std::string& word) {
+    IFileOpenDialog* dlg = nullptr;
+    if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dlg)))) return;
+    COMDLG_FILTERSPEC types[] = {{L"Sound recordings", L"*.wav;*.mp3;*.m4a;*.wma"}};
+    dlg->SetFileTypes(1, types);
+    dlg->SetTitle(L"Your own recording of this word");
+    std::wstring path;
+    if (SUCCEEDED(dlg->Show(hwnd()))) {
+        IShellItem* item = nullptr;
+        if (SUCCEEDED(dlg->GetResult(&item))) {
+            PWSTR p = nullptr;
+            if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &p))) { path = p; CoTaskMemFree(p); }
+            item->Release();
+        }
+    }
+    dlg->Release();
+    if (path.empty()) return;
+    std::ifstream f(std::filesystem::path(path), std::ios::binary);
+    std::string bytes((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    if (bytes.empty() || bytes.size() > 8 * 1024 * 1024) { flash(L"That file is empty or too large for a sound (8 MB at most).", 6); return; }
+    std::string ext = narrow(std::filesystem::path(path).extension().wstring());
+    for (auto& c : ext) c = (char)std::tolower((unsigned char)c);
+    if (!ext.empty() && ext[0] == '.') ext.erase(0, 1);
+    if (ext.empty() || ext.size() > 5) ext = "wav";
+    const std::string blob = lib_->storeBlob(bytes);
+    if (blob.empty()) { flash(L"It couldn't be kept in the library.", 6); return; }
+    setWordRecording(langId, word, blob + "." + ext);
+    flash(L"Your recording is used for this word.", 4);
 }
 
 // Opens NorthRay Conlang on one of this world's (or book's) languages, in this library.

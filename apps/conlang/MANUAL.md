@@ -2,7 +2,7 @@
 
 NorthRay Conlang is a workshop for the languages your stories speak. You choose a language's sounds, the shapes of its syllables and how it's written. Then you build its dictionary, make new words and names that follow its rules, set out its grammar tables, and evolve one language from another by sound changes.
 
-**Status:** in development (0.1.1). Built and cross-compiled; **not yet run on Windows**. Its language logic (the sound chart, syllables, checking, spelling, pronunciations read from spellings, pronunciation guides, the generator, tables and sound changes) is tested on Linux. It comes with no recordings of the sounds yet: you can give any sound your own.
+**Status:** in development (0.1.2). Built and cross-compiled; **not yet run on Windows**. Its language logic (the sound chart, syllables, checking, spelling, pronunciations read from spellings, pronunciation guides, the generator, tables and sound changes) is tested on Linux. It comes with no recordings of the sounds yet: you can give any sound your own.
 
 ## Where the languages are kept
 
@@ -46,6 +46,7 @@ Nothing is flagged until a word has a pronunciation.
 - **● Record** records your own with the microphone. Click it to start and again to stop.
 - **Choose a recording…** uses a sound file instead (WAV, MP3, M4A or WMA, up to 8 MB).
 - Your recordings are kept in the library with the language.
+- **Words have their own recordings too.** Choose a word and its panel has Record, Choose a recording…, Play and Remove this recording. They go with the language in a .nrlang file (not CSV or Markdown) and in a world's ZIP.
 - A set of openly licensed recordings of every sound is planned for a later version.
 
 **Syllables.** These are the shapes a syllable can take:

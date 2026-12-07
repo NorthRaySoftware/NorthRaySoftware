@@ -9085,6 +9085,50 @@ static void testRelationReverses() {
 
 // Scripts of a book (adaptations) and starting a plan again (0.154).
 // A whole world in a ZIP, and back (0.157).
+static void testWordRecordings158() {
+    namespace cl = studio::conlang;
+    // In the settings, in a .nrlang file (with the sound), and kept when a file without it replaces the word.
+    cl::Language l;
+    l.id = "lang1"; l.name = "Telvani";
+    cl::Word a; a.word = "sael"; a.meaning = "light"; a.recording = std::string(64, 'a') + ".wav";
+    cl::Word b; b.word = "doro"; b.meaning = "door";
+    l.words = {a, b};
+    const auto back = cl::fromJson(cl::toJson({l}));
+    CHECK(back.size() == 1 && back[0].words.size() == 2 && back[0].words[0].recording == a.recording && back[0].words[1].recording.empty());
+    cl::Language full = l;
+    full.words[0].recordingData = {"ogg", std::string("OggS\0\1\2", 7)};
+    const std::string file = cl::exportJson(full);
+    std::vector<cl::Language> got;
+    std::string err;
+    CHECK(cl::importFile("Telvani.nrlang", file, got, err) && got.size() == 1 && got[0].words.size() == 2);
+    if (got.size() == 1 && got[0].words.size() == 2) {
+        CHECK(got[0].words[0].recordingData == full.words[0].recordingData && got[0].words[1].recordingData.second.empty());
+        CHECK(file.find("\"recordingData\"") != std::string::npos);
+    }
+    // An import that updates the word without a voice keeps the one it has.
+    cl::Language incoming; incoming.name = "Telvani";
+    cl::Word a2; a2.word = "sael"; a2.meaning = "lamp-light";
+    incoming.words = {a2};
+    const cl::Language merged = cl::replaceParts(l, incoming);
+    CHECK(merged.words.size() == 2 && merged.words[0].meaning == "lamp-light" && merged.words[0].recording == a.recording);
+    // In the world's ZIP: the sound file travels because the language names it.
+    const std::string da = tempLibrary("wrec-a"), db = tempLibrary("wrec-b");
+    auto lib = openOk(da);
+    const Id world = lib->createWorld("Lantern Coast");
+    const std::string bytes = std::string("RIFF....WAVEfmt ") + std::string(2000, 'x');
+    const std::string blob = lib->storeBlob(bytes);
+    CHECK(blob.size() == 64);
+    l.words[0].recording = blob + ".wav";
+    CHECK(lib->setSetting("conlangs:world:" + world, cl::toJson({l})));
+    const std::string zip = (fs::path(da) / "w.zip").string();
+    CHECK(worldzip::exportWorld(*lib, world, zip, err, "0.158.0"));
+    auto other = openOk(db);
+    CHECK(worldzip::importWorld(*other, zip, false, err) == world);
+    const auto langs = cl::fromJson(other->setting("conlangs:world:" + world));
+    CHECK(langs.size() == 1 && langs[0].words[0].recording == blob + ".wav");
+    CHECK(fs::exists(fs::u8path(other->blobPath(blob))) && fs::file_size(fs::u8path(other->blobPath(blob))) == bytes.size());
+}
+
 static void testWorldZip157() {
     const std::string da = tempLibrary("wzip-a"), db = tempLibrary("wzip-b");
     auto a = openOk(da);
@@ -9350,6 +9394,7 @@ int main() {
     testCalendarTimes();
     testAdaptations154();
     testWorldZip157();
+    testWordRecordings158();
     testErasFromZero();
     testPalettes();
     testRelationReverses();

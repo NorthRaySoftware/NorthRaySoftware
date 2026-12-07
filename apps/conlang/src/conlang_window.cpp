@@ -420,13 +420,30 @@ void ConlangWindow::toggleSound(const std::string& ipa) {
     selSound_ = ipa;
 }
 
+// A recording is kept for a sound (its IPA) or, with a key like "#12", for the word at that place in the list (0.158).
+static const std::string* recordingOf(const Language& l, const std::string& key) {
+    if (!key.empty() && key[0] == '#') {
+        const size_t i = (size_t)std::atoi(key.c_str() + 1);
+        return i < l.words.size() && !l.words[i].recording.empty() ? &l.words[i].recording : nullptr;
+    }
+    auto it = l.recordings.find(key);
+    return it == l.recordings.end() ? nullptr : &it->second;
+}
+static void setRecordingOf(Language& l, const std::string& key, const std::string& value) {
+    if (!key.empty() && key[0] == '#') {
+        const size_t i = (size_t)std::atoi(key.c_str() + 1);
+        if (i < l.words.size()) l.words[i].recording = value;
+    } else if (value.empty()) l.recordings.erase(key);
+    else l.recordings[key] = value;
+}
+
 // Plays the sound: the writer's own recording, else the one shipped in sounds\ beside the app, else nothing to play.
 void ConlangWindow::playSound(const std::string& ipa) {
     const Language* l = lang();
     std::wstring file;
     if (l && lib_) {
-        if (auto it = l->recordings.find(ipa); it != l->recordings.end()) {
-            const std::string blob = it->second.substr(0, 64), ext = it->second.size() > 65 ? it->second.substr(65) : "wav";
+        if (const std::string* rec = recordingOf(*l, ipa)) {
+            const std::string blob = rec->substr(0, 64), ext = rec->size() > 65 ? rec->substr(65) : "wav";
             const std::string src = lib_->blobPath(blob);
             if (!src.empty()) {
                 file = tempDir() + L"\\play." + widen(ext);
@@ -434,7 +451,7 @@ void ConlangWindow::playSound(const std::string& ipa) {
             }
         }
     }
-    if (file.empty()) {
+    if (file.empty() && !ipa.empty() && ipa[0] != '#') {
         wchar_t exe[MAX_PATH];
         GetModuleFileNameW(nullptr, exe, MAX_PATH);
         const std::wstring dir = std::filesystem::path(exe).parent_path().wstring() + L"\\sounds\\";
@@ -447,7 +464,8 @@ void ConlangWindow::playSound(const std::string& ipa) {
         }
     }
     if (file.empty()) {
-        flash(L"No recording of this sound yet. Use your own: Choose a recording… or Record.", 6);
+        flash(!ipa.empty() && ipa[0] == '#' ? L"No recording of this word yet. Use your own: Choose a recording… or Record."
+                                            : L"No recording of this sound yet. Use your own: Choose a recording… or Record.", 6);
         return;
     }
     mciSendStringW(L"close nrplay", nullptr, 0, nullptr);
@@ -461,14 +479,14 @@ void ConlangWindow::playSound(const std::string& ipa) {
 void ConlangWindow::chooseRecording(const std::string& ipa) {
     const COMDLG_FILTERSPEC types[] = {{L"Sound recordings", L"*.wav;*.mp3;*.m4a;*.wma"}};
     std::wstring path;
-    if (!lib_ || !openFile(hwnd(), L"Your own recording of this sound", types, 1, path)) return;
+    if (!lib_ || !openFile(hwnd(), L"Your own recording", types, 1, path)) return;
     const std::string bytes = readAll(path);
     if (bytes.empty() || bytes.size() > 8 * 1024 * 1024) { flash(L"That file is empty or too large for a sound (8 MB at most).", 6); return; }
     std::string ext = lower(narrow(std::filesystem::path(path).extension().wstring()));
     if (!ext.empty() && ext[0] == '.') ext.erase(0, 1);
     const std::string blob = lib_->storeBlob(bytes);
     if (blob.empty()) { flash(L"It couldn't be kept in the library.", 6); return; }
-    edit([&](Language& l) { l.recordings[ipa] = blob + "." + ext; }, L"Your recording is used for this sound.");
+    edit([&](Language& l) { setRecordingOf(l, ipa, blob + "." + ext); }, ipa[0] == '#' ? L"Your recording is used for this word." : L"Your recording is used for this sound.");
 }
 
 // Record from the microphone (MCI's waveaudio): click to start, again to stop and keep it.
@@ -496,7 +514,7 @@ void ConlangWindow::toggleRecording(const std::string& ipa) {
     if (bytes.size() < 1000 || !lib_) { flash(L"Nothing was recorded.", 5); invalidate(); return; }
     const std::string blob = lib_->storeBlob(bytes);
     const std::string forIpa = recordingFor_;
-    edit([&](Language& l) { l.recordings[forIpa] = blob + ".wav"; }, L"Your recording is used for this sound.");
+    edit([&](Language& l) { setRecordingOf(l, forIpa, blob + ".wav"); }, forIpa[0] == '#' ? L"Your recording is used for this word." : L"Your recording is used for this sound.");
 }
 
 // ------------------------------------------------------------------ words
@@ -1341,6 +1359,22 @@ void ConlangWindow::drawWordDetails(const Rect& r) {
     y += field(x, y, w, L"MEANING", widen(wd.meaning), "wd:2", [this, i] { editWordField(i, 2); });
     y += field(x, y, w, L"PART OF SPEECH", widen(wd.part), "wd:3", [this, i] { editWordField(i, 3); });
     y += field(x, y, w, L"NOTES", widen(wd.notes), "wd:4", [this, i] { editWordField(i, 4); });
+    // Its recording (0.158): the writer's own voice for this word.
+    {
+        const std::string key = "#" + std::to_string(i);
+        y += sectionLabel(x, y, w, L"RECORDING");
+        y += gfx_.text(wd.recording.empty() ? L"No recording of this word yet. Record it with your microphone or choose a file."
+                                            : L"Your own recording of this word.", {x, y, w, 40}, Font::Small, pal_.inkMuted) + 4;
+        float bx = x;
+        if (!wd.recording.empty()) bx += linkButton("wd:play", bx, y, L"▶ Play", [this, key] { playSound(key); });
+        bx += linkButton("wd:rec", bx, y, recording_ ? L"■ Stop and keep it" : L"● Record", [this, key] { toggleRecording(key); });
+        linkButton("wd:file", bx, y, L"Choose a recording…", [this, key] { chooseRecording(key); });
+        y += 38;
+        if (!wd.recording.empty()) {
+            linkButton("wd:norec", x, y, L"Remove this recording", [this, key] { edit([&](Language& l) { setRecordingOf(l, key, std::string()); }); });
+            y += 38;
+        }
+    }
     // Its other spellings.
     if (!wd.pronunciation.empty() && L.systems.size() > 1) {
         y += sectionLabel(x, y, w, L"OTHER SPELLINGS");

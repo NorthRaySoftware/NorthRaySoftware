@@ -31,6 +31,10 @@ struct Word {
     // NorthRay Conlang (0.1.1): a made word as it was made ("word|pronunciation|meaning|part|notes|forms"), so making the
     // words again can tell which ones the writer has changed since (and keeps those). Empty for words made by 0.1.0.
     std::string made;
+    // 0.158: the writer's own recording of this word, "<blob>.<ext>" in the library (like a sound's). In files only
+    // (.nrlang), `recordingData` carries its extension and bytes so the word moves between libraries with its voice.
+    std::string recording;
+    std::pair<std::string, std::string> recordingData;
     bool operator==(const Word&) const = default;
 };
 

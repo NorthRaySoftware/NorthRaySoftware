@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.159.0",
+      "date": "2026-12-07",
+      "notes": [
+        "Your own recording of a word. On the Languages page, a word's panel has Record (with your microphone), Choose a file…, Play and Remove this recording. A recording is kept with the word in the library, goes into a .nrlang export with the word (and comes back in on import, or when a file updates the word), and travels in a world's ZIP. Not in the CSV or Markdown files, which say so."
+      ]
+    },
+    {
       "version": "0.158.0",
       "date": "2026-12-07",
       "notes": [

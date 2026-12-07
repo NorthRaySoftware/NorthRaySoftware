@@ -415,6 +415,10 @@ with small arrows at the edges instead of scroll bars. Every long pop-up list in
   editor on Windows: the right-click menu, and the editor's keys reaching the app.
 
 
+## 0.159.0: Recordings of words (suite 0.248.0, 7 Dec 2026)
+
+See `apps/conlang/docs/ARCHITECTURE.md` (0.1.2). Core: `conlang::Word::recording` and file-only `recordingData` (`languageFrom`, `languageJson`, `fileExtras`); an update from a file keeps a word's recording. Studio: the word panel's Record, Choose a file, Play, Remove (`recordWord`, `chooseWordRecording`, `playWordRecording`, `setWordRecording`; winmm now linked); .nrlang export fills each word's `recordingData`, import stores it. The world ZIP carries them unchanged (blobs named in settings). Test: `testWordRecordings158`.
+
 ## 0.158.0: General bug-fix run (suite 0.247.0, 7 Dec 2026)
 
 Checked: `ctest` (7 of 7), the editor's `npm test` (50) and the five Chromium checks in `tools/editor-*-check.cjs`, all passing before any change. Review of the script-version, plan-reset and world-ZIP code found one fault: `Library::exportJson` left out `adaptation_of`, so an exported script version read as a separate book. It now writes `adaptationOf` (test in `testAdaptations154`). The sync and world ZIP were already right: they write the whole `books` row. Not checked: anything needing Windows (file dialogs, popups).
