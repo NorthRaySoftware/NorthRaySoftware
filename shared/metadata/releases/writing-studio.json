@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.173.0",
+      "date": "2026-12-07",
+      "notes": [
+        "The Maps page is a globe or map filling the page, with its controls floating over it: a card at the top (back, which map, Map menu, Find), an icon strip down the left (Select, Hand, Label, Add, Arrange), the views as chips along the bottom, a card over them for what the selection can do, and the compass, zoom slider, spin and full screen at the right. Full screen (button, or F) hides the rail and top bar as well; Esc or F leaves it.",
+        "The camera eases like a globe viewer's. Find and the On this map list fly to a place with a gentle start and stop, pulling back on a long trip; the compass or R flies home; double-click flies in; the wheel and + and - zoom smoothly, the wheel drifting toward the pointer; a drag let go while moving coasts and slows; Space stops it; arrow keys turn the globe; the spin button turns it slowly on its own. The globe is drawn lighter while moving to keep it smooth.",
+        "A page's tabs stay on one row: when there isn't room they get smaller, then become icons (the current tab keeps its name; point at one for its name), instead of wrapping or hiding behind More."
+      ]
+    },
+    {
       "version": "0.172.0",
       "date": "2026-12-07",
       "notes": [

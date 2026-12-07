@@ -417,9 +417,9 @@ float StudioApp::planHeader(const Rect& m, const std::wstring& sub) {
         const bool showThreads = !th.threads.empty();
         const float fw = chipW(stLabel) + 8 + chipW(povLabel) + (showThreads ? 8 + chipW(thLabel) : 0);
         const bool filtersBeside = m.w - fw > 420;
-        pageTabs("pl:tabs", m.x, y, filtersBeside ? m.right() - fw - 16 : m.right(), tabs);
+        const float tabsH = pageTabs("pl:tabs", m.x, y, filtersBeside ? m.right() - fw - 16 : m.right(), tabs);
         float fx = filtersBeside ? m.right() - fw : m.x;
-        const float fy = filtersBeside ? y + 4 : y + 48;
+        const float fy = filtersBeside ? y + 4 : y + tabsH + 8;
         fx += menuButton("pl:fstatus", fx, fy, stLabel, [this] {
             std::vector<ToolItem> t;
             int counts[8] = {};
@@ -455,7 +455,7 @@ float StudioApp::planHeader(const Rect& m, const std::wstring& sub) {
                     t.push_back(ToolItem::item(w(x.name), [this, id = x.id] { pl_.thread = id; pl_.scroll = 0; }, pl_.thread == x.id));
                 return t;
             });
-        y += filtersBeside ? 40 : 40 + 46;
+        y += filtersBeside ? tabsH : tabsH + 46;
         (void)all;
     }
     if (bar) y += 8 + toolBar("plan", {m.x, y + 8, m.w, 38}, planTools());

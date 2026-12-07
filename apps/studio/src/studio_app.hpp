@@ -712,6 +712,7 @@ private:
     struct PendingPlant { std::string id, purpose, quote; };
     PendingPlant pendingPlant_;
     static constexpr UINT_PTR kPlantTimer = 31;
+    static constexpr UINT_PTR kMapsSettleTimer = 32;   // the globe drawn sharp again once turning or zooming stops (0.173)
     void finishPlant();
     void deleteCommentSilently(const Id& id);
     studio::plants::Marks plantMarks(const Id& bookId) const;
@@ -780,6 +781,7 @@ private:
         std::string map, view, piece, cacheKey;   // the map shown, its view, the picture selected
         std::vector<studio::worldmaps::Map> maps;
         double cx = 0, cy = 0;                    // the map's point at the board's centre, in map units
+        unsigned long long lastMove = 0;          // tick of the last turn or zoom: the globe is drawn lighter until it stops
         float zoom = 1, scale = 1;                // 1 = the whole map fits; screen pixels a map unit
         int drag = 0;                             // 1 moving the map about, 2 a picture
         bool moved = false;
@@ -808,7 +810,22 @@ private:
         std::vector<LabelHit> labelHits;          // where labels were drawn, for the mouse
         double fit = 1;                           // scale at zoom 1 (screen pixels a map unit)
         bool layersOpen = true;                   // the "On this map" panel
+        // The camera (0.173), after a globe viewer's: `full` hides the app's own chrome; `spin` turns the globe slowly. A
+        // flight (`fly`) eases in and out between two views; otherwise the zoom and the centre follow their targets
+        // (`tZoom`, `tLon`/`tLat`) smoothly, and a drag let go while moving coasts (`coast`) and slows.
+        bool full = false, spin = false;
+        bool fly = false, flyPlane = false, follow = false, coast = false;
+        double flyT0 = 0, flyDur = 1, fa0 = 0, fb0 = 0, fa1 = 0, fb1 = 0, flyHop = 0;
+        float fz0 = 1, fz1 = 1, tZoom = 1, zoomSeen = 1;
+        double tLon = 0, tLat = 0, vLon = 0, vLat = 0, camT = 0, dragT = 0, clickT = 0;
+        float clickX = 0, clickY = 0;
     } wm_;
+    void wmFly(double lon, double lat, float zoom);          // a globe: ease to a view
+    void wmFlyPlane(double cx, double cy, float zoom);       // a flat map: ease to a view
+    void wmStop();                                           // stop any flight, coasting or drift
+    void wmStepCamera(bool sphere);                          // one frame of the camera
+    void wmZoomBy(float factor, bool sphere);                // eased zoom
+    void wmHome();                                           // the whole map, north up
     bool wmKey(WPARAM vk, bool ctrl, bool shift);
     cjui::Rect wmDrawLabel(float sx, float sy, float dx, float dy, const std::wstring& text, bool selected, bool linked);
     LPCWSTR wmCursorName();

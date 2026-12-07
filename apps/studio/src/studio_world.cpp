@@ -937,7 +937,7 @@ void StudioApp::drawWorldPage(const Rect& r) {
                 t.act = [this, k] { wb_.kind = k; wb_.facet.clear(); wb_.scroll = 0; openEntry({}); };
                 (n || t.on ? tabs : more).push_back(t);
             }
-            pageTabs("wb:tabs", m.x, y, m.right() - findW - 16, tabs, more);
+            const float tabsH = pageTabs("wb:tabs", m.x, y, m.right() - findW - 16, tabs, more);
             const Rect fr{m.right() - findW, y + 3, findW, 32};
             gfx_.fillRounded(fr, 16, pal_.surface);
             gfx_.strokeRounded(fr, 16, GetFocus() == fields_[FFind] ? pal_.ribbon : pal_.rule);
@@ -953,7 +953,7 @@ void StudioApp::drawWorldPage(const Rect& r) {
                 gfx_.line(cx - 4, cy - 4, cx + 4, cy + 4, pal_.inkMuted, 1.4f);
                 gfx_.line(cx - 4, cy + 4, cx + 4, cy - 4, pal_.inkMuted, 1.4f);
             }
-            y += 40 + 14;
+            y += std::max(40.0f, tabsH) + 14;
             if (toolBarOn("bible")) y += toolBar("bible", {m.x, y - 8, m.w, 38}, bibleTools()) + 6;
         }
         // Looking inside a place: the way back up (0.48.5).

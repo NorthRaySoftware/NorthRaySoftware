@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.262.0",
+      "date": "2026-12-07",
+      "notes": [
+        "Brings NorthRay Writing Studio 0.173.0: a full-page Maps globe with floating controls, full screen, a smooth eased camera, and page tabs that shrink to one row."
+      ]
+    },
+    {
       "version": "0.261.0",
       "date": "2026-12-07",
       "notes": [

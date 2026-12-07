@@ -1506,6 +1506,7 @@ void StudioApp::onTimer(UINT_PTR id) {
         return;
     }
     if (id == kSceneAskTimer) { KillTimer(hwnd(), kSceneAskTimer); askSceneDates(); return; }
+    if (id == kMapsSettleTimer) { KillTimer(hwnd(), kMapsSettleTimer); wm_.renderKey.clear(); invalidate(); return; }
     if (id == kPlantTimer) { KillTimer(hwnd(), kPlantTimer); finishPlant(); return; }
     if (id == kQuoteTimer) { KillTimer(hwnd(), kQuoteTimer); chooseQuoteFor(pendingQuote_); return; }
     if (id == kBreakPovTimer) { KillTimer(hwnd(), kBreakPovTimer); chooseBreakViewpoint(pendingBreakPov_); return; }

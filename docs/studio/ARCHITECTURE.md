@@ -261,6 +261,14 @@ Name parts also include every in-order selection of the named words that keeps t
 
 The Studio uses `cjui::northray::palette` (cool neutrals, aurora-green ribbon) instead of its own warm paper and ink blue; the top bar is the night sky with the aurora band (`northray::nightSky`, `auroraBand`, caption buttons on night), with the app mark (`web/studio-mark.png`, from `resources/writing-studio.svg`) and "NorthRay / WRITING STUDIO" like the Launcher. The editor's CSS variables follow the same palette. The icon (`writing-studio.svg/.ico`, `shared/metadata/icons/writing-studio.png`) shares Browser's and Files' sky, aurora and north star, with an open book and a ribbon on the horizon; the installer art matches Files'.
 
+## 0.173.0: the Maps page as a globe viewer (7 Dec 2026)
+
+- `drawWorldMaps(r)` draws the board over the whole page (`studio_pages.cpp` skips the world strip and tools card when `wm_.open`); `wm_.full` ends the zoom area and gives it the whole window (no rail, top bar). The controls are lambdas (`drawTop`, `drawStrip`, `drawViews`, `drawSelection`) called after the board and layers panel so their hits win; each card registers an empty `wm:cardbg*` hit so clicks on it don't turn the globe. Icons are drawn in code (`gfx_.path`, lines, circles).
+- Camera (`studio_maps.cpp`): `wmStepCamera(sphere)` runs once a frame. A flight (`wmFly`, `wmFlyPlane`) uses `smootherStep` over a duration from distance and zoom change, with a zoom dip (`flyHop`) on long trips; otherwise `tZoom` and `tLon/tLat` are followed exponentially (`wmZoomBy`, wheel drift, arrow keys), a drag's velocity (`vLon/vLat`, smoothed in `wmMouseMove`) coasts after release and decays, and `spin` adds 7 degrees a second. Anything that sets `wm_.zoom` directly is taken as a jump (`zoomSeen`). A moving camera sets `lastMove` so the globe is drawn lighter, and clears `renderKey`.
+- Keys: F full screen, Esc leaves it, + and - zoom, R and N home, Space stops, arrows turn a globe with nothing selected. Double-click on a globe flies in 1.9 times.
+- `pageTabs` is one row: mode 0 as before, mode 1 smaller text and padding, mode 2 icons (current tab named, tooltip for the rest), then a proportional squeeze. Returns a fixed 40 high.
+- Not done: tilt (the renderer is orthographic), fading controls, a rotate control. Not run on Windows.
+
 ## 0.172.0: settings that show their choices (7 Dec 2026)
 
 - cjui: `AppWindow::choiceList` (one option per row, round mark, one Tab stop via `rover`). Studio: `panelChips` (label then chips) beside `panelChoice`.

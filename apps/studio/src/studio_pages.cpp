@@ -243,6 +243,26 @@ void StudioApp::drawFrameBody(float W, float H) {
                                                                        : lib_->world(wb_.world) && !lib_->world(wb_.world)->deleted)) {
         editor_.hide();
         gfx_.fill(pageRect_, pal_.paper);
+        // The Maps page (0.173) is the globe or map filling the page, its controls floating over it; Full screen hides the
+        // rail and the top bar as well.
+        if (wm_.open && wb_.board.empty() && wb_.familyRoot.empty() && wb_.mapView.empty()) {
+            if (wm_.full) {
+                endZoomArea();
+                gfx_.fill({0, 0, realW, realH}, pal_.paper);
+                drawWorldMaps({0, 0, realW, realH});
+                hideUnplacedFields();
+                lastDrops_ = drops_;
+                return;
+            }
+            drawWorldMaps(pageRect_);
+            endZoomArea();
+            drawRail(railRect_);
+            drawTopBar({0, 0, realW, kTopH});
+            drawStatusBar({0, realH, realW, 0});
+            hideUnplacedFields();
+            lastDrops_ = drops_;
+            return;
+        }
         const bool worldSub = worldCard || !wb_.familyRoot.empty() || !wb_.mapView.empty() || wb_.checks || wb_.glossary || wb_.calendarPage;
         if (worldSub) {
             // One of the bible's tools: a strip along its top back to the bible, and any details as a card at the right.
@@ -1248,13 +1268,13 @@ float StudioApp::libraryTabs(const Rect& page) {
     add(L"Trash", inTrash, view_ == View::Trash, View::Trash);
     // Tools (0.100): a toolbar under the tabs, or the Library tools menu at the tabs' end when it's hidden.
     if (toolBarOn("library")) {
-        pageTabs("lib:tabs", page.x, y, page.right(), tabs);
-        return 40 + toolBar("library", {page.x, y + 46, page.w, 38}, libraryTools()) + 18;
+        const float th = pageTabs("lib:tabs", page.x, y, page.right(), tabs);
+        return th + toolBar("library", {page.x, y + th + 6, page.w, 38}, libraryTools()) + 18;
     }
     const float tbw = gfx_.measureWidth(L"Library tools", Font::Body) + 44;
-    pageTabs("lib:tabs", page.x, y, page.right() - tbw - 16, tabs);
+    const float th = pageTabs("lib:tabs", page.x, y, page.right() - tbw - 16, tabs);
     menuButton("lib:tools", page.right() - tbw, y + 4, L"Library tools", [this] { return withBarItem("library", libraryTools()); });
-    return 40 + 26;
+    return th + 26;
 }
 
 std::vector<StudioApp::ToolItem> StudioApp::libraryTools() {
@@ -1318,85 +1338,77 @@ static cjui::Icon tabIcon(const std::wstring& label) {
     return cjui::iconFor(label);
 }
 
+// The page's tabs (0.173): one row, every tab visible. When the page is too narrow for them as they are they get smaller
+// (smaller text, closer together), and then become icons, the one you are on keeping its name; hovering says what each is.
+// `more` (the less used ones) come last. Returns the height used.
 float StudioApp::pageTabs(const std::string& id, float x, float y, float right, const std::vector<PageTab>& tabs, const std::vector<PageTab>& more) {
     const float h = 40;
-    gfx_.line(x, y + h - 0.5f, right, y + h - 0.5f, pal_.rule);
-    auto widthOf = [&](const PageTab& t) {
-        float tw = gfx_.measureWidth(t.label, t.on ? Font::BodyStrong : Font::Body) + 24;
-        if (t.count >= 0) tw += gfx_.measureWidth(std::to_wstring(t.count), Font::Small) + 7;
-        if (t.hasDot) tw += t.icon != cjui::Icon::None ? 20 : 14;
-        else if (tabIcon(t.label) != cjui::Icon::None || t.icon != cjui::Icon::None) tw += 21;
+    std::vector<const PageTab*> all;
+    for (const PageTab& t : tabs) all.push_back(&t);
+    for (const PageTab& t : more) all.push_back(&t);
+    auto iconOf = [&](const PageTab& t) { return t.icon != cjui::Icon::None ? t.icon : tabIcon(t.label); };
+    // mode 0: as they were; 1: smaller; 2: icons, the current tab named
+    auto widthOf = [&](const PageTab& t, int mode) {
+        const Font f = mode == 0 ? (t.on ? Font::BodyStrong : Font::Body) : (t.on ? Font::SmallStrong : Font::Small);
+        const bool named = mode < 2 || t.on;
+        const bool hasIcon = t.hasDot || iconOf(t) != cjui::Icon::None;
+        float tw = (mode == 0 ? 24.0f : mode == 1 ? 16.0f : 14.0f);
+        if (named) tw += gfx_.measureWidth(t.label, f);
+        if (named && t.count >= 0) tw += gfx_.measureWidth(std::to_wstring(t.count), Font::Small) + 7;
+        if (hasIcon) tw += t.hasDot && t.icon == cjui::Icon::None ? (named ? 14.0f : 8.0f) : (named ? (mode == 0 ? 21.0f : 19.0f) : 18.0f);
+        else if (!named) tw += 14;
         return tw;
     };
-    // What fits; the rest (and those given as "more") under More.
-    std::vector<const PageTab*> shown, rest;
-    const float moreW = gfx_.measureWidth(L"More", Font::Body) + 40;
-    float used = 0;
-    for (size_t i = 0; i < tabs.size(); ++i) {
-        const float tw = widthOf(tabs[i]);
-        const bool last = i + 1 == tabs.size() && more.empty();
-        if (x + used + tw > right - (last ? 0 : moreW) && !shown.empty() && rest.empty()) rest.push_back(&tabs[i]);
-        else if (!rest.empty()) rest.push_back(&tabs[i]);
-        else { shown.push_back(&tabs[i]); used += tw; }
+    int mode = 0;
+    for (; mode < 2; ++mode) {
+        float total = 0;
+        for (const PageTab* t : all) total += widthOf(*t, mode);
+        if (total <= right - x) break;
     }
-    // The chosen tab always shows: if it fell under More, it takes the last place.
-    for (size_t i = 0; i < rest.size(); ++i)
-        if (rest[i]->on && !shown.empty()) { rest.insert(rest.begin(), shown.back()); shown.back() = rest[i + 1]; rest.erase(rest.begin() + (long)i + 1); break; }
-    for (const PageTab& t : more) rest.push_back(&t);
+    float total = 0;
+    for (const PageTab* t : all) total += widthOf(*t, mode);
+    const float squeeze = total > right - x ? (right - x) / total : 1.0f;   // still too many: each gives a little
     float tx = x, selX = -1, selW = 0;
-    for (size_t i = 0; i < shown.size(); ++i) {
-        const PageTab& t = *shown[i];
-        const float tw = widthOf(t);
+    std::vector<std::string> ids;
+    for (size_t i = 0; i < all.size(); ++i) ids.push_back(id + ":" + std::to_string(i));
+    rover(ids);
+    for (size_t i = 0; i < all.size(); ++i) {
+        const PageTab& t = *all[i];
+        const float tw = widthOf(t, mode) * squeeze;
         const Rect b{tx, y, tw, h};
-        const std::string tid = id + ":" + std::to_string(i);
-        addHit(tid, b, t.act);
+        const std::string& tid = ids[i];
+        const bool named = mode < 2 || t.on;
+        addHit(tid, b, t.act, t.on || focused(tid) || (i == 0 && !std::any_of(all.begin(), all.end(), [](const PageTab* p) { return p->on; })));
+        if (!named) tooltip(tid, t.label + (t.count >= 0 ? L"  (" + std::to_wstring(t.count) + L")" : L""));
         const float hv = hoverAmount(tid);
         if (!t.on && hv > 0.01f) gfx_.fillRounded({b.x + 2, b.y + 5, b.w - 4, b.h - 10}, 7, pal_.ink.withAlpha(0.05f * hv));
-        float lx = b.x + 12;
+        const float pad = mode == 0 ? 12.0f : mode == 1 ? 8.0f : 7.0f;
+        const Font f = mode == 0 ? (t.on ? Font::BodyStrong : Font::Body) : (t.on ? Font::SmallStrong : Font::Small);
+        float lx = b.x + pad;
+        const cjui::Icon ic = iconOf(t);
         if (t.hasDot && t.icon != cjui::Icon::None) {
             cjui::drawIcon(gfx_, t.icon, {lx, b.y + h / 2 - 7.5f, 15, 15}, t.dot, 1.4f);
-            lx += 20;
-        } else if (t.hasDot) { gfx_.circle(lx + 3.5f, b.y + h / 2, 3.5f, t.dot, true); lx += 14; }
-        else if (const cjui::Icon ic = t.icon != cjui::Icon::None ? t.icon : tabIcon(t.label); ic != cjui::Icon::None) {
+            lx += named ? 20 : 18;
+        } else if (t.hasDot) { gfx_.circle(lx + 3.5f + (named ? 0.0f : 1.0f), b.y + h / 2, 3.5f, t.dot, true); lx += named ? 14 : 10; }
+        else if (ic != cjui::Icon::None) {
             cjui::drawIcon(gfx_, ic, {lx, b.y + h / 2 - 8, 16, 16}, t.on ? pal_.ribbon : pal_.inkFaint.mix(pal_.ink, hv), 1.4f);
-            lx += 21;
+            lx += named ? (mode == 0 ? 21.0f : 19.0f) : 18.0f;
         }
-        const Font f = t.on ? Font::BodyStrong : Font::Body;
-        const float lw = gfx_.measureWidth(t.label, f);
-        gfx_.text(t.label, {lx, b.y, lw + 2, h}, f, t.on ? pal_.ink : pal_.inkMuted.mix(pal_.ink, hv), {Align::Left, false, false, true});
-        if (t.count >= 0)
-            gfx_.text(std::to_wstring(t.count), {lx + lw + 7, b.y + 1, 60, h}, Font::Small, pal_.inkFaint, {Align::Left, false, false, true});
+        if (named) {
+            const float lw = gfx_.measureWidth(t.label, f);
+            gfx_.text(t.label, {lx, b.y, lw + 2, h}, f, t.on ? pal_.ink : pal_.inkMuted.mix(pal_.ink, hv), {Align::Left, false, false, true});
+            if (t.count >= 0) gfx_.text(std::to_wstring(t.count), {lx + lw + 7, b.y + 1, 60, h}, Font::Small, pal_.inkFaint, {Align::Left, false, false, true});
+        } else if (ic == cjui::Icon::None && !t.hasDot && !t.label.empty()) {
+            gfx_.text(t.label.substr(0, 1), b, Font::SmallStrong, pal_.inkMuted.mix(pal_.ink, hv), {Align::Center, false, true, true});
+        }
         if (t.on) { selX = b.x; selW = b.w; }
         if (focused(tid)) focusRing(b.inset(2, 4));
         tx += tw;
     }
-    if (!rest.empty()) {
-        bool restOn = false;
-        for (const PageTab* t : rest) restOn = restOn || t->on;
-        const Rect b{tx, y, moreW, h};
-        const std::string mid = id + ":more";
-        std::vector<PageTab> copy;
-        for (const PageTab* t : rest) copy.push_back(*t);
-        addHit(mid, b, [this, copy, b] {
-            std::vector<ToolItem> items;
-            for (const PageTab& t : copy)
-                items.push_back(ToolItem::item(t.count > 0 ? t.label + L"  (" + std::to_wstring(t.count) + L")" : t.label, t.act, t.on));
-            showTools(items, b.x, b.bottom());
-        });
-        tooltip(mid, L"The rest");
-        const float hv = hoverAmount(mid);
-        if (hv > 0.01f) gfx_.fillRounded({b.x + 2, b.y + 5, b.w - 4, b.h - 10}, 7, pal_.ink.withAlpha(0.05f * hv));
-        const Font f = restOn ? Font::BodyStrong : Font::Body;
-        gfx_.text(L"More", {b.x + 12, b.y, b.w, h}, f, restOn ? pal_.ink : pal_.inkMuted, {Align::Left, false, false, true});
-        const float cx = b.x + 12 + gfx_.measureWidth(L"More", f) + 10, cy = b.y + h / 2;
-        gfx_.line(cx - 3.5f, cy - 1.5f, cx, cy + 2, pal_.inkMuted, 1.4f);
-        gfx_.line(cx, cy + 2, cx + 3.5f, cy - 1.5f, pal_.inkMuted, 1.4f);
-        if (restOn) { selX = b.x; selW = b.w; }
-        if (focused(mid)) focusRing(b.inset(2, 4));
-    }
+    gfx_.line(x, y + h - 0.5f, right, y + h - 0.5f, pal_.rule);
     if (selX >= 0) {
         const float ax = slideTo(id + "#x", selX), aw = slideTo(id + "#w", selW);
-        gfx_.fillRounded({ax + 8, y + h - 2.5f, aw - 16, 2.5f}, 1.25f, pal_.ribbon);
+        gfx_.fillRounded({ax + 8, y + h - 2.5f, std::max(4.0f, aw - 16), 2.5f}, 1.25f, pal_.ribbon);
     }
     return h;
 }
@@ -2399,8 +2411,7 @@ float StudioApp::pageBook(const Rect& r) {
             t.act = [this, i] { commitFields(); bookTab_ = i; invalidate(); };
             tabs.push_back(t);
         }
-        pageTabs("book:tabs", r.x, y, r.right(), tabs);
-        y += 40 + 22;
+        y += pageTabs("book:tabs", r.x, y, r.right(), tabs) + 22;
         if (toolBarOn("book")) y += toolBar("book", {r.x, y - 14, r.w, 38}, bookTools(b.id)) + 8;
     }
     const float half = (r.w - 20) / 2;

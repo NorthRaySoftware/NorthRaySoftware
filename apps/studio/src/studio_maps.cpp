@@ -1,5 +1,6 @@
 // World maps (0.166): a world's maps built from pictures placed side by side, with views to switch between.
 // Pictures keep their transparency (the library's loader makes premultiplied BGRA, drawn with alpha).
+#include <chrono>
 #include "studio_app.hpp"
 #include "cjui/dialog.hpp"
 #include "cjui/menu.hpp"
@@ -59,6 +60,7 @@ void StudioApp::openWorldMaps() {
     wm_.cacheKey.clear();
     wmReload();
     wm_.open = true;
+    wm_.full = false;
     if (!wmCurrent()) wm_.map = wm_.maps.empty() ? std::string() : wm_.maps.front().id;
     wm_.view.clear();
     wm_.piece.clear();
@@ -301,6 +303,134 @@ void StudioApp::wmEditLabel(const std::string& id) {
         }
 }
 
+static double nowSecs() {
+    return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+// A gentle start and a gentle stop, as a flight in a globe viewer has.
+static double smootherStep(double t) {
+    t = std::clamp(t, 0.0, 1.0);
+    return t * t * t * (t * (t * 6 - 15) + 10);
+}
+
+void StudioApp::wmStop() {
+    wm_.fly = false;
+    wm_.follow = false;
+    wm_.coast = false;
+    wm_.tZoom = wm_.zoom;
+}
+
+// A flight to a view: eases in and out, and for a long way pulls back as it goes so the whole trip is seen.
+void StudioApp::wmFly(double lon, double lat, float zoom) {
+    wmStop();
+    double dLon = lon - wm_.lon;
+    while (dLon > 180) dLon -= 360;
+    while (dLon < -180) dLon += 360;
+    lat = std::clamp(lat, -90.0, 90.0);
+    const double dist = std::hypot(dLon * std::cos(lat * 3.14159265358979 / 180), lat - wm_.lat);
+    zoom = std::clamp(zoom, 1.0f, 6.0f);
+    wm_.flyPlane = false;
+    wm_.fa0 = wm_.lon; wm_.fb0 = wm_.lat; wm_.fz0 = wm_.zoom;
+    wm_.fa1 = wm_.lon + dLon; wm_.fb1 = lat; wm_.fz1 = zoom;
+    wm_.flyHop = std::clamp(dist / 100.0, 0.0, 1.0);
+    wm_.flyDur = std::clamp(0.5 + dist / 90.0 * 1.1 + std::abs(std::log((double)zoom / wm_.zoom)) * 0.3, 0.55, 2.4);
+    wm_.flyT0 = nowSecs();
+    wm_.fly = true;
+    wm_.spin = false;
+    wm_.tZoom = zoom;
+    invalidate();
+}
+
+void StudioApp::wmFlyPlane(double cx, double cy, float zoom) {
+    wmStop();
+    zoom = std::clamp(zoom, 1.0f, 16.0f);
+    const double dx = (cx - wm_.cx) * wm_.scale, dy = (cy - wm_.cy) * wm_.scale;
+    const double px = std::hypot(dx, dy);
+    wm_.flyPlane = true;
+    wm_.fa0 = wm_.cx; wm_.fb0 = wm_.cy; wm_.fz0 = wm_.zoom;
+    wm_.fa1 = cx; wm_.fb1 = cy; wm_.fz1 = zoom;
+    wm_.flyHop = 0;
+    wm_.flyDur = std::clamp(0.45 + px / 2500.0 + std::abs(std::log((double)zoom / wm_.zoom)) * 0.3, 0.5, 1.8);
+    wm_.flyT0 = nowSecs();
+    wm_.fly = true;
+    wm_.tZoom = zoom;
+    invalidate();
+}
+
+void StudioApp::wmZoomBy(float factor, bool sphere) {
+    if (wm_.fly) { wm_.fly = false; wm_.tZoom = wm_.zoom; }
+    wm_.coast = false;
+    wm_.tZoom = std::clamp(wm_.tZoom * factor, 1.0f, sphere ? 6.0f : 16.0f);
+    invalidate();
+}
+
+void StudioApp::wmHome() {
+    worldmaps::Map* m = wmCurrent();
+    if (!m) return;
+    if (m->shape == "sphere") { wmFly(0, 15, 1.0f); return; }
+    const worldmaps::Rect bb = worldmaps::bounds(*m, wm_.view);
+    if (bb.empty()) { wm_.tZoom = 1; invalidate(); return; }
+    wmFlyPlane(bb.x + bb.w / 2, bb.y + bb.h / 2, 1.0f);
+}
+
+// One frame of the camera: a flight, or the zoom and centre easing to their targets, a drag's coasting, the slow spin.
+void StudioApp::wmStepCamera(bool sphere) {
+    const double now = nowSecs();
+    const double dt = wm_.camT > 0 ? std::clamp(now - wm_.camT, 0.0, 0.05) : 0.016;
+    wm_.camT = now;
+    const float zmax = sphere ? 6.0f : 16.0f;
+    if (std::abs(wm_.zoom - wm_.zoomSeen) > 1e-4f) { wm_.tZoom = wm_.zoom; wm_.fly = false; }   // something set the zoom outright
+    bool moving = false;
+    auto wrapLon = [](double v) { while (v > 180) v -= 360; while (v < -180) v += 360; return v; };
+    if (wm_.fly) {
+        double t = (now - wm_.flyT0) / wm_.flyDur;
+        if (t >= 1) { t = 1; wm_.fly = false; }
+        const double e = smootherStep(t);
+        const double a = wm_.fa0 + (wm_.fa1 - wm_.fa0) * e, b = wm_.fb0 + (wm_.fb1 - wm_.fb0) * e;
+        double z = std::exp(std::log((double)wm_.fz0) + (std::log((double)wm_.fz1) - std::log((double)wm_.fz0)) * e);
+        const double sn = std::sin(3.14159265358979 * e);
+        z = std::max(1.0, z / (1.0 + wm_.flyHop * 1.6 * sn * sn));
+        if (wm_.flyPlane) { wm_.cx = a; wm_.cy = b; }
+        else { wm_.lon = wrapLon(a); wm_.lat = std::clamp(b, -90.0, 90.0); }
+        wm_.zoom = (float)std::clamp(z, 1.0, (double)zmax);
+        if (!wm_.fly) wm_.zoom = wm_.fz1;
+        moving = true;
+    } else {
+        if (wm_.follow && sphere && wm_.drag != 3) {
+            const double k = 1 - std::exp(-9.0 * dt);
+            const double dl = wrapLon(wm_.tLon - wm_.lon);
+            wm_.lon = wrapLon(wm_.lon + dl * k);
+            wm_.lat += (wm_.tLat - wm_.lat) * k;
+            if (std::abs(dl) < 0.02 && std::abs(wm_.tLat - wm_.lat) < 0.02) wm_.follow = false;
+            moving = true;
+        }
+        if (std::abs(wm_.tZoom - wm_.zoom) > 0.002f * wm_.zoom) {
+            const double k = 1 - std::exp(-10.0 * dt);
+            wm_.zoom = (float)std::exp(std::log((double)wm_.zoom) + (std::log((double)wm_.tZoom) - std::log((double)wm_.zoom)) * k);
+            moving = true;
+        } else wm_.zoom = wm_.tZoom;
+        if (wm_.coast && sphere && wm_.drag != 3) {
+            wm_.lon = wrapLon(wm_.lon + wm_.vLon * dt);
+            wm_.lat = std::clamp(wm_.lat + wm_.vLat * dt, -90.0, 90.0);
+            const double decay = std::exp(-3.0 * dt);
+            wm_.vLon *= decay;
+            wm_.vLat *= decay;
+            if (std::hypot(wm_.vLon, wm_.vLat) < 1.5) { wm_.coast = false; wm_.vLon = wm_.vLat = 0; }
+            moving = true;
+        } else if (wm_.spin && sphere && wm_.drag == 0 && !wm_.follow) {
+            wm_.lon = wrapLon(wm_.lon + 7.0 * dt);
+            moving = true;
+        }
+    }
+    wm_.zoom = std::clamp(wm_.zoom, 1.0f, zmax);
+    wm_.zoomSeen = wm_.zoom;
+    if (moving) {
+        wm_.lastMove = GetTickCount64();
+        if (sphere) wm_.renderKey.clear();
+        invalidate();
+    }
+}
+
 void StudioApp::wmFlyToLabel(const std::string& id) {
     worldmaps::Map* m = wmCurrent();
     if (!m) return;
@@ -308,11 +438,9 @@ void StudioApp::wmFlyToLabel(const std::string& id) {
         if (l.id == id) {
             if (m->shape == "sphere") {
                 double lon, lat;
-                if (globe::labelLonLat(*m, wm_.view, l, lon, lat)) { wm_.lon = lon; wm_.lat = lat; }
+                if (globe::labelLonLat(*m, wm_.view, l, lon, lat)) wmFly(lon, lat, std::max(wm_.zoom, 2.2f));
             } else {
-                wm_.cx = l.x;
-                wm_.cy = l.y;
-                wm_.zoom = std::max(wm_.zoom, 2.0f);
+                wmFlyPlane(l.x, l.y, std::max(wm_.zoom, 2.0f));
             }
             wm_.label = id;
             wm_.sel.clear();
@@ -350,6 +478,24 @@ bool StudioApp::wmKey(WPARAM vk, bool ctrl, bool shift) {
     if (vk == VK_DELETE || vk == VK_BACK) {
         if (wm_.label.empty() && wm_.sel.empty()) return false;
         wmRemoveSelection();
+        return true;
+    }
+    if (vk == VK_SPACE) { wmStop(); wm_.spin = false; return false; }   // stops what is moving; Space still held is the hand
+    if (vk == VK_ESCAPE && wm_.full) { wm_.full = false; invalidate(); return true; }
+    if (!ctrl && vk == 'F') { wm_.full = !wm_.full; invalidate(); return true; }
+    if (!ctrl && (vk == VK_OEM_PLUS || vk == VK_ADD)) { wmZoomBy(1.4f, !plane); return true; }
+    if (!ctrl && (vk == VK_OEM_MINUS || vk == VK_SUBTRACT)) { wmZoomBy(1 / 1.4f, !plane); return true; }
+    if (!ctrl && (vk == 'R' || vk == 'N')) { wmHome(); return true; }
+    if (!ctrl && !plane && (vk == VK_LEFT || vk == VK_RIGHT || vk == VK_UP || vk == VK_DOWN) && wm_.sel.empty() && wm_.label.empty()) {
+        // Arrow keys turn the globe, a step that is smaller the closer in it is.
+        if (!wm_.follow) { wm_.tLon = wm_.lon; wm_.tLat = wm_.lat; }
+        wm_.fly = false;
+        wm_.coast = false;
+        const double step = (shift ? 30.0 : 12.0) / std::max(1.0f, wm_.zoom);
+        wm_.tLon += vk == VK_LEFT ? -step : vk == VK_RIGHT ? step : 0;
+        wm_.tLat = std::clamp(wm_.tLat + (vk == VK_UP ? step : vk == VK_DOWN ? -step : 0), -90.0, 90.0);
+        wm_.follow = true;
+        invalidate();
         return true;
     }
     if (vk == VK_ESCAPE) {
@@ -405,8 +551,7 @@ void StudioApp::drawWorldMaps(const Rect& r) {
     setHitClip(r);
     const float pad = r.w > 900 ? 40 : 28;
     float y = r.y + 18;
-    linkText("wm:back", r.x + pad, y + 4, L"‹ World", [this] { wm_.open = false; invalidate(); });
-    gfx_.text(L"MAPS", {r.x + pad + 86, y + 6, 80, 18}, Font::Label, pal_.inkFaint, {Align::Left, false});
+    const Rect board{r.x + 8, r.y + 8, r.w - 16, r.h - 16};   // the globe or map fills the page; the controls float over it (0.173)
     // A pill button: filled when on.
     auto pill = [&](const std::string& id, float x, float py, const std::wstring& t, bool on, std::function<void()> fn, bool danger = false) -> float {
         const float cw = gfx_.measureWidth(t, Font::Small) + 24;
@@ -418,9 +563,17 @@ void StudioApp::drawWorldMaps(const Rect& r) {
         gfx_.text(t, b, Font::Small, on ? pal_.paper : pal_.ink, {Align::Center, false, true, true});
         return cw + 8;
     };
-    // ---- row A: which map, and what can be done to the map as a whole
-    {
-        float x = r.x + pad + 170;
+    // ---- the top card: back, which map, what can be done to the map as a whole, find, full screen
+    auto drawTop = [&]() {
+        const float fy = wm_.full ? r.y + 14 : r.y + 18, y = fy;
+        const float cardW = std::min(r.w - 32, 640.0f);
+        const Rect card{r.x + 16, fy - 6, cardW, 40};
+        softShadow(card, 12, 0.8f);
+        gfx_.fillRounded(card, 12, pal_.surface.withAlpha(0.94f));
+        gfx_.strokeRounded(card, 12, pal_.rule);
+        linkText("wm:back", card.x + 12, y + 4, wm_.full ? L"Exit full screen" : L"‹ World", [this] { if (wm_.full) wm_.full = false; else wm_.open = false; invalidate(); });
+        float x = card.x + (wm_.full ? 140.0f : 78.0f);
+        x += 0;
         const std::wstring cur = map ? w(map->name) : L"No maps yet";
         x += pill("wm:pick", x, y, cur + L"  ▾", false, [this] {
             std::vector<MI> items;
@@ -519,9 +672,26 @@ void StudioApp::drawWorldMaps(const Rect& r) {
             }
             runMenu(hwnd(), items);
         });
-    }
-    y += 40;
+        if (map) {
+            x += pill("wm:find", x, y, L"Find  ▾", false, [this] {
+                worldmaps::Map* m = wmCurrent();
+                if (!m) return;
+                std::vector<PickItem> items;
+                for (const auto& l : m->labels) {
+                    if (l.text.empty()) continue;
+                    PickItem it;
+                    it.label = w(l.text);
+                    it.act = [this, id = l.id] { wm_.label = id; wmFlyToLabel(id); invalidate(); };
+                    items.push_back(std::move(it));
+                }
+                if (items.empty()) { flash(L"No labels yet. Choose the Label tool and click the map.", 4); return; }
+                openPicker(L"Fly to a label", std::move(items));
+            });
+        }
+    };
     if (!map) {
+        drawTop();
+        y = r.y + 70;
         y += gfx_.text(L"A map is built from one or more pictures placed side by side (two halves of a world, a large map drawn in sections), with views to switch between: terrain, political, a map as it stood in an earlier era. Pictures keep their transparency and stay sharp at any zoom. Labels point at places. Make a map with Map ▾ → New map.",
                        {r.x + pad, y, std::min(r.w - pad * 2, 680.0f), 90}, Font::Small, pal_.inkFaint) + 12;
         wm_.board = {};
@@ -529,6 +699,7 @@ void StudioApp::drawWorldMaps(const Rect& r) {
         return;
     }
     const bool sphere = map->shape == "sphere";
+    wmStepCamera(sphere);
     // Drop what's selected that is gone.
     wm_.sel.erase(std::remove_if(wm_.sel.begin(), wm_.sel.end(), [&](const std::string& id) {
         return std::none_of(map->pieces.begin(), map->pieces.end(), [&](const worldmaps::Piece& p) { return p.id == id; });
@@ -536,38 +707,77 @@ void StudioApp::drawWorldMaps(const Rect& r) {
     if (!wm_.label.empty() && std::none_of(map->labels.begin(), map->labels.end(), [&](const worldmaps::Label& l) { return l.id == wm_.label; })) wm_.label.clear();
     if (wm_.sel.empty()) wm_.piece.clear();
     const std::string curView = map->views.empty() ? std::string() : (std::any_of(map->views.begin(), map->views.end(), [&](const worldmaps::View& v) { return v.id == wm_.view; }) ? wm_.view : map->views.front().id);
-    // ---- row B: the tools, what can be added, and the views
-    {
-        float x = r.x + pad;
-        // Select / Hand / Label as one group.
-        const std::wstring names[3] = {L"Select", L"Hand", L"Label"};
-        float tw[3], total = 0;
-        for (int i = 0; i < 3; ++i) { tw[i] = gfx_.measureWidth(names[i], Font::Small) + 24; total += tw[i]; }
-        const Rect grp{x, y, total, 28};
-        gfx_.fillRounded(grp, 14, pal_.surface);
-        gfx_.strokeRounded(grp, 14, pal_.rule);
-        float tx = x;
-        const wchar_t* tips[3] = {L"Select, move and resize pictures (V)", L"Move about: drag to pan the map, or turn the globe (H, or hold Space)", L"Click the map to put a label with a line to that spot (L)"};
-        for (int i = 0; i < 3; ++i) {
-            const Rect b{tx, y, tw[i], 28};
-            const std::string id = "wm:tool" + std::to_string(i);
-            addHit(id, b, [this, i] { wm_.tool = i; invalidate(); });
-            tooltip(id, tips[i]);
-            if (wm_.tool == i) gfx_.fillRounded(b, 14, pal_.ribbon);
-            else gfx_.fillRounded(b, 14, pal_.sunken.withAlpha(0.7f * hoverAmount(id)));
-            gfx_.text(names[i], b, Font::Small, wm_.tool == i ? pal_.paper : pal_.ink, {Align::Center, false, true, true});
-            tx += tw[i];
-        }
-        x += total + 14;
-        x += pill("wm:add", x, y, L"+ Add  ▾", false, [this] {
-            runMenu(hwnd(), {{L"Pictures to the map…", [this] { wmAddPicture(); }},
-                             {L"A picture as a layer (borders, roads, names)…", [this] { wmAddPicture(true); }},
-                             {L"Another map, placed on this one…", [this] { wmPlaceMap(); }},
-                             {},
-                             {L"A label (then click the map)", [this] { wm_.tool = 2; invalidate(); }}});
-        });
-        if (sphere) x += pill("wm:arrange", x, y, L"Arrange pictures", wm_.arrange, [this] { wm_.arrange = !wm_.arrange; wmSelectOnly({}); invalidate(); });
-        x += 10;
+    // ---- the floating controls (0.173): drawn over the globe or map after it, so they win the mouse
+    auto drawStrip = [&]() {
+        const float sx = board.x + 10, sy = board.y + 58, bw = 40;
+        const int n = 4 + (sphere ? 1 : 0);
+        const Rect panel{sx - 4, sy - 4, bw + 8, n * (bw + 2) + 18};
+        softShadow(panel, 12, 0.8f);
+        gfx_.fillRounded(panel, 12, pal_.surface.withAlpha(0.94f));
+        gfx_.strokeRounded(panel, 12, pal_.rule);
+        addHit("wm:cardbg2", panel, [] {});
+        float by = sy;
+        auto button = [&](const std::string& id, bool on, const wchar_t* tip, std::function<void()> fn, std::function<void(float, float, Color)> icon) {
+            const Rect b{sx, by, bw, bw};
+            addHit(id, b, std::move(fn));
+            tooltip(id, tip);
+            if (on) gfx_.fillRounded(b, 10, pal_.ribbon);
+            else gfx_.fillRounded(b, 10, pal_.sunken.withAlpha(0.85f * hoverAmount(id)));
+            icon(b.x + bw / 2, b.y + bw / 2, on ? pal_.paper : pal_.ink);
+            by += bw + 2;
+        };
+        button("wm:tool0", wm_.tool == 0, L"Select, move and resize pictures (V)", [this] { wm_.tool = 0; invalidate(); },
+               [&](float cx, float cy, Color c) {
+                   gfx_.path({{{cx - 5, cy - 8, true}, {cx - 5, cy + 7, true}, {cx - 1.5f, cy + 3.5f, true}, {cx + 1.5f, cy + 10, true}, {cx + 4, cy + 9, true},
+                               {cx + 1, cy + 2.5f, true}, {cx + 6, cy + 2.5f, true}}}, c, true);
+               });
+        button("wm:tool1", wm_.tool == 1, L"Move about: drag to pan the map, or turn the globe (H, or hold Space)", [this] { wm_.tool = 1; invalidate(); },
+               [&](float cx, float cy, Color c) {
+                   gfx_.fillRounded({cx - 8, cy - 1, 16, 10}, 4, c);
+                   for (int i = 0; i < 4; ++i) gfx_.fillRounded({cx - 8 + i * 4.2f, cy - 9 + (i == 1 || i == 2 ? -1.5f : 0.0f), 3.2f, 11}, 1.6f, c);
+                   gfx_.fillRounded({cx - 11, cy + 0.5f, 5, 3.2f}, 1.6f, c);
+               });
+        button("wm:tool2", wm_.tool == 2, L"Click the map to put a label with a line to that spot (L)", [this] { wm_.tool = 2; invalidate(); },
+               [&](float cx, float cy, Color c) {
+                   gfx_.circle(cx, cy - 3, 6, c, true);
+                   gfx_.line(cx, cy + 2, cx, cy + 10, c, 2.0f);
+                   gfx_.circle(cx, cy - 3, 2.2f, wm_.tool == 2 ? pal_.ribbon : pal_.surface, true);
+               });
+        button("wm:add", false, L"Add pictures, a layer, another map or a label", [this] {
+                   runMenu(hwnd(), {{L"Pictures to the map…", [this] { wmAddPicture(); }},
+                                    {L"A picture as a layer (borders, roads, names)…", [this] { wmAddPicture(true); }},
+                                    {L"Another map, placed on this one…", [this] { wmPlaceMap(); }},
+                                    {},
+                                    {L"A label (then click the map)", [this] { wm_.tool = 2; invalidate(); }}});
+               },
+               [&](float cx, float cy, Color c) { gfx_.line(cx - 8, cy, cx + 8, cy, c, 2.2f); gfx_.line(cx, cy - 8, cx, cy + 8, c, 2.2f); });
+        if (sphere)
+            button("wm:arrange", wm_.arrange, L"Arrange pictures: drag them over the globe, the wheel scales them", [this] { wm_.arrange = !wm_.arrange; wmSelectOnly({}); invalidate(); },
+                   [&](float cx, float cy, Color c) {
+                       gfx_.line(cx - 9, cy, cx + 9, cy, c, 2.0f);
+                       gfx_.line(cx, cy - 9, cx, cy + 9, c, 2.0f);
+                       for (int sgn = -1; sgn <= 1; sgn += 2) {
+                           gfx_.line(cx + sgn * 9, cy, cx + sgn * 5.5f, cy - 3, c, 1.8f);
+                           gfx_.line(cx + sgn * 9, cy, cx + sgn * 5.5f, cy + 3, c, 1.8f);
+                           gfx_.line(cx, cy + sgn * 9, cx - 3, cy + sgn * 5.5f, c, 1.8f);
+                           gfx_.line(cx, cy + sgn * 9, cx + 3, cy + sgn * 5.5f, c, 1.8f);
+                       }
+                   });
+    };
+    // The views as chips along the bottom.
+    auto drawViews = [&]() {
+        float total = 0;
+        for (const auto& v : map->views) total += gfx_.measureWidth(w(v.name), Font::Small) + 32;
+        total += gfx_.measureWidth(L"+ View", Font::Small) + 32;
+        if (!map->views.empty()) total += gfx_.measureWidth(L"View  ▾", Font::Small) + 32;
+        total = std::min(total, board.w - 32);
+        const float y = board.bottom() - 46;
+        const Rect strip{board.x + (board.w - total) / 2 - 10, y - 5, total + 12, 38};
+        softShadow(strip, 14, 0.8f);
+        gfx_.fillRounded(strip, 14, pal_.surface.withAlpha(0.94f));
+        gfx_.strokeRounded(strip, 14, pal_.rule);
+        addHit("wm:cardbg3", strip, [] {});
+        float x = strip.x + 8;
         for (const worldmaps::View& v : map->views) {
             const bool on = v.id == curView;
             x += pill("wm:view:" + v.id, x, y, w(v.name), on, [this, vid = v.id] { wm_.view = vid; wmSelectOnly({}); invalidate(); });
@@ -609,16 +819,24 @@ void StudioApp::drawWorldMaps(const Rect& r) {
                                       flashUndo(L"Removed the view.", [this, before] { wm_.maps = before; wmSave(); });
                                   }}});
             });
-    }
-    y += 38;
-    // ---- row C: what the selection can do (or a hint, so nothing jumps about)
-    {
-        float x = r.x + pad;
+    };
+    // What the selection can do: a card over the bottom of the page, or a hint when nothing is picked.
+    auto drawSelection = [&]() {
         const worldmaps::Label* lab = nullptr;
         for (const auto& l : map->labels) if (l.id == wm_.label) lab = &l;
         std::vector<const worldmaps::Piece*> picked;
         for (const auto& p : map->pieces) if (wmSelected(p.id)) picked.push_back(&p);
         const bool allLayers = !picked.empty() && std::all_of(picked.begin(), picked.end(), [](const worldmaps::Piece* p) { return p->layer; });
+        const bool have = lab || !picked.empty();
+        const Rect card{board.x + 16, board.bottom() - 96, board.w - 32, 40};
+        if (have) {
+            softShadow(card, 12, 0.8f);
+            gfx_.fillRounded(card, 12, pal_.surface.withAlpha(0.94f));
+            gfx_.strokeRounded(card, 12, pal_.rule);
+            addHit("wm:cardbg", card, [] {});
+        }
+        float x = card.x + 12;
+        const float y = card.y + 6;
         if (lab) {
             const std::wstring nm = w(lab->text.empty() ? std::string("Label") : lab->text);
             const float nw = std::min(220.0f, gfx_.measureWidth(nm, Font::SmallStrong));
@@ -694,12 +912,13 @@ void StudioApp::drawWorldMaps(const Rect& r) {
                               : sphere ? (wm_.arrange ? L"Click a picture to select it; drag it over the globe; the wheel scales it. Drag the sea to turn the globe."
                                                       : L"Drag to turn the globe. The wheel zooms. Click a label to select it.")
                                        : L"Click a picture to select it; drag to move, drag the handles to resize. Drag in the empty space to select several. Hold Space to move about.";
-            gfx_.text(hint, {x, y + 4, r.w - pad * 2, 20}, Font::Small, pal_.inkFaint, {Align::Left, false, true});
+            const float hw = std::min(board.w - 32, gfx_.measureWidth(hint, Font::Small) + 28);
+            const Rect hc{board.x + 16, board.bottom() - 90, hw, 28};
+            gfx_.fillRounded(hc, 14, pal_.surface.withAlpha(0.9f));
+            gfx_.text(hint, hc, Font::Small, pal_.inkFaint, {Align::Center, false, true, true});
         }
-    }
-    y += 38;
+    };
     // ---- the board
-    const Rect board{r.x + pad, y, r.w - pad * 2, std::max(200.0f, r.bottom() - y - 20)};
     wm_.board = board;
     wm_.labelHits.clear();
     gfx_.fillRounded(board, 10, pal_.sunken.mix(pal_.paper, 0.45f));
@@ -789,10 +1008,10 @@ void StudioApp::drawWorldMaps(const Rect& r) {
         if (!labs.empty()) { rows.push_back({"", L"Labels", 0, false, false, false, true}); for (const auto* l : labs) rows.push_back({l->id, w(l->text.empty() ? std::string("Label") : l->text), 3, l->visible, false, false, false}); }
         if (!rows.empty()) {
             const float lw = 214, rowH = 24, head = 30;
-            const float avail = board.h - 20 - head;
+            const float avail = board.h - 58 - 110 - head;
             const size_t maxRows = (size_t)std::max(3.0f, std::floor(avail / rowH));
             const size_t shownRows = std::min(rows.size(), maxRows);
-            const Rect lr{board.x + 10, board.y + 10, lw, head + (wm_.layersOpen ? (float)shownRows * rowH + 6 : 0.0f)};
+            const Rect lr{board.x + 64, board.y + 58, lw, head + (wm_.layersOpen ? (float)shownRows * rowH + 6 : 0.0f)};
             gfx_.fillRounded(lr, 10, pal_.surface.withAlpha(0.96f));
             gfx_.strokeRounded(lr, 10, pal_.rule);
             const Rect hd{lr.x, lr.y, lr.w, head};
@@ -838,17 +1057,23 @@ void StudioApp::drawWorldMaps(const Rect& r) {
         }
     }
     gfx_.popClip();
+    drawStrip();
+    drawViews();
+    drawSelection();
+    drawTop();
     // ---- navigation (right): compass, zoom
     {
         const float zmax = sphere ? 6.0f : 16.0f;
         const float nx = board.right() - 10 - 44, ny = board.y + 10;
-        const Rect panel{nx - 4, ny - 4, 52, 246};
+        const Rect panel{nx - 4, ny - 4, 52, 312};
+        if (wm_.full) addHit("wm:cardbg4", panel, [] {});
+        else addHit("wm:cardbg4", panel, [] {});
         gfx_.fillRounded(panel, 12, pal_.surface.withAlpha(0.96f));
         gfx_.strokeRounded(panel, 12, pal_.rule);
         // The compass: the needle points the way north runs on the screen; click to put the view back.
         const float ccx = nx + 22, ccy = ny + 22;
         const Rect cb{ccx - 22, ccy - 22, 44, 44};
-        addHit("wm:compass", cb, [this] { wm_.zoom = 1; wm_.lon = 0; wm_.lat = 15; invalidate(); });
+        addHit("wm:compass", cb, [this] { wmHome(); });
         tooltip("wm:compass", sphere ? L"North is up here. Click to put the globe back in view" : L"Click to see the whole map");
         gfx_.circle(ccx, ccy, 19, pal_.sunken.withAlpha(0.6f * hoverAmount("wm:compass") + 0.2f), true);
         gfx_.circle(ccx, ccy, 19, pal_.rule, false, 1.0f);
@@ -864,23 +1089,48 @@ void StudioApp::drawWorldMaps(const Rect& r) {
             gfx_.fillRounded(b, 8, pal_.sunken.withAlpha(hoverAmount(id)));
             gfx_.text(lbl, b, Font::SmallStrong, pal_.ink, {Align::Center, false, false, true});
         };
-        zb("wm:zin", ny + 52, L"+", [this, zmax] { wm_.zoom = std::min(zmax, wm_.zoom * 1.4f); invalidate(); }, L"Zoom in");
+        zb("wm:zin", ny + 52, L"+", [this, sphere] { wmZoomBy(1.4f, sphere); }, L"Zoom in (+)");
         // The slider: the track from the whole map (bottom) to as far in as it goes (top); click to go there.
         const float ty0 = ny + 84, th = 80;
         const Rect trk{nx + 20, ty0, 4, th};
         const Rect sl{nx + 6, ty0 - 4, 32, th + 8};
         addHit("wm:zslide", sl, [this, ty0, th, zmax] {
             const float t = std::clamp(1.0f - (mouseY() - ty0) / th, 0.0f, 1.0f);
-            wm_.zoom = std::exp(t * std::log(zmax));
+            wm_.fly = false;
+            wm_.tZoom = std::exp(t * std::log(zmax));
             invalidate();
         });
         tooltip("wm:zslide", L"Zoom");
         gfx_.fillRounded(trk, 2, pal_.rule);
-        const float tv = std::clamp(std::log(std::max(1.0f, wm_.zoom)) / std::log(zmax), 0.0f, 1.0f);
+        const float tv = std::clamp(std::log(std::max(1.0f, wm_.tZoom)) / std::log(zmax), 0.0f, 1.0f);
         gfx_.circle(nx + 22, ty0 + th * (1 - tv), 7, pal_.ribbon, true);
         gfx_.circle(nx + 22, ty0 + th * (1 - tv), 7, pal_.paper, false, 2.0f);
-        zb("wm:zout", ny + 52 + 36 + th + 4, L"−", [this] { wm_.zoom = std::max(1.0f, wm_.zoom / 1.4f); invalidate(); }, L"Zoom out");
-        zb("wm:zfit", ny + 52 + 36 + th + 4 + 32, L"Fit", [this] { wm_.zoom = 1; invalidate(); }, L"The whole map");
+        zb("wm:zout", ny + 52 + 36 + th + 4, L"−", [this, sphere] { wmZoomBy(1 / 1.4f, sphere); }, L"Zoom out (−)");
+        zb("wm:zfit", ny + 52 + 36 + th + 4 + 32, L"Fit", [this] { wmHome(); }, L"The whole map (R)");
+        {   // spin and full screen
+            const float by1 = ny + 52 + 36 + th + 4 + 64, by2 = by1 + 32;
+            const Rect sb{nx + 6, by1, 32, 28}, fb{nx + 6, by2, 32, 28};
+            addHit("wm:spin", sb, [this] { wm_.spin = !wm_.spin; wm_.coast = false; invalidate(); });
+            tooltip("wm:spin", wm_.spin ? L"Stop the globe turning on its own" : L"Let the globe turn slowly on its own");
+            addHit("wm:full", fb, [this] { wm_.full = !wm_.full; invalidate(); });
+            tooltip("wm:full", wm_.full ? L"Leave full screen (Esc or F)" : L"Full screen: hide the app's own bars (F)");
+            if (sphere) {
+                gfx_.fillRounded(sb, 8, wm_.spin ? pal_.ribbon : pal_.sunken.withAlpha(hoverAmount("wm:spin")));
+                const Color ic = wm_.spin ? pal_.paper : pal_.ink;
+                gfx_.arc(sb.x + 16, sb.y + 14, 7, 0.4f, 5.4f, ic, 2.0f);
+                gfx_.line(sb.x + 21.5f, sb.y + 6, sb.x + 23.5f, sb.y + 11, ic, 2.0f);
+                gfx_.line(sb.x + 21.5f, sb.y + 6, sb.x + 17.5f, sb.y + 8, ic, 2.0f);
+            }
+            gfx_.fillRounded(fb, 8, wm_.full ? pal_.ribbon : pal_.sunken.withAlpha(hoverAmount("wm:full")));
+            const Color ic2 = wm_.full ? pal_.paper : pal_.ink;
+            const float L0 = fb.x + 8, T0 = fb.y + 6, R0 = fb.x + 24, B0 = fb.y + 22;
+            for (int c = 0; c < 4; ++c) {
+                const float px = c & 1 ? R0 : L0, py = c & 2 ? B0 : T0, dx = c & 1 ? -5.0f : 5.0f, dy = c & 2 ? -5.0f : 5.0f;
+                gfx_.line(px, py, px + dx, py, ic2, 2.0f);
+                gfx_.line(px, py, px, py + dy, ic2, 2.0f);
+            }
+        }
+
     }
     wb_.content = r.h;
     gfx_.popClip();
@@ -951,6 +1201,16 @@ bool StudioApp::wmMouseDown(float x, float y) {
                 return true;
             }
         }
+        // A double click flies in to the spot, a click anywhere stops what was moving.
+        const double nowS = nowSecs();
+        const bool dbl = on && !hand && !wm_.arrange && nowS - wm_.clickT < 0.35 && std::hypot(x - wm_.clickX, y - wm_.clickY) < 6;
+        wm_.clickT = nowS;
+        wm_.clickX = x;
+        wm_.clickY = y;
+        wmStop();
+        if (dbl) { wm_.clickT = 0; wmFly(lon, lat, std::min(6.0f, wm_.zoom * 1.9f)); return true; }
+        wm_.vLon = wm_.vLat = 0;
+        wm_.dragT = 0;
         if (!wm_.label.empty()) { wm_.label.clear(); invalidate(); }
         wm_.drag = 3;   // anywhere else a globe turns
         wm_.startCX = wm_.lon;
@@ -1052,10 +1312,21 @@ bool StudioApp::wmMouseMove(float x, float y, bool leftDown) {
     if (!map || wm_.scale <= 0) return true;
     if (wm_.drag == 3) {
         const double perPx = 57.3 / std::max(50.0f, wm_.scale);   // wm_.scale is the globe's radius in pixels
+        const double pl = wm_.lon, pt = wm_.lat;
         wm_.lon = wm_.startCX - (x - wm_.downX) * perPx;
         while (wm_.lon > 180) wm_.lon -= 360;
         while (wm_.lon < -180) wm_.lon += 360;
         wm_.lat = std::clamp(wm_.startCY + (y - wm_.downY) * perPx, -90.0, 90.0);
+        const double nowS = nowSecs(), dtv = nowS - wm_.dragT;
+        if (wm_.dragT > 0 && dtv > 0.002) {   // how fast it is being turned, smoothed
+            double dl = wm_.lon - pl;
+            while (dl > 180) dl -= 360;
+            while (dl < -180) dl += 360;
+            wm_.vLon = wm_.vLon * 0.4 + (dl / dtv) * 0.6;
+            wm_.vLat = wm_.vLat * 0.4 + ((wm_.lat - pt) / dtv) * 0.6;
+        }
+        wm_.dragT = nowS;
+        wm_.lastMove = GetTickCount64();
         invalidate();
         return true;
     }
@@ -1163,7 +1434,16 @@ bool StudioApp::wmMouseUp(float, float) {
     ReleaseCapture();
     if (kind == 6) wm_.marquee = {};
     if ((kind == 2 || kind == 4 || kind == 5 || kind == 7 || kind == 8) && wm_.moved) wmSave();
-    else if (kind == 3) wm_.renderKey.clear();   // the full-detail globe, now it has stopped turning
+    else if (kind == 3) {
+        wm_.renderKey.clear();   // the full-detail globe, now it has stopped turning
+        // Let go while it was still moving and it coasts, slowing, as a globe viewer's does.
+        const double sp = std::hypot(wm_.vLon, wm_.vLat);
+        if (wm_.moved && wm_.dragT > 0 && nowSecs() - wm_.dragT < 0.09 && sp > 10) {
+            const double cap = 360.0 / std::sqrt((double)std::max(1.0f, wm_.zoom));
+            if (sp > cap) { wm_.vLon *= cap / sp; wm_.vLat *= cap / sp; }
+            wm_.coast = true;
+        } else { wm_.vLon = wm_.vLat = 0; }
+    }
     invalidate();
     return true;
 }
@@ -1183,8 +1463,21 @@ bool StudioApp::wmWheel(float x, float y, float lines) {
                     wmSave();
                     return true;
                 }
-        wm_.zoom = std::clamp(wm_.zoom * (lines > 0 ? 1 / 1.15f : 1.15f), 1.0f, 6.0f);
-        invalidate();
+        wm_.fly = false;
+        wm_.coast = false;
+        const bool zin = lines <= 0;
+        // Zooming in drifts a little toward what the pointer is over, as a globe viewer does.
+        double plon, plat;
+        if (zin && wmGlobePoint(x, y, plon, plat)) {
+            if (!wm_.follow) { wm_.tLon = wm_.lon; wm_.tLat = wm_.lat; }
+            double d = plon - wm_.tLon;
+            while (d > 180) d -= 360;
+            while (d < -180) d += 360;
+            wm_.tLon += d * 0.18;
+            wm_.tLat += (plat - wm_.tLat) * 0.18;
+            wm_.follow = true;
+        }
+        wmZoomBy(zin ? 1.15f : 1 / 1.15f, true);
         return true;
     }
     const float before = wm_.zoom, after = std::clamp(before * (lines > 0 ? 1 / 1.15f : 1.15f), 1.0f, 16.0f);
@@ -1324,9 +1617,16 @@ void StudioApp::wmDrawGlobe(const Rect& board, worldmaps::Map& map) {
     const float scale = (float)(wm_.zoom * map.globeSize * 0.95);
     wm_.scale = side / 2 * scale;   // the globe's radius in pixels, for the mouse
     // Sharp at the screen's own resolution (more than the board's size on a high-DPI screen); lighter while it is being turned.
-    const int px = (int)std::clamp(side * gfx_.dpiScale(), 64.0f, wm_.drag == 3 ? 640.0f : 2000.0f);
-    const int texW = map.coverage < 200 ? 8192 : (wm_.zoom >= 2.5f || px > 1100 ? 8192 : 4096);
-    const int zq = (int)std::lround(wm_.zoom * 4);
+    // Lighter while it is being turned or zoomed, sharp again a moment after it stops.
+    const bool busy = wm_.drag == 3 || GetTickCount64() - wm_.lastMove < 220;
+    if (busy) SetTimer(hwnd(), kMapsSettleTimer, 260, nullptr);
+    const int px = (int)std::clamp(side * gfx_.dpiScale(), 64.0f, busy ? 560.0f : 2000.0f);
+    // The 2:1 picture: 4096 wide, 8192 only for a close look or a small part of the world. Layers that fade in by zoom are
+    // the only reason it depends on the zoom, so without any it isn't made again for each step.
+    bool fades = false;
+    for (const auto& p : map.pieces) if (p.layer && p.fadeIn > 0) fades = true;
+    const int texW = map.coverage < 200 ? 8192 : (wm_.zoom >= 2.5f ? 8192 : 4096);
+    const int zq = fades ? (int)std::lround(wm_.zoom * 4) : 0;
     // The 2:1 picture is made again only when the map, its view or the zoom (layers fade by it) changes.
     const std::string tkey = lib_->setting("worldmaps:" + scope(wb_.world, wb_.book)) + "|" + wm_.map + "|" + wm_.view + "|" + std::to_string(zq) + "|" + std::to_string(texW);
     std::ostringstream mk;   // live changes (a picture being dragged) aren't saved yet
