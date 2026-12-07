@@ -1348,7 +1348,7 @@ bool Library::exportJson(const std::string& path, std::string& err) const {
                               {"author", b.author}, {"penName", b.penName}, {"synopsis", b.synopsis}, {"genre", b.genre},
                               {"language", b.language}, {"isbn", b.isbn}, {"edition", b.edition},
                               {"status", toString(b.status)}, {"tags", b.tags}, {"coverBlob", b.coverBlob}, {"trim", b.trim},
-                              {"type", b.type}, {"wordCount", b.wordCount}, {"order", b.order}, {"created", b.created},
+                              {"type", b.type}, {"adaptationOf", b.adaptationOf}, {"wordCount", b.wordCount}, {"order", b.order}, {"created", b.created},
                               {"modified", b.modified}, {"deleted", b.deleted}});
     for (auto& m : memberships_)
         j["memberships"].push_back({{"seriesId", m.seriesId}, {"bookId", m.bookId}, {"readingOrder", m.readingOrder},

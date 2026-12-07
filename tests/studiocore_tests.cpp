@@ -9186,6 +9186,15 @@ static void testAdaptations154() {
     // Without the text: the chapters and their summaries only.
     const Id bare = lib->createAdaptation(book, "comic", false, "The Last Light (comic)");
     CHECK(lib->book(bare)->title == "The Last Light (comic)" && lib->bookWordCount(bare) == 0 && lib->adaptationsOf(book).size() == 2);
+    // The library's JSON export says which book a script belongs to.
+    {
+        const std::string out = (fs::temp_directory_path() / "nr_adapt_export.json").string();
+        std::string err;
+        CHECK(lib->exportJson(out, err));
+        std::ifstream in(out, std::ios::binary);
+        std::string txt((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        CHECK(txt.find("\"adaptationOf\":\"" + book + "\"") != std::string::npos || txt.find("\"adaptationOf\": \"" + book + "\"") != std::string::npos);
+    }
     // An adaptation of an adaptation isn't made; the trashed book takes its scripts with it.
     CHECK(lib->createAdaptation(sp, "comic", false).empty());
     // Starting the plan again keeps chapters with writing.

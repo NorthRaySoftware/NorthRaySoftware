@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.158.0",
+      "date": "2026-12-07",
+      "notes": [
+        "A general bug-fix run. Every test and editor check passed; the one fault found was in the library's JSON export, which left out which book a script version belongs to, so an exported script looked like a separate book. It now says."
+      ]
+    },
+    {
       "version": "0.157.0",
       "date": "2026-12-07",
       "notes": [

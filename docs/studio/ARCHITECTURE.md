@@ -415,6 +415,10 @@ with small arrows at the edges instead of scroll bars. Every long pop-up list in
   editor on Windows: the right-click menu, and the editor's keys reaching the app.
 
 
+## 0.158.0: General bug-fix run (suite 0.247.0, 7 Dec 2026)
+
+Checked: `ctest` (7 of 7), the editor's `npm test` (50) and the five Chromium checks in `tools/editor-*-check.cjs`, all passing before any change. Review of the script-version, plan-reset and world-ZIP code found one fault: `Library::exportJson` left out `adaptation_of`, so an exported script version read as a separate book. It now writes `adaptationOf` (test in `testAdaptations154`). The sync and world ZIP were already right: they write the whole `books` row. Not checked: anything needing Windows (file dialogs, popups).
+
 ## 0.157.0: A whole world as a ZIP (suite 0.246.0, 7 Dec 2026)
 
 - The ZIP reuses the sync's world-as-files (`Library::worldFiles`, `applyWorldFiles`), so everything the sync carries travels: books, chapters, editions, snapshots, comments, series and memberships, entries and links, artworks, pictures (`objects/`), fonts and the settings that name the world or its books. Added: `northray-world.json` (format, app version, counts). Left out: `node_versions` history.
