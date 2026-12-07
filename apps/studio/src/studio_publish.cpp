@@ -27,18 +27,6 @@ namespace pub = studio::publish;
 
 static std::wstring w(const std::string& s) { return widen(s); }
 
-// A menu at the mouse; returns the chosen index or -1.
-static int popupAtMouse(HWND owner, const std::vector<std::wstring>& items, int checked) {
-    HMENU m = CreatePopupMenu();
-    for (size_t i = 0; i < items.size(); ++i)
-        AppendMenuW(m, MF_STRING | ((int)i == checked ? MF_CHECKED : 0), 1 + (UINT)i, items[i].c_str());
-    POINT pt;
-    GetCursorPos(&pt);
-    const int cmd = (int)cjui::trackMenu(m, pt, owner);
-    DestroyMenu(m);
-    return cmd - 1;
-}
-
 static const char* kKinds[] = {"paperback", "hardback", "large-print", "ebook"};
 
 // ------------------------------------------------------------- opening
@@ -141,13 +129,18 @@ void StudioApp::refreshChecks() {
 }
 
 void StudioApp::addEditionMenu() {
-    std::vector<std::wstring> items;
-    for (const char* k : kKinds) items.push_back(w(editionKindLabel(k)));
-    const int i = popupAtMouse(hwnd(), items, -1);
-    if (i < 0) return;
-    const Id id = lib_->addEdition(pb_.book, kKinds[i]);
-    if (id.empty()) { flash(w("Couldn't add the edition: " + lib_->lastError()), 8); return; }
-    chooseEdition(id);
+    std::vector<PickItem> items;
+    for (const char* k : kKinds) {
+        PickItem it;
+        it.label = w(editionKindLabel(k));
+        it.act = [this, kind = std::string(k)] {
+            const Id id = lib_->addEdition(pb_.book, kind);
+            if (id.empty()) { flash(w("Couldn't add the edition: " + lib_->lastError()), 8); return; }
+            chooseEdition(id);
+        };
+        items.push_back(std::move(it));
+    }
+    openPicker(L"Add an edition", std::move(items));
 }
 
 void StudioApp::removeCurrentEdition() {
@@ -676,25 +669,21 @@ void StudioApp::drawPublishPanel(const Rect& r) {
         panelHeading(c, y, L"THIS EDITION", true);
         y = panelField(c, y, L"Name (blank: " + w(editionKindLabel(ed->kind)) + L")", FName);
         y = panelField(c, y, L"ISBN", FIsbn);
-        panelChoice("pb:kind", c, y, L"Kind", w(editionKindLabel(ed->kind)), [this] {
-            const Edition* e = currentEdition();
-            if (!e) return;
-            std::vector<std::wstring> items;
+        {
+            std::vector<std::wstring> names;
             int cur = 0;
-            for (int i = 0; i < 4; ++i) {
-                items.push_back(w(editionKindLabel(kKinds[i])));
-                if (e->kind == kKinds[i]) cur = i;
-            }
-            const int i = popupAtMouse(hwnd(), items, cur);
-            if (i < 0 || i == cur) return;
-            commitFields();
-            Edition u = *currentEdition();
-            u.kind = kKinds[i];
-            if (u.kind == "large-print" && u.design.empty()) u.design = "large-print";
-            lib_->updateEdition(u);
-            pb_.result.reset();
-            editionChanged();
-        });
+            for (int i = 0; i < 4; ++i) { names.push_back(w(editionKindLabel(kKinds[i]))); if (ed->kind == kKinds[i]) cur = i; }
+            panelChips("pb:kind", c, y, L"Kind", names, cur, [this, cur](int i) {
+                if (i < 0 || i == cur || !currentEdition()) return;
+                commitFields();
+                Edition u = *currentEdition();
+                u.kind = kKinds[i];
+                if (u.kind == "large-print" && u.design.empty()) u.design = "large-print";
+                lib_->updateEdition(u);
+                pb_.result.reset();
+                editionChanged();
+            });
+        }
         if (ed->print()) {
             const studio::Book* b = lib_->book(pb_.book);
             const std::string bookTrim = b ? b->trim : std::string();
@@ -702,38 +691,32 @@ void StudioApp::drawPublishPanel(const Rect& r) {
             panelChoice("pb:trim", c, y, L"Trim size", trimLabel, [this, bookTrim] {
                 const Edition* e = currentEdition();
                 if (!e) return;
-                const auto& sizes = trimSizes();
-                std::vector<std::wstring> items{L"The book's (" + w(trimSize(bookTrim).label) + L")"};
-                int cur = 0;
-                for (size_t i = 0; i < sizes.size(); ++i) {
-                    items.push_back(w(sizes[i].label));
-                    if (e->trim == sizes[i].id) cur = (int)i + 1;
+                std::vector<PickItem> items;
+                PickItem first; first.label = L"The book's (" + w(trimSize(bookTrim).label) + L")"; first.current = e->trim.empty();
+                first.act = [this] { if (const Edition* x = currentEdition()) { Edition u = *x; u.trim.clear(); lib_->updateEdition(u); editionChanged(); } };
+                items.push_back(std::move(first));
+                for (const auto& sz : trimSizes()) {
+                    PickItem it; it.label = w(sz.label); it.current = e->trim == sz.id;
+                    it.act = [this, id = sz.id] { if (const Edition* x = currentEdition()) { Edition u = *x; u.trim = id; lib_->updateEdition(u); editionChanged(); } };
+                    items.push_back(std::move(it));
                 }
-                const int i = popupAtMouse(hwnd(), items, cur);
-                if (i < 0 || i == cur) return;
-                Edition u = *e;
-                u.trim = i == 0 ? std::string() : sizes[i - 1].id;
-                lib_->updateEdition(u);
-                editionChanged();
+                openPicker(L"Trim size", std::move(items));
             });
             std::wstring designLabel = L"The book's (from Typesetting)";
             if (!ed->design.empty()) designLabel = w(ts::preset(ed->design).label);
             panelChoice("pb:design", c, y, L"Design", designLabel, [this] {
                 const Edition* e = currentEdition();
                 if (!e) return;
-                const auto& ps = ts::presets();
-                std::vector<std::wstring> items{L"The book's (from Typesetting)"};
-                int cur = 0;
-                for (size_t i = 0; i < ps.size(); ++i) {
-                    items.push_back(w(ps[i].label));
-                    if (e->design == ps[i].id) cur = (int)i + 1;
+                std::vector<PickItem> items;
+                PickItem first; first.label = L"The book's (from Typesetting)"; first.current = e->design.empty();
+                first.act = [this] { if (const Edition* x = currentEdition()) { Edition u = *x; u.design.clear(); lib_->updateEdition(u); editionChanged(); } };
+                items.push_back(std::move(first));
+                for (const auto& ps : ts::presets()) {
+                    PickItem it; it.label = w(ps.label); it.current = e->design == ps.id;
+                    it.act = [this, id = ps.id] { if (const Edition* x = currentEdition()) { Edition u = *x; u.design = id; lib_->updateEdition(u); editionChanged(); } };
+                    items.push_back(std::move(it));
                 }
-                const int i = popupAtMouse(hwnd(), items, cur);
-                if (i < 0 || i == cur) return;
-                Edition u = *e;
-                u.design = i == 0 ? std::string() : ps[i - 1].id;
-                lib_->updateEdition(u);
-                editionChanged();
+                openPicker(L"Design", std::move(items));
             });
         }
         if (lib_->editionsOf(pb_.book).size() > 1) {

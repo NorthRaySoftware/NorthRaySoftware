@@ -261,6 +261,12 @@ Name parts also include every in-order selection of the named words that keeps t
 
 The Studio uses `cjui::northray::palette` (cool neutrals, aurora-green ribbon) instead of its own warm paper and ink blue; the top bar is the night sky with the aurora band (`northray::nightSky`, `auroraBand`, caption buttons on night), with the app mark (`web/studio-mark.png`, from `resources/writing-studio.svg`) and "NorthRay / WRITING STUDIO" like the Launcher. The editor's CSS variables follow the same palette. The icon (`writing-studio.svg/.ico`, `shared/metadata/icons/writing-studio.png`) shares Browser's and Files' sky, aurora and north star, with an open book and a ribbon on the horizon; the installer art matches Files'.
 
+## 0.172.0: settings that show their choices (7 Dec 2026)
+
+- cjui: `AppWindow::choiceList` (one option per row, round mark, one Tab stop via `rover`). Studio: `panelChips` (label then chips) beside `panelChoice`.
+- Share (`studio_share.cpp`): who it's for, book versions, chosen quotes as `choiceList`; quotes a book and the design (up to twelve presets) as `chips`; design typeface and the headings/text typefaces through `openPicker`. `popupAt` removed. Publish (`studio_publish.cpp`): kind as chips; trim, design, add edition through the picker. Review: chapter and compared-with through the picker.
+- Compile-checked only; the look and keyboard behaviour need a Windows check.
+
 ## 0.171.0: the searchable picker (7 Dec 2026)
 
 - `studio_picker.cpp`: `openPicker(title, items, addLabel, onAdd)`, `closePicker`, `pickerKey`, `pickerMatches`, `drawPicker`. State in `picker_`; one new native field `FPicker` (borderless like the others, placed raw with `placeField(f, r, true)` so the zoom mapping doesn't move it). `drawFrame` now wraps `drawFrameBody` and draws the picker last so its hits (backdrop, card, rows) win; while open `hideUnplacedFields` hides every other field so none shows through the card. Matching: every typed word anywhere in label or detail, case-insensitive; ten rows, then a count.

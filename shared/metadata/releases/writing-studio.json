@@ -1,6 +1,14 @@
 {
   "releases": [
     {
+      "version": "0.172.0",
+      "date": "2026-12-07",
+      "notes": [
+        "Settings pages show their choices. On Share, Who it's for and Book versions are now lists with every option visible and a round mark on the chosen one, Quotes a book is a row of numbers 1 to 20, Your chosen quotes is a list, and Design is a row of chips. The typefaces (design, headings, text) open the searchable picker. On Publish, the edition's Kind is chips, and Trim size, Design and Add an edition use the picker. On Review, Chapter or scene and Compared with use the picker.",
+        "A new shared list control, one option per row, in every NorthRay app's toolkit, with one Tab stop and the arrow keys."
+      ]
+    },
+    {
       "version": "0.171.0",
       "date": "2026-12-07",
       "notes": [

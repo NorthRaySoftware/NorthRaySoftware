@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.261.0",
+      "date": "2026-12-07",
+      "notes": [
+        "Brings NorthRay Writing Studio 0.172.0: the Share, Publish and Review settings show their choices as lists and chips, with searchable pickers for long lists."
+      ]
+    },
+    {
       "version": "0.260.0",
       "date": "2026-12-07",
       "notes": [

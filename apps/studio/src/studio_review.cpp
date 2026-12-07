@@ -26,17 +26,6 @@ namespace rv = studio::review;
 
 static std::wstring w(const std::string& s) { return widen(s); }
 
-static int popupMenu(HWND owner, const std::vector<std::wstring>& items, int checked = -1) {
-    HMENU m = CreatePopupMenu();
-    for (size_t i = 0; i < items.size(); ++i)
-        AppendMenuW(m, MF_STRING | ((int)i == checked ? MF_CHECKED : 0), 1 + (UINT)i, items[i].c_str());
-    POINT pt;
-    GetCursorPos(&pt);
-    const int cmd = (int)cjui::trackMenu(m, pt, owner);
-    DestroyMenu(m);
-    return cmd - 1;
-}
-
 static std::wstring num(std::int64_t n) {
     std::wstring s = std::to_wstring(n < 0 ? -n : n), out;
     for (size_t i = 0; i < s.size(); ++i) {
@@ -375,19 +364,16 @@ void StudioApp::drawReviewPage(const Rect& r) {
             y += 20;
             const Rect nb{m.x, y, half, 30};
             chooserBox("rv:node", nb, nodeName(n), [this, nodes] {
-                std::vector<std::wstring> items;
-                int cur = -1;
-                for (size_t i = 0; i < nodes.size(); ++i) {
-                    const ManuscriptNode* x = nodes[i];
-                    items.push_back(std::wstring(x->kind == NodeKind::Scene ? L"      " : L"") + w(x->title.empty() ? std::string(label(x->kind)) : x->title));
-                    if (x->id == rv_.node) cur = (int)i;
+                std::vector<PickItem> items;
+                for (const ManuscriptNode* x : nodes) {
+                    PickItem it;
+                    it.label = w(x->title.empty() ? std::string(label(x->kind)) : x->title);
+                    it.detail = x->kind == NodeKind::Scene ? L"scene" : L"";
+                    it.current = x->id == rv_.node;
+                    it.act = [this, id = x->id] { rv_.node = id; rv_.against.clear(); rv_.diffKey.clear(); invalidate(); };
+                    items.push_back(std::move(it));
                 }
-                const int i = popupMenu(hwnd(), items, cur);
-                if (i < 0) return;
-                rv_.node = nodes[i]->id;
-                rv_.against.clear();
-                rv_.diffKey.clear();
-                invalidate();
+                openPicker(L"Chapter or scene", std::move(items));
             });
             // Versions saved while writing, and snapshots that have this chapter.
             std::vector<std::pair<std::string, std::wstring>> choices;
@@ -404,17 +390,15 @@ void StudioApp::drawReviewPage(const Rect& r) {
             if (choices.empty()) disabledButton(ab, againstLabel);
             else {
                 chooserBox("rv:against", ab, againstLabel, [this, choices] {
-                    std::vector<std::wstring> items;
-                    int cur = -1;
-                    for (size_t i = 0; i < choices.size(); ++i) {
-                        items.push_back(choices[i].second);
-                        if (choices[i].first == rv_.against) cur = (int)i;
+                    std::vector<PickItem> items;
+                    for (const auto& ch : choices) {
+                        PickItem it;
+                        it.label = ch.second;
+                        it.current = ch.first == rv_.against;
+                        it.act = [this, key = ch.first] { rv_.against = key; rv_.diffKey.clear(); invalidate(); };
+                        items.push_back(std::move(it));
                     }
-                    const int i = popupMenu(hwnd(), items, cur);
-                    if (i < 0) return;
-                    rv_.against = choices[i].first;
-                    rv_.diffKey.clear();
-                    invalidate();
+                    openPicker(L"Compare with", std::move(items));
                 });
             }
             y += 46;

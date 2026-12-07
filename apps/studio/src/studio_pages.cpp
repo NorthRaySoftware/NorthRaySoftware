@@ -2763,6 +2763,14 @@ void StudioApp::panelChoice(const std::string& id, const Rect& c, float& y, cons
     y += 42;
 }
 
+// A side-panel choice shown as its options (0.172): chips for a few short ones, the chosen one filled.
+void StudioApp::panelChips(const std::string& id, const Rect& c, float& y, const std::wstring& lbl, const std::vector<std::wstring>& options,
+                           int cur, std::function<void(int)> onSelect) {
+    gfx_.text(lbl, {c.x, y, c.w, 18}, Font::Small, pal_.inkMuted, {Align::Left, false});
+    y += 22;
+    y += chips(id, c.x, y, c.w, options, cur, std::move(onSelect)) + 16;
+}
+
 // Every drop-down in the Studio (0.67): a field-like box, the value on the left and a drawn chevron on the right.
 bool StudioApp::chooserBox(const std::string& id, const Rect& b, const std::wstring& value, std::function<void()> act) {
     addHit(id, b, std::move(act));

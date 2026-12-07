@@ -734,6 +734,29 @@ void AppWindow::segmented(const std::string& id, const Rect& r, const std::vecto
     }
 }
 
+float AppWindow::choiceList(const std::string& id, float x, float y, float w, const std::vector<std::wstring>& options,
+                            int selected, std::function<void(int)> onSelect) {
+    const float h = 32;
+    std::vector<std::string> row;
+    for (size_t i = 0; i < options.size(); ++i) row.push_back(id + ":" + std::to_string(i));
+    rovers_.push_back(row);
+    for (size_t i = 0; i < options.size(); ++i) {
+        const Rect r{x, y + i * h, w, h};
+        const std::string& sid = row[i];
+        const bool on = (int)i == selected;
+        addHit(sid, r, [onSelect, i] { onSelect((int)i); }, on || focus_ == sid || (selected < 0 && i == 0));
+        const float hv = hoverAmount(sid);
+        if (hv > 0.01f) gfx_.fillRounded(r, 7, pal_.surface.mix(pal_.sunken, 0.5f).withAlpha(0.8f * hv));
+        const float cx = r.x + 14, cy = r.y + h / 2;
+        gfx_.circle(cx, cy, 7, on ? pal_.ribbon : pal_.inkFaint, false, 1.5f);
+        if (on) gfx_.circle(cx, cy, 3.6f, pal_.ribbon, true);
+        gfx_.text(options[i], {r.x + 32, r.y, r.w - 40, h}, on ? Font::BodyStrong : Font::Body, on ? pal_.ink : pal_.inkMuted.mix(pal_.ink, 0.5f + 0.5f * hv),
+                  {Align::Left, false, true, true});
+        if (focused(sid)) focusRing(r);
+    }
+    return options.size() * h;
+}
+
 float AppWindow::chips(const std::string& id, float x, float y, float w, const std::vector<std::wstring>& options,
                        int selected, std::function<void(int)> onSelect, const std::vector<Color>* dots, bool canClear) {
     const float h = 28, gap = 6;

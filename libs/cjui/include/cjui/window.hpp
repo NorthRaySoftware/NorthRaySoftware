@@ -220,6 +220,10 @@ protected:
     // again calls onSelect(-1) when `canClear`. Returns the height used. Left/Right move between chips.
     float chips(const std::string& id, float x, float y, float w, const std::vector<std::wstring>& options, int selected,
                 std::function<void(int)> onSelect, const std::vector<Color>* dots = nullptr, bool canClear = false);
+    // Choices as a visible list, one per row, a round mark filled in the ribbon colour on the chosen one (0.172): for
+    // choices whose words are too long for chips. One Tab stop, Left/Right/Up/Down... Returns the height used.
+    float choiceList(const std::string& id, float x, float y, float w, const std::vector<std::wstring>& options, int selected,
+                     std::function<void(int)> onSelect);
     // Declares a row of hit ids as one Tab stop with Left/Right between them (the focusable ones are the current one and the one with focus).
     void rover(std::vector<std::string> ids) { rovers_.push_back(std::move(ids)); }
     void tag(float x, float y, const std::wstring& label, Color c, float* outWidth = nullptr);

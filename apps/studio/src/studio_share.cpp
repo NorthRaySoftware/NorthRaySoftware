@@ -30,17 +30,6 @@ using cjui::Rect;
 
 static std::wstring w(const std::string& s) { return widen(s); }
 
-static int popupAt(HWND owner, const std::vector<std::wstring>& items, int checked = -1) {
-    HMENU m = CreatePopupMenu();
-    for (size_t i = 0; i < items.size(); ++i)
-        AppendMenuW(m, MF_STRING | ((int)i == checked ? MF_CHECKED : 0), 1 + (UINT)i, items[i].c_str());
-    POINT pt;
-    GetCursorPos(&pt);
-    const int cmd = (int)cjui::trackMenu(m, pt, owner);
-    DestroyMenu(m);
-    return cmd - 1;
-}
-
 static std::string shareKey(const Id& world, const Id& book) { return world.empty() ? "bible-share:book:" + book : "bible-share:world:" + world; }
 
 void StudioApp::loadShare() {
@@ -251,53 +240,43 @@ void StudioApp::drawShare(const Rect& r) {
     label(L"WHO IT'S FOR");
     {
         const auto books = bible::booksInOrder(*lib_, wb_.world, wb_.book);
-        std::wstring now = L"You: everything, with your notes";
-        if (s.guide)
-            if (const studio::Book* b = lib_->book(s.upTo)) now = L"Readers of " + w(b->title) + L" (no later spoilers)";
-        chooser("share:who", L"For", now, [this, books] {
-            std::vector<std::wstring> items{L"You: everything, with your notes"};
-            int cur = wb_.shareState.guide ? -1 : 0;
+        {
+            std::vector<std::wstring> opts{L"You: everything, with your notes"};
+            int cur = s.guide ? -1 : 0;
             for (size_t i = 0; i < books.size(); ++i)
                 if (const studio::Book* b = lib_->book(books[i])) {
-                    items.push_back(L"A reader's guide up to the end of " + w(b->title));
-                    if (wb_.shareState.guide && books[i] == wb_.shareState.upTo) cur = (int)i + 1;
+                    opts.push_back(L"A reader's guide up to the end of " + w(b->title));
+                    if (s.guide && books[i] == s.upTo) cur = (int)i + 1;
                 }
-            const int i = popupAt(hwnd(), items, cur);
-            if (i < 0) return;
-            wb_.shareState.guide = i > 0;
-            wb_.shareState.upTo = i > 0 ? books[(size_t)i - 1] : Id{};
-            saveShare();
-        });
+            y += choiceList("share:who", col.x, y, col.w, opts, cur, [this, books](int i) {
+                wb_.shareState.guide = i > 0;
+                wb_.shareState.upTo = i > 0 ? books[(size_t)i - 1] : Id{};
+                saveShare();
+            }) + 8;
+        }
         if (s.guide) y += gfx_.text(L"A reader's guide leaves out your notes and notes per book, and anything marked as a spoiler from a later book.",
                                    {col.x, y - 4, col.w, 40}, Font::Small, pal_.inkFaint) + 12;
         // Book versions (0.142): your own bible has every book's, labelled, or stands as of one book, or has the
         // general text only. A reader's guide is always as of its book.
         if (!s.guide && books.size() >= 2) {
-            std::wstring vnow = L"All books, each book's versions labelled";
-            if (s.versions == "general") vnow = L"The general text only";
-            else if (s.versions == "asof") {
-                vnow = L"All books, each book's versions labelled";
-                for (size_t i = 0; i < books.size(); ++i)
-                    if (books[i] == s.versionsBook)
-                        if (lib_->book(books[i])) vnow = L"As it stands in " + bookPlaceLabel(books[i]);
-            }
-            chooser("share:versions", L"Book versions", vnow, [this, books] {
-                std::vector<std::wstring> items{L"All books, each book's versions labelled"};
-                int cur = wb_.shareState.versions == "all" ? 0 : -1;
-                for (size_t i = 0; i < books.size(); ++i)
-                    if (const studio::Book* b = lib_->book(books[i])) {
-                        items.push_back(L"As it stands in " + bookPlaceLabel(b->id));
-                        if (wb_.shareState.versions == "asof" && books[i] == wb_.shareState.versionsBook) cur = (int)i + 1;
-                    }
-                items.push_back(L"The general text only");
-                if (wb_.shareState.versions == "general") cur = (int)items.size() - 1;
-                const int i = popupAt(hwnd(), items, cur);
-                if (i < 0) return;
+            std::vector<std::wstring> opts{L"All books, each book's versions labelled"};
+            int cur = s.versions == "all" ? 0 : -1;
+            for (size_t i = 0; i < books.size(); ++i)
+                if (const studio::Book* b = lib_->book(books[i])) {
+                    opts.push_back(L"As it stands in " + bookPlaceLabel(b->id));
+                    if (s.versions == "asof" && books[i] == s.versionsBook) cur = (int)i + 1;
+                }
+            opts.push_back(L"The general text only");
+            if (s.versions == "general") cur = (int)opts.size() - 1;
+            gfx_.text(L"Book versions", {col.x, y, col.w, 22}, Font::Small, pal_.inkMuted, {Align::Left, false, true, true});
+            y += 24;
+            const size_t nopts = opts.size();
+            y += choiceList("share:versions", col.x, y, col.w, opts, cur, [this, books, nopts](int i) {
                 if (i == 0) wb_.shareState.versions = "all";
-                else if (i == (int)items.size() - 1) wb_.shareState.versions = "general";
+                else if (i == (int)nopts - 1) wb_.shareState.versions = "general";
                 else { wb_.shareState.versions = "asof"; wb_.shareState.versionsBook = books[(size_t)i - 1]; }
                 saveShare();
-            });
+            }) + 8;
             y += gfx_.text(s.versions == "general" ? L"Each page's general text, without what's written for particular books."
                            : s.versions == "asof"  ? L"Each page as it reads in that book: its versions applied, nothing from later books, no labels."
                                                    : L"Each page's general text, with what's written for particular books under it, labelled with the book "
@@ -319,27 +298,23 @@ void StudioApp::drawShare(const Rect& r) {
         toggles(items, "share:inc:");
         if (s.excerpts) {
             // Quotes a book, and what to do with the ones you've chosen (0.165).
-            chooser("share:qlimit", L"Quotes a book", std::to_wstring(s.excerptLimit), [this] {
-                std::vector<std::wstring> items;
-                for (int n = 1; n <= 20; ++n) items.push_back(std::to_wstring(n));
-                const int i = popupAt(hwnd(), items, wb_.shareState.excerptLimit - 1);
-                if (i < 0) return;
-                wb_.shareState.excerptLimit = i + 1;
-                saveShare();
-            });
-            chooser("share:qmode", L"Your chosen quotes", w(quotes::modeLabel(s.quoteMode.empty() ? std::string("chosen-else-auto") : s.quoteMode)), [this] {
-                const char* modes[] = {"chosen-else-auto", "fill", "auto", "chosen"};
-                std::vector<std::wstring> items;
-                int cur = 0;
-                for (int k = 0; k < 4; ++k) {
-                    items.push_back(w(quotes::modeLabel(modes[k])));
-                    if ((wb_.shareState.quoteMode.empty() ? std::string("chosen-else-auto") : wb_.shareState.quoteMode) == modes[k]) cur = k;
-                }
-                const int i = popupAt(hwnd(), items, cur);
-                if (i < 0) return;
-                wb_.shareState.quoteMode = modes[i];
-                saveShare();
-            });
+            gfx_.text(L"Quotes a book", {col.x, y, col.w, 22}, Font::Small, pal_.inkMuted, {Align::Left, false, true, true});
+            y += 24;
+            std::vector<std::wstring> nums;
+            for (int n = 1; n <= 20; ++n) nums.push_back(std::to_wstring(n));
+            y += chips("share:qlimit", col.x, y, col.w, nums, s.excerptLimit - 1, [this](int i) {
+                if (i >= 0) { wb_.shareState.excerptLimit = i + 1; saveShare(); }
+            }) + 14;
+            gfx_.text(L"Your chosen quotes", {col.x, y, col.w, 22}, Font::Small, pal_.inkMuted, {Align::Left, false, true, true});
+            y += 24;
+            static const char* modes[] = {"chosen-else-auto", "fill", "auto", "chosen"};
+            std::vector<std::wstring> mopts;
+            int mcur = 0;
+            const std::string qm = s.quoteMode.empty() ? std::string("chosen-else-auto") : s.quoteMode;
+            for (int k = 0; k < 4; ++k) { mopts.push_back(w(quotes::modeLabel(modes[k]))); if (qm == modes[k]) mcur = k; }
+            y += choiceList("share:qmode", col.x, y, col.w, mopts, mcur, [this](int i) {
+                if (i >= 0 && i < 4) { wb_.shareState.quoteMode = modes[i]; saveShare(); }
+            }) + 10;
         }
         if (!s.guide && s.plans)
             y += gfx_.text(L"Plans hold everything to come (outlines, dates, who's there), so keep this one for yourself and your team.",
@@ -450,21 +425,21 @@ void StudioApp::drawShare(const Rect& r) {
                 for (auto& f : own) if (id == "family:" + f.id) return w(f.name) + L" (this world's, included)";
                 return L"The theme's own";
             };
-            auto pick = [this, &fs, own](bool headings) {
-                std::vector<std::wstring> items{L"The theme's own"};
-                for (auto& f : fs) items.push_back(w(f.label));
-                for (auto& f : own) items.push_back(w(f.name) + L" (this world's, included)");
+            auto pick = [this, fs, own](bool headings) {
                 const std::string now = headings ? wb_.shareState.look.headings : wb_.shareState.look.body;
-                int cur = 0;
-                for (size_t i = 0; i < fs.size(); ++i) if (now == fs[i].id) cur = (int)i + 1;
-                for (size_t i = 0; i < own.size(); ++i) if (now == "family:" + own[i].id) cur = (int)(fs.size() + i) + 1;
-                const int i = popupAt(hwnd(), items, cur);
-                if (i < 0) return;
-                std::string id = "theme";
-                if (i > 0 && (size_t)i <= fs.size()) id = fs[(size_t)i - 1].id;
-                else if ((size_t)i > fs.size()) id = "family:" + own[(size_t)i - 1 - fs.size()].id;
-                (headings ? wb_.shareState.look.headings : wb_.shareState.look.body) = id;
-                saveShare();
+                std::vector<PickItem> items;
+                auto add = [&](const std::wstring& label, const std::wstring& detail, const std::string& id, bool cur) {
+                    PickItem it;
+                    it.label = label;
+                    it.detail = detail;
+                    it.current = cur;
+                    it.act = [this, headings, id] { (headings ? wb_.shareState.look.headings : wb_.shareState.look.body) = id; saveShare(); };
+                    items.push_back(std::move(it));
+                };
+                add(L"The theme's own", L"", "theme", now.empty() || now == "theme");
+                for (auto& f : fs) add(w(f.label), L"", f.id, now == f.id);
+                for (auto& f : own) add(w(f.name), L"this world's, included", "family:" + f.id, now == "family:" + f.id);
+                openPicker(headings ? L"Headings typeface" : L"Text typeface", std::move(items));
             };
             chooser("share:hf", L"Headings", fontName(s.look.headings), [pick] { pick(true); });
             chooser("share:bf", L"Text", fontName(s.look.body), [pick] { pick(false); });
@@ -485,28 +460,35 @@ void StudioApp::drawShare(const Rect& r) {
         label(L"DESIGN");
         const auto& ps = typeset::presets();
         const int pi = std::clamp(s.preset, 0, (int)ps.size() - 1);
-        chooser("share:preset", L"Design", w(ps[(size_t)pi].label), [this] {
-            std::vector<std::wstring> items;
-            for (auto& p : typeset::presets()) items.push_back(w(p.label));
-            const int i = popupAt(hwnd(), items, wb_.shareState.preset);
-            if (i < 0) return;
-            wb_.shareState.preset = i;
-            saveShare();
-        });
+        {
+            gfx_.text(L"Design", {col.x, y, col.w, 22}, Font::Small, pal_.inkMuted, {Align::Left, false, true, true});
+            y += 24;
+            std::vector<std::wstring> names;
+            for (auto& p : ps) names.push_back(w(p.label));
+            if (names.size() <= 12) y += chips("share:preset", col.x, y, col.w, names, pi, [this](int i) { if (i >= 0) { wb_.shareState.preset = i; saveShare(); } }) + 14;
+            else chooser("share:preset", L"Design", names[(size_t)pi], [this, names, pi] {
+                std::vector<PickItem> items;
+                for (size_t i = 0; i < names.size(); ++i) {
+                    PickItem it; it.label = names[i]; it.current = (int)i == pi;
+                    it.act = [this, i] { wb_.shareState.preset = (int)i; saveShare(); };
+                    items.push_back(std::move(it));
+                }
+                openPicker(L"Design", std::move(items));
+            });
+        }
         const auto fams = typeset::fontFamilies(worldFontFolders(wb_.world, wb_.book));
         std::wstring fname = L"The design's own";
         for (auto& f : fams) if (f.id == s.font) fname = w(f.name);
         chooser("share:font", L"Typeface", fname, [this, fams] {
-            std::vector<std::wstring> items{L"The design's own"};
-            int cur = 0;
-            for (size_t i = 0; i < fams.size(); ++i) {
-                items.push_back(w(fams[i].name));
-                if (fams[i].id == wb_.shareState.font) cur = (int)i + 1;
-            }
-            const int i = popupAt(hwnd(), items, cur);
-            if (i < 0) return;
-            wb_.shareState.font = i == 0 ? std::string() : fams[(size_t)i - 1].id;
-            saveShare();
+            std::vector<PickItem> items;
+            auto add = [&](const std::wstring& l, const std::string& id, bool cur) {
+                PickItem it; it.label = l; it.current = cur;
+                it.act = [this, id] { wb_.shareState.font = id; saveShare(); };
+                items.push_back(std::move(it));
+            };
+            add(L"The design's own", std::string(), wb_.shareState.font.empty());
+            for (auto& f : fams) add(w(f.name), f.id, f.id == wb_.shareState.font);
+            openPicker(L"Typeface", std::move(items));
         });
         y += gfx_.text(L"The page size is your first book's. The title page reads “The " + name + L" Bible”, or “" + name +
                            L": A Reader's Guide”.",

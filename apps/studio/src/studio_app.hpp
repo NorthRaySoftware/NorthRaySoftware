@@ -1163,6 +1163,8 @@ private:
     float panelField(const Rect& r, float y, const std::wstring& label, Field f, float h = 30);
     // Details panel building blocks, shared by worlds, series, books, chapters and scenes.
     void panelHeading(const Rect& c, float& y, const std::wstring& kicker, bool first);
+    void panelChips(const std::string& id, const Rect& c, float& y, const std::wstring& label, const std::vector<std::wstring>& options,
+                    int cur, std::function<void(int)> onSelect);
     void panelChoice(const std::string& id, const Rect& c, float& y, const std::wstring& label, const std::wstring& value,
                      std::function<void()> act);
     float panelImage(const Rect& r, float y, const std::wstring& label, const std::string& blob, std::function<void()> choose,
