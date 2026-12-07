@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Application | NorthRay Writing Studio (`WritingStudio.exe`) |
-| Version at the time of writing | 0.159.0 (last checked against it on 7 December 2026). The latest entry in `shared/metadata/releases/writing-studio.json`; the installer carries the suite version, 0.248.0 |
+| Version at the time of writing | 0.160.0 (last checked against it on 7 December 2026). The latest entry in `shared/metadata/releases/writing-studio.json`; the installer carries the suite version, 0.249.0 |
 | Status | **Preview**, released. The suite's most developed app |
 | Source | `apps/studio/` (the Windows app), `apps/studio/editor/` (the ProseMirror editor, bundled to `apps/studio/web/editor.js`), `libs/studiocore/` (the portable core) |
 | Architecture notes | `docs/studio/ARCHITECTURE.md`: decisions, then a section per release, newest near the top |
@@ -153,6 +153,7 @@ Status labels used in this manual:
 - Glossary with pronunciation.
 - Pictures in Artwork and places' maps open in NorthRay Drawing (Edit in NorthRay Drawing; Draw one in NorthRay Drawing for a place with no map). What Drawing saves to the library shows here within a couple of seconds: Writing Studio notices another app's changes to the library (SQLite's data_version) and reads it again.
 - Name ideas (0.125; bible tools): `studio/namegen.hpp`. From a language: `phono::generate` with 1–2, 2–3 or 3–4 syllables (one more for places; made words shorter than the length allows are skipped), interleaved with compounds of its nouns and adjectives (or any words when there are few) and its endings (`-is`), with the meanings joined by +, a letter shared where they meet written once; places get more compounds. From the bible (characters, places, groups, realms; at least three names): an order-2 letter chain with start and end, 3–6, 5–8 or 7–11 letters (+2 for places), never containing a whole name of four letters or more. Never a name or other name the bible has, never twice. Starts/ends with filter any case. Ideas are cached by their options and `changesMade()`. A name makes a character or place (pronunciation from the guide, the meaning in the summary), is copied, or kept (`names:kept:<world or book:id>`, a line each).
+- Read aloud (0.160): the chapter's tool menu has Read aloud and Stop reading. The standard Windows voice (SAPI) reads from the chapter's start; a word of one of the book's or its world's languages plays from its recording on the Languages page, and is skipped when it has none (`studio/readaloud.hpp`, tested). Not run on Windows.
 - Constructed languages, imported and exported (CSV, SFM, lists, `.nrlang`, Markdown since 0.124). Since 0.124 `.nrlang` (version 2 when used) also carries `parentName` and `recordingData` (each recording's extension and base64 bytes, stored as blobs on import; recordings naming a missing file are dropped), and a language with sounds but no words imports. The Markdown (`# Language: Name`, a `## ` section per part, `- word | meaning | part | pronunciation | notes` with indented `- Form …:`, `- From:`, `- History:`, `- Made:` lines; `\|`, `\;`, `\\` and `\n` escape) round-trips exactly in the tests; recordings stay in `.nrlang`. Parents link by name after import (an unknown parent id is cleared). Import over the selected language offers Replace, listing `conlang::differences` first, with Undo (the languages setting restored). They live in the library, which NorthRay Conlang opens too: a language's panel has **Open in NorthRay Conlang** for its sounds, pronunciation guides, word generator, grammar tables and sound changes. Each app sees the other's changes as they're made.
 - A calendar maker: months, month 0, weeks, leap rules, eras (counting up or down), moons with anchors, pauses and eclipses, seasons, holidays, times of day. It feeds dates in the bible, ages per book and Planning's timeline.
 
@@ -260,7 +261,6 @@ From 15 and 18 Nov 2026:
 ### Decided against
 - AI features of any kind.
 - Dictation.
-- Read aloud.
 - Dramatis personae.
 
 ### Known limitations
@@ -393,7 +393,7 @@ Licences: `CREDITS.md` and `apps/studio/licenses/`.
 
 ## 5. Development
 
-**Status:** preview, 0.1 to 0.159 (189 entries in the release notes).
+**Status:** preview, 0.1 to 0.160 (190 entries in the release notes).
 
 **Milestones**
 
@@ -425,7 +425,7 @@ Since then:
 - 0.114 to 0.117: NorthRay Conlang and Drawing, goals with deadlines, set-ups and pay-offs.
 - 0.118 to 0.125: series-wide find and replace, manuscript submission, the Word round trip, import-friendly files (plans, comments, designs, calendars, languages) and name ideas.
 - 0.126 to 0.135: the size-70 British-first dictionary, bible names in colour, typing sounds (recorded from 0.131), reopening exactly where you left off, the side panel on bible pages and then every page, one import that adds or replaces with a preview (bible pages, languages, calendars and plans), and less text on the page.
-- 0.136 to 0.159: book versions of bible pages (in every export from 0.142 and 0.143, imported by title from 0.145, numbered by series from 0.147), the bible as PowerPoint, a colour wheel, inner-text styles with Convert marked text, Glyph symbols on name cards, animations at the display's rate, inner text converted as it's pasted, calendar eras that count from 0, colour palettes on bible pages, two-way relationship wording, palettes shared with NorthRay Drawing, a name clash finder, Planning in calendar dates, script versions of a book, screenplays, starting a plan again, template export, TV, stage and audio script formats, in-app guidance for changing prose into script, a whole world as a ZIP, and your own recording of a word.
+- 0.136 to 0.160: book versions of bible pages (in every export from 0.142 and 0.143, imported by title from 0.145, numbered by series from 0.147), the bible as PowerPoint, a colour wheel, inner-text styles with Convert marked text, Glyph symbols on name cards, animations at the display's rate, inner text converted as it's pasted, calendar eras that count from 0, colour palettes on bible pages, two-way relationship wording, palettes shared with NorthRay Drawing, a name clash finder, Planning in calendar dates, script versions of a book, screenplays, starting a plan again, template export, TV, stage and audio script formats, in-app guidance for changing prose into script, a whole world as a ZIP, your own recording of a word, and read aloud.
 
 **Outstanding**
 - Verify the editor features on Windows.
@@ -454,7 +454,7 @@ timeout 1500 cmake --build build/windows --target WritingStudio -j6   # after to
 
 | Suite | How to run | Result on 1 Dec 2026 |
 |---|---|---|
-| Core | `ninja -C build/native studiocore_tests && ASAN_OPTIONS=detect_leaks=0 build/native/studiocore_tests` | 3,581 checks, all passing (`ctest` in `build/native`: 7 of 7) |
+| Core | `ninja -C build/native studiocore_tests && ASAN_OPTIONS=detect_leaks=0 build/native/studiocore_tests` | 3,591 checks, all passing (`ctest` in `build/native`: 7 of 7) |
 | Editor | `cd apps/studio/editor && npm test` | 50 tests, all passing; in Chromium, `node tools/editor-names-check.cjs <folder>` (19 checks), `node tools/editor-sounds-check.cjs <folder>` (7 checks), `node tools/editor-inner-check.cjs <folder>` (13 checks) and `node tools/editor-symbol-card-check.cjs <folder>` (5 checks) |
 
 **Inspection tools** (built with the native tests)

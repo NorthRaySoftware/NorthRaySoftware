@@ -82,6 +82,11 @@ private:
     void chooseRecording(const std::string& ipa);
     void toggleRecording(const std::string& ipa);
     bool recording_ = false;
+    // Play all (0.159): the words with recordings, one after another.
+    std::vector<int> playQueue_;
+    void playAllWords();
+    void stopPlayAll();
+    void nextWithoutRecording();
     std::string recordingFor_;
 
     // Words

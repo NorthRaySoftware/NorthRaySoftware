@@ -10,14 +10,18 @@
 #include "cjui/packages.hpp"
 #include "cjui/dialog.hpp"
 #include "studio/importmerge.hpp"
+#include "studio/document.hpp"
+#include "studio/readaloud.hpp"
 #include "cjui/menu.hpp"
 
 #include <shobjidl.h>
 #include <mmsystem.h>
+#include <sapi.h>
 
 #include <algorithm>
 #include <ctime>
 #include <fstream>
+#include <cwctype>
 #include <map>
 #include <set>
 
@@ -595,6 +599,19 @@ void StudioApp::drawLanguages(const Rect& r) {
             bx += bw + 10;
             smallButton("lang:export", bx, y, L"Export…", [this, id = l->id] { exportLanguage(id); }, &bw);
             bx += bw + 10;
+            {
+                bool anyVoice = false, anyBare = false;
+                for (auto& x : l->words) { anyVoice = anyVoice || !x.recording.empty(); anyBare = anyBare || x.recording.empty(); }
+                if (anyVoice) {
+                    smallButton("lang:playall", bx, y, playingAllWords_ ? L"Stop" : L"Play all",
+                                [this, id = l->id] { if (playingAllWords_) stopAllWordRecordings(); else playAllWordRecordings(id); }, &bw);
+                    bx += bw + 10;
+                }
+                if (anyVoice && anyBare) {
+                    smallButton("lang:nextrec", bx, y, L"Next without a recording", [this, id = l->id] { nextWordWithoutRecording(id); }, &bw);
+                    bx += bw + 10;
+                }
+            }
             smallButton("lang:edit", bx, y, L"Name and notes", [this, id = l->id] { commitFields(); setFocus({Focus::Language, id, {}}); }, &bw);
             linkText("lang:remove", m.right() - gfx_.measureWidth(L"Remove this language", Font::Small), y + 8, L"Remove this language",
                      [this, id = l->id] { removeLanguage(id); });
@@ -611,6 +628,11 @@ void StudioApp::drawLanguages(const Rect& r) {
                 gfx_.line(m.x, y - 3.5f, m.right(), y - 3.5f, pal_.rule);
                 std::string affixNote;
                 for (std::size_t i = 0; i < l->words.size(); ++i, y += rowH) {
+                    if (!scrollToWord_.empty() && l->words[i].word == scrollToWord_) {   // brought into view, once
+                        scrollToWord_.clear();
+                        wb_.scroll = std::max(0.0f, wb_.scroll + (y - r.y) - 120.0f);
+                        invalidate();
+                    }
                     if (y + rowH < r.y || y > r.bottom()) continue;
                     const conlang::Word& wd = l->words[i];
                     const Rect row{m.x - 8, y, cw + 16, rowH};
@@ -626,8 +648,9 @@ void StudioApp::drawLanguages(const Rect& r) {
                     const bool affix = wd.word.size() > 1 && (wd.word[0] == '-' || wd.word.back() == '-');
                     gfx_.text(w(wd.word), {m.x, y, wordW - 8, rowH}, Font::BodyStrong, affix ? pal_.ribbon : pal_.ink, {Align::Left, false, true, true});
                     gfx_.text(w(wd.part), {m.x + wordW, y, partW, rowH}, Font::Small, pal_.inkFaint, {Align::Left, false, true, true});
-                    gfx_.text(w(wd.meaning), {m.x + wordW + partW + 16, y, cw - wordW - partW - 16, rowH}, Font::Body, pal_.inkMuted,
+                    gfx_.text(w(wd.meaning), {m.x + wordW + partW + 16, y, cw - wordW - partW - 16 - 20, rowH}, Font::Body, pal_.inkMuted,
                               {Align::Left, false, true, true});
+                    if (!wd.recording.empty()) gfx_.text(L"\u266A", {m.right() - 16, y, 16, rowH}, Font::Small, pal_.ribbon, {Align::Left, false, true});
                     if (focused(id)) focusRing(row);
                 }
                 y += 14;
@@ -799,6 +822,152 @@ void StudioApp::chooseWordRecording(const std::string& langId, const std::string
     if (blob.empty()) { flash(L"It couldn't be kept in the library.", 6); return; }
     setWordRecording(langId, word, blob + "." + ext);
     flash(L"Your recording is used for this word.", 4);
+}
+
+// Plays every word that has a recording, one after another, on a thread of its own (Stop ends it).
+void StudioApp::playAllWordRecordings(const std::string& langId) {
+    std::vector<std::wstring> files;
+    for (auto& l : conlangs(wb_.world, wb_.world.empty() ? wb_.book : Id{}))
+        if (l.id == langId)
+            for (auto& x : l.words) {
+                if (x.recording.size() < 64) continue;
+                const std::string src = lib_->blobPath(x.recording.substr(0, 64));
+                if (src.empty()) continue;
+                wchar_t tmp[MAX_PATH];
+                GetTempPathW(MAX_PATH, tmp);
+                const std::wstring file = std::wstring(tmp) + L"northray-all-" + std::to_wstring(files.size()) + L"." + w(x.recording.size() > 65 ? x.recording.substr(65) : std::string("wav"));
+                if (CopyFileW(w(src).c_str(), file.c_str(), FALSE)) files.push_back(file);
+            }
+    if (files.empty()) { flash(L"No word here has a recording yet.", 5); return; }
+    mciSendStringW(L"close nrplay", nullptr, 0, nullptr);
+    if (playingAllWords_) return;
+    stopAllWords_ = false;
+    playingAllWords_ = true;
+    std::thread([this, files] {
+        for (const auto& f : files) {
+            if (stopAllWords_) break;
+            mciSendStringW(L"close nrall", nullptr, 0, nullptr);
+            if (mciSendStringW((L"open \"" + f + L"\" type mpegvideo alias nrall").c_str(), nullptr, 0, nullptr) != 0) continue;
+            mciSendStringW(L"play nrall wait", nullptr, 0, nullptr);   // returns when it ends, or when Stop closes it
+            mciSendStringW(L"close nrall", nullptr, 0, nullptr);
+        }
+        playingAllWords_ = false;
+        if (hwnd()) PostMessageW(hwnd(), WM_NULL, 0, 0);
+    }).detach();
+    invalidate();
+}
+
+void StudioApp::stopAllWordRecordings() {
+    stopAllWords_ = true;
+    mciSendStringW(L"stop nrall", nullptr, 0, nullptr);
+    invalidate();
+}
+
+// The next word (after the chosen one, round to the start) with no recording, chosen and scrolled to.
+void StudioApp::nextWordWithoutRecording(const std::string& langId) {
+    for (auto& l : conlangs(wb_.world, wb_.world.empty() ? wb_.book : Id{})) {
+        if (l.id != langId || l.words.empty()) continue;
+        size_t at = l.words.size() - 1;
+        if (focus_.kind == Focus::Language && focus_.id == langId && focus_.contextSeries.rfind("w:", 0) == 0)
+            for (size_t i = 0; i < l.words.size(); ++i) if (l.words[i].word == focus_.contextSeries.substr(2)) at = i;
+        for (size_t k = 1; k <= l.words.size(); ++k) {
+            const size_t i = (at + k) % l.words.size();
+            if (!l.words[i].recording.empty()) continue;
+            commitFields();
+            setFocus({Focus::Language, langId, "w:" + l.words[i].word});
+            scrollToWord_ = l.words[i].word;
+            invalidate();
+            return;
+        }
+        flash(L"Every word here has a recording.", 5);
+    }
+}
+
+// ---------------------------------------------------------------- read aloud (0.160)
+
+namespace {
+// One stretch to speak: Windows' voice reads `text`, or a recording of a word of one of the book's languages plays.
+struct Reading { bool voice = true; std::wstring text, file; };
+
+}  // namespace
+
+// The chapter from its start. Text is spoken by the standard Windows voice (SAPI); a word that belongs to one of the
+// book's (or its world's) languages is played from its recording, and skipped when it has none.
+void StudioApp::readAloud() {
+    if (readingAloud_) { stopReadAloud(); return; }
+    const ManuscriptNode* n = lib_->node(currentNode_);
+    if (!n) return;
+    if (editor_.ready()) editor_.send(R"({"type":"flush"})");
+    const std::wstring text = w(doc::plainText(lib_->nodeContent(currentNode_)));
+    if (text.find_first_not_of(L" \t\r\n") == std::wstring::npos) { flash(L"There's nothing to read in this chapter yet.", 5); return; }
+    // The languages' words, lowercased: the key of its recording (a copy somewhere playable), or none.
+    std::map<std::string, std::string> heard;
+    std::map<std::string, std::wstring> files;
+    std::vector<studio::conlang::Language> langs;
+    if (const Book* b = lib_->book(n->bookId)) {
+        if (!b->worldId.empty()) for (auto& l : conlangs(b->worldId, Id{})) langs.push_back(l);
+        for (auto& l : conlangs(Id{}, n->bookId)) langs.push_back(l);
+    }
+    wchar_t tmp[MAX_PATH];
+    GetTempPathW(MAX_PATH, tmp);
+    int made = 0;
+    for (auto& l : langs)
+        for (auto& x : l.words) {
+            std::string key = x.word;
+            if (key.empty() || key.front() == '-' || key.back() == '-' || key.find(' ') != std::string::npos) continue;
+            for (auto& c : key) if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
+            if (x.recording.size() >= 64) {
+                const std::string src = lib_->blobPath(x.recording.substr(0, 64));
+                const std::wstring f = std::wstring(tmp) + L"northray-read-" + std::to_wstring(made) + L"." + w(x.recording.size() > 65 ? x.recording.substr(65) : std::string("wav"));
+                if (!src.empty() && CopyFileW(w(src).c_str(), f.c_str(), FALSE)) { files[key] = f; heard[key] = key; ++made; continue; }
+            }
+            if (!heard.count(key)) heard[key] = std::string();   // no recording: left out
+        }
+    std::vector<Reading> parts;
+    for (const auto& p : studio::readaloud::split(narrow(text), heard))
+        parts.push_back(p.voice ? Reading{true, w(p.text), {}} : Reading{false, {}, files[p.recording]});
+    if (parts.empty()) { flash(L"There's nothing to read in this chapter yet.", 5); return; }
+    stopReading_ = false;
+    readingAloud_ = true;
+    HWND h = hwnd();
+    std::thread([this, parts, h] {
+        const bool com = SUCCEEDED(CoInitializeEx(nullptr, COINIT_MULTITHREADED));
+        static const CLSID clsidVoice = {0x96749377, 0x3391, 0x11D2, {0x9E, 0xE3, 0x00, 0xC0, 0x4F, 0x79, 0x73, 0x96}};
+        static const IID iidVoice = {0x6C44DF74, 0x72B9, 0x4992, {0xA1, 0xEC, 0xEF, 0x99, 0x6E, 0x04, 0x22, 0xE0}};
+        ISpVoice* voice = nullptr;
+        const bool haveVoice = com && SUCCEEDED(CoCreateInstance(clsidVoice, nullptr, CLSCTX_ALL, iidVoice, reinterpret_cast<void**>(&voice))) && voice;
+        for (const Reading& p : parts) {
+            if (stopReading_) break;
+            if (p.voice) {
+                if (!haveVoice) continue;
+                voice->Speak(p.text.c_str(), SPF_ASYNC | SPF_IS_NOT_XML, nullptr);
+                while (voice->WaitUntilDone(80) == S_FALSE) {
+                    if (stopReading_) { voice->Speak(nullptr, SPF_PURGEBEFORESPEAK, nullptr); break; }
+                }
+            } else {
+                mciSendStringW(L"close nrread", nullptr, 0, nullptr);
+                if (mciSendStringW((L"open \"" + p.file + L"\" type mpegvideo alias nrread").c_str(), nullptr, 0, nullptr) != 0) continue;
+                mciSendStringW(L"play nrread from 0", nullptr, 0, nullptr);
+                for (;;) {
+                    wchar_t mode[64] = L"";
+                    if (mciSendStringW(L"status nrread mode", mode, 64, nullptr) != 0 || std::wstring(mode) != L"playing" || stopReading_) break;
+                    Sleep(40);
+                }
+                mciSendStringW(L"close nrread", nullptr, 0, nullptr);
+            }
+        }
+        if (voice) voice->Release();
+        if (com) CoUninitialize();
+        readingAloud_ = false;
+        if (h) PostMessageW(h, WM_NULL, 0, 0);
+    }).detach();
+    flash(L"Reading this chapter aloud. Use Stop reading to end it.", 5);
+    invalidate();
+}
+
+void StudioApp::stopReadAloud() {
+    stopReading_ = true;
+    invalidate();
 }
 
 // Opens NorthRay Conlang on one of this world's (or book's) languages, in this library.

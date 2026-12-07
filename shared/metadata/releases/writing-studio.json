@@ -1,6 +1,14 @@
 {
   "releases": [
     {
+      "version": "0.160.0",
+      "date": "2026-12-07",
+      "notes": [
+        "Read aloud. The Writing page's tools have Read aloud (and Stop reading): your chapter is read from its start by the standard Windows voice. A word that belongs to one of the book's languages (or its world's) is played from its recording on the Languages page; a language word with no recording is skipped.",
+        "Word recordings: a note mark on each word that has one, Play all to hear them one after another, and Next without a recording to work down a language."
+      ]
+    },
+    {
       "version": "0.159.0",
       "date": "2026-12-07",
       "notes": [

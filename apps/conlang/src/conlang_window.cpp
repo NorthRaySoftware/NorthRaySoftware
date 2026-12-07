@@ -33,6 +33,7 @@ namespace ph = studio::phono;
 
 namespace {
 constexpr UINT_PTR kReloadTimer = 1;
+constexpr UINT_PTR kPlayTimer = 2;
 constexpr float kTopH = 56, kSideW = 240, kDetailsW = 330;
 const wchar_t* kClassName = L"NorthRayConlang";
 
@@ -398,6 +399,23 @@ void ConlangWindow::deleteLanguage() {
 }
 
 void ConlangWindow::onTimer(UINT_PTR id) {
+    if (id == kPlayTimer) {   // the next word once the last has finished
+        wchar_t mode[64] = L"";
+        const bool open = mciSendStringW(L"status nrplay mode", mode, 64, nullptr) == 0;
+        if (open && std::wstring(mode) == L"playing") return;
+        while (!playQueue_.empty()) {
+            const int i = playQueue_.front();
+            playQueue_.erase(playQueue_.begin());
+            const Language* l = lang();
+            if (!l || i < 0 || i >= (int)l->words.size() || l->words[(size_t)i].recording.empty()) continue;
+            selWord_ = i;
+            playSound("#" + std::to_string(i));
+            invalidate();
+            return;
+        }
+        stopPlayAll();
+        return;
+    }
     if (id != kReloadTimer || !lib_) return;
     // Writing Studio's changes: the languages are read again when their text changes (each frame asks); worlds and books
     // added there, now and then.
@@ -474,6 +492,43 @@ void ConlangWindow::playSound(const std::string& ipa) {
         return;
     }
     mciSendStringW(L"play nrplay from 0", nullptr, 0, nullptr);
+}
+
+void ConlangWindow::playAllWords() {
+    const Language* l = lang();
+    if (!l) return;
+    playQueue_.clear();
+    for (size_t i = 0; i < l->words.size(); ++i)
+        if (!l->words[i].recording.empty() && matches(l->words[i])) playQueue_.push_back((int)i);
+    if (playQueue_.empty()) { flash(L"No word here has a recording yet.", 5); return; }
+    mciSendStringW(L"close nrplay", nullptr, 0, nullptr);
+    SetTimer(hwnd(), kPlayTimer, 150, nullptr);
+    invalidate();
+}
+
+void ConlangWindow::stopPlayAll() {
+    playQueue_.clear();
+    KillTimer(hwnd(), kPlayTimer);
+    invalidate();
+}
+
+// The next word (after the chosen one, round to the start) with no recording yet, chosen and scrolled to.
+void ConlangWindow::nextWithoutRecording() {
+    const Language* l = lang();
+    if (!l || l->words.empty()) return;
+    const size_t n = l->words.size();
+    for (size_t k = 1; k <= n; ++k) {
+        const size_t i = ((size_t)(selWord_ < 0 ? -1 : selWord_) + k) % n;
+        if (!l->words[i].recording.empty() || !matches(l->words[i])) continue;
+        int pos = 0;
+        for (size_t j = 0; j < i; ++j) pos += matches(l->words[j]) ? 1 : 0;
+        selWord_ = (int)i;
+        detailsScroll_ = 0;
+        scroll_ = std::max(0.0f, pos * 30.0f - 90.0f);
+        invalidate();
+        return;
+    }
+    flash(L"Every word here has a recording.", 5);
 }
 
 void ConlangWindow::chooseRecording(const std::string& ipa) {
@@ -1284,6 +1339,16 @@ void ConlangWindow::drawWords(const Rect& r) {
         float bx = x + std::min(420.0f, w - 150) + 12;
         bx += linkButton("words:new", bx, y + 2, L"+ New word", [this] { newWord(); });
         tooltip("words:new", L"A word, by its pronunciation or spelling   Ctrl+N");
+        bool anyVoice = false, anyBare = false;
+        for (const auto& wd : L.words) { anyVoice = anyVoice || !wd.recording.empty(); anyBare = anyBare || wd.recording.empty(); }
+        if (anyVoice || !playQueue_.empty()) {
+            bx += linkButton("words:playall", bx, y + 2, playQueue_.empty() ? L"▶ Play all" : L"■ Stop", [this] { if (playQueue_.empty()) playAllWords(); else stopPlayAll(); });
+            tooltip("words:playall", L"Hear every word that has a recording, one after another (the search narrows them)");
+        }
+        if (anyVoice && anyBare) {
+            bx += linkButton("words:nextrec", bx, y + 2, L"Next without a recording", [this] { nextWithoutRecording(); });
+            tooltip("words:nextrec", L"Jump to the next word you haven't recorded yet");
+        }
         bool missing = false;
         for (const auto& wd : L.words) missing = missing || wd.pronunciation.empty();
         if (missing && (!L.consonants.empty() || !L.vowels.empty())) {
@@ -1321,7 +1386,8 @@ void ConlangWindow::drawWords(const Rect& r) {
             gfx_.text(wd.pronunciation.empty() ? L"" : L"/" + widen(wd.pronunciation) + L"/", {c2, ry, c3 - c2 - 8, 28}, Font::Body, pal_.inkMuted, {Align::Left, false, true, true});
             gfx_.text(wd.pronunciation.empty() ? L"" : widen(ph::respell(L, wd.pronunciation)), {c3, ry, c4 - c3 - 8, 28}, Font::Small, pal_.inkMuted, {Align::Left, false, true, true});
             gfx_.text(widen(wd.meaning), {c4, ry, c5 - c4 - 8, 28}, Font::Body, pal_.ink, {Align::Left, false, true, true});
-            gfx_.text(widen(wd.part), {c5, ry, x + w - c5, 28}, Font::Small, pal_.inkFaint, {Align::Left, false, true, true});
+            gfx_.text(widen(wd.part), {c5, ry, x + w - c5 - 18, 28}, Font::Small, pal_.inkFaint, {Align::Left, false, true, true});
+            if (!wd.recording.empty()) gfx_.text(L"♪", {x + w - 14, ry, 16, 28}, Font::Small, pal_.ribbon, {Align::Left, false, true});
         }
         ry += 30;
     }

@@ -21,6 +21,7 @@
 #include "studio/import.hpp"
 #include "studio/library.hpp"
 #include "studio/world_zip.hpp"
+#include "studio/readaloud.hpp"
 #include "studio/calendar.hpp"
 #include "studio/planning.hpp"
 #include "studio/sync.hpp"
@@ -9085,6 +9086,33 @@ static void testRelationReverses() {
 
 // Scripts of a book (adaptations) and starting a plan again (0.154).
 // A whole world in a ZIP, and back (0.157).
+static void testReadAloud160() {
+    namespace ra = studio::readaloud;
+    const std::map<std::string, std::string> words = {{"sael", "blob1"}, {"doro", ""}};
+    const auto p = ra::split("Isla said \"Sael!\" and then doro, door's open.", words);
+    CHECK(p.size() == 4);
+    if (p.size() == 4) {
+        CHECK(p[0].voice && p[0].text == "Isla said \"");
+        CHECK(!p[1].voice && p[1].recording == "blob1");
+        CHECK(p[2].voice && p[2].text == "!\" and then ");
+        CHECK(p[3].voice && p[3].text == ", door's open.");   // doro has no recording: left out
+    }
+    // A word with no recording is left out; its neighbours stay; capitals match; apostrophes stay inside words.
+    const auto q = ra::split("Say DORO now. Sael's here: Sael", words);
+    bool sawVoiceOnly = false;
+    for (const auto& x : q) sawVoiceOnly = sawVoiceOnly || (x.voice && x.text.find("oro") != std::string::npos);
+    CHECK(!sawVoiceOnly);
+    CHECK(q.size() == 3 && q[0].text == "Say " && q[1].text == " now. Sael's here: " && !q[2].voice);
+    // Nothing from a language: the text is one stretch. Only blanks: nothing.
+    const auto r = ra::split("Plain text.\n\nTwo paragraphs.", {});
+    CHECK(r.size() == 1 && r[0].voice && r[0].text == "Plain text.\n\nTwo paragraphs.");
+    CHECK(ra::split("  \n ", words).empty());
+    // Accented words and curly quotes: a quote mark isn't part of a word.
+    const std::map<std::string, std::string> acc = {{"s\xC3\xA6l", "b2"}};
+    const auto a = ra::split("\xE2\x80\x9Cs\xC3\xA6l\xE2\x80\x9D she said", acc);
+    CHECK(a.size() == 3 && !a[1].voice && a[1].recording == "b2" && a[0].text == "\xE2\x80\x9C");
+}
+
 static void testWordRecordings158() {
     namespace cl = studio::conlang;
     // In the settings, in a .nrlang file (with the sound), and kept when a file without it replaces the word.
@@ -9395,6 +9423,7 @@ int main() {
     testAdaptations154();
     testWorldZip157();
     testWordRecordings158();
+    testReadAloud160();
     testErasFromZero();
     testPalettes();
     testRelationReverses();

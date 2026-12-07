@@ -419,6 +419,17 @@ private:
     void recordWord(const std::string& langId, const std::string& word);
     void chooseWordRecording(const std::string& langId, const std::string& word);
     void setWordRecording(const std::string& langId, const std::string& word, const std::string& recording);
+    // Read aloud (0.160): the chapter spoken by Windows' own voice; words of the book's languages come from their recordings.
+    void readAloud();
+    void stopReadAloud();
+    std::atomic<bool> readingAloud_{false};
+    std::atomic<bool> stopReading_{false};
+    void playAllWordRecordings(const std::string& langId);
+    void stopAllWordRecordings();
+    void nextWordWithoutRecording(const std::string& langId);
+    std::atomic<bool> playingAllWords_{false};
+    std::atomic<bool> stopAllWords_{false};
+    std::string scrollToWord_;   // a word to bring into view when the page next draws it
     bool wordRecording_ = false;
     std::string wordRecordingLang_, wordRecordingWord_;
     void removeLanguage(const std::string& id);

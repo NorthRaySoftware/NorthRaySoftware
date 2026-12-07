@@ -1665,6 +1665,7 @@ std::vector<StudioApp::ToolItem> StudioApp::chapterTools() {
         settings_.writingDetails = true;
         saveSettings();
     }).in("versions", tb::Check, Icon::Clock));
+    t.push_back(ToolItem::item(readingAloud_ ? L"Stop reading" : L"Read aloud", [this] { readAloud(); }, readingAloud_).in("readaloud", tb::Check, Icon::Speech));
     t.push_back(ToolItem::item(L"Plan it on the corkboard", [this, bid = n->bookId, id = n->id] { openPlanning(bid); pl_.view = 0; selectCard(id); }).in("corkboard", tb::Organise, Icon::Cards));
     if (n->kind != NodeKind::Part)
         t.push_back(ToolItem::item(L"Open its page in Planning", [this, bid = n->bookId, id = n->id] { openPlanning(bid); pl_.view = 0; openPlanPage(id); }).in("planpage", tb::Organise, Icon::Planning));

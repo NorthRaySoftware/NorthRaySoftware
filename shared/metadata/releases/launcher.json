@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.249.0",
+      "date": "2026-12-07",
+      "notes": [
+        "Brings NorthRay Writing Studio 0.160.0: Read aloud, using your recordings of a language's words; and NorthRay Conlang 0.1.3: Play all and Next without a recording for word recordings."
+      ]
+    },
+    {
       "version": "0.248.0",
       "date": "2026-12-07",
       "notes": [

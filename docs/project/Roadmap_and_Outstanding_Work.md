@@ -65,7 +65,8 @@ This document consolidates what's planned, as of suite 0.186.0 (29 November 2026
 | Split view; scratchpad per book | Not built (not chosen, 29 Nov) |
 | Import-friendly content: set-ups, goals, checklist, break marks, synopsis, comments, calendars, designs, languages | Built (0.121–0.124), not run on Windows |
 | Milestone 10: accessibility, performance and recovery testing | Not done |
-| AI features, dictation, read aloud, dramatis personae | Decided against |
+| AI features, dictation, dramatis personae | Decided against |
+| Read aloud | Reversed 7 Dec 2026 at the director's request; released in 0.160.0 |
 
 ## 4. NorthRay Browser
 

@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.1.3",
+      "date": "2026-12-07",
+      "notes": [
+        "On Words: a note mark on each word that has a recording, Play all (to hear them one after another, Stop to end it) and Next without a recording, which jumps to the next word you haven't recorded."
+      ]
+    },
+    {
       "version": "0.1.2",
       "date": "2026-12-07",
       "notes": [
