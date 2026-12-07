@@ -24,6 +24,7 @@
 #include "studio/readaloud.hpp"
 #include "studio/quotes.hpp"
 #include "studio/worldmaps.hpp"
+#include "studio/globe.hpp"
 #include "studio/calendar.hpp"
 #include "studio/planning.hpp"
 #include "studio/sync.hpp"
@@ -9133,6 +9134,149 @@ static void testWorldMaps166() {
     CHECK(worldmaps::save(*lib, scope, {}) && lib->setting("worldmaps:" + scope).empty());
 }
 
+// The globe (0.168).
+static void testGlobe168() {
+    using namespace globe;
+    // A world picture, 8x4: the left half red, the right half blue, with a green top row (the north pole's cap).
+    Image world;
+    world.w = 8;
+    world.h = 4;
+    world.px.assign(8 * 4 * 4, 255);
+    for (int y = 0; y < 4; ++y)
+        for (int x = 0; x < 8; ++x) {
+            std::uint8_t* p = &world.px[((size_t)y * 8 + x) * 4];
+            p[0] = x < 4 ? 255 : 0; p[1] = y == 0 ? 255 : 0; p[2] = x < 4 ? 0 : 255; p[3] = 255;
+        }
+    // The point at the middle: lon 0 lat 0 is the middle of the picture; turning the globe moves it.
+    Look look;
+    double u, v;
+    CHECK(sample(look, 0, 0, u, v) && std::fabs(u - 0.5) < 1e-9 && std::fabs(v - 0.5) < 1e-9);
+    look.lon = 90;
+    CHECK(sample(look, 0, 0, u, v) && std::fabs(u - 0.75) < 1e-9);
+    look.lon = 0;
+    look.lat = 90;
+    CHECK(sample(look, 0, 0, u, v) && v < 0.001);                       // looking down on the north pole
+    look.lat = 0;
+    CHECK(!sample(look, 1.0, 0.5, u, v));                               // off the globe
+    // The right edge shows 90 degrees east; north rolled a quarter turn puts the north pole at the side.
+    CHECK(sample(look, 0.999, 0, u, v) && std::fabs(u - 0.75) < 0.01);
+    look.north = 90;
+    CHECK(sample(look, 0, 0.999, u, v) && std::fabs(u - 0.25) < 0.01);   // north to the right puts the west at the top
+    look.north = 0;
+    // Rendering: clear outside the disc, the picture's colours inside, the base where the picture is clear.
+    look.shade = false;
+    const Image r = render(world, look, 40);
+    CHECK(r.w == 40 && r.px[3] == 0);                                    // the corner is outside
+    const std::uint8_t* mid = &r.px[((size_t)20 * 40 + 15) * 4];
+    CHECK(mid[3] == 255 && mid[0] > 200 && mid[2] < 60);                 // left of centre: the red half
+    const std::uint8_t* right = &r.px[((size_t)20 * 40 + 25) * 4];
+    CHECK(right[2] > 200 && right[0] < 60);                              // right of centre: blue
+    Image clear = world;
+    for (size_t i = 3; i < clear.px.size(); i += 4) clear.px[i] = 0;
+    look.base[0] = 10; look.base[1] = 20; look.base[2] = 30;
+    const Image rc = render(clear, look, 40);
+    const std::uint8_t* cm = &rc.px[((size_t)20 * 40 + 20) * 4];
+    CHECK(cm[0] == 10 && cm[1] == 20 && cm[2] == 30 && cm[3] == 255);
+    // 2:1 check and colours.
+    CHECK(isEquirect({0, 0, 2000, 1000}) && isEquirect({0, 0, 2040, 1000}) && !isEquirect({0, 0, 1000, 1000}) && !isEquirect({}));
+    std::uint8_t rgb[3];
+    CHECK(parseColour("#1A2b3C", rgb) && rgb[0] == 0x1A && rgb[1] == 0x2B && rgb[2] == 0x3C && !parseColour("blue", rgb));
+    // Composing: a 2:1 map fills the texture; a square one keeps its shape, centred, unless told to stretch.
+    worldmaps::Map m;
+    m.id = "m";
+    m.pieces.push_back({"p", "img", "P", 0, 0, 100, 100});
+    Image solid;
+    solid.w = solid.h = 4;
+    solid.px.assign(4 * 4 * 4, 255);
+    auto load = [&](const std::string&) { return solid; };
+    Image t = composeTexture({m}, m, "", 1, 64, load);
+    CHECK(t.w == 64 && t.h == 32);
+    auto alphaAt = [&](const Image& im, int x, int y) { return im.px[((size_t)y * im.w + x) * 4 + 3]; };
+    CHECK(alphaAt(t, 32, 16) == 255 && alphaAt(t, 2, 16) == 0 && alphaAt(t, 61, 16) == 0);   // square, centred
+    m.fit = "stretch";
+    t = composeTexture({m}, m, "", 1, 64, load);
+    CHECK(alphaAt(t, 2, 16) == 255 && alphaAt(t, 61, 16) == 255);
+    // Part of the world: a square map 90 degrees wide (and so 90 tall) centred on lon 0, lat 0 covers the middle quarter
+    // of the width and half the height of the texture.
+    m.coverage = 90;
+    t = composeTexture({m}, m, "", 1, 64, load);
+    CHECK(alphaAt(t, 32, 16) == 255 && alphaAt(t, 38, 16) == 255 && alphaAt(t, 46, 16) == 0 && alphaAt(t, 32, 2) == 0 && alphaAt(t, 32, 9) == 255);
+    m.centreLon = 90;   // moved east: the middle is now bare
+    t = composeTexture({m}, m, "", 1, 64, load);
+    CHECK(alphaAt(t, 32, 16) == 0 && alphaAt(t, 48, 16) == 255);
+    m.coverage = 360;
+    m.centreLon = 0;
+    // Jigsaw: two square pictures, each given its own patch (60 degrees wide, so 60 tall): one at lon -90, one at lon 90.
+    {
+        worldmaps::Map j;
+        j.id = "j";
+        worldmaps::Piece a{"a", "img", "A", 0, 0, 100, 100};
+        a.globeWidth = 60; a.globeLon = -90; a.globeLat = 0;
+        worldmaps::Piece b{"b", "img", "B", 100, 0, 100, 100};
+        b.globeWidth = 60; b.globeLon = 90; b.globeLat = 0;
+        j.pieces = {a, b};
+        const Image tj = composeTexture({j}, j, "", 1, 64, load);
+        CHECK(alphaAt(tj, 16, 16) == 255 && alphaAt(tj, 48, 16) == 255 && alphaAt(tj, 32, 16) == 0 && alphaAt(tj, 16, 2) == 0);
+    }
+    // Where pictures are on the globe, and which is under a point.
+    {
+        worldmaps::Map j;
+        j.id = "j";
+        worldmaps::Piece a{"a", "img", "A", 0, 0, 200, 100};   // 2:1, unplaced: the whole world
+        j.pieces = {a};
+        Patch pa = patchOf(j, "", j.pieces[0]);
+        CHECK(std::fabs(pa.width - 360) < 1e-6 && std::fabs(pa.height - 180) < 1e-6 && std::fabs(pa.lon) < 1e-6 && std::fabs(pa.lat) < 1e-6);
+        worldmaps::Piece b{"b", "img", "B", 0, 0, 100, 100};
+        b.globeWidth = 40; b.globeLon = 100; b.globeLat = 30;
+        j.pieces.push_back(b);
+        CHECK(pieceAtLonLat(j, "", 100, 30)->id == "b" && pieceAtLonLat(j, "", 100, 60)->id == "a" && pieceAtLonLat(j, "", -170, 0)->id == "a");
+        Patch pb = patchOf(j, "", j.pieces[1]);
+        CHECK(pb.width == 40 && pb.height == 40 && pb.lon == 100 && pb.lat == 30);
+        double lon, lat;
+        Look lk;
+        CHECK(lonLatAt(lk, 0, 0, lon, lat) && std::fabs(lon) < 1e-9 && std::fabs(lat) < 1e-9 && !lonLatAt(lk, 1, 1, lon, lat));
+    }
+    // Layers follow their picture: attached by position, carried when it moves, and on the globe at the same place on its patch.
+    {
+        worldmaps::Map j;
+        j.id = "j";
+        worldmaps::Piece a{"a", "img", "A", 0, 0, 100, 100};
+        a.globeWidth = 90; a.globeLon = 0; a.globeLat = 0;
+        worldmaps::Piece l{"l", "img", "L", 10, 10, 20, 20};
+        l.layer = true;
+        j.pieces = {a, l};
+        worldmaps::attachByPosition(j, "l", "");
+        CHECK(j.pieces[1].attach == "a");
+        worldmaps::moveSnapped(j, "a", 50, 40, 0);
+        CHECK(j.pieces[1].x == 60 && j.pieces[1].y == 50);
+        j.pieces[0].x = 0; j.pieces[0].y = 0; j.pieces[1].x = 10; j.pieces[1].y = 10;
+        const Image tg = composeTexture({j}, j, "", 1, 64, load);
+        // The picture covers 90 degrees (16 px wide, 8 tall) centred; the layer sits in its top-left tenth to third, opaque on opaque: just check it drew inside.
+        CHECK(alphaAt(tg, 32, 16) == 255);
+        // A layer on no picture is attached to none.
+        j.pieces[1].x = 500;
+        worldmaps::attachByPosition(j, "l", "");
+        CHECK(j.pieces[1].attach.empty());
+    }
+    // A base texture is laid first.
+    m.fit.clear();
+    m.baseTexture = "tex";
+    t = composeTexture({m}, m, "", 1, 64, load);
+    CHECK(alphaAt(t, 2, 16) == 255);
+    // The map's fields are kept.
+    const std::string dir = tempLibrary("globe168");
+    auto lib = openOk(dir);
+    m.shape = "sphere";
+    m.baseColour = "#112233";
+    m.globeSize = 0.8;
+    m.north = 15;
+    m.tilt = 23.5;
+    CHECK(worldmaps::save(*lib, "g", {m}));
+    const auto back = worldmaps::load(*lib, "g");
+    CHECK(back.size() == 1 && back[0].shape == "sphere" && back[0].baseColour == "#112233" && back[0].baseTexture == "tex" &&
+          back[0].globeSize == 0.8 && back[0].north == 15 && back[0].tilt == 23.5 && back[0].coverage == 360);
+}
+
 // World map layers (0.167).
 static void testWorldMapLayers167() {
     using namespace worldmaps;
@@ -9639,6 +9783,7 @@ int main() {
     testQuotes165();
     testWorldMaps166();
     testWorldMapLayers167();
+    testGlobe168();
     testErasFromZero();
     testPalettes();
     testRelationReverses();

@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.168.0",
+      "date": "2026-12-07",
+      "notes": [
+        "Maps, third part: the globe. A map's Shape can now be Globe: its pictures and layers are laid on a 2:1 world picture and wrapped round a sphere you turn by dragging and zoom with the wheel. The Globe menu sets a base colour (an unexplored grey by default) or a base texture that shows wherever nothing covers the sphere, its size on the board, which way north points, the axial tilt, how much of the world the pictures cover, and a picture's place by numbers. Pictures keep their transparency, and layers keep their fade.",
+        "A map can cover only part of a world, and several pictures can fit together like a jigsaw: Arrange pictures lets you click a picture, drag it over the sphere and scale it with the wheel. Layers and placed maps are attached to the picture they sit on, so they move and scale with it, on the globe and on the flat map. A picture that isn't 2:1 isn't squeezed quietly: the globe says so and offers to stretch it or keep its shape.",
+        "Not yet: the web-view globe option (it comes with the turnable globe for the website), and carrying maps in Markdown, the ZIP, the website and PDF."
+      ]
+    },
+    {
       "version": "0.167.0",
       "date": "2026-12-07",
       "notes": [

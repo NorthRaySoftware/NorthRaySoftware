@@ -10,6 +10,7 @@
 #include <cmath>
 #include <fstream>
 #include <set>
+#include <sstream>
 
 namespace nrs {
 
@@ -136,7 +137,9 @@ void StudioApp::wmAddPicture(bool asLayer) {
             worldmaps::placeBeside(*m, p, m->views.empty() ? std::string() : v);
         }
         wm_.piece = p.id;
+        const std::string newId = p.id;
         m->pieces.push_back(std::move(p));
+        if (asLayer) worldmaps::attachByPosition(*m, newId, v);
         ++added;
     }
     if (added) {
@@ -176,6 +179,7 @@ void StudioApp::wmPlaceMap() {
     p.x = (bb.empty() ? 0 : bb.x + bb.w / 2) - p.w / 2;
     p.y = (bb.empty() ? 0 : bb.y + bb.h / 2) - p.h / 2;
     m->pieces.push_back(p);
+    worldmaps::attachByPosition(*m, p.id, v);
     wm_.piece = p.id;
     wmSave();
     flash(L"Placed \u201C" + w(o->name) + L"\u201D on the map: drag it to where it belongs, and use Larger and Smaller to fit its size.", 8);
@@ -361,7 +365,21 @@ void StudioApp::drawWorldMaps(const Rect& r) {
                 wmSave();
             });
         }
-        act("wm:wrap", map->wrap ? L"✓ Wraps east to west" : L"Wrap east to west", [this] {
+        act("wm:shape", map->shape == "sphere" ? L"Shape: Globe ▾" : L"Shape: Plane ▾", [this] {
+            worldmaps::Map* m = wmCurrent();
+            if (!m) return;
+            const int i = popupAt(hwnd(), {L"Plane: a flat map you pan and zoom", L"Globe: the map wrapped round a sphere"}, m->shape == "sphere" ? 1 : 0);
+            if (i < 0) return;
+            m->shape = i == 1 ? "sphere" : "plane";
+            wm_.zoom = 1;
+            wm_.texKey.clear();
+            wm_.arrange = false;
+            wmSave();
+        });
+        if (map->shape == "sphere") {
+            act("wm:globe", L"Globe ▾", [this] { wmGlobeMenu(); });
+            act("wm:arrange", wm_.arrange ? L"✓ Arranging pictures" : L"Arrange pictures", [this] { wm_.arrange = !wm_.arrange; wm_.piece.clear(); invalidate(); });
+        } else act("wm:wrap", map->wrap ? L"✓ Wraps east to west" : L"Wrap east to west", [this] {
             if (worldmaps::Map* m = wmCurrent()) { m->wrap = !m->wrap; wmSave(); }
         });
         // The picture selected.
@@ -452,7 +470,9 @@ void StudioApp::drawWorldMaps(const Rect& r) {
     gfx_.fillRounded(board, 10, pal_.sunken.mix(pal_.paper, 0.45f));
     const worldmaps::Rect bb = worldmaps::bounds(*map, wm_.view);
     gfx_.pushClip(board);
-    if (bb.empty()) {
+    if (map->shape == "sphere") {
+        wmDrawGlobe(board, *map);
+    } else if (bb.empty()) {
         gfx_.text(L"No pictures yet. Add one, or several to place side by side. Layers go over a map\u2019s own pictures.", board, Font::Small, pal_.inkFaint, {Align::Center, false, false, true});
     } else {
         const float fit = (float)std::min((board.w - 24) / bb.w, (board.h - 24) / bb.h);
@@ -580,6 +600,27 @@ bool StudioApp::wmMouseDown(float x, float y) {
     worldmaps::Map* map = wmCurrent();
     if (!map) return false;
     wm_.downX = x, wm_.downY = y, wm_.moved = false;
+    if (map->shape == "sphere") {
+        double lon, lat;
+        const bool on = wmGlobePoint(x, y, lon, lat);
+        if (wm_.arrange && on) {
+            if (const worldmaps::Piece* gp = globe::pieceAtLonLat(*map, wm_.view, lon, lat)) {   // a picture: drag it over the sphere
+                wm_.piece = gp->id;
+                const globe::Patch pt = globe::patchOf(*map, wm_.view, *gp);
+                wm_.drag = 4;
+                wm_.startPX = pt.lon - lon;   // where it was grabbed, so it doesn't jump
+                wm_.startPY = pt.lat - lat;
+                SetCapture(hwnd());
+                invalidate();
+                return true;
+            }
+        }
+        wm_.drag = 3;   // anywhere else a globe turns
+        wm_.startCX = wm_.lon;
+        wm_.startCY = wm_.lat;
+        SetCapture(hwnd());
+        return true;
+    }
     const worldmaps::Rect bb = worldmaps::bounds(*map, wm_.view);
     const worldmaps::Piece* p = pieceAt(*map, wmItems, x, y, (float)wm_.startPX, (float)wm_.startPY, wm_.scale, bb.w, map->wrap);
     if (p) {
@@ -603,6 +644,29 @@ bool StudioApp::wmMouseMove(float x, float y, bool leftDown) {
     if (std::hypot(x - wm_.downX, y - wm_.downY) > 4) wm_.moved = true;
     worldmaps::Map* map = wmCurrent();
     if (!map || wm_.scale <= 0) return true;
+    if (wm_.drag == 3) {
+        const double perPx = 57.3 / std::max(50.0f, wm_.scale);   // wm_.scale is the globe's radius in pixels
+        wm_.lon = wm_.startCX - (x - wm_.downX) * perPx;
+        while (wm_.lon > 180) wm_.lon -= 360;
+        while (wm_.lon < -180) wm_.lon += 360;
+        wm_.lat = std::clamp(wm_.startCY + (y - wm_.downY) * perPx, -90.0, 90.0);
+        invalidate();
+        return true;
+    }
+    if (wm_.drag == 4) {
+        double lon, lat;
+        if (wm_.moved && wmGlobePoint(x, y, lon, lat))
+            for (auto& p : map->pieces)
+                if (p.id == wm_.piece) {
+                    const globe::Patch pt = globe::patchOf(*map, wm_.view, p);
+                    p.globeWidth = pt.width;   // placed now: it keeps its own patch from here on
+                    p.globeLon = std::clamp(lon + wm_.startPX, -180.0, 180.0);
+                    p.globeLat = std::clamp(lat + wm_.startPY, -90.0, 90.0);
+                    wm_.texKey.clear();
+                }
+        invalidate();
+        return true;
+    }
     const double dx = (x - wm_.downX) / wm_.scale, dy = (y - wm_.downY) / wm_.scale;
     if (wm_.drag == 1) {
         wm_.cx = wm_.startCX - dx;
@@ -610,8 +674,9 @@ bool StudioApp::wmMouseMove(float x, float y, bool leftDown) {
     } else if (wm_.moved) {
         bool layer = false;
         for (auto& p : map->pieces) if (p.id == wm_.piece) layer = p.layer;
-        if (layer) {   // a layer goes where it's put
+        if (layer) {   // a layer goes where it's put, and attaches to the picture it lands on
             for (auto& p : map->pieces) if (p.id == wm_.piece) { p.x = wm_.startCX + dx; p.y = wm_.startCY + dy; }
+            worldmaps::attachByPosition(*map, wm_.piece, wm_.view);
         } else {
             worldmaps::moveSnapped(*map, wm_.piece, wm_.startCX + dx, wm_.startCY + dy, 8.0 / wm_.scale);
         }
@@ -625,7 +690,7 @@ bool StudioApp::wmMouseUp(float, float) {
     const int kind = wm_.drag;
     wm_.drag = 0;
     ReleaseCapture();
-    if (kind == 2 && wm_.moved) wmSave();
+    if ((kind == 2 || kind == 4) && wm_.moved) wmSave();
     else if (kind == 1 && !wm_.moved) { wm_.piece.clear(); }
     invalidate();
     return true;
@@ -633,6 +698,23 @@ bool StudioApp::wmMouseUp(float, float) {
 
 bool StudioApp::wmWheel(float x, float y, float lines) {
     if (ws_ != Workspace::Worldbuilding || !wm_.open || !wm_.board.contains(x, y)) return false;
+    if (worldmaps::Map* gm = wmCurrent(); gm && gm->shape == "sphere") {
+        // Arranging with a picture selected: the wheel scales it; otherwise it zooms the globe.
+        if (wm_.arrange)
+            for (auto& p : gm->pieces)
+                if (p.id == wm_.piece && !p.layer) {
+                    const globe::Patch pt = globe::patchOf(*gm, wm_.view, p);
+                    p.globeLon = pt.lon;
+                    p.globeLat = pt.lat;
+                    p.globeWidth = std::clamp(pt.width * (lines > 0 ? 1 / 1.08 : 1.08), 1.0, 360.0);
+                    wm_.texKey.clear();
+                    wmSave();
+                    return true;
+                }
+        wm_.zoom = std::clamp(wm_.zoom * (lines > 0 ? 1 / 1.15f : 1.15f), 1.0f, 6.0f);
+        invalidate();
+        return true;
+    }
     const float before = wm_.zoom, after = std::clamp(before * (lines > 0 ? 1 / 1.15f : 1.15f), 1.0f, 16.0f);
     if (after == before) return true;
     // About the pointer: the map's point under it stays under it.
@@ -643,6 +725,186 @@ bool StudioApp::wmWheel(float x, float y, float lines) {
     wm_.zoom = after;
     invalidate();
     return true;
+}
+
+// The longitude and latitude under a screen point on the globe; false off the globe.
+bool StudioApp::wmGlobePoint(float x, float y, double& lon, double& lat) {
+    worldmaps::Map* m = wmCurrent();
+    if (!m || wm_.scale <= 0) return false;
+    globe::Look look;
+    look.lon = wm_.lon;
+    look.lat = wm_.lat;
+    look.tilt = m->tilt;
+    look.north = m->north;
+    const double cx = wm_.disc.x + wm_.disc.w / 2, cy = wm_.disc.y + wm_.disc.h / 2;
+    return globe::lonLatAt(look, (x - cx) / wm_.scale, (cy - y) / wm_.scale, lon, lat);
+}
+
+// The globe menu: its surface, size, north, tilt, how much of the world it covers, and where pictures sit.
+void StudioApp::wmGlobeMenu() {
+    worldmaps::Map* m = wmCurrent();
+    if (!m) return;
+    const int i = popupAt(hwnd(), {L"Base colour…", L"Base texture…", L"Remove the base texture", L"Size on the board…", L"Direction of north…", L"Axial tilt…",
+                                   L"Unplaced pictures cover…", L"Place a picture by numbers…", L"Put a picture back in the layout",
+                                   m->fit == "stretch" ? L"✓ Stretch a picture that isn't 2:1" : L"Stretch a picture that isn't 2:1"});
+    auto number = [&](const std::wstring& title, const std::wstring& text, double cur, double lo, double hi, double& out) {
+        std::wstring v = std::to_wstring((int)std::lround(cur));
+        if (!cjui::askText(hwnd(), title, text, v, L"OK")) return false;
+        try { out = std::clamp(std::stod(cjui::narrow(v)), lo, hi); } catch (...) { return false; }
+        return true;
+    };
+    // A picture to work on: the one selected, or chosen from the map's pictures.
+    auto choosePiece = [&]() -> worldmaps::Piece* {
+        std::vector<worldmaps::Piece*> ps;
+        std::vector<std::wstring> names;
+        for (auto& p : m->pieces) if (!p.layer) { ps.push_back(&p); names.push_back(w(p.name.empty() ? std::string("picture") : p.name)); }
+        if (ps.empty()) return nullptr;
+        for (auto* p : ps) if (p->id == wm_.piece) return p;
+        const int k = popupAt(hwnd(), names);
+        return k < 0 ? nullptr : ps[(size_t)k];
+    };
+    if (i == 0) {
+        cjui::ColourChoice c;
+        c.automatic = m->baseColour.empty();
+        if (!m->baseColour.empty()) c.colour = m->baseColour;
+        if (!cjui::colourBox(hwnd(), L"Base colour", c, {{L"Sea blue", "#2F5D8C"}, {L"Deep blue", "#1D3557"}, {L"Unexplored grey", "#8A8F98"}, {L"Parchment", "#D9C9A3"}, {L"Night", "#10131A"}}, L"Unexplored grey")) return;
+        m->baseColour = c.automatic ? std::string() : c.colour;
+    } else if (i == 1) {
+        IFileOpenDialog* dlg = nullptr;
+        if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dlg)))) return;
+        COMDLG_FILTERSPEC spec[] = {{L"Pictures", L"*.png;*.jpg;*.jpeg;*.gif;*.bmp;*.webp"}};
+        dlg->SetFileTypes(1, spec);
+        dlg->SetTitle(L"Choose a base texture (a 2:1 picture)");
+        std::wstring path;
+        if (SUCCEEDED(dlg->Show(hwnd()))) {
+            IShellItem* item = nullptr;
+            if (SUCCEEDED(dlg->GetResult(&item))) {
+                PWSTR p = nullptr;
+                if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &p))) { path = p; CoTaskMemFree(p); }
+                item->Release();
+            }
+        }
+        dlg->Release();
+        if (path.empty()) return;
+        std::ifstream f(path.c_str(), std::ios::binary);
+        const std::string bytes((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+        if (bytes.empty() || bytes.size() > 120u * 1024 * 1024) { flash(L"That picture couldn't be read (or is over 120 MB).", 6); return; }
+        std::wstring name = path.substr(path.find_last_of(L"\\/") + 1);
+        if (const size_t dot = name.rfind(L'.'); dot != std::wstring::npos) name.resize(dot);
+        const Id aid = lib_->addArtwork(bytes, cjui::narrow(name), "Map");
+        const Artwork* a = aid.empty() ? nullptr : lib_->artwork(aid);
+        if (!a) { flash(w("Couldn't keep the picture: " + lib_->lastError()), 6); return; }
+        m->baseTexture = a->blob;
+    } else if (i == 2) {
+        m->baseTexture.clear();
+    } else if (i == 3) {
+        double v = 100;
+        if (!number(L"Size on the board", L"How much of the board the globe fills, in per cent (30 to 100).", m->globeSize * 100, 30, 100, v)) return;
+        m->globeSize = v / 100;
+    } else if (i == 4) {
+        double v = 0;
+        if (!number(L"Direction of north", L"Degrees clockwise from straight up (0 keeps north at the top; -180 to 180).", m->north, -180, 180, v)) return;
+        m->north = v;
+    } else if (i == 5) {
+        double v = 0;
+        if (!number(L"Axial tilt", L"Degrees the axis leans towards you (-60 to 60); 23 is like Earth's.", m->tilt, -60, 60, v)) return;
+        m->tilt = v;
+    } else if (i == 6) {
+        double v = 360, lon = 0, lat = 0;
+        if (!number(L"How much of the world they cover", L"The width, in degrees of longitude, of the pictures you haven't placed one by one: 360 wraps all the way round, 90 is a quarter of the world. Their height follows their shape.", m->coverage, 2, 360, v)) return;
+        if (v < 360) {
+            if (!number(L"Where they sit: longitude", L"Degrees east of the prime meridian (-180 to 180) for their middle.", m->centreLon, -180, 180, lon)) return;
+            if (!number(L"Where they sit: latitude", L"Degrees north of the equator (-90 to 90) for their middle.", m->centreLat, -90, 90, lat)) return;
+            m->centreLon = lon;
+            m->centreLat = lat;
+            wm_.lon = lon;
+            wm_.lat = lat;
+        }
+        m->coverage = v;
+    } else if (i == 7) {
+        worldmaps::Piece* p = choosePiece();
+        if (!p) { flash(L"Add a picture to the map first.", 5); return; }
+        const globe::Patch pt = globe::patchOf(*m, wm_.view, *p);
+        double wd = pt.width, lon = pt.lon, lat = pt.lat;
+        if (!number(L"Width on the globe", L"Degrees of longitude the picture covers (1 to 360). Its height follows its shape.", pt.width, 1, 360, wd)) return;
+        if (!number(L"Longitude", L"Degrees east of the prime meridian for its middle (-180 to 180).", pt.lon, -180, 180, lon)) return;
+        if (!number(L"Latitude", L"Degrees north of the equator for its middle (-90 to 90).", pt.lat, -90, 90, lat)) return;
+        p->globeWidth = wd; p->globeLon = lon; p->globeLat = lat;
+        wm_.lon = lon;
+        wm_.lat = lat;
+    } else if (i == 8) {
+        worldmaps::Piece* p = choosePiece();
+        if (!p) return;
+        p->globeWidth = 0;
+    } else if (i == 9) {
+        m->fit = m->fit == "stretch" ? std::string() : std::string("stretch");
+    } else return;
+    wm_.texKey.clear();
+    wmSave();
+}
+
+// The map as a globe: its pictures and layers laid on a 2:1 world picture, wrapped round a sphere you turn by dragging.
+void StudioApp::wmDrawGlobe(const Rect& board, worldmaps::Map& map) {
+    const worldmaps::Rect bb = worldmaps::bounds(map, wm_.view);
+    if (bb.empty() && map.baseTexture.empty() && map.baseColour.empty())
+        gfx_.text(L"No pictures yet. Add a 2:1 world picture, or pictures to place like a jigsaw (Arrange pictures), to wrap round the globe.", board, Font::Small, pal_.inkFaint, {Align::Center, false, false, true});
+    const float side = std::min(board.w, board.h);
+    const float scale = (float)(wm_.zoom * map.globeSize * 0.95);
+    wm_.scale = side / 2 * scale;   // the globe's radius in pixels, for the mouse
+    const int px = (int)std::clamp(side, 64.0f, 1000.0f);
+    const int zq = (int)std::lround(wm_.zoom * 4);
+    // The 2:1 picture is made again only when the map, its view or the zoom (layers fade by it) changes.
+    const std::string tkey = lib_->setting("worldmaps:" + scope(wb_.world, wb_.book)) + "|" + wm_.map + "|" + wm_.view + "|" + std::to_string(zq);
+    std::ostringstream mk;   // live changes (a picture being dragged) aren't saved yet
+    for (const auto& p : map.pieces) mk << p.id << ':' << p.globeWidth << ',' << p.globeLon << ',' << p.globeLat << ',' << p.x << ',' << p.y << ',' << p.w << ';';
+    mk << map.coverage << ',' << map.centreLon << ',' << map.centreLat << ',' << map.fit;
+    const std::string fullKey = tkey + "|" + mk.str();
+    if (fullKey != wm_.texKey) {
+        wm_.texKey = fullKey;
+        const std::vector<worldmaps::Map> maps = wm_.maps;
+        wm_.tex = globe::composeTexture(maps, map, wm_.view, wm_.zoom, map.coverage < 200 ? 4096 : 2048, [this](const std::string& blob) {
+            std::ifstream f(lib_->blobPath(blob), std::ios::binary);
+            const std::string bytes((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+            return globe::decode(bytes);
+        });
+        wm_.renderKey.clear();
+    }
+    globe::Look look;
+    look.lon = wm_.lon;
+    look.lat = wm_.lat;
+    look.tilt = map.tilt;
+    look.north = map.north;
+    std::uint8_t rgb[3];
+    if (globe::parseColour(map.baseColour, rgb)) { look.base[0] = rgb[0]; look.base[1] = rgb[1]; look.base[2] = rgb[2]; }
+    std::ostringstream rk;
+    rk << fullKey << '|' << std::lround(wm_.lon * 10) << '|' << std::lround(wm_.lat * 10) << '|' << px << '|' << std::lround(scale * 100) << '|' << map.baseColour << '|' << map.tilt << '|' << map.north;
+    const std::wstring key = L"wm:globe";
+    const Rect dst{board.x + (board.w - side) / 2, board.y + (board.h - side) / 2, side, side};
+    wm_.disc = dst;
+    if (rk.str() != wm_.renderKey) {
+        wm_.renderKey = rk.str();
+        const globe::Image img = globe::render(wm_.tex, look, px, scale);
+        gfx_.forgetImage(key);
+        gfx_.drawPixels(key, img.w, img.h, img.px.data(), dst, true);
+    } else {
+        gfx_.drawPixels(key, 0, 0, nullptr, dst, true);
+    }
+    // A picture that isn't 2:1 isn't squeezed quietly: it keeps its shape unless told to stretch.
+    if (!bb.empty() && map.coverage >= 359.999 && !globe::isEquirect(bb)) {
+        const std::wstring note = map.fit == "stretch"
+            ? L"This map isn't 2:1 (" + std::to_wstring((int)bb.w) + L"×" + std::to_wstring((int)bb.h) + L"), so it's stretched to fill the globe."
+            : L"This map isn't 2:1 (" + std::to_wstring((int)bb.w) + L"×" + std::to_wstring((int)bb.h) + L"): it keeps its shape, with the base showing round it.";
+        gfx_.text(note, {board.x + 14, board.bottom() - 52, board.w - 28, 20}, Font::Small, pal_.ink, {Align::Left, false, true});
+        linkText("wm:fit", board.x + 14, board.bottom() - 30, map.fit == "stretch" ? L"Keep its shape instead" : L"Stretch it to fill the globe", [this] {
+            if (worldmaps::Map* m = wmCurrent()) { m->fit = m->fit == "stretch" ? std::string() : std::string("stretch"); wm_.texKey.clear(); wmSave(); }
+        }, Font::Small);
+    }
+    if (wm_.arrange) {
+        std::wstring sel = L"Arranging: click a picture, drag it over the globe, wheel to scale it. Drag the sea to turn the globe.";
+        for (const auto& p : map.pieces)
+            if (p.id == wm_.piece && !p.layer) sel = L"Selected: " + w(p.name.empty() ? std::string("picture") : p.name) + L" — drag to move it, wheel to scale it (layers on it go with it).";
+        gfx_.text(sel, {board.x + 14, board.y + board.h - 24, board.w - 28, 20}, Font::Small, pal_.inkMuted, {Align::Left, false, true});
+    }
 }
 
 }  // namespace nrs

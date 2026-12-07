@@ -31,7 +31,16 @@ std::vector<Map> load(const Library& lib, const std::string& scope) {
         if (map.id.empty()) map.id = newId();
         map.name = m.value("name", std::string("Map"));
         map.shape = m.value("shape", std::string("plane"));
-        if (map.shape != "plane") map.shape = "plane";
+        if (map.shape != "sphere") map.shape = "plane";
+        map.baseColour = m.value("baseColour", std::string());
+        map.baseTexture = m.value("baseTexture", std::string());
+        map.globeSize = std::clamp(m.value("globeSize", 1.0), 0.3, 1.0);
+        map.north = std::clamp(m.value("north", 0.0), -180.0, 180.0);
+        map.tilt = std::clamp(m.value("tilt", 0.0), -60.0, 60.0);
+        map.coverage = std::clamp(m.value("coverage", 360.0), 2.0, 360.0);
+        map.centreLon = std::clamp(m.value("centreLon", 0.0), -180.0, 180.0);
+        map.centreLat = std::clamp(m.value("centreLat", 0.0), -90.0, 90.0);
+        map.fit = m.value("fit", std::string()) == "stretch" ? "stretch" : "";
         map.wrap = m.value("wrap", false);
         map.realm = m.value("realm", std::string());
         if (m.contains("views") && m["views"].is_array())
@@ -51,7 +60,11 @@ std::vector<Map> load(const Library& lib, const std::string& scope) {
                 pc.h = std::max(1.0, p.value("h", 1.0));
                 pc.view = p.value("view", std::string());
                 pc.layer = p.value("layer", false);
+                pc.attach = p.value("attach", std::string());
                 pc.submap = p.value("submap", std::string());
+                pc.globeWidth = std::clamp(p.value("globeWidth", 0.0), 0.0, 360.0);
+                pc.globeLon = std::clamp(p.value("globeLon", 0.0), -180.0, 180.0);
+                pc.globeLat = std::clamp(p.value("globeLat", 0.0), -90.0, 90.0);
                 pc.visible = p.value("visible", true);
                 pc.locked = p.value("locked", false);
                 pc.opacity = std::clamp(p.value("opacity", 1.0), 0.0, 1.0);
@@ -72,8 +85,8 @@ bool save(Library& lib, const std::string& scope, const std::vector<Map>& maps) 
         for (const View& v : m.views) views.push_back({{"id", v.id}, {"name", v.name}});
         for (const Piece& p : m.pieces)
             pieces.push_back({{"id", p.id}, {"blob", p.blob}, {"name", p.name}, {"x", p.x}, {"y", p.y}, {"w", p.w}, {"h", p.h}, {"view", p.view},
-                          {"layer", p.layer}, {"submap", p.submap}, {"visible", p.visible}, {"locked", p.locked}, {"opacity", p.opacity}, {"fadeIn", p.fadeIn}});
-        arr.push_back({{"id", m.id}, {"name", m.name}, {"shape", m.shape}, {"wrap", m.wrap}, {"realm", m.realm}, {"views", views}, {"pieces", pieces}});
+                          {"globeWidth", p.globeWidth}, {"globeLon", p.globeLon}, {"globeLat", p.globeLat}, {"layer", p.layer}, {"attach", p.attach}, {"submap", p.submap}, {"visible", p.visible}, {"locked", p.locked}, {"opacity", p.opacity}, {"fadeIn", p.fadeIn}});
+        arr.push_back({{"id", m.id}, {"name", m.name}, {"shape", m.shape}, {"baseColour", m.baseColour}, {"baseTexture", m.baseTexture}, {"globeSize", m.globeSize}, {"north", m.north}, {"tilt", m.tilt}, {"fit", m.fit}, {"coverage", m.coverage}, {"centreLon", m.centreLon}, {"centreLat", m.centreLat}, {"wrap", m.wrap}, {"realm", m.realm}, {"views", views}, {"pieces", pieces}});
     }
     return lib.setSetting("worldmaps:" + scope, arr.dump());
 }
@@ -193,8 +206,23 @@ void moveSnapped(Map& map, const std::string& pieceId, double x, double y, doubl
         for (double t : {o->y + o->h, o->y}) if (std::fabs(ny - t) <= snap) ny = t;
         for (double t : {o->y, o->y + o->h}) if (std::fabs(ny + me->h - t) <= snap) ny = t - me->h;
     }
+    // The layers attached to it go with it.
+    const double dx = nx - me->x, dy = ny - me->y;
+    for (Piece& l : map.pieces)
+        if (l.layer && l.attach == me->id) { l.x += dx; l.y += dy; }
     me->x = nx;
     me->y = ny;
+}
+
+void attachByPosition(Map& map, const std::string& layerId, const std::string& view) {
+    Piece* l = nullptr;
+    for (Piece& p : map.pieces) if (p.id == layerId) l = &p;
+    if (!l) return;
+    l->attach.clear();
+    const double cx = l->x + l->w / 2, cy = l->y + l->h / 2;
+    const auto ps = shown(map, view);
+    for (auto it = ps.rbegin(); it != ps.rend(); ++it)
+        if (cx >= (*it)->x && cx <= (*it)->x + (*it)->w && cy >= (*it)->y && cy <= (*it)->y + (*it)->h) { l->attach = (*it)->id; return; }
 }
 
 bool removeView(Map& map, const std::string& viewId) {

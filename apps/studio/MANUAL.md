@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Application | NorthRay Writing Studio (`WritingStudio.exe`) |
-| Version at the time of writing | 0.167.0 (last checked against it on 7 December 2026). The latest entry in `shared/metadata/releases/writing-studio.json`; the installer carries the suite version, 0.256.0 |
+| Version at the time of writing | 0.168.0 (last checked against it on 7 December 2026). The latest entry in `shared/metadata/releases/writing-studio.json`; the installer carries the suite version, 0.257.0 |
 | Status | **Preview**, released. The suite's most developed app |
 | Source | `apps/studio/` (the Windows app), `apps/studio/editor/` (the ProseMirror editor, bundled to `apps/studio/web/editor.js`), `libs/studiocore/` (the portable core) |
 | Architecture notes | `docs/studio/ARCHITECTURE.md`: decisions, then a section per release, newest near the top |
@@ -148,7 +148,7 @@ Status labels used in this manual:
 - Place nesting.
 - Maps with pins, zoom and maps inside maps.
 - A world map.
-- World maps (0.166, first part): World map › Maps… holds a world's maps, each built from pictures placed side by side (drag to place, edges snap), with views to switch between (a picture is in every view or one), pan and zoom, optional east-to-west wrap, and transparency kept. Layers (0.167): + Layer picture puts a picture over the map and + Place a map here puts another map on it at its position and size (a city on a kingdom on a world, never a map inside itself); a Layers list shows, hides and locks them; each can be faded, fade in only as you zoom in, resized, and reordered. A map can belong to a realm or plane, and a realm may have none. Planned next: a globe, and carrying maps in Markdown, ZIP, the website and PDF.
+- World maps (0.166, first part): World map › Maps… holds a world's maps, each built from pictures placed side by side (drag to place, edges snap), with views to switch between (a picture is in every view or one), pan and zoom, optional east-to-west wrap, and transparency kept. Layers (0.167): + Layer picture puts a picture over the map and + Place a map here puts another map on it at its position and size (a city on a kingdom on a world, never a map inside itself); a Layers list shows, hides and locks them; each can be faded, fade in only as you zoom in, resized, and reordered. A map can belong to a realm or plane, and a realm may have none. The globe (0.168): a map's Shape can be Globe, wrapped round a sphere you turn by dragging, with a base colour or texture, size, north, axial tilt, and how much of the world it covers; Arrange pictures drags and scales pictures over the sphere like a jigsaw, and layers stay attached to the picture they sit on. A picture that isn't 2:1 keeps its shape unless you choose to stretch it. Planned next: the globe in a web view, and carrying maps in Markdown, ZIP, the website and PDF.
 
 **Words and time**
 - Glossary with pronunciation.
@@ -395,7 +395,7 @@ Licences: `CREDITS.md` and `apps/studio/licenses/`.
 
 ## 5. Development
 
-**Status:** preview, 0.1 to 0.167 (197 entries in the release notes).
+**Status:** preview, 0.1 to 0.168 (198 entries in the release notes).
 
 **Milestones**
 

@@ -12,6 +12,7 @@
 #include "cjui/window.hpp"
 #include "cjui/icons.hpp"
 #include "studio/worldmaps.hpp"
+#include "studio/globe.hpp"
 #include "studio/goals.hpp"
 #include "studio/plants.hpp"
 #include "studio/findreplace.hpp"
@@ -30,7 +31,6 @@
 #include "studio/import.hpp"
 #include "studio/bible_export.hpp"
 #include "studio/library.hpp"
-#include "studio/worldmaps.hpp"
 #include "studio/calendar.hpp"
 #include "studio/entry_paste.hpp"
 #include "studio/fonts.hpp"
@@ -763,7 +763,17 @@ private:
         float downX = 0, downY = 0;
         double startCX = 0, startCY = 0, startPX = 0, startPY = 0;
         cjui::Rect board;
+        // The globe (0.168): the point turned to, the 2:1 picture it wears and what that was made from, and Arrange mode
+        // (drag a picture over the sphere, scale it).
+        double lon = 0, lat = 15;
+        studio::globe::Image tex;
+        std::string texKey, renderKey;
+        bool arrange = false;
+        cjui::Rect disc;   // where the globe was drawn (its square), for the mouse
     } wm_;
+    void wmDrawGlobe(const cjui::Rect& board, studio::worldmaps::Map& map);
+    void wmGlobeMenu();
+    bool wmGlobePoint(float x, float y, double& lon, double& lat);
     void openWorldMaps();
     void drawWorldMaps(const cjui::Rect& r);
     void wmReload();

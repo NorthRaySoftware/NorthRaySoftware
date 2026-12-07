@@ -20,7 +20,11 @@ struct Piece {
     // A layer (0.167) sits on the map at its own place and size: a picture (borders, roads, labels, a city drawn on a clear
     // background) or another map of the world (`submap`, with no blob), which can itself hold layers.
     bool layer = false;
+    std::string attach;      // a layer is attached to the picture it sits on (0.168): it moves and scales with it, on the plane and the globe
     std::string submap;      // the map placed here ("" for a picture)
+    // Where a picture sits on a globe (0.168), jigsaw fashion: its width in degrees of longitude (0 = not placed, it takes
+    // the side-by-side layout and the map's own coverage), and where its middle is. Its height follows its shape.
+    double globeWidth = 0, globeLon = 0, globeLat = 0;
     bool visible = true, locked = false;
     double opacity = 1;      // 0 to 1, on top of the picture's own transparency
     double fadeIn = 0;       // 0 = always shown; else it fades in as the view zooms in to this many times the whole map
@@ -30,7 +34,16 @@ struct View { std::string id, name; bool operator==(const View&) const = default
 
 struct Map {
     std::string id, name;
-    std::string shape = "plane";   // "plane" (later "sphere")
+    std::string shape = "plane";   // "plane" or "sphere" (0.168)
+    // A sphere's own surface (0.168): a texture (a 2:1 picture) and a colour that show wherever no picture covers it,
+    // its size on the board (1 = it fills it), the way north points (degrees clockwise from up) and the axial tilt.
+    std::string baseColour;        // "#RRGGBB" or "" (an unexplored grey)
+    std::string baseTexture;       // a blob, or ""
+    double globeSize = 1, north = 0, tilt = 0;
+    // How much of the sphere the map covers (0.168): its width in degrees of longitude (360 = all the way round), and
+    // where its middle sits. Its height follows its shape, so a map of one island sits on the globe at its true shape.
+    double coverage = 360, centreLon = 0, centreLat = 0;
+    std::string fit;               // a picture that isn't 2:1: "" keeps its shape, "stretch" fills the globe
     bool wrap = false;             // a plane that wraps east to west
     Id realm;                      // the realm or plane entry it belongs to ("" = the world's own)
     std::vector<Piece> pieces;     // drawn in this order, the last on top
@@ -49,6 +62,8 @@ std::vector<const Piece*> shown(const Map& map, const std::string& view);   // t
 std::vector<const Piece*> layersShown(const Map& map, const std::string& view);   // its visible layers in this view, bottom first
 // How much of a layer shows at a zoom (1 = the whole map fits): its opacity, faded in towards `fadeIn`.
 double layerAlpha(const Piece& layer, double zoom);
+// Attaches a layer to the topmost picture (of the view) its middle is over, or to none.
+void attachByPosition(Map& map, const std::string& layerId, const std::string& view);
 // A picture to draw: where (in the root map's units), how strongly, and which of the root's pieces it belongs to.
 struct DrawItem { std::string pieceId, blob; Rect rect; double alpha = 1; };
 // Everything to draw for a map in a view at a zoom: its pictures, then its layers, sub-maps drawn into their places
