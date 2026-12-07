@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <fstream>
+#include <set>
 
 namespace nrs {
 
@@ -70,7 +71,7 @@ void StudioApp::openWorldMaps() {
 }
 
 // Adds a picture to the current map (as artwork), beside the others, in the view shown.
-void StudioApp::wmAddPicture() {
+void StudioApp::wmAddPicture(bool asLayer) {
     worldmaps::Map* m = wmCurrent();
     if (!m) return;
     IFileOpenDialog* dlg = nullptr;
@@ -118,15 +119,66 @@ void StudioApp::wmAddPicture() {
         p.h = ih > 0 ? ih : 600;
         // On a map with views, one added while a view is shown belongs to that view.
         const std::string v = m->views.empty() ? std::string() : (wm_.view.empty() ? m->views.front().id : wm_.view);
-        worldmaps::placeBeside(*m, p, m->views.empty() ? std::string() : v);
+        if (asLayer) {
+            // A layer lies over the map's box, fitted inside it and centred.
+            const worldmaps::Rect bb = worldmaps::bounds(*m, v);
+            p.layer = true;
+            p.view = m->views.empty() ? std::string() : v;
+            if (!bb.empty()) {
+                const double k = std::min(bb.w / p.w, bb.h / p.h);
+                const double nw = p.w * k, nh = p.h * k;
+                p.x = bb.x + (bb.w - nw) / 2;
+                p.y = bb.y + (bb.h - nh) / 2;
+                p.w = nw;
+                p.h = nh;
+            }
+        } else {
+            worldmaps::placeBeside(*m, p, m->views.empty() ? std::string() : v);
+        }
         wm_.piece = p.id;
         m->pieces.push_back(std::move(p));
         ++added;
     }
     if (added) {
         wmSave();
-        flash(added == 1 ? L"Added the picture beside the others: drag it into place; its edges snap to the others'." : L"Added the pictures side by side: drag them into place.", 8);
+        flash(asLayer ? L"Added as a layer over the map: drag it into place, and use Larger and Smaller to match the map." : added == 1 ? L"Added the picture beside the others: drag it into place; its edges snap to the others'." : L"Added the pictures side by side: drag them into place.", 8);
     }
+}
+
+// Puts another of the world's maps on this one as a layer: a region on a continent, a city on a region.
+void StudioApp::wmPlaceMap() {
+    worldmaps::Map* m = wmCurrent();
+    if (!m) return;
+    std::vector<std::wstring> items;
+    std::vector<std::string> ids;
+    for (const auto& o : wm_.maps) {
+        if (worldmaps::wouldCycle(wm_.maps, m->id, o.id) || worldmaps::bounds(o, std::string()).empty()) continue;
+        items.push_back(w(o.name));
+        ids.push_back(o.id);
+    }
+    if (items.empty()) { flash(L"No other map with pictures to place here yet. Make the region or city as its own map first.", 7); return; }
+    const int i = popupAt(hwnd(), items);
+    if (i < 0) return;
+    const worldmaps::Map* o = nullptr;
+    for (const auto& x : wm_.maps) if (x.id == ids[(size_t)i]) o = &x;
+    if (!o) return;
+    const std::string v = m->views.empty() ? std::string() : (wm_.view.empty() ? m->views.front().id : wm_.view);
+    const worldmaps::Rect bb = worldmaps::bounds(*m, v), ob = worldmaps::bounds(*o, std::string());
+    worldmaps::Piece p;
+    p.id = worldmaps::newId();
+    p.name = o->name;
+    p.layer = true;
+    p.submap = o->id;
+    p.view = v;
+    const double base = bb.empty() ? ob.w : bb.w;
+    p.w = base * 0.25;
+    p.h = p.w * ob.h / ob.w;
+    p.x = (bb.empty() ? 0 : bb.x + bb.w / 2) - p.w / 2;
+    p.y = (bb.empty() ? 0 : bb.y + bb.h / 2) - p.h / 2;
+    m->pieces.push_back(p);
+    wm_.piece = p.id;
+    wmSave();
+    flash(L"Placed \u201C" + w(o->name) + L"\u201D on the map: drag it to where it belongs, and use Larger and Smaller to fit its size.", 8);
 }
 
 void StudioApp::drawWorldMaps(const Rect& r) {
@@ -143,20 +195,45 @@ void StudioApp::drawWorldMaps(const Rect& r) {
     {
         float x = r.x + pad;
         const std::wstring cur = map ? w(map->name) : L"No maps yet";
-        linkText("wm:pick", x, y, cur + (wm_.maps.size() > 1 ? L"  ▾" : L""), [this] {
+        linkText("wm:pick", x, y, cur + L"  ▾", [this] {
             std::vector<std::wstring> items;
+            std::vector<Id> realmFor;   // for an item that makes a map for a realm
             int cur = -1;
-            for (size_t i = 0; i < wm_.maps.size(); ++i) { items.push_back(w(wm_.maps[i].name)); if (wm_.maps[i].id == wm_.map) cur = (int)i; }
+            auto realmName = [this](const Id& id) { const Entry* e = lib_->entry(id); return e && !e->deleted ? e->name : std::string(); };
+            for (size_t i = 0; i < wm_.maps.size(); ++i) {
+                const std::string rn = realmName(wm_.maps[i].realm);
+                items.push_back(w(wm_.maps[i].name) + (rn.empty() ? L"" : L"  (" + w(rn) + L")"));
+                realmFor.push_back({});
+                if (wm_.maps[i].id == wm_.map) cur = (int)i;
+            }
+            // A realm or plane with no map yet can be given one.
+            std::set<Id> has;
+            for (const auto& m2 : wm_.maps) if (!m2.realm.empty()) has.insert(m2.realm);
+            for (const Entry* e : lib_->entriesOf(wb_.world, wb_.world.empty() ? wb_.book : Id{}))
+                if (e->kind == "realm" && !has.count(e->id)) { items.push_back(L"+ Make a map for " + w(e->name)); realmFor.push_back(e->id); }
             if (items.size() < 2) return;
             const int i = popupAt(hwnd(), items, cur);
             if (i < 0) return;
+            if (!realmFor[(size_t)i].empty()) {
+                const Entry* e = lib_->entry(realmFor[(size_t)i]);
+                worldmaps::Map nm;
+                nm.id = worldmaps::newId();
+                nm.name = e ? e->name : "Map";
+                nm.realm = realmFor[(size_t)i];
+                wm_.maps.push_back(nm);
+                wm_.map = nm.id;
+                wm_.view.clear();
+                wm_.piece.clear();
+                wmSave();
+                return;
+            }
             wm_.map = wm_.maps[(size_t)i].id;
             wm_.view.clear();
             wm_.piece.clear();
             wm_.zoom = 1;
             invalidate();
         }, Font::Heading);
-        x += gfx_.measureWidth(cur + (wm_.maps.size() > 1 ? L"  ▾" : L""), Font::Heading) + 28;
+        x += gfx_.measureWidth(cur + L"  ▾", Font::Heading) + 28;
         auto act = [&](const std::string& id, const std::wstring& t, std::function<void()> f) {
             linkText(id, x, y + 6, t, std::move(f), Font::Small);
             x += gfx_.measureWidth(t, Font::Small) + 20;
@@ -264,6 +341,26 @@ void StudioApp::drawWorldMaps(const Rect& r) {
             ax += gfx_.measureWidth(t, Font::Small) + 20;
         };
         act("wm:addpic", L"+ Add pictures…", [this] { wmAddPicture(); });
+        act("wm:addlayer", L"+ Layer picture…", [this] { wmAddPicture(true); });
+        act("wm:placemap", L"+ Place a map here…", [this] { wmPlaceMap(); });
+        {
+            const Entry* re = lib_->entry(map->realm);
+            const std::wstring rl = re && !re->deleted ? L"Realm: " + w(re->name) + L" ▾" : L"Realm: none ▾";
+            act("wm:realm", rl, [this] {
+                worldmaps::Map* m = wmCurrent();
+                if (!m) return;
+                std::vector<std::wstring> items{L"None (the world's own map)"};
+                std::vector<Id> ids{Id{}};
+                int cur = m->realm.empty() ? 0 : -1;
+                for (const Entry* e : lib_->entriesOf(wb_.world, wb_.world.empty() ? wb_.book : Id{}))
+                    if (e->kind == "realm") { items.push_back(w(e->name)); ids.push_back(e->id); if (e->id == m->realm) cur = (int)ids.size() - 1; }
+                if (items.size() == 1) { flash(L"Add a realm or plane to the bible first, then give it a map here.", 7); return; }
+                const int i = popupAt(hwnd(), items, cur);
+                if (i < 0) return;
+                m->realm = ids[(size_t)i];
+                wmSave();
+            });
+        }
         act("wm:wrap", map->wrap ? L"✓ Wraps east to west" : L"Wrap east to west", [this] {
             if (worldmaps::Map* m = wmCurrent()) { m->wrap = !m->wrap; wmSave(); }
         });
@@ -286,6 +383,42 @@ void StudioApp::drawWorldMaps(const Rect& r) {
                 for (size_t i = 1; i < m->pieces.size(); ++i) if (m->pieces[i].id == wm_.piece) { std::swap(m->pieces[i], m->pieces[i - 1]); break; }
                 wmSave();
             });
+            if (sel->layer) {
+                act("wm:lock", sel->locked ? L"Unlock" : L"Lock", [this] {
+                    if (worldmaps::Map* m = wmCurrent()) for (auto& p : m->pieces) if (p.id == wm_.piece) p.locked = !p.locked;
+                    wmSave();
+                });
+                act("wm:fade", L"Fade ▾", [this] {
+                    worldmaps::Map* m = wmCurrent();
+                    if (!m) return;
+                    const int i = popupAt(hwnd(), {L"Solid (100%)", L"75%", L"50%", L"25%"});
+                    if (i < 0) return;
+                    for (auto& p : m->pieces) if (p.id == wm_.piece) p.opacity = i == 0 ? 1.0 : i == 1 ? 0.75 : i == 2 ? 0.5 : 0.25;
+                    wmSave();
+                });
+                act("wm:fadein", L"Fade in on zoom ▾", [this] {
+                    worldmaps::Map* m = wmCurrent();
+                    if (!m) return;
+                    const int i = popupAt(hwnd(), {L"Always shown", L"When zoomed in to 2×", L"When zoomed in to 4×", L"When zoomed in to 8×"});
+                    if (i < 0) return;
+                    for (auto& p : m->pieces) if (p.id == wm_.piece) p.fadeIn = i == 0 ? 0 : i == 1 ? 2 : i == 2 ? 4 : 8;
+                    wmSave();
+                });
+                auto resize = [this](double k) {
+                    worldmaps::Map* m = wmCurrent();
+                    if (!m) return;
+                    for (auto& p : m->pieces)
+                        if (p.id == wm_.piece) {   // about its centre
+                            const double cx = p.x + p.w / 2, cy = p.y + p.h / 2;
+                            p.w *= k; p.h *= k; p.x = cx - p.w / 2; p.y = cy - p.h / 2;
+                        }
+                    wmSave();
+                };
+                act("wm:larger", L"Larger", [resize] { resize(1.1); });
+                act("wm:smaller", L"Smaller", [resize] { resize(1 / 1.1); });
+                if (!sel->submap.empty())
+                    act("wm:openmap", L"Open that map ›", [this, id = sel->submap] { wm_.map = id; wm_.view.clear(); wm_.piece.clear(); wm_.zoom = 1; invalidate(); });
+            }
             if (!map->views.empty())
                 act("wm:inview", L"Which view…", [this] {
                     worldmaps::Map* m = wmCurrent();
@@ -320,7 +453,7 @@ void StudioApp::drawWorldMaps(const Rect& r) {
     const worldmaps::Rect bb = worldmaps::bounds(*map, wm_.view);
     gfx_.pushClip(board);
     if (bb.empty()) {
-        gfx_.text(L"No pictures yet. Add one, or several to place side by side.", board, Font::Small, pal_.inkFaint, {Align::Center, false, false, true});
+        gfx_.text(L"No pictures yet. Add one, or several to place side by side. Layers go over a map\u2019s own pictures.", board, Font::Small, pal_.inkFaint, {Align::Center, false, false, true});
     } else {
         const float fit = (float)std::min((board.w - 24) / bb.w, (board.h - 24) / bb.h);
         wm_.scale = fit * wm_.zoom;
@@ -335,7 +468,7 @@ void StudioApp::drawWorldMaps(const Rect& r) {
             while (wm_.cx >= bb.x + bb.w) wm_.cx -= bb.w;
         }
         const float ox = board.x + board.w / 2 - (float)wm_.cx * wm_.scale, oy = board.y + board.h / 2 - (float)wm_.cy * wm_.scale;
-        const auto ps = worldmaps::shown(*map, wm_.view);
+        wmItems = worldmaps::drawList(wm_.maps, *map, wm_.view, wm_.zoom);
         // A wrapping map is drawn again to each side while it still shows.
         int lo = 0, hi = 0;
         if (map->wrap) {
@@ -343,20 +476,65 @@ void StudioApp::drawWorldMaps(const Rect& r) {
             lo = -(int)std::ceil(std::max(0.0f, ox - board.x) / mapW) - 0;
             hi = (int)std::ceil(std::max(0.0f, board.right() - (ox + mapW)) / mapW);
         }
+        Rect selBox{};
+        bool anySel = false;
         for (int k = lo; k <= hi; ++k)
-            for (const worldmaps::Piece* p : ps) {
-                const Rect pr{ox + (float)(p->x + k * bb.w) * wm_.scale, oy + (float)p->y * wm_.scale, (float)p->w * wm_.scale, (float)p->h * wm_.scale};
+            for (const worldmaps::DrawItem& it : wmItems) {
+                const Rect pr{ox + (float)(it.rect.x + k * bb.w) * wm_.scale, oy + (float)it.rect.y * wm_.scale, (float)it.rect.w * wm_.scale, (float)it.rect.h * wm_.scale};
                 if (pr.right() < board.x || pr.x > board.right() || pr.bottom() < board.y || pr.y > board.bottom()) continue;
-                if (!gfx_.drawImage(w(lib_->blobPath(p->blob)), pr, false))
+                if (!gfx_.drawImage(w(lib_->blobPath(it.blob)), pr, false, (float)it.alpha))
                     gfx_.text(L"A picture is missing.", pr, Font::Small, pal_.inkFaint, {Align::Center, false, false, true});
-                if (k == 0 && p->id == wm_.piece) gfx_.strokeRounded(pr, 2, pal_.ribbon, 2);
+                if (k == 0 && it.pieceId == wm_.piece) {
+                    if (!anySel) selBox = pr; else {
+                        const float x0 = std::min(selBox.x, pr.x), y0 = std::min(selBox.y, pr.y);
+                        selBox = {x0, y0, std::max(selBox.right(), pr.right()) - x0, std::max(selBox.bottom(), pr.bottom()) - y0};
+                    }
+                    anySel = true;
+                }
             }
+        if (anySel) gfx_.strokeRounded(selBox, 2, pal_.ribbon, 2);
         wm_.board = board;
         // Where the first copy's origin is, for the mouse.
         wm_.startPX = ox;   // reused as the screen origin of the map between frames
         wm_.startPY = oy;
     }
     gfx_.popClip();
+    // The layers, listed in the board's corner: show or hide, lock, select.
+    {
+        std::vector<const worldmaps::Piece*> ls;
+        for (auto it = map->pieces.rbegin(); it != map->pieces.rend(); ++it) if (it->layer) ls.push_back(&*it);
+        if (!ls.empty()) {
+            const float lw = 230, rowH = 26;
+            const float lh = std::min(board.h - 60, 34 + (float)ls.size() * rowH);
+            const Rect lr{board.x + 10, board.y + 10, lw, lh};
+            gfx_.fillRounded(lr, 8, pal_.surface.withAlpha(0.95f));
+            gfx_.strokeRounded(lr, 8, pal_.rule);
+            gfx_.text(L"LAYERS", {lr.x + 12, lr.y + 8, 100, 16}, Font::Label, pal_.inkFaint, {Align::Left, false});
+            float ry = lr.y + 30;
+            for (const worldmaps::Piece* p : ls) {
+                if (ry + rowH > lr.bottom()) break;
+                const std::string pid = p->id;
+                const Rect eye{lr.x + 8, ry, 26, rowH - 2}, lock{lr.x + 34, ry, 26, rowH - 2}, name{lr.x + 64, ry, lw - 72, rowH - 2};
+                addHit("wm:eye:" + pid, eye, [this, pid] {
+                    if (worldmaps::Map* m = wmCurrent()) for (auto& q : m->pieces) if (q.id == pid) q.visible = !q.visible;
+                    wmSave();
+                });
+                addHit("wm:lk:" + pid, lock, [this, pid] {
+                    if (worldmaps::Map* m = wmCurrent()) for (auto& q : m->pieces) if (q.id == pid) q.locked = !q.locked;
+                    wmSave();
+                });
+                addHit("wm:ln:" + pid, name, [this, pid] { wm_.piece = pid; invalidate(); });
+                tooltip("wm:eye:" + pid, p->visible ? L"Hide this layer" : L"Show this layer");
+                tooltip("wm:lk:" + pid, p->locked ? L"Unlock: it can be moved again" : L"Lock: it can't be moved or picked by mistake");
+                if (p->id == wm_.piece) gfx_.fillRounded(name, 5, pal_.sunken);
+                gfx_.text(p->visible ? L"●" : L"○", eye, Font::Small, p->visible ? pal_.ink : pal_.inkFaint, {Align::Center, false, false, true});
+                gfx_.text(p->locked ? L"▣" : L"▢", lock, Font::Small, p->locked ? pal_.ink : pal_.inkFaint, {Align::Center, false, false, true});
+                const bool isMap = !p->submap.empty();
+                gfx_.text((isMap ? L"▦ " : L"") + w(p->name.empty() ? std::string("layer") : p->name), name, Font::Small, p->visible ? pal_.ink : pal_.inkFaint, {Align::Left, false, true, true});
+                ry += rowH;
+            }
+        }
+    }
     // Zoom, in the board's corner.
     {
         const float zy = board.y + 10, zx = board.right() - 10 - 3 * 34;
@@ -380,14 +558,16 @@ void StudioApp::drawWorldMaps(const Rect& r) {
     gfx_.popClip();
 }
 
-// The picture under a screen point, topmost first (the first copy of a wrapping map, or any copy).
-static const worldmaps::Piece* pieceAt(const worldmaps::Map& map, const std::string& view, float x, float y, float ox, float oy, float sc, double mapW, bool wrap, int* copy) {
-    const auto ps = worldmaps::shown(map, view);
-    for (auto it = ps.rbegin(); it != ps.rend(); ++it) {
-        const worldmaps::Piece* p = *it;
+// The top-level picture or layer under a screen point, topmost first (any copy of a wrapping map). Locked layers and
+// hidden ones are passed through.
+static const worldmaps::Piece* pieceAt(const worldmaps::Map& map, const std::vector<worldmaps::DrawItem>& items, float x, float y, float ox, float oy, float sc, double mapW, bool wrap) {
+    for (auto it = items.rbegin(); it != items.rend(); ++it) {
+        const worldmaps::Piece* top = nullptr;
+        for (const auto& p : map.pieces) if (p.id == it->pieceId) top = &p;
+        if (!top || (top->layer && top->locked)) continue;
         for (int k = wrap ? -8 : 0; k <= (wrap ? 8 : 0); ++k) {
-            const Rect pr{ox + (float)(p->x + k * mapW) * sc, oy + (float)p->y * sc, (float)p->w * sc, (float)p->h * sc};
-            if (pr.contains(x, y)) { if (copy) *copy = k; return p; }
+            const Rect pr{ox + (float)(it->rect.x + k * mapW) * sc, oy + (float)it->rect.y * sc, (float)it->rect.w * sc, (float)it->rect.h * sc};
+            if (pr.contains(x, y)) return top;
         }
     }
     return nullptr;
@@ -396,13 +576,12 @@ static const worldmaps::Piece* pieceAt(const worldmaps::Map& map, const std::str
 bool StudioApp::wmMouseDown(float x, float y) {
     if (ws_ != Workspace::Worldbuilding || !wm_.open || !wm_.board.contains(x, y)) return false;
     const std::string id = hitAt(x, y);
-    if (id.rfind("wm:z", 0) == 0) return false;   // the zoom buttons click as usual
+    if (id.rfind("wm:", 0) == 0) return false;   // the zoom buttons and the layer list click as usual
     worldmaps::Map* map = wmCurrent();
     if (!map) return false;
     wm_.downX = x, wm_.downY = y, wm_.moved = false;
     const worldmaps::Rect bb = worldmaps::bounds(*map, wm_.view);
-    int copy = 0;
-    const worldmaps::Piece* p = pieceAt(*map, wm_.view, x, y, (float)wm_.startPX, (float)wm_.startPY, wm_.scale, bb.w, map->wrap, &copy);
+    const worldmaps::Piece* p = pieceAt(*map, wmItems, x, y, (float)wm_.startPX, (float)wm_.startPY, wm_.scale, bb.w, map->wrap);
     if (p) {
         wm_.piece = p->id;
         wm_.drag = 2;
@@ -429,7 +608,13 @@ bool StudioApp::wmMouseMove(float x, float y, bool leftDown) {
         wm_.cx = wm_.startCX - dx;
         wm_.cy = wm_.startCY - dy;
     } else if (wm_.moved) {
-        worldmaps::moveSnapped(*map, wm_.piece, wm_.startCX + dx, wm_.startCY + dy, 8.0 / wm_.scale);
+        bool layer = false;
+        for (auto& p : map->pieces) if (p.id == wm_.piece) layer = p.layer;
+        if (layer) {   // a layer goes where it's put
+            for (auto& p : map->pieces) if (p.id == wm_.piece) { p.x = wm_.startCX + dx; p.y = wm_.startCY + dy; }
+        } else {
+            worldmaps::moveSnapped(*map, wm_.piece, wm_.startCX + dx, wm_.startCY + dy, 8.0 / wm_.scale);
+        }
     }
     invalidate();
     return true;

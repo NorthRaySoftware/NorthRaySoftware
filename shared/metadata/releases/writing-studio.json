@@ -1,6 +1,14 @@
 {
   "releases": [
     {
+      "version": "0.167.0",
+      "date": "2026-12-07",
+      "notes": [
+        "Maps, second part: layers and one map per realm. On the Maps page, + Layer picture\u2026 puts a picture over the map (borders, roads, labels, a city on a clear background; transparency is kept), and + Place a map here\u2026 puts another of the world's maps on it at its position and size, so a city sits on a kingdom that sits on a world. A Layers list in the corner shows or hides each layer and locks it. A layer can be faded, set to fade in only as you zoom closer (2\u00d7, 4\u00d7 or 8\u00d7), made larger or smaller, and brought forward or sent back; a placed map opens with Open that map.",
+        "Each map can belong to a realm or plane. The map chooser lists them, offers to make a map for a realm that has none, and a realm with no map simply has none. A map can never be placed inside itself."
+      ]
+    },
+    {
       "version": "0.166.0",
       "date": "2026-12-07",
       "notes": [

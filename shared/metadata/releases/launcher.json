@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.256.0",
+      "date": "2026-12-07",
+      "notes": [
+        "Brings NorthRay Writing Studio 0.167.0: map layers, maps inside maps, and a map for each realm."
+      ]
+    },
+    {
       "version": "0.255.0",
       "date": "2026-12-07",
       "notes": [

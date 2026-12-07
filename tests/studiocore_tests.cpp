@@ -9133,6 +9133,68 @@ static void testWorldMaps166() {
     CHECK(worldmaps::save(*lib, scope, {}) && lib->setting("worldmaps:" + scope).empty());
 }
 
+// World map layers (0.167).
+static void testWorldMapLayers167() {
+    using namespace worldmaps;
+    Map world;
+    world.id = "w";
+    world.name = "World";
+    world.pieces.push_back({"base", "blobW", "World", 0, 0, 1000, 500});
+    Map kingdom;
+    kingdom.id = "k";
+    kingdom.name = "Kingdom";
+    kingdom.pieces.push_back({"kb", "blobK", "Kingdom", 0, 0, 400, 200});
+    Map city;
+    city.id = "c";
+    city.name = "City";
+    city.pieces.push_back({"cb", "blobC", "City", 0, 0, 100, 100});
+    // The city on the kingdom, the kingdom on the world.
+    Piece cl{"cl", "", "City", 100, 50, 40, 40};
+    cl.layer = true;
+    cl.submap = "c";
+    kingdom.pieces.push_back(cl);
+    Piece kl{"kl", "", "Kingdom", 200, 100, 200, 100};
+    kl.layer = true;
+    kl.submap = "k";
+    world.pieces.push_back(kl);
+    Piece roads{"rd", "blobR", "Roads", 0, 0, 1000, 500};
+    roads.layer = true;
+    roads.opacity = 0.5;
+    world.pieces.push_back(roads);
+    std::vector<Map> maps{world, kingdom, city};
+    auto items = drawList(maps, maps[0], "", 1.0);
+    // World, then the kingdom's picture, then the city's (inside the kingdom's place), then the roads.
+    CHECK(items.size() == 4);
+    if (items.size() == 4) {
+        CHECK(items[0].blob == "blobW" && items[1].blob == "blobK" && items[2].blob == "blobC" && items[3].blob == "blobR");
+        // The kingdom (400x200) lands in 200,100 200x100: half size.
+        CHECK(items[1].rect.x == 200 && items[1].rect.y == 100 && items[1].rect.w == 200 && items[1].rect.h == 100);
+        // The city layer (100,50, 40x40 in the kingdom) lands at 200+50, 100+25, 20x20.
+        CHECK(items[2].rect.x == 250 && items[2].rect.y == 125 && items[2].rect.w == 20 && items[2].rect.h == 20);
+        CHECK(items[3].alpha == 0.5 && items[1].pieceId == "kl" && items[2].pieceId == "kl");
+    }
+    // Hidden layers don't draw; a fade-in waits for the zoom.
+    maps[0].pieces[2].visible = false;
+    CHECK(drawList(maps, maps[0], "", 1.0).size() == 3);
+    maps[0].pieces[2].visible = true;
+    maps[0].pieces[1].fadeIn = 4;
+    CHECK(drawList(maps, maps[0], "", 1.0).size() == 2);          // the kingdom isn't there yet
+    CHECK(layerAlpha(maps[0].pieces[1], 4) == 1 && layerAlpha(maps[0].pieces[1], 3.4) > 0 && layerAlpha(maps[0].pieces[1], 3.4) < 1);
+    CHECK(drawList(maps, maps[0], "", 4.0).size() == 4);
+    // A map can't hold itself, however far round.
+    CHECK(wouldCycle(maps, "c", "c") && wouldCycle(maps, "c", "w") && !wouldCycle(maps, "w", "c"));
+    maps[2].pieces.push_back({"loop", "", "Loop", 0, 0, 10, 10});
+    maps[2].pieces.back().layer = true;
+    maps[2].pieces.back().submap = "w";
+    CHECK(drawList(maps, maps[0], "", 4.0).size() == 4);   // the loop is skipped, not followed
+    // Saved and read back.
+    const std::string dir = tempLibrary("worldmaps167");
+    auto lib = openOk(dir);
+    CHECK(save(*lib, "x", maps));
+    const auto back = load(*lib, "x");
+    CHECK(back.size() == 3 && back[0].pieces[1].submap == "k" && back[0].pieces[1].fadeIn == 4 && back[0].pieces[2].opacity == 0.5 && back[0].pieces[1].layer);
+}
+
 // Chosen bible quotes (0.165).
 static void testQuotes165() {
     const std::string dir = tempLibrary("quotes165");
@@ -9576,6 +9638,7 @@ int main() {
     testReadAloud160();
     testQuotes165();
     testWorldMaps166();
+    testWorldMapLayers167();
     testErasFromZero();
     testPalettes();
     testRelationReverses();

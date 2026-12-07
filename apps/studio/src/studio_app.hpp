@@ -769,7 +769,9 @@ private:
     void wmReload();
     void wmSave();
     studio::worldmaps::Map* wmCurrent();
-    void wmAddPicture();
+    void wmAddPicture(bool asLayer = false);
+    void wmPlaceMap();
+    std::vector<studio::worldmaps::DrawItem> wmItems;   // what was drawn last, for the mouse
     bool wmMouseDown(float x, float y);
     bool wmMouseMove(float x, float y, bool leftDown);
     bool wmMouseUp(float x, float y);

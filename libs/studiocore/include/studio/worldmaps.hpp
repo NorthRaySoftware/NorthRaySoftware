@@ -17,6 +17,13 @@ struct Piece {
     double x = 0, y = 0;     // its top-left on the map, in map units (a picture's own pixels at first)
     double w = 1, h = 1;
     std::string view;        // "" shows in every view; otherwise only in that view
+    // A layer (0.167) sits on the map at its own place and size: a picture (borders, roads, labels, a city drawn on a clear
+    // background) or another map of the world (`submap`, with no blob), which can itself hold layers.
+    bool layer = false;
+    std::string submap;      // the map placed here ("" for a picture)
+    bool visible = true, locked = false;
+    double opacity = 1;      // 0 to 1, on top of the picture's own transparency
+    double fadeIn = 0;       // 0 = always shown; else it fades in as the view zooms in to this many times the whole map
     bool operator==(const Piece&) const = default;
 };
 struct View { std::string id, name; bool operator==(const View&) const = default; };
@@ -38,7 +45,17 @@ bool save(Library& lib, const std::string& scope, const std::vector<Map>& maps);
 std::string newId();
 
 // The pieces shown in a view ("" = the first view, or every piece when the map has none), in drawing order.
-std::vector<const Piece*> shown(const Map& map, const std::string& view);
+std::vector<const Piece*> shown(const Map& map, const std::string& view);   // the map's own pictures, not its layers
+std::vector<const Piece*> layersShown(const Map& map, const std::string& view);   // its visible layers in this view, bottom first
+// How much of a layer shows at a zoom (1 = the whole map fits): its opacity, faded in towards `fadeIn`.
+double layerAlpha(const Piece& layer, double zoom);
+// A picture to draw: where (in the root map's units), how strongly, and which of the root's pieces it belongs to.
+struct DrawItem { std::string pieceId, blob; Rect rect; double alpha = 1; };
+// Everything to draw for a map in a view at a zoom: its pictures, then its layers, sub-maps drawn into their places
+// (to a few levels deep, never a map inside itself).
+std::vector<DrawItem> drawList(const std::vector<Map>& maps, const Map& map, const std::string& view, double zoom);
+// Whether putting `child` as a layer on `parent` would make a map hold itself.
+bool wouldCycle(const std::vector<Map>& maps, const std::string& parent, const std::string& child);
 // The box round them.
 Rect bounds(const Map& map, const std::string& view);
 // Where a new picture of this size goes to sit beside the others: to the right of the shown pieces, at the top of them.

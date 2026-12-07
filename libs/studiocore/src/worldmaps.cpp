@@ -39,7 +39,7 @@ std::vector<Map> load(const Library& lib, const std::string& scope) {
                 if (v.is_object() && !v.value("id", std::string()).empty()) map.views.push_back({v.value("id", std::string()), v.value("name", std::string("View"))});
         if (m.contains("pieces") && m["pieces"].is_array())
             for (const auto& p : m["pieces"]) {
-                if (!p.is_object() || p.value("blob", std::string()).empty()) continue;
+                if (!p.is_object() || (p.value("blob", std::string()).empty() && p.value("submap", std::string()).empty())) continue;
                 Piece pc;
                 pc.id = p.value("id", std::string());
                 if (pc.id.empty()) pc.id = newId();
@@ -50,6 +50,12 @@ std::vector<Map> load(const Library& lib, const std::string& scope) {
                 pc.w = std::max(1.0, p.value("w", 1.0));
                 pc.h = std::max(1.0, p.value("h", 1.0));
                 pc.view = p.value("view", std::string());
+                pc.layer = p.value("layer", false);
+                pc.submap = p.value("submap", std::string());
+                pc.visible = p.value("visible", true);
+                pc.locked = p.value("locked", false);
+                pc.opacity = std::clamp(p.value("opacity", 1.0), 0.0, 1.0);
+                pc.fadeIn = std::clamp(p.value("fadeIn", 0.0), 0.0, 64.0);
                 if (!pc.view.empty() && std::none_of(map.views.begin(), map.views.end(), [&](const View& v) { return v.id == pc.view; })) pc.view.clear();
                 map.pieces.push_back(std::move(pc));
             }
@@ -65,7 +71,8 @@ bool save(Library& lib, const std::string& scope, const std::vector<Map>& maps) 
         json views = json::array(), pieces = json::array();
         for (const View& v : m.views) views.push_back({{"id", v.id}, {"name", v.name}});
         for (const Piece& p : m.pieces)
-            pieces.push_back({{"id", p.id}, {"blob", p.blob}, {"name", p.name}, {"x", p.x}, {"y", p.y}, {"w", p.w}, {"h", p.h}, {"view", p.view}});
+            pieces.push_back({{"id", p.id}, {"blob", p.blob}, {"name", p.name}, {"x", p.x}, {"y", p.y}, {"w", p.w}, {"h", p.h}, {"view", p.view},
+                          {"layer", p.layer}, {"submap", p.submap}, {"visible", p.visible}, {"locked", p.locked}, {"opacity", p.opacity}, {"fadeIn", p.fadeIn}});
         arr.push_back({{"id", m.id}, {"name", m.name}, {"shape", m.shape}, {"wrap", m.wrap}, {"realm", m.realm}, {"views", views}, {"pieces", pieces}});
     }
     return lib.setSetting("worldmaps:" + scope, arr.dump());
@@ -76,8 +83,80 @@ std::vector<const Piece*> shown(const Map& map, const std::string& view) {
     if (!map.views.empty() && std::none_of(map.views.begin(), map.views.end(), [&](const View& x) { return x.id == v; })) v = map.views.front().id;
     std::vector<const Piece*> out;
     for (const Piece& p : map.pieces)
-        if (map.views.empty() || p.view.empty() || p.view == v) out.push_back(&p);
+        if (!p.layer && (map.views.empty() || p.view.empty() || p.view == v)) out.push_back(&p);
     return out;
+}
+
+std::vector<const Piece*> layersShown(const Map& map, const std::string& view) {
+    std::string v = view;
+    if (!map.views.empty() && std::none_of(map.views.begin(), map.views.end(), [&](const View& x) { return x.id == v; })) v = map.views.front().id;
+    std::vector<const Piece*> out;
+    for (const Piece& p : map.pieces)
+        if (p.layer && p.visible && (map.views.empty() || p.view.empty() || p.view == v)) out.push_back(&p);
+    return out;
+}
+
+double layerAlpha(const Piece& l, double zoom) {
+    double a = l.opacity;
+    if (l.fadeIn > 1.0) a *= std::clamp((zoom - l.fadeIn * 0.7) / (l.fadeIn * 0.3), 0.0, 1.0);
+    return a;
+}
+
+namespace {
+const Map* findMap(const std::vector<Map>& maps, const std::string& id) {
+    for (const Map& m : maps) if (m.id == id) return &m;
+    return nullptr;
+}
+void collect(const std::vector<Map>& maps, const Map& map, const std::string& view, double zoom, const Rect& into, const Rect& from,
+             double alpha, const std::string& rootPiece, int depth, std::vector<std::string>& chain, std::vector<DrawItem>& out) {
+    // `from` is this map's box (its bounds) in its own units, `into` where that box lands in the root's units.
+    const double sx = from.w > 0 ? into.w / from.w : 1, sy = from.h > 0 ? into.h / from.h : 1;
+    auto place = [&](const Piece& p) { return Rect{into.x + (p.x - from.x) * sx, into.y + (p.y - from.y) * sy, p.w * sx, p.h * sy}; };
+    for (const Piece* p : shown(map, view))
+        if (!p->blob.empty()) out.push_back({rootPiece.empty() ? p->id : rootPiece, p->blob, place(*p), alpha});
+    for (const Piece* l : layersShown(map, view)) {
+        const double a = alpha * layerAlpha(*l, zoom);
+        if (a <= 0.001) continue;
+        const std::string rp = rootPiece.empty() ? l->id : rootPiece;
+        const Rect r = place(*l);
+        if (!l->submap.empty()) {
+            const Map* sm = findMap(maps, l->submap);
+            if (!sm || depth >= 4 || std::find(chain.begin(), chain.end(), sm->id) != chain.end()) continue;
+            const Rect sb = bounds(*sm, std::string());
+            if (sb.empty()) continue;
+            chain.push_back(sm->id);
+            collect(maps, *sm, std::string(), zoom, r, sb, a, rp, depth + 1, chain, out);
+            chain.pop_back();
+        } else if (!l->blob.empty()) {
+            out.push_back({rp, l->blob, r, a});
+        }
+    }
+}
+}  // namespace
+
+std::vector<DrawItem> drawList(const std::vector<Map>& maps, const Map& map, const std::string& view, double zoom) {
+    std::vector<DrawItem> out;
+    const Rect b = bounds(map, view);
+    // A map made only of layers has no box of its own: they're placed in map units directly.
+    std::vector<std::string> chain{map.id};
+    collect(maps, map, view, zoom, b.empty() ? Rect{0, 0, 1, 1} : b, b.empty() ? Rect{0, 0, 1, 1} : b, 1.0, std::string(), 0, chain, out);
+    return out;
+}
+
+bool wouldCycle(const std::vector<Map>& maps, const std::string& parent, const std::string& child) {
+    if (parent == child) return true;
+    std::vector<std::string> stack{child};
+    std::vector<std::string> seen;
+    while (!stack.empty()) {
+        const std::string id = stack.back();
+        stack.pop_back();
+        if (id == parent) return true;
+        if (std::find(seen.begin(), seen.end(), id) != seen.end()) continue;
+        seen.push_back(id);
+        if (const Map* m = findMap(maps, id))
+            for (const Piece& p : m->pieces) if (p.layer && !p.submap.empty()) stack.push_back(p.submap);
+    }
+    return false;
 }
 
 Rect bounds(const Map& map, const std::string& view) {
