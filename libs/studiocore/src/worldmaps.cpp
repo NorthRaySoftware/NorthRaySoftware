@@ -46,6 +46,22 @@ std::vector<Map> load(const Library& lib, const std::string& scope) {
         if (m.contains("views") && m["views"].is_array())
             for (const auto& v : m["views"])
                 if (v.is_object() && !v.value("id", std::string()).empty()) map.views.push_back({v.value("id", std::string()), v.value("name", std::string("View"))});
+        if (m.contains("labels") && m["labels"].is_array())
+            for (const auto& l : m["labels"]) {
+                if (!l.is_object()) continue;
+                Label lb;
+                lb.id = l.value("id", std::string());
+                if (lb.id.empty()) lb.id = newId();
+                lb.text = l.value("text", std::string());
+                lb.x = l.value("x", 0.0); lb.y = l.value("y", 0.0);
+                lb.dx = l.value("dx", 60.0); lb.dy = l.value("dy", -50.0);
+                if (lb.dx == 0 && lb.dy == 0) { lb.dx = 60; lb.dy = -50; }
+                lb.view = l.value("view", std::string());
+                lb.entry = l.value("entry", std::string());
+                lb.visible = l.value("visible", true);
+                if (!lb.view.empty() && std::none_of(map.views.begin(), map.views.end(), [&](const View& v) { return v.id == lb.view; })) lb.view.clear();
+                map.labels.push_back(std::move(lb));
+            }
         if (m.contains("pieces") && m["pieces"].is_array())
             for (const auto& p : m["pieces"]) {
                 if (!p.is_object() || (p.value("blob", std::string()).empty() && p.value("submap", std::string()).empty())) continue;
@@ -81,12 +97,14 @@ bool save(Library& lib, const std::string& scope, const std::vector<Map>& maps) 
     if (maps.empty()) return lib.setSetting("worldmaps:" + scope, "");
     json arr = json::array();
     for (const Map& m : maps) {
-        json views = json::array(), pieces = json::array();
+        json views = json::array(), pieces = json::array(), labels = json::array();
+        for (const Label& l : m.labels)
+            labels.push_back({{"id", l.id}, {"text", l.text}, {"x", l.x}, {"y", l.y}, {"dx", l.dx}, {"dy", l.dy}, {"view", l.view}, {"entry", l.entry}, {"visible", l.visible}});
         for (const View& v : m.views) views.push_back({{"id", v.id}, {"name", v.name}});
         for (const Piece& p : m.pieces)
             pieces.push_back({{"id", p.id}, {"blob", p.blob}, {"name", p.name}, {"x", p.x}, {"y", p.y}, {"w", p.w}, {"h", p.h}, {"view", p.view},
                           {"globeWidth", p.globeWidth}, {"globeLon", p.globeLon}, {"globeLat", p.globeLat}, {"layer", p.layer}, {"attach", p.attach}, {"submap", p.submap}, {"visible", p.visible}, {"locked", p.locked}, {"opacity", p.opacity}, {"fadeIn", p.fadeIn}});
-        arr.push_back({{"id", m.id}, {"name", m.name}, {"shape", m.shape}, {"baseColour", m.baseColour}, {"baseTexture", m.baseTexture}, {"globeSize", m.globeSize}, {"north", m.north}, {"tilt", m.tilt}, {"fit", m.fit}, {"coverage", m.coverage}, {"centreLon", m.centreLon}, {"centreLat", m.centreLat}, {"wrap", m.wrap}, {"realm", m.realm}, {"views", views}, {"pieces", pieces}});
+        arr.push_back({{"id", m.id}, {"name", m.name}, {"shape", m.shape}, {"baseColour", m.baseColour}, {"baseTexture", m.baseTexture}, {"globeSize", m.globeSize}, {"north", m.north}, {"tilt", m.tilt}, {"fit", m.fit}, {"coverage", m.coverage}, {"centreLon", m.centreLon}, {"centreLat", m.centreLat}, {"wrap", m.wrap}, {"realm", m.realm}, {"views", views}, {"pieces", pieces}, {"labels", labels}});
     }
     return lib.setSetting("worldmaps:" + scope, arr.dump());
 }

@@ -1381,8 +1381,8 @@ void StudioApp::popupFilterMenu(float, float) {
 // ----------------------------------------------------------------- input
 
 bool StudioApp::onKeyDown(WPARAM vk, bool ctrl, bool shift) {
-    (void)shift;
     if (!lib_) return false;
+    if (wmKey(vk, ctrl, shift)) return true;   // world maps (0.169)
     if (ws_ == Workspace::Review && !ctrl && vk == VK_ESCAPE) { ws_ = Workspace::Library; goTo(View::Book, rv_.book); return true; }
     if (ws_ == Workspace::Planning && !ctrl && vk == VK_ESCAPE) {
         if (!pl_.page.empty()) { closePlanPage(); return true; }   // a chapter's page: back to the board (0.90)
@@ -1595,6 +1595,17 @@ LRESULT StudioApp::onMessage(UINT msg, WPARAM wp, LPARAM lp, bool& handled) {
             SetBkColor(dc, RGB((int)(s.r * 255), (int)(s.g * 255), (int)(s.b * 255)));
             return reinterpret_cast<LRESULT>(fieldBrush_);
         }
+        case WM_SETCURSOR:
+            if (LOWORD(lp) == HTCLIENT && ws_ == Workspace::Worldbuilding && wm_.open) {   // the maps page: move, resize, hand, cross
+                POINT pt;
+                GetCursorPos(&pt);
+                ScreenToClient(hwnd(), &pt);
+                const float s = gfx_.dpiScale();
+                wmMouseMove(pt.x / s, pt.y / s, false);
+                if (LPCWSTR c = wmCursorName()) { SetCursor(LoadCursorW(nullptr, c)); return TRUE; }
+            }
+            handled = false;
+            return 0;
         case WM_SYSCOMMAND:
             // Alt on its own: no menu bar to go to, so don't enter menu mode.
             if ((wp & 0xFFF0) == SC_KEYMENU && lp == 0) return 0;
@@ -1605,6 +1616,9 @@ LRESULT StudioApp::onMessage(UINT msg, WPARAM wp, LPARAM lp, bool& handled) {
             handled = false;
             return 0;
         case WM_CLOSE:
+            // Closing again while it waits (for the editor's last words, or for GitHub) means "now": it never traps the window.
+            if (closing_) { syncCancel_ = true; return 0; }
+            if (closePending_) { KillTimer(hwnd(), kCloseTimer); closePending_ = false; finishClosing(); return 0; }
             commitFields();
             // Let the editor hand over its last few keystrokes before closing.
             if (editor_.ready() && !closePending_) {

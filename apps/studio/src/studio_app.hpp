@@ -770,7 +770,31 @@ private:
         std::string texKey, renderKey;
         bool arrange = false;
         cjui::Rect disc;   // where the globe was drawn (its square), for the mouse
+        // Selecting and working (0.169): like any editor. `sel` holds the pictures and layers picked (`piece` is the one
+        // picked last), `label` the label picked; `tool` is 0 select, 1 hand (move about), 2 label (click to put one).
+        std::vector<std::string> sel;
+        std::string label;
+        int tool = 0, handle = 0, cursor = 0;     // handle 1..8 = NW N NE E SE S SW W while resizing; cursor 0 arrow 1 move 2 nwse 3 nesw 4 ns 5 ew 6 hand 7 cross
+        struct Start { std::string id; double x, y, w, h; };
+        std::vector<Start> starts;                // the selection (and layers on it) as a drag began
+        double gx = 0, gy = 0, gw = 0, gh = 0;    // the selection's box as a drag began, in map units
+        cjui::Rect marquee;                       // the drag-box, in screen pixels (empty when none)
+        bool marqueeAdd = false;
+        float labelDX = 0, labelDY = 0;           // where a label's text was grabbed
+        struct LabelHit { std::string id; cjui::Rect text; float sx, sy; };
+        std::vector<LabelHit> labelHits;          // where labels were drawn, for the mouse
+        double fit = 1;                           // scale at zoom 1 (screen pixels a map unit)
+        bool layersOpen = true;                   // the "On this map" panel
     } wm_;
+    bool wmKey(WPARAM vk, bool ctrl, bool shift);
+    cjui::Rect wmDrawLabel(float sx, float sy, float dx, float dy, const std::wstring& text, bool selected, bool linked);
+    LPCWSTR wmCursorName();
+    bool wmSelected(const std::string& id) const { return std::find(wm_.sel.begin(), wm_.sel.end(), id) != wm_.sel.end(); }
+    void wmSelectOnly(const std::string& id);
+    void wmRemoveSelection();
+    void wmAddLabel(double x, double y);
+    void wmEditLabel(const std::string& id);
+    void wmFlyToLabel(const std::string& id);
     void wmDrawGlobe(const cjui::Rect& board, studio::worldmaps::Map& map);
     void wmGlobeMenu();
     bool wmGlobePoint(float x, float y, double& lon, double& lat);

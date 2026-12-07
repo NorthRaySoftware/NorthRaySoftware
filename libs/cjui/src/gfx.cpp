@@ -173,10 +173,11 @@ void Gfx::end() {
 
 // ------------------------------------------------------------------ images
 
-Gfx::CachedImage* Gfx::loadImage(const std::wstring& path) {
-    auto it = images_.find(path);
+Gfx::CachedImage* Gfx::loadImage(const std::wstring& path, unsigned cap) {
+    const std::wstring key = cap == 1600 ? path : path + L"\x1#" + std::to_wstring(cap);
+    auto it = images_.find(key);
     if (it != images_.end()) return it->second.failed ? nullptr : &it->second;
-    CachedImage& img = images_[path];
+    CachedImage& img = images_[key];
     img.failed = true;
     if (!rt_ || path.empty()) return nullptr;
     if (!wic_ && FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&wic_))))
@@ -191,8 +192,8 @@ Gfx::CachedImage* Gfx::loadImage(const std::wstring& path) {
     if (ok) {
         // Screen use only: keep at most ~1600 px on the long side to save memory.
         const unsigned longest = std::max(img.w, img.h);
-        if (longest > 1600 && SUCCEEDED(wic_->CreateBitmapScaler(&scaler))) {
-            const double k = 1600.0 / longest;
+        if (longest > cap && SUCCEEDED(wic_->CreateBitmapScaler(&scaler))) {
+            const double k = (double)cap / longest;
             if (SUCCEEDED(scaler->Initialize(frame, (UINT)std::max(1.0, img.w * k), (UINT)std::max(1.0, img.h * k),
                                              WICBitmapInterpolationModeFant)))
                 src = scaler;
@@ -203,7 +204,7 @@ Gfx::CachedImage* Gfx::loadImage(const std::wstring& path) {
              SUCCEEDED(rt_->CreateBitmapFromWicBitmap(conv, nullptr, &img.bitmap));
     }
     // The small copy (0.87), for pictures much bigger than a portrait.
-    if (ok && std::max(img.w, img.h) > 288) {
+    if (ok && cap == 1600 && std::max(img.w, img.h) > 288) {
         IWICBitmapScaler* sc = nullptr;
         IWICFormatConverter* cv = nullptr;
         const double k = 192.0 / std::max(img.w, img.h);
@@ -270,6 +271,24 @@ bool Gfx::drawImage(const std::wstring& path, const Rect& dst, bool cover, float
         else { const float w = dst.h * ia; dstR.left = dst.x + (dst.w - w) / 2; dstR.right = dstR.left + w; }
     }
     rt_->DrawBitmap(bm, dstR, opacity, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, srcR);
+    return true;
+}
+
+bool Gfx::drawImageSharp(const std::wstring& path, const Rect& dst, const Rect& visible, float opacity) {
+    if (dst.w <= 0 || dst.h <= 0 || !rt_) return false;
+    // Zoomed in past what the ordinary copy (1600 px) holds, the picture is read again at up to 8192 px and only the part on
+    // screen is drawn from it, so a map stays sharp at any zoom. Zoomed out the ordinary copy is as sharp and cheaper.
+    const bool big = std::max(dst.w, dst.h) * dpiScale() * zoom_ > 1600.0f;
+    CachedImage* img = loadImage(path, big ? 8192u : 1600u);
+    if (!img || !img->bitmap) return false;
+    ID2D1Bitmap* bm = big ? img->bitmap : bitmapFor(*img, dst);
+    const D2D1_SIZE_F bs = bm->GetSize();
+    const float x0 = std::max(dst.x, visible.x), y0 = std::max(dst.y, visible.y);
+    const float x1 = std::min(dst.right(), visible.right()), y1 = std::min(dst.bottom(), visible.bottom());
+    if (x1 <= x0 || y1 <= y0) return true;   // none of it on screen
+    const D2D1_RECT_F srcR = D2D1::RectF((x0 - dst.x) / dst.w * bs.width, (y0 - dst.y) / dst.h * bs.height,
+                                         (x1 - dst.x) / dst.w * bs.width, (y1 - dst.y) / dst.h * bs.height);
+    rt_->DrawBitmap(bm, D2D1::RectF(x0, y0, x1, y1), opacity, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, srcR);
     return true;
 }
 

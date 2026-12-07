@@ -117,6 +117,9 @@ public:
     // file can't be read; nothing is drawn then.
     bool drawImage(const std::wstring& path, const Rect& dst, bool cover = true, float opacity = 1.0f);
     // The same, filling a rounded rectangle (a circle when `radius` is half the side): portraits in lists (0.87).
+    // A picture stretched to fill `dst` (not kept in proportion), sharp at any zoom: only the part inside `visible` is
+    // drawn, from a copy read at up to 8192 px when `dst` is bigger than the ordinary copy holds (0.169).
+    bool drawImageSharp(const std::wstring& path, const Rect& dst, const Rect& visible, float opacity = 1.0f);
     bool drawImageRounded(const std::wstring& path, const Rect& dst, float radius, float opacity = 1.0f);
     // Pixel size of the original file (0x0 if unreadable).
     std::pair<unsigned, unsigned> imageSize(const std::wstring& path);
@@ -177,7 +180,7 @@ private:
     ID2D1Bitmap* bitmapFor(CachedImage& img, const Rect& dst);
     std::map<std::wstring, CachedImage> images_;
     IWICImagingFactory* wic_ = nullptr;
-    CachedImage* loadImage(const std::wstring& path);
+    CachedImage* loadImage(const std::wstring& path, unsigned cap = 1600);
     IDWriteInlineObject* ellipsis_ = nullptr;
     IDWriteTextFormat* ellipsisOwner_ = nullptr;
     // Text layouts kept between frames (0.87): laying text out (shaping, line breaks) was most of a page's time, and a

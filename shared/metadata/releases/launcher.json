@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.258.0",
+      "date": "2026-12-07",
+      "notes": [
+        "Brings NorthRay Writing Studio 0.169.0: a rebuilt Maps page with PowerPoint-style selecting, map labels, sharp maps at any zoom, and maps in the website, PDF, Markdown and ZIP."
+      ]
+    },
+    {
       "version": "0.257.0",
       "date": "2026-12-07",
       "notes": [

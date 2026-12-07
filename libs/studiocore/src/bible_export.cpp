@@ -1,5 +1,6 @@
 // Sharing a world bible as a website or a printable book (see studio/bible_export.hpp).
 #include "studio/bible_export.hpp"
+#include "studio/map_site.hpp"
 #include "studio/quotes.hpp"
 #include "studio/asof.hpp"
 #include "studio/fonts.hpp"
@@ -1160,6 +1161,7 @@ struct Site {
     std::string title;
     std::vector<conlang::Language> langs;
     std::vector<BookPlan> plans;                     // each book's plan (0.76)
+    bool hasMaps = false;                            // a Maps page (0.169)
     std::map<Id, std::string> texts;                 // chapters' plain text, for excerpts (0.81)
     std::map<std::string, std::string> pictures;   // blob -> "images/<blob>.<ext>" ("" = couldn't)
     std::vector<std::pair<std::string, std::string>> trees;   // family trees (0.45): title -> "images/familytree-<id>.png"
@@ -1196,6 +1198,7 @@ struct Site {
         if (!langs.empty()) nav += "<a href=\"languages.html\"" + std::string(here == "languages" ? " class=\"on\"" : "") + ">Languages</a>";
         if (!trees.empty()) nav += "<a href=\"families.html\"" + std::string(here == "families" ? " class=\"on\"" : "") + ">Family trees</a>";
         if (!plans.empty()) nav += "<a href=\"plans.html\"" + std::string(here == "plans" ? " class=\"on\"" : "") + ">Plans</a>";
+        if (hasMaps) nav += "<a href=\"maps.html\"" + std::string(here == "maps" ? " class=\"on\"" : "") + ">Maps</a>";
         nav += "</nav>";
         if (look.search) nav += "<div class=\"search\"><input id=\"q\" type=\"search\" placeholder=\"Search\" autocomplete=\"off\" aria-label=\"Search the bible\"><div id=\"qr\" hidden></div></div>";
         nav += "</header>";
@@ -1425,6 +1428,17 @@ bool exportWebsite(const Library& lib, const Options& options, const std::string
     Site site{lib, view, look, folder, look.title.empty() ? view.title() : look.title, {}, {}, {}, {}, {}, {}, {}};
     if (options.languages) site.langs = languagesOf(lib, options.worldId, options.worldId.empty() ? options.bookId : Id{});
     site.plans = plansOf(lib, options);
+    // The world's maps (0.169): plane or globe, with their labels, on a page of their own.
+    std::string mapsHtml;
+    if (options.pictures) {
+        mapsite::Callbacks mc;
+        mc.picture = [&](const std::string& blob) { return site.picture(blob); };
+        mc.write = [&](const std::string& rel, const std::string& bytes) { return writeFile(folder + "/" + rel, bytes); };
+        mc.shows = [&](const Id& e) { return view.shows(e); };
+        mc.pageOf = [](const Id& e) { return pageName(e); };
+        mapsHtml = mapsite::buildPage(lib, options.worldId, options.worldId.empty() ? options.bookId : Id{}, mc).html;
+        site.hasMaps = !mapsHtml.empty();
+    }
     // Family trees as pictures (0.45), when the app's fonts are given; not in a reader's guide.
     if (options.family && !options.readersGuide && !options.treeFonts.empty())
         for (const auto& fg : lib.families(options.worldId, options.worldId.empty() ? options.bookId : Id{})) {
@@ -1525,6 +1539,7 @@ bool exportWebsite(const Library& lib, const Options& options, const std::string
         if (!site.langs.empty()) chips += "<a href=\"languages.html\">Languages <small>" + std::to_string(site.langs.size()) + "</small></a>";
         if (!site.trees.empty()) chips += "<a href=\"families.html\">Family trees <small>" + std::to_string(site.trees.size()) + "</small></a>";
         if (!site.plans.empty()) chips += "<a href=\"plans.html\">Plans <small>" + std::to_string(site.plans.size()) + "</small></a>";
+        if (site.hasMaps) chips += "<a href=\"maps.html\">Maps</a>";
         home += "<div class=\"chips\">" + chips + "</div>";
         // On the home page, each kind's first few (those with a picture or a summary first); the rest on its own page (0.46).
         const size_t homeCount = 8;
@@ -1653,6 +1668,10 @@ bool exportWebsite(const Library& lib, const Options& options, const std::string
             body += "</tbody></table></section>";
         }
         if (!site.write("languages.html", site.page("Languages \xC2\xB7 " + site.title, body, "languages"))) { error = site.error; return false; }
+        ++extra;
+    }
+    if (site.hasMaps) {
+        if (!site.write("maps.html", site.page("Maps \xC2\xB7 " + site.title, mapsHtml, "maps"))) { error = site.error; return false; }
         ++extra;
     }
     // Family trees: a page with each family's tree, the picture opening at full size.
@@ -2106,6 +2125,49 @@ typeset::Source printableSource(const Library& lib, const Options& options, cons
             ch.content = d.toJson();
             ch.words = d.words();
             s.sections.push_back(std::move(ch));
+        }
+    }
+    // The world's maps (0.169): each as a picture with numbered markers and what they are; a globe as six shots.
+    if (options.pictures) {
+        const auto figs = mapsite::figures(lib, options.worldId, options.worldId.empty() ? options.bookId : Id{}, [&](const Id& e) { return view.shows(e); });
+        if (!figs.empty()) {
+            typeset::Source::Section part;
+            part.kind = NodeKind::Part;
+            part.title = "Maps";
+            part.content = doc::emptyDoc();
+            s.sections.push_back(part);
+            doc::Builder d;
+            int n = 0;
+            for (const auto& f : figs) {
+                const std::string path = (std::filesystem::temp_directory_path() / ("northray-map-" + std::to_string(std::hash<std::string>{}(f.png)) + ".png")).string();
+                {
+                    std::ofstream o(u8path(path), std::ios::binary | std::ios::trunc);
+                    o << f.png;
+                    if (!o.good()) continue;
+                }
+                const auto size = pictureSize(f.png);
+                if (size.first <= 0 || size.second <= 0) continue;
+                const std::string key = "map-figure-" + std::to_string(n++);
+                s.picturePaths[key] = path;
+                s.pictureSizes[key] = size;
+                d.image(key, f.title, f.title);
+                if (!f.legend.empty()) {
+                    std::string line;
+                    for (const std::string& l : f.legend) line += (line.empty() ? "" : "   ") + l;
+                    d.paragraph("centered");
+                    d.text(line, doc::Builder::Em);
+                    d.endBlock();
+                }
+            }
+            if (n) {
+                typeset::Source::Section ch;
+                ch.kind = NodeKind::Chapter;
+                ch.matter = 2;
+                ch.title = "Maps";
+                ch.content = d.toJson();
+                ch.words = d.words();
+                s.sections.push_back(std::move(ch));
+            }
         }
     }
     // Each book's plan (0.76), at the back: never in a reader's guide.

@@ -1,6 +1,19 @@
 {
   "releases": [
     {
+      "version": "0.169.0",
+      "date": "2026-12-07",
+      "notes": [
+        "Maps, fourth part, and a rebuilt Maps page. Selecting works like PowerPoint: click a picture or layer to select it, Shift-click to add more, drag in empty space to draw a box round several, drag the selection to move it, and drag any of the eight handles to resize (corners keep the shape, sides stretch; hold Shift on a corner to stretch it). Delete removes, the arrow keys nudge (Shift for ten), Ctrl+A selects all, Esc lets go. The mouse pointer shows move, resize, hand and cross.",
+        "A tidier page: one row for the map and a Map menu, one row for the tools (Select, Hand, Label), + Add and the views, and a row that only shows what the selection can do. On the left an On this map panel lists every picture, layer and label with tick boxes, like a globe viewer's places list; on the right a compass, zoom slider and Fit. Hold Space to move about, or use the Hand tool. V, H and L choose the tools.",
+        "Maps stay sharp at any zoom: a picture is read again at up to 8192 px as you zoom in and only the part on the board is drawn, and the globe is drawn at your screen's own resolution (lighter while you turn it).",
+        "Labels: floating text with a line pointing at a spot on the map, at the same size at any zoom. Choose Label and click the map, drag the dot to move the spot, drag the text to move the text. A label can be linked to a bible place and opens its page; clicking it in the On this map panel takes you there. On a globe labels sit on the near side only.",
+        "Carried everywhere: the bible Markdown has a Maps part (shape, views, pictures, layers, jigsaw placement, base colour or texture, globe settings; read back on import and replacing a map of the same name), the world ZIP carries maps and their pictures, and the shared bible website has a Maps page: a flat map as stacked pictures with view tabs, layer tick boxes and live labels; a globe as six shots (front, back, west, east, north pole, south pole) with their labels, and a globe you can turn where the browser allows. The printed bible and PDF have a Maps part with a picture for each, a globe as six shots, numbered markers and a list of what they are. A label linked to a place not yet revealed is hidden in a reader's guide.",
+        "Also: closing the app a second time while it waits for the editor or GitHub now closes straight away.",
+        "Not yet: Edit in Drawing for a map picture, distances for the travel calculator, the in-app web-view globe (the website has its own turnable globe), an On the map jump from place pages, and the Windows UI has only been compile-checked."
+      ]
+    },
+    {
       "version": "0.168.0",
       "date": "2026-12-07",
       "notes": [

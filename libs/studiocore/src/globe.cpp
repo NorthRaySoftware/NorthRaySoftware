@@ -3,7 +3,20 @@
 #include <algorithm>
 #include <cmath>
 
-#include "stb/stb_image.h"   // the implementation is in typeset_output.cpp
+#if defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-function"
+#pragma GCC diagnostic ignored "-Wunused-parameter"
+#endif
+#include "stb/stb_image.h"
+#define STB_IMAGE_WRITE_STATIC
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#define STBI_WRITE_NO_STDIO
+#define STB_IMAGE_WRITE_STATIC
+#include "stb/stb_image_write.h"
+#if defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
 
 namespace studio::globe {
 
@@ -157,6 +170,64 @@ Image composeTexture(const std::vector<worldmaps::Map>& maps, const worldmaps::M
     return out;
 }
 
+Image flatten(const std::vector<worldmaps::Map>& maps, const worldmaps::Map& map, const std::string& view, double zoom, int width,
+              const std::function<Image(const std::string&)>& load) {
+    Image out;
+    const worldmaps::Rect bb = worldmaps::bounds(map, view);
+    if (bb.empty()) return out;
+    out.w = std::max(2, width);
+    out.h = std::max(2, (int)std::lround(out.w * bb.h / bb.w));
+    out.px.assign((size_t)out.w * out.h * 4, 0);
+    const double s = out.w / bb.w;
+    for (const worldmaps::DrawItem& it : worldmaps::drawList(maps, map, view, zoom))
+        blit(out, load(it.blob), (it.rect.x - bb.x) * s, (it.rect.y - bb.y) * s, it.rect.w * s, it.rect.h * s, it.alpha);
+    return out;
+}
+
+std::string encodePng(const Image& im) {
+    std::string out;
+    if (im.empty()) return out;
+    stbi_write_png_to_func([](void* ctx, void* data, int n) { static_cast<std::string*>(ctx)->append(static_cast<const char*>(data), (size_t)n); },
+                           &out, im.w, im.h, 4, im.px.data(), im.w * 4);
+    return out;
+}
+
+void drawMarker(Image& im, double cx, double cy, int number, double r) {
+    if (im.empty()) return;
+    // The digits, 3 wide and 5 tall, as bits (top row first).
+    static const char* kDigits[10] = {"111101101101111", "010110010010111", "111001111100111", "111001111001111", "101101111001001",
+                                      "111100111001111", "111100111101111", "111001001001001", "111101111101111", "111101111001111"};
+    const int x0 = std::max(0, (int)std::floor(cx - r - 2)), x1 = std::min(im.w - 1, (int)std::ceil(cx + r + 2));
+    const int y0 = std::max(0, (int)std::floor(cy - r - 2)), y1 = std::min(im.h - 1, (int)std::ceil(cy + r + 2));
+    auto put = [&](int x, int y, std::uint8_t cr, std::uint8_t cg, std::uint8_t cb) {
+        std::uint8_t* p = &im.px[((size_t)y * im.w + x) * 4];
+        p[0] = cr; p[1] = cg; p[2] = cb; p[3] = 255;
+    };
+    for (int y = y0; y <= y1; ++y)
+        for (int x = x0; x <= x1; ++x) {
+            const double d = std::hypot(x + 0.5 - cx, y + 0.5 - cy);
+            if (d <= r) put(x, y, 28, 36, 52);
+            else if (d <= r + 2) put(x, y, 255, 255, 255);
+        }
+    std::string digits = std::to_string(std::max(0, number));
+    if (digits.size() > 2) digits = digits.substr(digits.size() - 2);
+    const double cell = std::max(1.0, std::floor(r * 0.28));   // pixels a digit square
+    const double total = (double)digits.size() * 3 * cell + (double)(digits.size() - 1) * cell;
+    double px = cx - total / 2;
+    const double py = cy - 2.5 * cell;
+    for (char ch : digits) {
+        const char* bits = kDigits[ch - '0'];
+        for (int i = 0; i < 15; ++i)
+            if (bits[i] == '1')
+                for (int dy = 0; dy < (int)cell; ++dy)
+                    for (int dx = 0; dx < (int)cell; ++dx) {
+                        const int x = (int)std::floor(px + (i % 3) * cell) + dx, y = (int)std::floor(py + (i / 3) * cell) + dy;
+                        if (x >= 0 && x < im.w && y >= 0 && y < im.h) put(x, y, 255, 255, 255);
+                    }
+        px += 4 * cell;
+    }
+}
+
 Patch patchOf(const worldmaps::Map& map, const std::string& view, const worldmaps::Piece& p) {
     Patch r;
     if (p.globeWidth > 0) {
@@ -179,6 +250,46 @@ const worldmaps::Piece* pieceAtLonLat(const worldmaps::Map& map, const std::stri
         if (dl <= pt.width / 2 && std::fabs(lat - pt.lat) <= pt.height / 2) return *it;
     }
     return nullptr;
+}
+
+bool labelLonLat(const worldmaps::Map& map, const std::string& view, const worldmaps::Label& l, double& lon, double& lat) {
+    const auto ps = worldmaps::shown(map, view);
+    for (auto it = ps.rbegin(); it != ps.rend(); ++it) {
+        const worldmaps::Piece& p = **it;
+        if (l.x < p.x || l.x > p.x + p.w || l.y < p.y || l.y > p.y + p.h) continue;
+        const Patch pt = patchOf(map, view, p);
+        const double fx = (l.x - p.x) / p.w - 0.5, fy = (l.y - p.y) / p.h - 0.5;
+        lon = pt.lon + fx * pt.width;
+        lat = pt.lat - fy * pt.height;
+        lon = std::fmod(lon + 540.0, 360.0) - 180.0;
+        lat = std::clamp(lat, -90.0, 90.0);
+        return true;
+    }
+    return false;
+}
+
+bool spotAtLonLat(const worldmaps::Map& map, const std::string& view, double lon, double lat, double& x, double& y) {
+    const worldmaps::Piece* p = pieceAtLonLat(map, view, lon, lat);
+    if (!p) return false;
+    const Patch pt = patchOf(map, view, *p);
+    const double dl = std::fmod(lon - pt.lon + 540.0, 360.0) - 180.0;
+    x = p->x + (dl / pt.width + 0.5) * p->w;
+    y = p->y + (0.5 - (lat - pt.lat) / pt.height) * p->h;
+    return true;
+}
+
+bool project(const Look& look, double lon, double lat, double& x, double& y) {
+    // The inverse of sample: undo the turn to the middle, lean by the pitch, then roll.
+    const double la = rad(lat), dl = rad(lon - look.lon);
+    const double X = std::cos(la) * std::sin(dl), Y = std::sin(la), Z = std::cos(la) * std::cos(dl);
+    const double phi = rad(look.lat + look.tilt);
+    const double yr = Y * std::cos(phi) - Z * std::sin(phi);
+    const double zr = Y * std::sin(phi) + Z * std::cos(phi);
+    if (zr <= 0) return false;
+    const double r = rad(look.north);
+    x = X * std::cos(r) + yr * std::sin(r);
+    y = -X * std::sin(r) + yr * std::cos(r);
+    return true;
 }
 
 bool lonLatAt(const Look& look, double x, double y, double& lon, double& lat) {

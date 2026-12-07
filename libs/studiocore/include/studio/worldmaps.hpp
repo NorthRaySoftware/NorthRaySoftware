@@ -32,6 +32,19 @@ struct Piece {
 };
 struct View { std::string id, name; bool operator==(const View&) const = default; };
 
+// A label (0.169): text floating beside the map with a line to a spot on it. The spot (x, y) is in the map's units, so it
+// stays on the picture when the map is zoomed, and on the globe it is carried to the matching longitude and latitude; the
+// text sits (dx, dy) screen pixels away from the spot, at the same size and sharp at any zoom. A label can be tied to a
+// bible entry, which it opens.
+struct Label {
+    std::string id, text;
+    double x = 0, y = 0, dx = 60, dy = -50;   // dy up the screen is negative; (0,0) is never stored
+    std::string view;                       // "" shows in every view
+    Id entry;                               // the place it names ("" = plain text)
+    bool visible = true;
+    bool operator==(const Label&) const = default;
+};
+
 struct Map {
     std::string id, name;
     std::string shape = "plane";   // "plane" or "sphere" (0.168)
@@ -48,6 +61,7 @@ struct Map {
     Id realm;                      // the realm or plane entry it belongs to ("" = the world's own)
     std::vector<Piece> pieces;     // drawn in this order, the last on top
     std::vector<View> views;
+    std::vector<Label> labels;
 };
 
 struct Rect { double x = 0, y = 0, w = 0, h = 0; bool empty() const { return w <= 0 || h <= 0; } };

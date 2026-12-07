@@ -25,6 +25,7 @@
 #include "studio/quotes.hpp"
 #include "studio/worldmaps.hpp"
 #include "studio/globe.hpp"
+#include "studio/map_site.hpp"
 #include "studio/calendar.hpp"
 #include "studio/planning.hpp"
 #include "studio/sync.hpp"
@@ -9135,6 +9136,167 @@ static void testWorldMaps166() {
 }
 
 // The globe (0.168).
+static void testMapsMarkdown169() {
+    const std::string dir = tempLibrary("maps169");
+    auto lib = openOk(dir);
+    const Id w = lib->createWorld("Lantern Coast");
+    const Id realm = lib->createEntry(w, {}, "place", "Ember Plane");
+    const std::string scope = worldmaps::scopeOf(w, {});
+    const std::string b1 = lib->storeBlob(pngOf(64, 32)), b2 = lib->storeBlob(pngOf(32, 32));
+    worldmaps::Map m, n;
+    m.id = "m1"; m.name = "The surface"; m.shape = "sphere"; m.baseColour = "#112233"; m.globeSize = 0.8; m.north = 15; m.tilt = 20;
+    m.coverage = 90; m.centreLon = 10; m.centreLat = -5; m.fit = "stretch"; m.realm = realm;
+    m.views = {{"v1", "Terrain"}, {"v2", "Political"}};
+    worldmaps::Piece a{"a", b1, "West", 0, 0, 64, 32, "", }; a.globeWidth = 40; a.globeLon = 3; a.globeLat = 4;
+    worldmaps::Piece c{"c", b2, "Roads", 10, 5, 20, 10, "v2"}; c.layer = true; c.attach = "a"; c.opacity = 0.5; c.fadeIn = 4; c.locked = true; c.visible = false;
+    worldmaps::Piece d{"d", "", "Town", 40, 10, 16, 8, ""}; d.layer = true; d.submap = "m2";
+    m.pieces = {a, c, d};
+    n.id = "m2"; n.name = "Town map"; n.pieces.push_back({"t", b2, "Streets", 0, 0, 32, 32, ""});
+    CHECK(worldmaps::save(*lib, scope, {m, n}));
+    paste::MarkdownOptions mo;
+    mo.picturesFolder = "pictures";
+    const auto ex = paste::exportMarkdown(*lib, w, {}, mo);
+    CHECK(ex.text.find("# Maps") != std::string::npos && ex.text.find("Shape: Globe") != std::string::npos);
+    CHECK(ex.text.find("Layer map: Town map") != std::string::npos);
+    // Maps are not read as pages.
+    for (const auto& b : paste::exportPages(ex.text)) CHECK(b.name != "The surface" && b.name != "Town map");
+    // Take the pictures out to a folder, empty the world's maps, and bring them back.
+    const std::string out = tempLibrary("maps169out");
+    std::filesystem::create_directories(out + "/pictures");
+    for (const auto& pr : ex.pictures) {
+        std::ifstream src(lib->blobPath(pr.first), std::ios::binary);
+        std::ofstream dst(out + "/" + pr.second, std::ios::binary);
+        dst << src.rdbuf();
+    }
+    worldmaps::save(*lib, scope, {});
+    const auto im = paste::importMaps(*lib, w, {}, ex.text, out);
+    CHECK(im.made == 2 && im.replaced == 0 && im.missingPictures.empty());
+    const auto got = worldmaps::load(*lib, scope);
+    CHECK(got.size() == 2);
+    if (got.size() == 2) {
+        const auto& g = got[0];
+        CHECK(g.name == "The surface" && g.shape == "sphere" && g.baseColour == "#112233" && std::fabs(g.globeSize - 0.8) < 1e-6 && g.north == 15 && g.tilt == 20);
+        CHECK(g.coverage == 90 && g.centreLon == 10 && g.centreLat == -5 && g.fit == "stretch" && g.realm == realm && g.views.size() == 2);
+        CHECK(g.pieces.size() == 3 && g.pieces[0].globeWidth == 40 && g.pieces[0].globeLon == 3 && !g.pieces[0].blob.empty());
+        CHECK(g.pieces[1].layer && g.pieces[1].attach == g.pieces[0].id && g.pieces[1].opacity == 0.5 && g.pieces[1].fadeIn == 4 && g.pieces[1].locked && !g.pieces[1].visible);
+        CHECK(g.pieces[1].view == g.views[1].id && g.pieces[2].submap == got[1].id && g.pieces[2].x == 40);
+        CHECK(got[1].name == "Town map" && got[1].pieces.size() == 1);
+    }
+    // Again: the same names replace, none are added.
+    const auto again = paste::importMaps(*lib, w, {}, ex.text, out);
+    CHECK(again.made == 0 && again.replaced == 2 && worldmaps::load(*lib, scope).size() == 2);
+}
+
+static void testMapsSite169() {
+    namespace fs = std::filesystem;
+    const std::string dir = tempLibrary("mapsite169");
+    auto lib = openOk(dir);
+    const Id w = lib->createWorld("Lantern Coast");
+    const Id port = lib->createEntry(w, {}, "place", "Port Ember");
+    auto solid = [](int w, int h, int r, int g, int bl) { globe::Image im; im.w = w; im.h = h; im.px.assign((size_t)w * h * 4, 255); for (int i = 0; i < w * h; ++i) { im.px[i * 4] = (std::uint8_t)r; im.px[i * 4 + 1] = (std::uint8_t)g; im.px[i * 4 + 2] = (std::uint8_t)bl; } return globe::encodePng(im); };
+    const std::string flatBlob = lib->storeBlob(solid(80, 40, 30, 160, 60)), worldBlob = lib->storeBlob(solid(64, 32, 220, 40, 40));
+    worldmaps::Map plane, sph;
+    plane.id = "pl"; plane.name = "The coast";
+    plane.pieces.push_back({"a", flatBlob, "Coast", 0, 0, 80, 40, ""});
+    worldmaps::Piece roads{"r", flatBlob, "Roads", 10, 10, 40, 20, ""}; roads.layer = true; roads.opacity = 0.5;
+    plane.pieces.push_back(roads);
+    worldmaps::Label l1; l1.id = "l1"; l1.text = "Port Ember"; l1.x = 20; l1.y = 10; l1.dx = 40; l1.dy = -30; l1.entry = port;
+    worldmaps::Label l2; l2.id = "l2"; l2.text = "Open sea"; l2.x = 60; l2.y = 30;
+    plane.labels = {l1, l2};
+    sph.id = "gl"; sph.name = "The world"; sph.shape = "sphere"; sph.baseColour = "#223344";
+    sph.pieces.push_back({"g", worldBlob, "World", 0, 0, 64, 32, ""});
+    worldmaps::Label g1; g1.id = "g1"; g1.text = "Ember Cape"; g1.x = 40; g1.y = 16; g1.entry = port;
+    sph.labels = {g1};
+    CHECK(worldmaps::save(*lib, worldmaps::scopeOf(w, {}), {plane, sph}));
+    std::string err;
+    int pages = 0;
+    bible::Options o{w, {}, false, {}};
+    CHECK(bible::exportWebsite(*lib, o, dir + "/site", err, &pages));
+    auto read = [&](const std::string& rel) { std::ifstream f(fs::path(dir) / "site" / rel, std::ios::binary); return std::string((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>()); };
+    const std::string html = read("maps.html"), home = read("index.html");
+    CHECK(!html.empty() && html.find("The coast") != std::string::npos && html.find("The world") != std::string::npos);
+    CHECK(html.find("class=\"wl\" href=\"e-" + port + ".html\"") != std::string::npos);   // a linked label opens its page
+    CHECK(html.find("Open sea") != std::string::npos && html.find("data-p=\"r\"") != std::string::npos && html.find("opacity:0.50") != std::string::npos);
+    CHECK(html.find("<input type=\"checkbox\" data-p=\"r\" checked> Roads") != std::string::npos);
+    CHECK(html.find("North pole") != std::string::npos && html.find("South pole") != std::string::npos && html.find("class=\"gturn\"") != std::string::npos);
+    for (int i = 0; i < 6; ++i) CHECK(fs::exists(fs::path(dir) / "site" / "images" / ("map-gl-0-" + std::to_string(i) + ".png")));
+    CHECK(fs::exists(fs::path(dir) / "site" / "images" / "map-gl-0-tex.png"));
+    CHECK(home.find("href=\"maps.html\"") != std::string::npos);
+    {   // The front shot is the world picture (red) lit round, with the base only outside the disc.
+        const globe::Image shot = globe::decode(read("images/map-gl-0-0.png"));
+        CHECK(shot.w == 800 && shot.px[(400 * 800 + 400) * 4] > 150 && shot.px[(400 * 800 + 400) * 4 + 1] < 90);
+        CHECK(shot.px[3] == 0);   // outside the globe stays clear
+    }
+    // The printed bible: a Maps part with a picture for the plane and six shots of the globe, markers and a list.
+    const typeset::Source src = bible::printableSource(*lib, o, "Lantern", "");
+    int figures = 0;
+    bool part = false;
+    for (const auto& sec : src.sections) {
+        if (sec.kind == NodeKind::Part && sec.title == "Maps") part = true;
+        if (part && sec.title == "Maps" && sec.kind == NodeKind::Chapter) { figures = (int)std::count(sec.content.begin(), sec.content.end(), '\n'); (void)figures; }
+    }
+    CHECK(part);
+    int pics = 0;
+    for (const auto& kv : src.picturePaths) pics += kv.first.rfind("map-figure-", 0) == 0;
+    CHECK(pics == 7);
+    const auto figs = mapsite::figures(*lib, w, {}, {});
+    CHECK(figs.size() == 7 && figs[0].legend.size() == 2 && figs[0].legend[0] == "1  Port Ember");
+    int withLabel = 0;
+    for (size_t i = 1; i < figs.size(); ++i) withLabel += !figs[i].legend.empty();
+    CHECK(withLabel >= 1 && withLabel <= 5);   // the cape is on the near side of some shots, not all
+}
+
+static void testLabels169() {
+    const std::string dir = tempLibrary("labels169");
+    auto lib = openOk(dir);
+    const Id w = lib->createWorld("Lantern Coast");
+    const std::string scope = worldmaps::scopeOf(w, {});
+    worldmaps::Map m;
+    m.id = "m"; m.name = "Surface"; m.views = {{"v1", "Terrain"}};
+    m.pieces.push_back({"a", "blob", "World", 0, 0, 360, 180, ""});
+    worldmaps::Label l; l.id = "l1"; l.text = "Port Ember"; l.x = 270; l.y = 45; l.dx = 30; l.dy = -20; l.view = "v1"; l.visible = true;
+    m.labels = {l, {"l2", "", 10, 10, 0, 0, "gone", "", true}};
+    CHECK(worldmaps::save(*lib, scope, {m}));
+    const auto got = worldmaps::load(*lib, scope);
+    CHECK(got.size() == 1 && got[0].labels.size() == 2);
+    if (got.size() == 1 && got[0].labels.size() == 2) {
+        CHECK(got[0].labels[0] == l);
+        CHECK(got[0].labels[1].dx == 60 && got[0].labels[1].dy == -50 && got[0].labels[1].view.empty());   // no direction gets one; an unknown view goes
+    }
+    // A spot on the picture is a place on the globe, and it projects back to where it was.
+    double lon, lat;
+    CHECK(globe::labelLonLat(m, "v1", l, lon, lat) && std::fabs(lon - 90) < 1e-9 && std::fabs(lat - 45) < 1e-9);
+    worldmaps::Label off = l; off.x = 5000;
+    CHECK(!globe::labelLonLat(m, "v1", off, lon, lat));
+    globe::Look look; look.lon = 70; look.lat = 20; look.north = 25; look.tilt = 10;
+    double x, y, lo2, la2;
+    CHECK(globe::project(look, 90, 45, x, y) && globe::lonLatAt(look, x, y, lo2, la2) && std::fabs(lo2 - 90) < 1e-6 && std::fabs(la2 - 45) < 1e-6);
+    CHECK(!globe::project(look, -110, 0, x, y));   // the far side
+    double sx, sy;
+    CHECK(globe::spotAtLonLat(m, "v1", 90, 45, sx, sy) && std::fabs(sx - 270) < 1e-9 && std::fabs(sy - 45) < 1e-9);
+    double cx, cy;
+    CHECK(globe::project(globe::Look{}, 0, 0, cx, cy) && std::fabs(cx) < 1e-9 && std::fabs(cy) < 1e-9);
+    // A plane flattened into one picture, a numbered marker on it, and a PNG that reads back.
+    std::vector<worldmaps::Map> maps{m};
+    worldmaps::Map flat;
+    flat.id = "f"; flat.name = "Flat";
+    flat.pieces.push_back({"p", "red", "Left", 0, 0, 10, 10, ""});
+    flat.pieces.push_back({"q", "blue", "Right", 10, 0, 10, 10, ""});
+    auto load = [](const std::string& blob) {
+        globe::Image im; im.w = im.h = 2; im.px.assign(16, 255);
+        for (int i = 0; i < 4; ++i) { im.px[i * 4] = blob == "red" ? 255 : 0; im.px[i * 4 + 1] = 0; im.px[i * 4 + 2] = blob == "blue" ? 255 : 0; }
+        return im;
+    };
+    const globe::Image fl = globe::flatten({flat}, flat, "", 16, 40, load);
+    CHECK(fl.w == 40 && fl.h == 20 && fl.px[(5 * 40 + 5) * 4] == 255 && fl.px[(5 * 40 + 30) * 4 + 2] == 255);
+    globe::Image mk = fl;
+    globe::drawMarker(mk, 20, 10, 7, 8);
+    CHECK(mk.px[(10 * 40 + 20) * 4] != fl.px[(10 * 40 + 20) * 4] || mk.px[(10 * 40 + 14) * 4] == 28);
+    const std::string png = globe::encodePng(mk);
+    const globe::Image back = globe::decode(png);
+    CHECK(png.size() > 20 && back.w == 40 && back.h == 20 && back.px == mk.px);
+}
+
 static void testGlobe168() {
     using namespace globe;
     // A world picture, 8x4: the left half red, the right half blue, with a green top row (the north pole's cap).
@@ -9531,6 +9693,14 @@ static void testWorldZip157() {
     const std::string hash = a->artworks().back().blob;
     CHECK(a->setSetting("pictures:world:" + world, "{\"p\":\"" + hash + "\"}"));   // named by a setting, so it travels
     CHECK(a->setSetting("calendar:world:" + world, "{\"name\":\"Coast Reckoning\"}"));
+    {   // the world's maps (0.166 to 0.168) travel with their pictures
+        worldmaps::Map wm;
+        wm.id = "m1";
+        wm.name = "The surface";
+        wm.shape = "sphere";
+        wm.pieces.push_back({"p1", hash, "West", 0, 0, 64, 48});
+        CHECK(worldmaps::save(*a, worldmaps::scopeOf(world, {}), {wm}));
+    }
     const std::string zip = (fs::path(da) / "world.zip").string();
     std::string err;
     CHECK(worldzip::exportWorld(*a, world, zip, err, "0.157.0") && err.empty());
@@ -9550,6 +9720,10 @@ static void testWorldZip157() {
     CHECK(doc::plainText(b->nodeContent(ch)).find("climbed the stairs") != std::string::npos);
     CHECK(b->entry(entry) && b->entry(entry)->name == "Isla Merrow");
     CHECK(b->setting("calendar:world:" + world).find("Coast Reckoning") != std::string::npos);
+    {
+        const auto wmaps = worldmaps::load(*b, worldmaps::scopeOf(world, {}));
+        CHECK(wmaps.size() == 1 && wmaps[0].shape == "sphere" && wmaps[0].pieces.size() == 1 && wmaps[0].pieces[0].blob == hash);
+    }
     CHECK(!b->artworks().empty());
     if (b->artworks().empty()) return;
     CHECK(b->artworks().back().blob == hash && fs::exists(fs::u8path(b->blobPath(hash))) && fs::file_size(fs::u8path(b->blobPath(hash))) == png.size());
@@ -9563,6 +9737,10 @@ static void testWorldZip157() {
     // A copy beside it: new ids, same text, the name says so.
     const Id copy = worldzip::importWorld(*b, zip, true, err);
     CHECK(!copy.empty() && copy != world && b->world(copy) && b->world(copy)->name == "Lantern Coast (copy)");
+    {
+        const auto cm = worldmaps::load(*b, worldmaps::scopeOf(copy, {}));
+        CHECK(cm.size() == 1 && cm[0].pieces.size() == 1 && cm[0].pieces[0].blob == hash);
+    }
     CHECK(b->standaloneBooksIn(copy).size() + 0 >= 0);
     int copiedBooks = 0;
     for (const Book* bk : b->liveBooks()) if (bk->worldId == copy) {
@@ -9784,6 +9962,9 @@ int main() {
     testWorldMaps166();
     testWorldMapLayers167();
     testGlobe168();
+    testMapsMarkdown169();
+    testLabels169();
+    testMapsSite169();
     testErasFromZero();
     testPalettes();
     testRelationReverses();

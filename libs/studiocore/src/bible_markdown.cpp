@@ -2,9 +2,12 @@
 #include "studio/bible_markdown.hpp"
 #include "studio/importmerge.hpp"
 #include "studio/asof.hpp"
+#include <functional>
+#include <cstdlib>
 #include <ctime>
 #include "studio/bible_export.hpp"
 #include "studio/palette.hpp"
+#include "studio/worldmaps.hpp"
 #include "internal.hpp"
 
 #include <algorithm>
@@ -338,6 +341,8 @@ std::string number(double v) {
     return b;
 }
 
+std::string lowerWords(std::string s);
+std::string trimWords(const std::string& s);
 }  // namespace
 
 std::vector<std::string> exportPageAliases(const std::string& pageText) { return readPage(pageText).aliases; }
@@ -380,6 +385,7 @@ MarkdownExport exportMarkdown(const Library& lib, const Id& world, const Id& boo
         out.pictures.emplace_back(blob, path);
         return path;
     };
+    if (const std::string mt = mapsText(lib, world, scopeBook, pictureFor); !mt.empty()) t += mt;   // (0.169)
     const auto all = lib.entriesOf(world, scopeBook);
     auto ref = [&](const Id& id) -> std::string {
         const Entry* e = lib.entry(id);
@@ -521,13 +527,15 @@ MarkdownExport exportMarkdown(const Library& lib, const Id& world, const Id& boo
 std::vector<Batch> exportPages(const std::string& text) {
     std::vector<Batch> out;
     std::string kindHeading;
+    bool inMaps = false;
     Batch* cur = nullptr;
     std::vector<std::string> all = linesOf(text);
     if (!all.empty() && all.back().empty()) all.pop_back();
     for (const std::string& raw : all) {
         std::string l = raw;
         if (!l.empty() && l.back() == '\r') l.pop_back();
-        if (l.rfind("# ", 0) == 0) { cur = nullptr; kindHeading = kindNamed(l.substr(2)); continue; }
+        if (l.rfind("# ", 0) == 0) { cur = nullptr; kindHeading = kindNamed(l.substr(2)); inMaps = lowerWords(trimWords(l.substr(2))) == "maps"; continue; }
+        if (inMaps) continue;   // the world's maps are read by importMaps, not as pages
         if (l.rfind("## ", 0) == 0) {
             out.push_back(Batch{kindHeading.empty() ? "character" : kindHeading, l.substr(3), l + "\n", true});
             cur = &out.back();
@@ -908,6 +916,178 @@ void applyRelationWords(Library& lib, const Id& world, const Id& book, const std
         else if (!(*it == w)) { *it = w; changed = true; }
     }
     if (changed) lib.setCustomRelations(world, scope, list);
+}
+
+// ------------------------------------------------------------------ the world's maps (0.169)
+
+namespace {
+std::string num(double v) { char b[40]; std::snprintf(b, sizeof b, "%.6g", v); return b; }
+std::string plain(std::string s) { for (auto& c : s) if (c == '|' || c == '\n' || c == '\r') c = '/'; return trimWords(s); }
+std::vector<std::string> splitBar(const std::string& s) {
+    std::vector<std::string> out; std::string cur;
+    for (char c : s) { if (c == '|') { out.push_back(trimWords(cur)); cur.clear(); } else cur += c; }
+    out.push_back(trimWords(cur));
+    return out;
+}
+std::vector<double> numbers(const std::string& s) {
+    std::vector<double> v; std::string cur;
+    auto flush = [&] { if (!cur.empty()) { v.push_back(std::atof(cur.c_str())); cur.clear(); } };
+    for (char c : s) { if (c == ',') flush(); else if (c != ' ') cur += c; }
+    flush();
+    return v;
+}
+bool startsWithKey(const std::string& line, const char* key, std::string& rest) {
+    const std::string k = std::string(key) + ":";
+    if (lowerWords(line.substr(0, k.size())) != lowerWords(k)) return false;
+    rest = trimWords(line.substr(k.size()));
+    return true;
+}
+}  // namespace
+
+std::string mapsText(const Library& lib, const Id& world, const Id& book, const std::function<std::string(const std::string&)>& pictureFor) {
+    const std::vector<worldmaps::Map> maps = worldmaps::load(lib, worldmaps::scopeOf(world, book));
+    if (maps.empty()) return {};
+    std::string t = "# Maps\n\n";
+    auto viewName = [](const worldmaps::Map& m, const std::string& id) -> std::string {
+        for (const auto& v : m.views) if (v.id == id) return plain(v.name);
+        return {};
+    };
+    for (const auto& m : maps) {
+        t += "## " + plain(m.name) + "\n";
+        t += std::string("Shape: ") + (m.shape == "sphere" ? "Globe" : "Plane") + "\n";
+        if (!m.realm.empty()) if (const Entry* r = lib.entry(m.realm)) t += "Realm: " + plain(r->name) + "\n";
+        if (m.wrap) t += "Wraps: yes\n";
+        if (!m.baseColour.empty()) t += "Base colour: " + m.baseColour + "\n";
+        if (!m.baseTexture.empty()) if (const std::string f = pictureFor(m.baseTexture); !f.empty()) t += "Base texture: " + f + "\n";
+        if (m.shape == "sphere") {
+            t += "Globe size: " + num(m.globeSize * 100) + "\nNorth: " + num(m.north) + "\nTilt: " + num(m.tilt) + "\n";
+            t += "Covers: " + num(m.coverage) + " | " + num(m.centreLon) + " | " + num(m.centreLat) + "\n";
+            if (m.fit == "stretch") t += "Stretch: yes\n";
+        }
+        for (const auto& v : m.views) t += "View: " + plain(v.name) + "\n";
+        for (size_t i = 0; i < m.pieces.size(); ++i) {
+            const auto& p = m.pieces[i];
+            std::string file;
+            if (p.submap.empty()) { file = pictureFor(p.blob); if (file.empty()) continue; }
+            else { const worldmaps::Map* sm = nullptr; for (const auto& o : maps) if (o.id == p.submap) sm = &o; if (!sm) continue; file = plain(sm->name); }
+            std::string l = p.layer ? (p.submap.empty() ? "Layer: " : "Layer map: ") : "Picture: ";
+            l += file + " | " + plain(p.name) + " | " + num(p.x) + ", " + num(p.y) + ", " + num(p.w) + ", " + num(p.h);
+            if (const std::string vn = viewName(m, p.view); !vn.empty()) l += " | view: " + vn;
+            if (p.globeWidth > 0) l += " | globe: " + num(p.globeWidth) + ", " + num(p.globeLon) + ", " + num(p.globeLat);
+            if (!p.attach.empty()) for (size_t k = 0; k < m.pieces.size(); ++k) if (m.pieces[k].id == p.attach) l += " | on picture: " + std::to_string(k + 1);
+            if (p.opacity < 1) l += " | opacity: " + num(p.opacity);
+            if (p.fadeIn > 0) l += " | fade in: " + num(p.fadeIn);
+            if (p.locked) l += " | locked";
+            if (!p.visible) l += " | hidden";
+            t += l + "\n";
+        }
+        t += "\n";
+    }
+    return t;
+}
+
+MapsImport importMaps(Library& lib, const Id& world, const Id& book, const std::string& text, const std::string& baseFolder) {
+    MapsImport out;
+    std::vector<std::string> lines;
+    { std::istringstream in(text); std::string l; while (std::getline(in, l)) { if (!l.empty() && l.back() == '\r') l.pop_back(); lines.push_back(l); } }
+    size_t i = 0;
+    while (i < lines.size() && !(lines[i].rfind("# ", 0) == 0 && lowerWords(trimWords(lines[i].substr(2))) == "maps")) ++i;
+    if (i >= lines.size()) return out;
+    ++i;
+    std::vector<std::vector<std::string>> sections;   // each: name, then its lines
+    for (; i < lines.size(); ++i) {
+        const std::string& l = lines[i];
+        if (l.rfind("# ", 0) == 0) break;
+        if (l.rfind("## ", 0) == 0) { sections.push_back({trimWords(l.substr(3))}); continue; }
+        if (!sections.empty() && !trimWords(l).empty()) sections.back().push_back(trimWords(l));
+    }
+    if (sections.empty()) return out;
+    const std::string scope = worldmaps::scopeOf(world, book);
+    std::vector<worldmaps::Map> maps = worldmaps::load(lib, scope);
+    auto picture = [&](const std::string& path) -> std::string {
+        if (path.empty()) return {};
+        std::filesystem::path p = detail::u8path(path);
+        if (p.is_relative() && !baseFolder.empty()) p = detail::u8path(baseFolder) / p;
+        std::ifstream f(p, std::ios::binary);
+        std::stringstream ss; ss << f.rdbuf();
+        const std::string bytes = ss.str();
+        if (!f || !looksLikePicture(bytes)) { out.missingPictures.push_back(path); return {}; }
+        const std::string blob = lib.storeBlob(bytes);
+        if (!blob.empty()) ++out.pictures;
+        return blob;
+    };
+    // Every map gets its place (and id) first, so a map placed on another can name it.
+    std::vector<size_t> at;
+    for (const auto& sec : sections) {
+        size_t k = 0;
+        for (; k < maps.size(); ++k) if (merge::nameKey(maps[k].name) == merge::nameKey(sec[0])) break;
+        if (k == maps.size()) { worldmaps::Map m; m.id = worldmaps::newId(); maps.push_back(m); ++out.made; } else ++out.replaced;
+        worldmaps::Map fresh; fresh.id = maps[k].id; fresh.name = sec[0];
+        maps[k] = fresh;
+        at.push_back(k);
+    }
+    for (size_t s = 0; s < sections.size(); ++s) {
+        worldmaps::Map& m = maps[at[s]];
+        const auto& sec = sections[s];
+        std::string r;
+        for (size_t n = 1; n < sec.size(); ++n) {
+            const std::string& l = sec[n];
+            if (startsWithKey(l, "Shape", r)) m.shape = lowerWords(r) == "globe" || lowerWords(r) == "sphere" ? "sphere" : "plane";
+            else if (startsWithKey(l, "Realm", r)) { if (const Entry* e = lib.findEntryNamed(world, book, r)) m.realm = e->id; }
+            else if (startsWithKey(l, "Wraps", r)) m.wrap = lowerWords(r) == "yes";
+            else if (startsWithKey(l, "Base colour", r)) m.baseColour = r;
+            else if (startsWithKey(l, "Base texture", r)) m.baseTexture = picture(r);
+            else if (startsWithKey(l, "Globe size", r)) m.globeSize = std::atof(r.c_str()) / 100;
+            else if (startsWithKey(l, "North", r)) m.north = std::atof(r.c_str());
+            else if (startsWithKey(l, "Tilt", r)) m.tilt = std::atof(r.c_str());
+            else if (startsWithKey(l, "Covers", r)) {
+                const auto f = splitBar(r);
+                if (f.size() > 0) m.coverage = std::atof(f[0].c_str());
+                if (f.size() > 1) m.centreLon = std::atof(f[1].c_str());
+                if (f.size() > 2) m.centreLat = std::atof(f[2].c_str());
+            }
+            else if (startsWithKey(l, "Stretch", r)) m.fit = lowerWords(r) == "yes" ? "stretch" : "";
+            else if (startsWithKey(l, "View", r)) { worldmaps::View v; v.id = worldmaps::newId(); v.name = r; m.views.push_back(v); }
+        }
+        // Pieces after the views exist; "on picture" numbers count pieces in file order.
+        std::vector<std::pair<size_t, int>> attach;
+        for (size_t n = 1; n < sec.size(); ++n) {
+            const std::string& l = sec[n];
+            bool layer = false, isMap = false;
+            if (startsWithKey(l, "Picture", r)) {}
+            else if (startsWithKey(l, "Layer map", r)) { layer = true; isMap = true; }
+            else if (startsWithKey(l, "Layer", r)) layer = true;
+            else continue;
+            const auto f = splitBar(r);
+            if (f.size() < 3) continue;
+            worldmaps::Piece p;
+            p.id = worldmaps::newId(); p.layer = layer; p.name = f[1];
+            if (isMap) {
+                for (const auto& o : maps) if (merge::nameKey(o.name) == merge::nameKey(f[0])) p.submap = o.id;
+                if (p.submap.empty()) continue;
+            } else { p.blob = picture(f[0]); if (p.blob.empty()) continue; }
+            const auto rc = numbers(f[2]);
+            if (rc.size() == 4) { p.x = rc[0]; p.y = rc[1]; p.w = rc[2]; p.h = rc[3]; }
+            int on = 0;
+            for (size_t k = 3; k < f.size(); ++k) {
+                std::string v;
+                if (startsWithKey(f[k], "view", v)) { for (const auto& vw : m.views) if (merge::nameKey(vw.name) == merge::nameKey(v)) p.view = vw.id; }
+                else if (startsWithKey(f[k], "globe", v)) { const auto g = numbers(v); if (g.size() == 3) { p.globeWidth = g[0]; p.globeLon = g[1]; p.globeLat = g[2]; } }
+                else if (startsWithKey(f[k], "on picture", v)) on = std::atoi(v.c_str());
+                else if (startsWithKey(f[k], "opacity", v)) p.opacity = std::atof(v.c_str());
+                else if (startsWithKey(f[k], "fade in", v)) p.fadeIn = std::atof(v.c_str());
+                else if (lowerWords(f[k]) == "locked") p.locked = true;
+                else if (lowerWords(f[k]) == "hidden") p.visible = false;
+            }
+            m.pieces.push_back(p);
+            if (on > 0) attach.emplace_back(m.pieces.size() - 1, on);
+        }
+        // "on picture: N" counted every Picture/Layer line, including ones skipped for a missing picture; the common case has none.
+        for (const auto& [pi, on] : attach)
+            if (on >= 1 && (size_t)on <= m.pieces.size() && (size_t)(on - 1) != pi) m.pieces[pi].attach = m.pieces[on - 1].id;
+    }
+    worldmaps::save(lib, scope, maps);
+    return out;
 }
 
 }  // namespace studio::paste

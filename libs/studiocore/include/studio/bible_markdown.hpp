@@ -18,6 +18,7 @@
 #include "studio/library.hpp"
 
 #include <map>
+#include <functional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -85,5 +86,21 @@ RelationCheck checkRelations(const Library& lib, const Id& world, const Id& book
                              const std::vector<CustomRelation>& given);
 // Puts wordings into the world's own kinds (a built-in label is left as it is), the given ones winning.
 void applyRelationWords(Library& lib, const Id& world, const Id& book, const std::vector<CustomRelation>& words);
+
+// The world's maps (0.169). An export has a "# Maps" part: a "## <map name>" for each, then lines
+//   Shape: Globe | Plane      Realm: <entry name>      Wraps: yes      Base colour: #RRGGBB      Base texture: <picture>
+//   Globe size: 80 (per cent)  North: 15  Tilt: 23.5   Covers: <width> | <longitude> | <latitude>   Stretch: yes
+//   View: Terrain             (one line a view, in order)
+//   Picture: <file> | <name> | x, y, w, h | view: Terrain | globe: width, longitude, latitude
+//   Layer: <file> | <name> | x, y, w, h | view: .. | on picture: 2 | opacity: 0.5 | fade in: 4 | locked | hidden
+//   Layer map: <map name> | <name> | x, y, w, h | on picture: 1 | opacity ... (another map placed on this one)
+// Importing a map with a name the world already has replaces that map.
+std::string mapsText(const Library& lib, const Id& world, const Id& book, const std::function<std::string(const std::string& blob)>& pictureFor);
+struct MapsImport {
+    int made = 0, replaced = 0, pictures = 0;
+    std::vector<std::string> missingPictures;
+};
+// Reads the "# Maps" part of an export (nothing if there is none) into the world's maps.
+MapsImport importMaps(Library& lib, const Id& world, const Id& book, const std::string& text, const std::string& baseFolder);
 
 }  // namespace studio::paste
