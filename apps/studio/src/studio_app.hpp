@@ -5,6 +5,7 @@
 // page, properties) under a workspace bar whose later workspaces (Writing,
 // Typesetting, ...) are visible but switched off until they exist.
 #pragma once
+#include "cjui/mic.hpp"
 
 #include <optional>
 
@@ -431,6 +432,7 @@ private:
     std::atomic<bool> stopAllWords_{false};
     std::string scrollToWord_;   // a word to bring into view when the page next draws it
     bool wordRecording_ = false;
+    cjui::MicRecorder mic_;
     std::string wordRecordingLang_, wordRecordingWord_;
     void removeLanguage(const std::string& id);
     void loadLanguageFields();

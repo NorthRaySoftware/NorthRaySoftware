@@ -14,6 +14,7 @@
 #include <shellapi.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cwctype>
 #include <filesystem>
 #include <fstream>
@@ -138,7 +139,7 @@ void ConlangWindow::applyTheme() { applyPalette(nr::palette(cjui::systemPrefersD
 void ConlangWindow::onSystemThemeChanged() { applyTheme(); invalidate(); }
 
 void ConlangWindow::onDestroy() {
-    if (recording_) mciSendStringW(L"close nrrec", nullptr, 0, nullptr);
+    if (recording_) mic_.stop();
     mciSendStringW(L"close nrplay", nullptr, 0, nullptr);
 }
 
@@ -438,6 +439,24 @@ void ConlangWindow::toggleSound(const std::string& ipa) {
     selSound_ = ipa;
 }
 
+// Opens a sound for MCI: the device is chosen by the file's type (WAV, MP3, M4A…), else DirectShow's is tried. On a
+// failure `err` says what Windows said.
+static bool mciOpenSound(const std::wstring& alias, const std::wstring& file, std::wstring& err) {
+    mciSendStringW((L"close " + alias).c_str(), nullptr, 0, nullptr);
+    MCIERROR e = mciSendStringW((L"open \"" + file + L"\" alias " + alias).c_str(), nullptr, 0, nullptr);
+    if (e != 0) {
+        mciSendStringW((L"close " + alias).c_str(), nullptr, 0, nullptr);
+        e = mciSendStringW((L"open \"" + file + L"\" type mpegvideo alias " + alias).c_str(), nullptr, 0, nullptr);
+    }
+    if (e != 0) {
+        wchar_t buf[256] = L"";
+        mciGetErrorStringW(e, buf, 256);
+        err = buf;
+        return false;
+    }
+    return true;
+}
+
 // A recording is kept for a sound (its IPA) or, with a key like "#12", for the word at that place in the list (0.158).
 static const std::string* recordingOf(const Language& l, const std::string& key) {
     if (!key.empty() && key[0] == '#') {
@@ -459,13 +478,15 @@ static void setRecordingOf(Language& l, const std::string& key, const std::strin
 void ConlangWindow::playSound(const std::string& ipa) {
     const Language* l = lang();
     std::wstring file;
+    mciSendStringW(L"close nrplay", nullptr, 0, nullptr);   // before its file is copied over
     if (l && lib_) {
         if (const std::string* rec = recordingOf(*l, ipa)) {
             const std::string blob = rec->substr(0, 64), ext = rec->size() > 65 ? rec->substr(65) : "wav";
             const std::string src = lib_->blobPath(blob);
-            if (!src.empty()) {
-                file = tempDir() + L"\\play." + widen(ext);
-                CopyFileW(widen(src).c_str(), file.c_str(), FALSE);
+            std::error_code ec;
+            if (!src.empty() && std::filesystem::exists(std::filesystem::u8path(src), ec)) {
+                const std::wstring f = tempDir() + L"\\northray-" + widen(blob.substr(0, 16)) + L"." + widen(ext);   // one file per recording
+                if (CopyFileW(std::filesystem::u8path(src).wstring().c_str(), f.c_str(), FALSE)) file = f;
             }
         }
     }
@@ -481,17 +502,21 @@ void ConlangWindow::playSound(const std::string& ipa) {
                 if (GetFileAttributesW((dir + name + ext).c_str()) != INVALID_FILE_ATTRIBUTES) { file = dir + name + ext; break; }
         }
     }
+    if (file.empty() && l && recordingOf(*l, ipa)) {
+        flash(L"That recording isn't in the library any more, or couldn't be copied to play it. Record or choose it again.", 8);
+        return;
+    }
     if (file.empty()) {
         flash(!ipa.empty() && ipa[0] == '#' ? L"No recording of this word yet. Use your own: Choose a recording… or Record."
                                             : L"No recording of this sound yet. Use your own: Choose a recording… or Record.", 6);
         return;
     }
-    mciSendStringW(L"close nrplay", nullptr, 0, nullptr);
-    if (mciSendStringW((L"open \"" + file + L"\" type mpegvideo alias nrplay").c_str(), nullptr, 0, nullptr) != 0) {
-        flash(L"That recording couldn't be played.", 5);
+    std::wstring err;
+    if (!mciOpenSound(L"nrplay", file, err)) {
+        flash(L"That recording couldn't be played: " + err, 8);
         return;
     }
-    mciSendStringW(L"play nrplay from 0", nullptr, 0, nullptr);
+    if (mciSendStringW(L"play nrplay from 0", nullptr, 0, nullptr) != 0) flash(L"That recording couldn't be played.", 6);
 }
 
 void ConlangWindow::playAllWords() {
@@ -544,32 +569,41 @@ void ConlangWindow::chooseRecording(const std::string& ipa) {
     edit([&](Language& l) { setRecordingOf(l, ipa, blob + "." + ext); }, ipa[0] == '#' ? L"Your recording is used for this word." : L"Your recording is used for this sound.");
 }
 
-// Record from the microphone (MCI's waveaudio): click to start, again to stop and keep it.
+// Record from the microphone: click to start, again to stop and keep it. A bar shows what the microphone hears; a
+// recording with nothing in it isn't kept.
 void ConlangWindow::toggleRecording(const std::string& ipa) {
     if (!recording_) {
-        mciSendStringW(L"close nrrec", nullptr, 0, nullptr);
-        if (mciSendStringW(L"open new type waveaudio alias nrrec", nullptr, 0, nullptr) != 0 ||
-            mciSendStringW(L"set nrrec bitspersample 16 channels 1 samplespersec 22050", nullptr, 0, nullptr) != 0 ||
-            mciSendStringW(L"record nrrec", nullptr, 0, nullptr) != 0) {
-            mciSendStringW(L"close nrrec", nullptr, 0, nullptr);
-            flash(L"Recording couldn't start. Check that a microphone is connected and Windows lets apps use it.", 8);
-            return;
-        }
+        std::wstring err;
+        if (!mic_.start(err, hwnd())) { flash(L"Recording couldn't start. " + err, 10); return; }
         recording_ = true;
         recordingFor_ = ipa;
         invalidate();
         return;
     }
     recording_ = false;
-    const std::wstring file = tempDir() + L"\\recording.wav";
-    mciSendStringW(L"stop nrrec", nullptr, 0, nullptr);
-    mciSendStringW((L"save nrrec \"" + file + L"\"").c_str(), nullptr, 0, nullptr);
-    mciSendStringW(L"close nrrec", nullptr, 0, nullptr);
-    const std::string bytes = readAll(file);
-    if (bytes.size() < 1000 || !lib_) { flash(L"Nothing was recorded.", 5); invalidate(); return; }
+    float peak = 0;
+    const std::string bytes = mic_.stop(&peak);
+    invalidate();
+    if (bytes.size() < 2000 || !lib_) { flash(L"Nothing was recorded.", 5); return; }
+    if (peak < 0.01f) {
+        flash(L"The microphone didn't hear anything. Check it isn't muted, that it's the Windows default, and that Windows lets apps use it (Settings > Privacy & security > Microphone).", 12);
+        return;
+    }
     const std::string blob = lib_->storeBlob(bytes);
+    if (blob.empty()) { flash(L"It couldn't be kept in the library.", 6); return; }
     const std::string forIpa = recordingFor_;
     edit([&](Language& l) { setRecordingOf(l, forIpa, blob + ".wav"); }, forIpa[0] == '#' ? L"Your recording is used for this word." : L"Your recording is used for this sound.");
+}
+
+// What the microphone hears while recording: its time and a level bar. Returns the height used.
+float ConlangWindow::drawMicMeter(float x, float y, float w) {
+    wchar_t t[32];
+    swprintf(t, 32, L"Recording… %.1f s", mic_.seconds());
+    gfx_.text(t, {x, y, w, 20}, Font::Small, pal_.live);
+    const Rect bar{x, y + 24, w, 8};
+    gfx_.fillRounded(bar, 4, pal_.surface);
+    gfx_.fillRounded({bar.x, bar.y, std::max(4.0f, bar.w * std::min(1.0f, std::sqrt(mic_.level()))), bar.h}, 4, mic_.level() < 0.01f ? pal_.inkFaint : pal_.ribbon);
+    return 40;
 }
 
 // ------------------------------------------------------------------ words
@@ -1317,10 +1351,11 @@ void ConlangWindow::drawSoundDetails(const Rect& r) {
                          L"No recording of your own. Record one with your microphone or choose a file; NorthRay Conlang doesn't come with recordings yet.",
                    {x, y, w, 60}, Font::Small, pal_.inkMuted) + 8;
     float bx = x;
-    bx += linkButton("sd:rec", bx, y, recording_ ? L"■ Stop and keep it" : L"● Record", [this] { toggleRecording(selSound_); });
+    bx += linkButton("sd:rec", bx, y, recording_ && recordingFor_ == selSound_ ? L"■ Stop and keep it" : L"● Record", [this] { toggleRecording(selSound_); });
     tooltip("sd:rec", L"Record it with your microphone: click to start, again to stop");
     linkButton("sd:file", bx, y, L"Choose a recording…", [this] { chooseRecording(selSound_); });
     y += 38;
+    if (recording_ && recordingFor_ == selSound_) y += drawMicMeter(x, y, w);
     if (own) {
         linkButton("sd:norec", x, y, L"Remove your recording", [this] { const std::string ipa = selSound_; edit([&](Language& l) { l.recordings.erase(ipa); }); });
         y += 38;
@@ -1433,9 +1468,10 @@ void ConlangWindow::drawWordDetails(const Rect& r) {
                                             : L"Your own recording of this word.", {x, y, w, 40}, Font::Small, pal_.inkMuted) + 4;
         float bx = x;
         if (!wd.recording.empty()) bx += linkButton("wd:play", bx, y, L"▶ Play", [this, key] { playSound(key); });
-        bx += linkButton("wd:rec", bx, y, recording_ ? L"■ Stop and keep it" : L"● Record", [this, key] { toggleRecording(key); });
+        bx += linkButton("wd:rec", bx, y, recording_ && recordingFor_ == key ? L"■ Stop and keep it" : L"● Record", [this, key] { toggleRecording(key); });
         linkButton("wd:file", bx, y, L"Choose a recording…", [this, key] { chooseRecording(key); });
         y += 38;
+        if (recording_ && recordingFor_ == key) y += drawMicMeter(x, y, w);
         if (!wd.recording.empty()) {
             linkButton("wd:norec", x, y, L"Remove this recording", [this, key] { edit([&](Language& l) { setRecordingOf(l, key, std::string()); }); });
             y += 38;

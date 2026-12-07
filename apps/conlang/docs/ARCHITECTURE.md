@@ -74,6 +74,10 @@ apps/conlang                 the Windows app (cjui, Win32 + Direct2D)
   - two apps editing the same library at once;
   - Open in NorthRay Conlang from Writing Studio.
 
+## 0.1.4: the microphone (suite 0.250.0, 7 Dec 2026)
+
+MCI's recorder is replaced by `cjui::MicRecorder` (`libs/cjui/mic.hpp`, waveIn on a thread: 44.1 to 11 kHz mono 16-bit, 100 ms buffers, level and peak, WAV bytes out; errors worded by `micErrorText`). A recording whose peak is under 1% isn't kept. Playback: `mciOpenSound` lets MCI choose the device by file type and falls back to DirectShow, and says Windows' reason on failure; the temp copy is one file per recording (the old fixed name was copied over while still open, so a second word could play the first's sound). Not run on Windows.
+
 ## 0.1.3: Play all and Next without a recording (suite 0.249.0, 7 Dec 2026)
 
 `playAllWords` queues the words with recordings (those the search shows) and a 150 ms timer (`kPlayTimer`) starts the next once MCI's `status nrplay mode` isn't `playing`. `nextWithoutRecording` selects the next unrecorded word and scrolls to its row. A ♪ is drawn at the right of a row with a recording. Not run on Windows.

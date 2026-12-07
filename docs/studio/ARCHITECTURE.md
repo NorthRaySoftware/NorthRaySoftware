@@ -415,6 +415,10 @@ with small arrows at the edges instead of scroll bars. Every long pop-up list in
   editor on Windows: the right-click menu, and the editor's keys reaching the app.
 
 
+## 0.161.0: The microphone (suite 0.250.0, 7 Dec 2026)
+
+Word recording uses `cjui::MicRecorder` (see Conlang's ARCHITECTURE 0.1.4), with a level bar in the word's panel; play, Play all and read aloud open sounds through `mciOpenSound` and use one temp file per recording. The earlier fixed temp name could replay a previous word's sound. cjui now links winmm. **Not run on Windows.**
+
 ## 0.160.0: Read aloud (suite 0.249.0, 7 Dec 2026)
 
 `StudioApp::readAloud` (studio_languages.cpp) takes the chapter's plain text and `studio/readaloud.hpp`'s `split` (core, tested in `testReadAloud160`) cuts it into stretches: text for the voice and words of the book's (and its world's) languages, which play from their recordings or, with none, are left out. A thread speaks each stretch with SAPI's `ISpVoice` (`SPF_ASYNC`, polled with `WaitUntilDone`; Stop purges it) and plays recordings through MCI (alias `nrread`). The GUIDs are written out in the code, so nothing needs `sapi.lib`. Tool id `readaloud` in the Check group (Icon::Speech). Language words are matched ignoring ASCII case; a conlang word that is also an ordinary word of the writing's language is taken as the language's. Also: ♪ on word rows, Play all (a thread, alias `nrall`) and Next without a recording on the Languages page. **Voice and playback haven't run on Windows.**

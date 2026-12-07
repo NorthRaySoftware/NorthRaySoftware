@@ -4,6 +4,7 @@
 // Generator (words and names that follow the language's rules), Grammar (inflection tables) and History (sound changes
 // from the parent language). Every change is saved into the library at once; Writing Studio sees it there.
 #pragma once
+#include "cjui/mic.hpp"
 
 #include "cjui/window.hpp"
 #include "studio/conlang.hpp"
@@ -82,6 +83,8 @@ private:
     void chooseRecording(const std::string& ipa);
     void toggleRecording(const std::string& ipa);
     bool recording_ = false;
+    cjui::MicRecorder mic_;
+    float drawMicMeter(float x, float y, float w);
     // Play all (0.159): the words with recordings, one after another.
     std::vector<int> playQueue_;
     void playAllWords();

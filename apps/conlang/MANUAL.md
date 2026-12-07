@@ -2,7 +2,7 @@
 
 NorthRay Conlang is a workshop for the languages your stories speak. You choose a language's sounds, the shapes of its syllables and how it's written. Then you build its dictionary, make new words and names that follow its rules, set out its grammar tables, and evolve one language from another by sound changes.
 
-**Status:** in development (0.1.3). Built and cross-compiled; **not yet run on Windows**. Its language logic (the sound chart, syllables, checking, spelling, pronunciations read from spellings, pronunciation guides, the generator, tables and sound changes) is tested on Linux. It comes with no recordings of the sounds yet: you can give any sound your own.
+**Status:** in development (0.1.4). Built and cross-compiled; **not yet run on Windows**. Its language logic (the sound chart, syllables, checking, spelling, pronunciations read from spellings, pronunciation guides, the generator, tables and sound changes) is tested on Linux. It comes with no recordings of the sounds yet: you can give any sound your own.
 
 ## Where the languages are kept
 
@@ -43,7 +43,7 @@ Nothing is flagged until a word has a pronunciation.
 **Listening.**
 
 - **▶ Listen** plays a sound's recording.
-- **● Record** records your own with the microphone. Click it to start and again to stop.
+- **● Record** records your own with the microphone. Click it to start and again to stop. A bar shows what the microphone hears; a recording with nothing in it isn't kept, and if there's no microphone or Windows blocks it (Settings > Privacy & security > Microphone), it says so.
 - **Choose a recording…** uses a sound file instead (WAV, MP3, M4A or WMA, up to 8 MB).
 - Your recordings are kept in the library with the language.
 - **Words have their own recordings too.** Choose a word and its panel has Record, Choose a recording…, Play and Remove this recording. On Words, a ♪ marks a word with a recording, **▶ Play all** plays them one after another (**■ Stop** ends it) and **Next without a recording** jumps to the next word you haven't recorded. They go with the language in a .nrlang file (not CSV or Markdown) and in a world's ZIP.

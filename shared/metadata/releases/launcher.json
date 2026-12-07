@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.250.0",
+      "date": "2026-12-07",
+      "notes": [
+        "Brings NorthRay Writing Studio 0.161.0 and NorthRay Conlang 0.1.4: recording from the microphone with a level bar, and recordings that play."
+      ]
+    },
+    {
       "version": "0.249.0",
       "date": "2026-12-07",
       "notes": [

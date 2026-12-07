@@ -21,6 +21,7 @@
 #include <algorithm>
 #include <ctime>
 #include <fstream>
+#include <cmath>
 #include <cwctype>
 #include <map>
 #include <set>
@@ -691,10 +692,19 @@ void StudioApp::drawLanguagePanel(const Rect& r) {
                                        : L"Your own recording of this word.", {c.x, y, c.w, 40}, Font::Small, pal_.inkMuted) + 6;
             float bx = c.x, bw = 0;
             if (!rec.empty()) { smallButton("lang:wplay", bx, y, L"Play", [this, lid, word] { playWordRecording(lid, word); }, &bw); bx += bw + 8; }
-            smallButton("lang:wrec", bx, y, wordRecording_ ? L"Stop and keep it" : L"Record", [this, lid, word] { recordWord(lid, word); }, &bw);
+            smallButton("lang:wrec", bx, y, wordRecording_ && wordRecordingWord_ == word && wordRecordingLang_ == lid ? L"Stop and keep it" : L"Record", [this, lid, word] { recordWord(lid, word); }, &bw);
             bx += bw + 8;
             smallButton("lang:wfile", bx, y, L"Choose a file…", [this, lid, word] { chooseWordRecording(lid, word); }, &bw);
             y += 40;
+            if (wordRecording_ && wordRecordingWord_ == word && wordRecordingLang_ == lid) {
+                wchar_t t[32];
+                swprintf(t, 32, L"Recording\u2026 %.1f s", mic_.seconds());
+                gfx_.text(t, {c.x, y, c.w, 20}, Font::Small, pal_.live);
+                const Rect bar{c.x, y + 24, c.w, 8};
+                gfx_.fillRounded(bar, 4, pal_.surface);
+                gfx_.fillRounded({bar.x, bar.y, std::max(4.0f, bar.w * std::min(1.0f, std::sqrt(mic_.level()))), bar.h}, 4, mic_.level() < 0.01f ? pal_.inkFaint : pal_.ribbon);
+                y += 44;
+            }
             if (!rec.empty()) {
                 linkText("lang:wnorec", c.x, y, L"Remove this recording", [this, lid, word] { setWordRecording(lid, word, std::string()); });
                 y += 28;
@@ -732,6 +742,25 @@ void StudioApp::drawLanguagePanel(const Rect& r) {
 
 // ---------------------------------------------------------------- word recordings (0.158)
 
+// Opens a sound for MCI: the device is chosen by the file's type (WAV, MP3, M4A…), else DirectShow's is tried. On a
+// failure `err` says what Windows said.
+static bool mciOpenSound(const std::wstring& alias, const std::wstring& file, std::wstring& err) {
+    mciSendStringW((L"close " + alias).c_str(), nullptr, 0, nullptr);
+    MCIERROR e = mciSendStringW((L"open \"" + file + L"\" alias " + alias).c_str(), nullptr, 0, nullptr);
+    if (e != 0) {
+        mciSendStringW((L"close " + alias).c_str(), nullptr, 0, nullptr);
+        e = mciSendStringW((L"open \"" + file + L"\" type mpegvideo alias " + alias).c_str(), nullptr, 0, nullptr);
+    }
+    if (e != 0) {
+        wchar_t buf[256] = L"";
+        mciGetErrorStringW(e, buf, 256);
+        err = buf;
+        return false;
+    }
+    return true;
+}
+
+
 void StudioApp::setWordRecording(const std::string& langId, const std::string& word, const std::string& recording) {
     auto langs = conlangs(wb_.world, wb_.world.empty() ? wb_.book : Id{});
     for (auto& l : langs)
@@ -747,31 +776,25 @@ void StudioApp::playWordRecording(const std::string& langId, const std::string& 
     for (auto& l : conlangs(wb_.world, wb_.world.empty() ? wb_.book : Id{}))
         if (l.id == langId) for (auto& x : l.words) if (x.word == word) rec = x.recording;
     const std::string src = rec.size() >= 64 ? lib_->blobPath(rec.substr(0, 64)) : std::string();
-    if (src.empty()) { flash(L"There's no recording of this word.", 5); return; }
+    std::error_code ec;
+    if (src.empty() || !std::filesystem::exists(std::filesystem::u8path(src), ec)) { flash(L"There's no recording of this word in the library.", 5); return; }
     const std::string ext = rec.size() > 65 ? rec.substr(65) : "wav";
+    mciSendStringW(L"close nrplay", nullptr, 0, nullptr);   // before its file is copied over
     wchar_t tmp[MAX_PATH];
     GetTempPathW(MAX_PATH, tmp);
-    const std::wstring file = std::wstring(tmp) + L"northray-play." + w(ext);
-    CopyFileW(w(src).c_str(), file.c_str(), FALSE);
-    mciSendStringW(L"close nrplay", nullptr, 0, nullptr);
-    if (mciSendStringW((L"open \"" + file + L"\" type mpegvideo alias nrplay").c_str(), nullptr, 0, nullptr) != 0) {
-        flash(L"That recording couldn't be played.", 5);
-        return;
-    }
-    mciSendStringW(L"play nrplay from 0", nullptr, 0, nullptr);
+    const std::wstring file = std::wstring(tmp) + L"northray-" + w(rec.substr(0, 16)) + L"." + w(ext);   // one file per recording
+    if (!CopyFileW(std::filesystem::u8path(src).wstring().c_str(), file.c_str(), FALSE)) { flash(L"The recording couldn't be copied to play it.", 5); return; }
+    std::wstring err;
+    if (!mciOpenSound(L"nrplay", file, err)) { flash(L"That recording couldn't be played: " + err, 8); return; }
+    if (mciSendStringW(L"play nrplay from 0", nullptr, 0, nullptr) != 0) flash(L"That recording couldn't be played.", 6);
 }
 
-// Record from the microphone (MCI's waveaudio): click to start, again to stop and keep it.
+// Record from the microphone: click to start, again to stop and keep it. A bar shows what the microphone hears, and a
+// recording with nothing in it isn't kept.
 void StudioApp::recordWord(const std::string& langId, const std::string& word) {
     if (!wordRecording_) {
-        mciSendStringW(L"close nrrec", nullptr, 0, nullptr);
-        if (mciSendStringW(L"open new type waveaudio alias nrrec", nullptr, 0, nullptr) != 0 ||
-            mciSendStringW(L"set nrrec bitspersample 16 channels 1 samplespersec 22050", nullptr, 0, nullptr) != 0 ||
-            mciSendStringW(L"record nrrec", nullptr, 0, nullptr) != 0) {
-            mciSendStringW(L"close nrrec", nullptr, 0, nullptr);
-            flash(L"Recording couldn't start. Check that a microphone is connected and Windows lets apps use it.", 8);
-            return;
-        }
+        std::wstring err;
+        if (!mic_.start(err, hwnd())) { flash(L"Recording couldn't start. " + err, 10); return; }
         wordRecording_ = true;
         wordRecordingLang_ = langId;
         wordRecordingWord_ = word;
@@ -779,15 +802,14 @@ void StudioApp::recordWord(const std::string& langId, const std::string& word) {
         return;
     }
     wordRecording_ = false;
-    wchar_t tmp[MAX_PATH];
-    GetTempPathW(MAX_PATH, tmp);
-    const std::wstring file = std::wstring(tmp) + L"northray-recording.wav";
-    mciSendStringW(L"stop nrrec", nullptr, 0, nullptr);
-    mciSendStringW((L"save nrrec \"" + file + L"\"").c_str(), nullptr, 0, nullptr);
-    mciSendStringW(L"close nrrec", nullptr, 0, nullptr);
-    std::ifstream f(std::filesystem::path(file), std::ios::binary);
-    std::string bytes((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
-    if (bytes.size() < 1000) { flash(L"Nothing was recorded.", 5); invalidate(); return; }
+    float peak = 0;
+    const std::string bytes = mic_.stop(&peak);
+    invalidate();
+    if (bytes.size() < 2000) { flash(L"Nothing was recorded.", 5); return; }
+    if (peak < 0.01f) {
+        flash(L"The microphone didn't hear anything. Check it isn't muted, that it's the Windows default, and that Windows lets apps use it (Settings > Privacy & security > Microphone).", 12);
+        return;
+    }
     const std::string blob = lib_->storeBlob(bytes);
     if (blob.empty()) { flash(L"It couldn't be kept in the library.", 6); return; }
     setWordRecording(wordRecordingLang_, wordRecordingWord_, blob + ".wav");
@@ -835,7 +857,7 @@ void StudioApp::playAllWordRecordings(const std::string& langId) {
                 if (src.empty()) continue;
                 wchar_t tmp[MAX_PATH];
                 GetTempPathW(MAX_PATH, tmp);
-                const std::wstring file = std::wstring(tmp) + L"northray-all-" + std::to_wstring(files.size()) + L"." + w(x.recording.size() > 65 ? x.recording.substr(65) : std::string("wav"));
+                const std::wstring file = std::wstring(tmp) + L"northray-" + w(x.recording.substr(0, 16)) + L"." + w(x.recording.size() > 65 ? x.recording.substr(65) : std::string("wav"));
                 if (CopyFileW(w(src).c_str(), file.c_str(), FALSE)) files.push_back(file);
             }
     if (files.empty()) { flash(L"No word here has a recording yet.", 5); return; }
@@ -846,13 +868,13 @@ void StudioApp::playAllWordRecordings(const std::string& langId) {
     std::thread([this, files] {
         for (const auto& f : files) {
             if (stopAllWords_) break;
-            mciSendStringW(L"close nrall", nullptr, 0, nullptr);
-            if (mciSendStringW((L"open \"" + f + L"\" type mpegvideo alias nrall").c_str(), nullptr, 0, nullptr) != 0) continue;
+            std::wstring err;
+            if (!mciOpenSound(L"nrall", f, err)) continue;
             mciSendStringW(L"play nrall wait", nullptr, 0, nullptr);   // returns when it ends, or when Stop closes it
             mciSendStringW(L"close nrall", nullptr, 0, nullptr);
         }
         playingAllWords_ = false;
-        if (hwnd()) PostMessageW(hwnd(), WM_NULL, 0, 0);
+        if (hwnd()) InvalidateRect(hwnd(), nullptr, FALSE);
     }).detach();
     invalidate();
 }
@@ -918,7 +940,7 @@ void StudioApp::readAloud() {
             for (auto& c : key) if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
             if (x.recording.size() >= 64) {
                 const std::string src = lib_->blobPath(x.recording.substr(0, 64));
-                const std::wstring f = std::wstring(tmp) + L"northray-read-" + std::to_wstring(made) + L"." + w(x.recording.size() > 65 ? x.recording.substr(65) : std::string("wav"));
+                const std::wstring f = std::wstring(tmp) + L"northray-" + w(x.recording.substr(0, 16)) + L"." + w(x.recording.size() > 65 ? x.recording.substr(65) : std::string("wav"));
                 if (!src.empty() && CopyFileW(w(src).c_str(), f.c_str(), FALSE)) { files[key] = f; heard[key] = key; ++made; continue; }
             }
             if (!heard.count(key)) heard[key] = std::string();   // no recording: left out
@@ -945,8 +967,8 @@ void StudioApp::readAloud() {
                     if (stopReading_) { voice->Speak(nullptr, SPF_PURGEBEFORESPEAK, nullptr); break; }
                 }
             } else {
-                mciSendStringW(L"close nrread", nullptr, 0, nullptr);
-                if (mciSendStringW((L"open \"" + p.file + L"\" type mpegvideo alias nrread").c_str(), nullptr, 0, nullptr) != 0) continue;
+                std::wstring err;
+                if (!mciOpenSound(L"nrread", p.file, err)) continue;
                 mciSendStringW(L"play nrread from 0", nullptr, 0, nullptr);
                 for (;;) {
                     wchar_t mode[64] = L"";
@@ -959,7 +981,7 @@ void StudioApp::readAloud() {
         if (voice) voice->Release();
         if (com) CoUninitialize();
         readingAloud_ = false;
-        if (h) PostMessageW(h, WM_NULL, 0, 0);
+        if (h) InvalidateRect(h, nullptr, FALSE);
     }).detach();
     flash(L"Reading this chapter aloud. Use Stop reading to end it.", 5);
     invalidate();
