@@ -501,39 +501,38 @@ void StudioApp::addRelationship() {
     struct Choice { std::string label, targets; };
     std::vector<Choice> choices;
     for (auto& r : builtIn) choices.push_back({r.label, r.targets});
-    const auto own = lib_->customRelations(wb_.world, wb_.world.empty() ? wb_.book : Id{});
-    HMENU rm = CreatePopupMenu();
-    for (size_t i = 0; i < choices.size(); ++i) AppendMenuW(rm, MF_STRING, 1 + (UINT)i, w(choices[i].label).c_str());
-    if (!own.empty()) AppendMenuW(rm, MF_SEPARATOR, 0, nullptr);
-    for (auto& c : own) {
-        choices.push_back({c.label, ""});
-        AppendMenuW(rm, MF_STRING, (UINT)choices.size(), w(c.label).c_str());
+    for (auto& c : lib_->customRelations(wb_.world, wb_.world.empty() ? wb_.book : Id{})) choices.push_back({c.label, ""});
+    const Id fromId = e->id;
+    std::vector<Id> otherIds;
+    for (const Entry* x : others) otherIds.push_back(x->id);
+    // Two searchable pickers in turn (0.171): the relationship, then the entry; a new kind of relationship is its last row.
+    std::vector<PickItem> kinds;
+    for (const Choice& ch : choices) {
+        PickItem it;
+        it.label = w(ch.label);
+        it.act = [this, ch = ch, fromId, otherIds] {
+            const std::string targets = std::string(" ") + ch.targets + " ";
+            std::vector<const Entry*> list;
+            for (const Id& id : otherIds) if (const Entry* x = lib_->entry(id)) list.push_back(x);
+            auto fits = [&](const Entry* x) { return targets == "  " || targets.find(" " + x->kind + " ") != std::string::npos; };
+            std::stable_partition(list.begin(), list.end(), fits);
+            std::vector<PickItem> pick;
+            for (const Entry* x : list) {
+                PickItem p;
+                p.label = w(x->name);
+                p.detail = w(entryKindLabel(x->kind));
+                p.act = [this, fromId, to = x->id, label = ch.label] {
+                    if (!lib_->addLink(fromId, to, label)) flash(w("Couldn't link them: " + lib_->lastError()), 6);
+                    invalidate();
+                };
+                pick.push_back(std::move(p));
+            }
+            openPicker(w(ch.label) + L"\u2026 who or what?", std::move(pick));
+        };
+        kinds.push_back(std::move(it));
     }
-    AppendMenuW(rm, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(rm, MF_STRING, 9000, L"A new kind of relationship\u2026");
-    POINT rp;
-    GetCursorPos(&rp);
-    const int pick = (int)cjui::trackMenu(rm, rp, hwnd());
-    DestroyMenu(rm);
-    if (pick == 9000) { newRelation(); return; }
-    const int li = pick - 1;
-    if (li < 0 || li >= (int)choices.size()) return;
-    const std::string targets = std::string(" ") + choices[li].targets + " ";
-    auto fits = [&](const Entry* x) { return targets == "  " || targets.find(" " + x->kind + " ") != std::string::npos; };
-    std::stable_partition(others.begin(), others.end(), fits);
-    const size_t good = (size_t)std::count_if(others.begin(), others.end(), fits);
-    HMENU m = CreatePopupMenu();
-    for (size_t i = 0; i < others.size(); ++i) {
-        if (i == good && good > 0 && good < others.size()) AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
-        AppendMenuW(m, MF_STRING, 1 + (UINT)i, (w(others[i]->name) + L"   (" + w(entryKindLabel(others[i]->kind)) + L")").c_str());
-    }
-    POINT pt;
-    GetCursorPos(&pt);
-    const int oi = (int)cjui::trackMenu(m, pt, hwnd()) - 1;
-    DestroyMenu(m);
-    if (oi < 0) return;
-    if (!lib_->addLink(e->id, others[oi]->id, choices[li].label)) flash(w("Couldn't link them: " + lib_->lastError()), 6);
-    invalidate();
+    openPicker(L"Link to another entry as\u2026", std::move(kinds), L"A new kind of relationship",
+               [this](const std::wstring&) { newRelation(); });
 }
 
 // ---------------------------------------------------------------- drawing

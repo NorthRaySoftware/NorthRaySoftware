@@ -261,6 +261,12 @@ Name parts also include every in-order selection of the named words that keeps t
 
 The Studio uses `cjui::northray::palette` (cool neutrals, aurora-green ribbon) instead of its own warm paper and ink blue; the top bar is the night sky with the aurora band (`northray::nightSky`, `auroraBand`, caption buttons on night), with the app mark (`web/studio-mark.png`, from `resources/writing-studio.svg`) and "NorthRay / WRITING STUDIO" like the Launcher. The editor's CSS variables follow the same palette. The icon (`writing-studio.svg/.ico`, `shared/metadata/icons/writing-studio.png`) shares Browser's and Files' sky, aurora and north star, with an open book and a ribbon on the horizon; the installer art matches Files'.
 
+## 0.171.0: the searchable picker (7 Dec 2026)
+
+- `studio_picker.cpp`: `openPicker(title, items, addLabel, onAdd)`, `closePicker`, `pickerKey`, `pickerMatches`, `drawPicker`. State in `picker_`; one new native field `FPicker` (borderless like the others, placed raw with `placeField(f, r, true)` so the zoom mapping doesn't move it). `drawFrame` now wraps `drawFrameBody` and draws the picker last so its hits (backdrop, card, rows) win; while open `hideUnplacedFields` hides every other field so none shows through the card. Matching: every typed word anywhere in label or detail, case-insensitive; ten rows, then a count.
+- Converted: the typeface list (`studio_typeset.cpp`) and `addRelationship` (`studio_world.cpp`, two pickers in turn, a new kind of relationship as the add row). Left as menus: month lists, the group-members toggle loop, and the many short action menus (later releases).
+- Verified: compiles for Windows only; no test can run the UI (Wine crashes). Needs a Windows check: typing in the box, Up/Down/Enter/Esc, clicking outside, zoom other than 100%.
+
 ## 0.170.0: book bookmarks and the first shared controls (7 Dec 2026)
 
 Request and 20 answers: `claude/studio-dropdowns-bookmarks-answers-2026-12-07.md`. The director merged the bookmarks with the shared controls into one release; the rest of the dropdown pass follows.

@@ -1,6 +1,14 @@
 {
   "releases": [
     {
+      "version": "0.171.0",
+      "date": "2026-12-07",
+      "notes": [
+        "Searchable pickers instead of pop-up lists. A new picker opens as a card over the page with a search box, the matches listed under it (the current one marked, up to ten, with a count of the rest) and, for lists you add to, a last row that adds what you typed. Up and Down move, Enter chooses, Esc or a click outside closes. The typeface list on the book design panel and Link to another entry (first the kind of relationship, ending in a row for a new kind, then the entry, with the usual kinds first) now use it.",
+        "Not yet moved: the month lists in the calendar, the group-members list (which stays open to tick several), the Share, Publish and Review settings, the bible and Planning pages, Maps menus and remembered open or closed panels. The app has no pick-a-language or pick-a-calendar list to change: a world has one calendar and languages are chosen on their own page."
+      ]
+    },
+    {
       "version": "0.170.0",
       "date": "2026-12-07",
       "notes": [

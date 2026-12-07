@@ -97,7 +97,7 @@ struct Focus {
 enum Field {
     FName, FSubtitle, FAuthor, FPenName, FGenre, FLanguage, FIsbn, FEdition, FTags, FAccent, FNumber,
     FCaption, FAlt, FDescription, FNotes, FSynopsis, FSearch, FTarget, FStoryDay, FWhen,
-    FSection, FBookNote, FTemplate, FFind, FRepo, FToken, FTopSearch, FTimeOfDay, FVersion, FieldCount
+    FSection, FBookNote, FTemplate, FFind, FRepo, FToken, FTopSearch, FTimeOfDay, FVersion, FPicker, FieldCount
 };
 // The fields that take several lines.
 inline bool isMultiField(int f) { return f == FDescription || f == FNotes || f == FSynopsis || f == FSection || f == FBookNote || f == FTemplate || f == FVersion; }
@@ -295,6 +295,29 @@ private:
     void gatherPaletteTools();
     void runSearchHit(const SearchHit& h);
     bool searchKey(WPARAM vk);
+    // The searchable picker (0.171, studio_picker.cpp): a card over the page with a search box, the matches listed under
+    // it with the current one marked, and, when the list is the author's own, a last row "+ Add" for what was typed.
+    struct PickItem {
+        std::wstring label, detail;
+        bool current = false;
+        std::function<void()> act;
+    };
+    struct Picker {
+        bool open = false;
+        std::wstring title, addLabel;
+        std::vector<PickItem> items;
+        std::function<void(const std::wstring&)> onAdd;
+        int sel = 0;
+    } picker_;
+    float frameW_ = 0, frameH_ = 0;
+    void openPicker(const std::wstring& title, std::vector<PickItem> items, const std::wstring& addLabel = {},
+                    std::function<void(const std::wstring&)> onAdd = {});
+    void closePicker();
+    bool pickerKey(WPARAM vk);
+    Rect pickerFieldRect() const;
+    std::vector<int> pickerMatches() const;
+    void drawPicker();
+    void drawFrameBody(float W, float H);
     void drawSearchResults();
     void focusTopSearch();
     cjui::Rect railRect_, topSearchRect_;
@@ -1031,7 +1054,7 @@ private:
     // Native text fields in the properties panel
     void createFields();
     void layoutFont();
-    void placeField(Field f, const Rect& r);
+    void placeField(Field f, const Rect& r, bool raw = false);
     void hideUnplacedFields();
     void loadFields();
     void commitFields();

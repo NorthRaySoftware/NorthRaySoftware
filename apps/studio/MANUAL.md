@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Application | NorthRay Writing Studio (`WritingStudio.exe`) |
-| Version at the time of writing | 0.170.0 (last checked against it on 7 December 2026). The latest entry in `shared/metadata/releases/writing-studio.json`; the installer carries the suite version, 0.259.0 |
+| Version at the time of writing | 0.171.0 (last checked against it on 7 December 2026). The latest entry in `shared/metadata/releases/writing-studio.json`; the installer carries the suite version, 0.260.0 |
 | Status | **Preview**, released. The suite's most developed app |
 | Source | `apps/studio/` (the Windows app), `apps/studio/editor/` (the ProseMirror editor, bundled to `apps/studio/web/editor.js`), `libs/studiocore/` (the portable core) |
 | Architecture notes | `docs/studio/ARCHITECTURE.md`: decisions, then a section per release, newest near the top |
@@ -50,6 +50,7 @@ Status labels used in this manual:
 
 ### Library
 - Worlds, series (reading and chronological order) and books (in a world, in series, or independent).
+- Long lists open as a searchable picker: a card with a search box, the matches under it (the current one marked), Up/Down and Enter to choose, Esc or a click outside to close, and for lists you add to a last row that adds what you typed. The book design panel's typeface list and Link to another entry (in a bible page's relationships) use it.
 - Book types: novel, novella, novelette, short story, flash fiction, collection, serial, and your own. Sub-books set between or during books, numbered automatically (2.5, 1.1). A book with a type chosen wears a ribbon bookmark in the top-right corner of its cover, in a colour fixed for each built-in type (your own types get a colour when added, changeable in Settings under Your own book types); point at it for the type's name. A book with no type chosen whose length fits one shows a faint dotted bookmark: click it to accept. Sub-books are drawn at three quarters size and shorter types smaller again, bottoms lined up on the shelf. Above a shelf or list with two or more types is a key of those types: click one to show only those books, click it again for all. The shared bible website's Plans page shows the bookmark beside each book's type.
 - Tabs: Your worlds, All books, Independent books, Artwork, Trash.
 - A book's page with tabs: Overview, Book settings, Editions, Import & export, History.
@@ -395,7 +396,7 @@ Licences: `CREDITS.md` and `apps/studio/licenses/`.
 
 ## 5. Development
 
-**Status:** preview, 0.1 to 0.170 (200 entries in the release notes).
+**Status:** preview, 0.1 to 0.171 (201 entries in the release notes).
 
 **Milestones**
 

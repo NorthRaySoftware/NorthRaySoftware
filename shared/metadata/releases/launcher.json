@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.260.0",
+      "date": "2026-12-07",
+      "notes": [
+        "Brings NorthRay Writing Studio 0.171.0: searchable pickers for the typeface list and for linking one bible entry to another."
+      ]
+    },
+    {
       "version": "0.259.0",
       "date": "2026-12-07",
       "notes": [

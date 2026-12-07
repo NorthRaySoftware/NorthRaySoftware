@@ -45,6 +45,13 @@ static std::wstring plural(size_t n, const wchar_t* one, const wchar_t* many) {
 // ------------------------------------------------------------------- frame
 
 void StudioApp::drawFrame(float W, float H) {
+    frameW_ = W;
+    frameH_ = H;
+    drawFrameBody(W, H);
+    drawPicker();   // over everything, its hits registered last so they win
+}
+
+void StudioApp::drawFrameBody(float W, float H) {
     drops_.clear();
     pageTools_ = nullptr;   // registered again by the page as it draws (0.131)
     pageToolsLabel_.clear();

@@ -432,21 +432,20 @@ void StudioApp::drawTypesetSidebar(const Rect& r) {
             for (auto& f : fams) if (f.id == ts_.design.font) cur = w(f.name);
             const Rect tb{tx0, y, cw, 30};
             chooserBox("side:ts:font", tb, cur, [this, fams, changed] {
-                HMENU m = CreatePopupMenu();
                 const auto own = studio::fonts::familiesIn(studio::fonts::folders(typesetResources(ts_.book).fontsFolder).size() > 1
                                                                ? studio::fonts::folders(typesetResources(ts_.book).fontsFolder)[1]
                                                                : std::string());
                 auto isOwn = [&](const std::string& id) { return std::any_of(own.begin(), own.end(), [&](auto& o) { return o.id == id; }); };
-                for (size_t i = 0; i < fams.size(); ++i)
-                    AppendMenuW(m, MF_STRING | (fams[i].id == ts_.design.font ? MF_CHECKED : 0), 1 + (UINT)i,
-                                (w(fams[i].name) + (isOwn(fams[i].id) ? L"  (this world's)" : L"")).c_str());
-                POINT pt;
-                GetCursorPos(&pt);
-                const int cmd = (int)cjui::trackMenu(m, pt, hwnd());
-                DestroyMenu(m);
-                if (cmd < 1) return;
-                ts_.design.font = fams[(size_t)cmd - 1].id;
-                changed();
+                std::vector<PickItem> items;
+                for (const auto& f : fams) {
+                    PickItem it;
+                    it.label = w(f.name);
+                    it.detail = isOwn(f.id) ? L"this world's" : L"";
+                    it.current = f.id == ts_.design.font;
+                    it.act = [this, id = f.id, changed] { ts_.design.font = id; changed(); };
+                    items.push_back(std::move(it));
+                }
+                openPicker(L"Typeface", std::move(items));
             });
             y += 42;
         }

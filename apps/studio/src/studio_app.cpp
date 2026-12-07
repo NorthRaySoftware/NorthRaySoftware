@@ -1569,6 +1569,7 @@ LRESULT StudioApp::onMessage(UINT msg, WPARAM wp, LPARAM lp, bool& handled) {
                         if (f == FSearch) { search_ = fieldText(FSearch); invalidate(); }
                         else if (f == FFind) { find_ = fieldText(FFind); wb_.scroll = 0; invalidate(); }
                         else if (f == FTopSearch) { topSel_ = 0; invalidate(); }
+                        else if (f == FPicker) { picker_.sel = 0; invalidate(); }
                         else {
                             dirty_ = true;
                             SetTimer(hwnd(), kSaveTimer, 700, nullptr);
@@ -1576,7 +1577,7 @@ LRESULT StudioApp::onMessage(UINT msg, WPARAM wp, LPARAM lp, bool& handled) {
                         }
                     } else if (code == EN_KILLFOCUS && f == FTopSearch) {
                         invalidate();
-                    } else if (code == EN_KILLFOCUS && f != FSearch && f != FFind) {
+                    } else if (code == EN_KILLFOCUS && f != FSearch && f != FFind && f != FPicker) {
                         commitFields();
                     }
                     return 0;
@@ -2083,6 +2084,8 @@ bool StudioApp::preTranslate(const MSG& msg) {
     int current = -1;
     for (int f = 0; f < FieldCount; ++f) if (fields_[f] == msg.hwnd) current = f;
     if (current < 0) return false;
+    if (current == FPicker && (msg.wParam == VK_UP || msg.wParam == VK_DOWN || msg.wParam == VK_RETURN || msg.wParam == VK_ESCAPE))
+        return pickerKey(msg.wParam);
     if (current == FTopSearch && (msg.wParam == VK_UP || msg.wParam == VK_DOWN || msg.wParam == VK_RETURN || msg.wParam == VK_ESCAPE))
         return searchKey(msg.wParam);
     const bool multi = isMultiField(current);
@@ -2140,6 +2143,7 @@ void StudioApp::createFields() {
     }
     watchFieldPastes();
     SendMessageW(fields_[FSearch], EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(L"Search titles, authors, tags"));
+    SendMessageW(fields_[FPicker], EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(L"Type to search"));
     SendMessageW(fields_[FFind], EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(L"Find in the bible: a name, a word"));
     SendMessageW(fields_[FTopSearch], EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(L"Search chapters, the bible, books, commands"));
     SendMessageW(fields_[FTags], EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(L"fantasy, dragons"));
@@ -2186,8 +2190,8 @@ void StudioApp::layoutFont() {
     if (ie_.big && ie_.field >= 0) SendMessageW(fields_[ie_.field], WM_SETFONT, reinterpret_cast<WPARAM>(titleFont_), TRUE);
 }
 
-void StudioApp::placeField(Field f, const Rect& rIn) {
-    const Rect r = toWindow(rIn);   // in the zoomed area, or the top bar's search box as it is (0.98)
+void StudioApp::placeField(Field f, const Rect& rIn, bool raw) {
+    const Rect r = raw ? rIn : toWindow(rIn);   // in the zoomed area, or the top bar's search box as it is (0.98)
     const float s = gfx_.dpiScale();
     const bool multi = isMultiField(f);
     // The text sits inside a drawn frame; the control itself is borderless.
@@ -2213,6 +2217,10 @@ void StudioApp::hideUnplacedFields() {
         focusFieldSoon_ = -1;
     }
     settleInline();   // an edit in place: focused once placed, ended once left
+    if (picker_.open) {   // nothing shows through the picker's card but its own search box
+        for (int f = 0; f < FieldCount; ++f) placed_[f] = false;
+        placeField(FPicker, pickerFieldRect(), true);
+    }
     for (int f = 0; f < FieldCount; ++f) {
         if (!placed_[f] && IsWindowVisible(fields_[f])) {
             if (GetFocus() == fields_[f]) SetFocus(hwnd());
@@ -2248,7 +2256,7 @@ void StudioApp::loadFields() {
     loadedFocus_ = focus_;
     dirty_ = false;
     if (!lib_) return;
-    for (int f = 0; f < FieldCount; ++f) if (f != FSearch && f != FFind && f != FTopSearch) setFieldText((Field)f, "");
+    for (int f = 0; f < FieldCount; ++f) if (f != FSearch && f != FFind && f != FTopSearch && f != FPicker) setFieldText((Field)f, "");
     // The tags field doubles as an entry's other names.
     SendMessageW(fields_[FTags], EM_SETCUEBANNER, TRUE,
                  reinterpret_cast<LPARAM>(focus_.kind == Focus::Entry ? L"the Captain, Mara" : L"fantasy, dragons"));
