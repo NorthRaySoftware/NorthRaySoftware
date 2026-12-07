@@ -9107,6 +9107,17 @@ static void testReadAloud160() {
     const auto r = ra::split("Plain text.\n\nTwo paragraphs.", {});
     CHECK(r.size() == 1 && r[0].voice && r[0].text == "Plain text.\n\nTwo paragraphs.");
     CHECK(ra::split("  \n ", words).empty());
+    // Apostrophes: curly or straight, inside a word or at its edge, all find the language's word.
+    const std::map<std::string, std::string> ap = {{ra::key("sa'el"), "b3"}, {ra::key("'ael"), "b4"}, {ra::key("doro'"), ""}};
+    CHECK(ra::key("Sa\xE2\x80\x99" "el") == "sa'el" && ra::key("sa\xCA\xBC" "el") == "sa'el");
+    const auto c1 = ra::split("He said Sa\xE2\x80\x99" "el twice.", ap);
+    CHECK(c1.size() == 3 && !c1[1].voice && c1[1].recording == "b3" && c1[2].text == " twice.");
+    const auto c2 = ra::split("See \xE2\x80\x98" "ael now", ap);
+    CHECK(c2.size() == 3 && c2[0].text == "See " && !c2[1].voice && c2[1].recording == "b4" && c2[2].text == " now");
+    const auto c3 = ra::split("Go doro' home", ap);
+    CHECK(c3.size() == 2 && c3[0].text == "Go " && c3[1].text == " home");   // doro' has no recording: left out whole
+    const auto c4 = ra::split("It's the man's coat", ap);
+    CHECK(c4.size() == 1 && c4[0].text == "It's the man's coat");
     // Accented words and curly quotes: a quote mark isn't part of a word.
     const std::map<std::string, std::string> acc = {{"s\xC3\xA6l", "b2"}};
     const auto a = ra::split("\xE2\x80\x9Cs\xC3\xA6l\xE2\x80\x9D she said", acc);

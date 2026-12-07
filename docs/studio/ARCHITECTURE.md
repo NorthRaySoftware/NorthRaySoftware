@@ -415,6 +415,10 @@ with small arrows at the edges instead of scroll bars. Every long pop-up list in
   editor on Windows: the right-click menu, and the editor's keys reaching the app.
 
 
+## 0.163.0: Apostrophes in read aloud (suite 0.252.0, 7 Dec 2026)
+
+`readaloud::key` lowers ASCII capitals and turns every apostrophe-like mark (' ’ ‘ ʼ ʻ ʹ ` ´) into a plain one; language words are stored under it and text tokens looked up under it. A word with a mark at its start or end ('ael, doro') is found by trying the token with the mark just before or after it. A word with a mark inside was already one token; the mismatch (curly in the text, straight in the language) was the fault. Tested in `testReadAloud160`.
+
 ## 0.162.0: Read aloud speaks the text (suite 0.251.0, 7 Dec 2026)
 
 The 0.160 voice went through MinGW's `sapi.h` vtable, and the spoken stretches were skipped (only recordings played). `Voice` (studio_languages.cpp) now drives `SAPI.SpVoice` by late binding (`IDispatch`: Speak with async and not-XML flags, WaitUntilDone, purge to stop), checked before the thread starts and again in it; failures are said through `readNote_` (drained by `onTimer`). Tried only to compile: Wine can't run it here. **Not run on Windows.**

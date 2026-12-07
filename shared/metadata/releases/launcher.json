@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.252.0",
+      "date": "2026-12-07",
+      "notes": [
+        "Brings NorthRay Writing Studio 0.163.0: Read aloud finds language words with apostrophes."
+      ]
+    },
+    {
       "version": "0.251.0",
       "date": "2026-12-07",
       "notes": [

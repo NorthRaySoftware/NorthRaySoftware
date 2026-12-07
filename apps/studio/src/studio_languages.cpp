@@ -990,9 +990,8 @@ void StudioApp::readAloud() {
     int made = 0;
     for (auto& l : langs)
         for (auto& x : l.words) {
-            std::string key = x.word;
-            if (key.empty() || key.front() == '-' || key.back() == '-' || key.find(' ') != std::string::npos) continue;
-            for (auto& c : key) if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
+            if (x.word.empty() || x.word.front() == '-' || x.word.back() == '-' || x.word.find(' ') != std::string::npos) continue;
+            const std::string key = studio::readaloud::key(x.word);
             if (x.recording.size() >= 64) {
                 const std::string src = lib_->blobPath(x.recording.substr(0, 64));
                 const std::wstring f = std::wstring(tmp) + L"northray-" + w(x.recording.substr(0, 16)) + L"." + w(x.recording.size() > 65 ? x.recording.substr(65) : std::string("wav"));

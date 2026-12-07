@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.163.0",
+      "date": "2026-12-07",
+      "notes": [
+        "Read aloud and apostrophes: a language word with an apostrophe or glottal mark in it, or at its start or end, now plays its recording however the mark is typed (straight, curly, \u02BC or \u02BB) instead of being read by the ordinary voice."
+      ]
+    },
+    {
       "version": "0.162.0",
       "date": "2026-12-07",
       "notes": [

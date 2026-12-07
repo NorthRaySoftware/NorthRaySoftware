@@ -14,6 +14,10 @@ struct Part {
     bool operator==(const Part&) const = default;
 };
 
+// How a word is looked up: ASCII capitals lowered, and every kind of apostrophe or glottal mark (' â â Ê¼ Ê» Ê¹ ` Â´) made the plain '.
+// Words of a language go in the map under this key.
+std::string key(const std::string& word);
+
 // `words`: a language word, lowercased, to the key of its recording (empty if it has none). Matching ignores ASCII case.
 std::vector<Part> split(const std::string& text, const std::map<std::string, std::string>& words);
 
