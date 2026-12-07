@@ -415,6 +415,13 @@ with small arrows at the edges instead of scroll bars. Every long pop-up list in
   editor on Windows: the right-click menu, and the editor's keys reaching the app.
 
 
+## 0.157.0: A whole world as a ZIP (suite 0.246.0, 7 Dec 2026)
+
+- The ZIP reuses the sync's world-as-files (`Library::worldFiles`, `applyWorldFiles`), so everything the sync carries travels: books, chapters, editions, snapshots, comments, series and memberships, entries and links, artworks, pictures (`objects/`), fonts and the settings that name the world or its books. Added: `northray-world.json` (format, app version, counts). Left out: `node_versions` history.
+- miniz is built without file code (`MINIZ_NO_STDIO`), so reading and writing go through read/write callbacks on a `FILE*` (UTF-8 paths on Windows through `_wfopen`); writing goes to `<name>.part` and is renamed. Limits on reading: file count, size per file and in all; names must pass `sync::validPath`.
+- Import: `inspect` first (name, counts, whether the id is already here). As a copy, ids are swapped textually (they are UUIDs); the name gets " (copy)". As an update, `applyWorldFiles` upserts by id and the chapters whose text differs pass `keepVersions`.
+- Tested in the core (`testWorldZip157`: export, import into an empty library, update with a kept version, copy with new ids, a file that isn't a ZIP). The dialogs and the toolbar items have not been run on Windows.
+
 ## 0.156.0: Guidance for changing prose into script (suite 0.245.0, 4 Dec 2026)
 
 - `formatHelp` (`studio_pages.cpp`) gives one note per format under the Format choice (book page and side panel) saying how to reach it from prose (New script version, or Format), what styles and keys it has, and that changing format never changes the text. The Format popups carry short descriptions. Checked in Wine (the note shows on Book settings); not on Windows.

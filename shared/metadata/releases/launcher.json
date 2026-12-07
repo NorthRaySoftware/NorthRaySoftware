@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.246.0",
+      "date": "2026-12-07",
+      "notes": [
+        "Brings NorthRay Writing Studio 0.157.0: export a whole world as a ZIP and import one back."
+      ]
+    },
+    {
       "version": "0.245.0",
       "date": "2026-12-04",
       "notes": [

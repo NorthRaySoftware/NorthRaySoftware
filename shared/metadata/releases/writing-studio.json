@@ -1,6 +1,14 @@
 {
   "releases": [
     {
+      "version": "0.157.0",
+      "date": "2026-12-07",
+      "notes": [
+        "A whole world in one ZIP. Export this world as a ZIP… (on a world's page, or in the side panel's More) saves everything in it: its books and chapters, the bible, series, plans, calendars, languages, comments, pictures and fonts. Import a world from a ZIP… (in the library's tools) brings one back, here or on another computer. If the world is already in the library you choose between a separate copy (every id new, named with “(copy)”) and updating the world that's here, where a chapter that differs keeps its old text as a saved version.",
+        "Not in the ZIP: the saved-version history of chapters and the Trash's older contents. The file is an ordinary ZIP of the same small files the GitHub sync keeps, so it can be opened and read by hand."
+      ]
+    },
+    {
       "version": "0.156.0",
       "date": "2026-12-04",
       "notes": [

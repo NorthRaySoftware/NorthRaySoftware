@@ -20,6 +20,7 @@
 #include "studio/family_tree.hpp"
 #include "studio/import.hpp"
 #include "studio/library.hpp"
+#include "studio/world_zip.hpp"
 #include "studio/calendar.hpp"
 #include "studio/planning.hpp"
 #include "studio/sync.hpp"
@@ -9083,6 +9084,73 @@ static void testRelationReverses() {
 }
 
 // Scripts of a book (adaptations) and starting a plan again (0.154).
+// A whole world in a ZIP, and back (0.157).
+static void testWorldZip157() {
+    const std::string da = tempLibrary("wzip-a"), db = tempLibrary("wzip-b");
+    auto a = openOk(da);
+    const Id world = a->createWorld("Lantern Coast");
+    const Id series = a->createSeries("Keepers of the Light", world);
+    const Id book = a->createBook("The Last Light at Harrow Point", world);
+    const Id ch = a->createNode(book, {}, NodeKind::Chapter, "The Lamp");
+    const std::string doc = R"({"type":"doc","content":[{"type":"paragraph","attrs":{"style":"body"},"content":[{"type":"text","text":"Isla climbed the stairs."}]}]})";
+    CHECK(a->saveNodeContent(ch, doc));
+    const Id entry = a->createEntry(world, book, "character", "Isla Merrow");
+    CHECK(!entry.empty());
+    const std::string png = pngOf(64, 48);
+    const Id art = a->addArtwork(png, "lamp.png");
+    CHECK(!art.empty() && !a->artworks().empty());
+    if (a->artworks().empty()) return;
+    const std::string hash = a->artworks().back().blob;
+    CHECK(a->setSetting("pictures:world:" + world, "{\"p\":\"" + hash + "\"}"));   // named by a setting, so it travels
+    CHECK(a->setSetting("calendar:world:" + world, "{\"name\":\"Coast Reckoning\"}"));
+    const std::string zip = (fs::path(da) / "world.zip").string();
+    std::string err;
+    CHECK(worldzip::exportWorld(*a, world, zip, err, "0.157.0") && err.empty());
+    CHECK(fs::exists(zip) && fs::file_size(zip) > 200);
+    // Looking inside.
+    const worldzip::Info info = worldzip::inspect(zip, a.get());
+    CHECK(info.ok && info.worldId == world && info.name == "Lantern Coast" && info.books == 1 && info.chapters == 1 && info.entries == 1 && info.existsHere);
+    CHECK(info.exportedBy == "0.157.0");
+    // Into another library: the whole world arrives.
+    auto b = openOk(db);
+    CHECK(!worldzip::inspect(zip, b.get()).existsHere);
+    const Id got = worldzip::importWorld(*b, zip, false, err);
+    CHECK(got == world && err.empty());
+    CHECK(b->world(world) && b->world(world)->name == "Lantern Coast");
+    CHECK(b->standaloneBooksIn(world).size() + b->booksInSeries(series).size() >= 1);
+    CHECK(b->book(book) && b->book(book)->title == "The Last Light at Harrow Point");
+    CHECK(doc::plainText(b->nodeContent(ch)).find("climbed the stairs") != std::string::npos);
+    CHECK(b->entry(entry) && b->entry(entry)->name == "Isla Merrow");
+    CHECK(b->setting("calendar:world:" + world).find("Coast Reckoning") != std::string::npos);
+    CHECK(!b->artworks().empty());
+    if (b->artworks().empty()) return;
+    CHECK(b->artworks().back().blob == hash && fs::exists(fs::u8path(b->blobPath(hash))) && fs::file_size(fs::u8path(b->blobPath(hash))) == png.size());
+    // An update: the chapter changed here keeps its text as a saved version when the file's text comes back.
+    CHECK(b->saveNodeContent(ch, std::string(R"({"type":"doc","content":[{"type":"paragraph","attrs":{"style":"body"},"content":[{"type":"text","text":"Changed here."}]}]})")));
+    CHECK(worldzip::importWorld(*b, zip, false, err) == world);
+    CHECK(doc::plainText(b->nodeContent(ch)).find("climbed the stairs") != std::string::npos);
+    bool kept = false;
+    for (const auto& v : b->nodeVersions(ch)) kept = kept || doc::plainText(b->nodeVersionContent(v.id)).find("Changed here.") != std::string::npos;
+    CHECK(kept);
+    // A copy beside it: new ids, same text, the name says so.
+    const Id copy = worldzip::importWorld(*b, zip, true, err);
+    CHECK(!copy.empty() && copy != world && b->world(copy) && b->world(copy)->name == "Lantern Coast (copy)");
+    CHECK(b->standaloneBooksIn(copy).size() + 0 >= 0);
+    int copiedBooks = 0;
+    for (const Book* bk : b->liveBooks()) if (bk->worldId == copy) {
+        ++copiedBooks;
+        CHECK(bk->id != book && bk->title == "The Last Light at Harrow Point");
+        for (const ManuscriptNode* n : b->manuscriptOf(bk->id)) CHECK(n->id != ch && doc::plainText(b->nodeContent(n->id)).find("climbed the stairs") != std::string::npos);
+    }
+    CHECK(copiedBooks == 1);
+    CHECK(b->book(book)->worldId == world);   // the first world is untouched
+    // Not a world, not a ZIP.
+    { std::ofstream o(fs::path(da) / "no.zip", std::ios::binary); o << "not a zip"; }
+    CHECK(!worldzip::inspect((fs::path(da) / "no.zip").string(), b.get()).ok);
+    CHECK(worldzip::importWorld(*b, (fs::path(da) / "no.zip").string(), false, err).empty() && !err.empty());
+    (void)series; (void)art;
+}
+
 static void testAdaptations154() {
     const std::string dir = tempLibrary("adapt");
     auto lib = openOk(dir);
@@ -9272,6 +9340,7 @@ int main() {
     testImportLinesAndPreview();
     testCalendarTimes();
     testAdaptations154();
+    testWorldZip157();
     testErasFromZero();
     testPalettes();
     testRelationReverses();

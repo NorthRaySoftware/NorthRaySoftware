@@ -240,6 +240,8 @@ private:
     bool openLibrary(const std::string& folder, bool interactive);
     void chooseLibraryFolder();
     void exportLibrary();
+    void exportWorldZip(const Id& worldId);   // a whole world in one ZIP (0.157)
+    void importWorldZip();
     void backupNow();
     std::string defaultLibraryFolder() const;
     void loadSettings();

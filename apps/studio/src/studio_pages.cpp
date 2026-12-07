@@ -1,5 +1,6 @@
 // Drawing: workspace bar, library sidebar, pages, properties panel.
 #include "studio_app.hpp"
+#include "studio/world_zip.hpp"
 #include "cjui/dialog.hpp"
 #include "cjui/icons.hpp"
 #include "cjui/northray.hpp"
@@ -1259,6 +1260,8 @@ std::vector<StudioApp::ToolItem> StudioApp::libraryTools() {
     if (!world.empty()) t.push_back(ToolItem::item(L"New series in this world", [this, world] { newSeries(world); }).in("newseries", tb::Create, Icon::Plus));
     t.push_back(ToolItem::item(L"Import a book…", [this] { startImport({}); }).in("import", tb::ImportExport, Icon::Import));
     t.push_back(ToolItem::item(L"Open a world from GitHub…", [this] { goTo(View::FromGitHub); }).in("github", tb::ImportExport, Icon::Sync));
+    t.push_back(ToolItem::item(L"Import a world from a ZIP…", [this] { importWorldZip(); }).in("worldzipin", tb::ImportExport, Icon::Import));
+    if (!world.empty()) t.push_back(ToolItem::item(L"Export this world as a ZIP…", [this, world] { exportWorldZip(world); }).in("worldzipout", tb::ImportExport, Icon::Export));
     t.push_back(ToolItem::line());
     t.push_back(ToolItem::heading(L"The library"));
     t.push_back(ToolItem::item(L"Back up now", [this] { backupNow(); }).in("backup", tb::Organise, Icon::Archive));
@@ -2906,6 +2909,8 @@ void StudioApp::drawPanel(const Rect& r) {
             link("panel:down", L"Move down", [this] { moveNodeBy(focus_.id, 1); });
         } else if (focus_.kind == Focus::Book) {
             link("panel:importinto", L"Import into this book...", [this] { startImport(focus_.id); });
+        } else if (focus_.kind == Focus::World) {
+            link("panel:worldzip", L"Export as a ZIP...", [this] { exportWorldZip(focus_.id); });
         }
         link("panel:trash", L"Move to Trash", [this] { trashFocused(); });
         y += 34;
@@ -3205,6 +3210,55 @@ void StudioApp::newScript(const Id& bookId) {
     invalidate();
 }
 
+// ------------------------------------------------------------- a whole world as a ZIP (0.157)
+
+void StudioApp::exportWorldZip(const Id& worldId) {
+    const World* wd = lib_ ? lib_->world(worldId) : nullptr;
+    if (!wd) return;
+    commitFields();
+    if (editor_.ready()) editor_.send(R"({"type":"flush"})");
+    const std::wstring ttl = L"Export \u201C" + w(wd->name) + L"\u201D as a ZIP";
+    const std::wstring path = askSavePath(L"World (ZIP)", L"*.zip", L"zip", w(wd->name), ttl.c_str());
+    if (path.empty()) return;
+    flash(L"Writing the ZIP\u2026", 30);
+    std::string err;
+    if (!worldzip::exportWorld(*lib_, worldId, narrow(path), err, CJ_VERSION_STR)) {
+        cjui::messageBox(hwnd(), w("The world couldn't be exported.\n\n" + err).c_str(), L"Export world", MB_OK | MB_ICONWARNING);
+        return;
+    }
+    flash(L"Saved \u201C" + w(wd->name) + L"\u201D as a ZIP: its books, chapters, bible, plans, calendars, languages, pictures and fonts.", 8);
+}
+
+void StudioApp::importWorldZip() {
+    if (!lib_) return;
+    const std::wstring path = askOpenPath(L"World (ZIP)", L"*.zip", L"Import a world from a ZIP");
+    if (path.empty()) return;
+    commitFields();
+    const worldzip::Info info = worldzip::inspect(narrow(path), lib_.get());
+    if (!info.ok) { cjui::messageBox(hwnd(), w(info.error).c_str(), L"Import a world", MB_OK | MB_ICONWARNING); return; }
+    bool asCopy = false;
+    std::wstring what = L"\u201C" + w(info.name) + L"\u201D: " + std::to_wstring(info.books) + L" book(s), " + std::to_wstring(info.chapters) + L" chapter(s), " +
+                        std::to_wstring(info.entries) + L" bible page(s), " + std::to_wstring(info.pictures) + L" picture(s).";
+    if (info.existsHere) {
+        const std::wstring q = what + L"\n\nThis world is already in the library. Choose what to do:";
+        const int i = popupAt(hwnd(), {L"Add it as a separate copy (recommended)", L"Update the world that's here from the ZIP (a chapter that differs keeps its old text as a saved version)"}, 0);
+        (void)q;
+        if (i < 0) return;
+        asCopy = i == 0;
+    } else {
+        if (cjui::messageBox(hwnd(), (what + L"\n\nAdd it to the library?").c_str(), L"Import a world", MB_OKCANCEL | MB_ICONQUESTION) != IDOK) return;
+    }
+    flash(L"Importing the world\u2026", 30);
+    std::string err;
+    const Id id = worldzip::importWorld(*lib_, narrow(path), asCopy, err);
+    if (id.empty()) { cjui::messageBox(hwnd(), w("The world couldn't be imported.\n\n" + err).c_str(), L"Import a world", MB_OK | MB_ICONWARNING); return; }
+    sceneCache_.clear();
+    if (const World* wd = lib_->world(id)) flash(L"Imported \u201C" + w(wd->name) + L"\u201D.", 8);
+    goTo(View::World, id);
+    invalidate();
+}
+
 }  // namespace nrs
+
 
 
