@@ -215,6 +215,13 @@ protected:
                      Font f = Font::Small);
     void segmented(const std::string& id, const Rect& r, const std::vector<std::wstring>& options, int selected,
                    std::function<void(int)> onSelect);
+    // Choices as a wrapping row of chips (0.170): every option visible, the chosen one filled in the ribbon colour. `dots`,
+    // when given (one per option), draws a small bookmark in that colour before the words. Clicking the chosen chip
+    // again calls onSelect(-1) when `canClear`. Returns the height used. Left/Right move between chips.
+    float chips(const std::string& id, float x, float y, float w, const std::vector<std::wstring>& options, int selected,
+                std::function<void(int)> onSelect, const std::vector<Color>* dots = nullptr, bool canClear = false);
+    // Declares a row of hit ids as one Tab stop with Left/Right between them (the focusable ones are the current one and the one with focus).
+    void rover(std::vector<std::string> ids) { rovers_.push_back(std::move(ids)); }
     void tag(float x, float y, const std::wstring& label, Color c, float* outWidth = nullptr);
     float sectionLabel(float x, float y, float w, const std::wstring& label);
     // Horizontal slider, value 0..1. Mouse drag, or focus + Left/Right.
@@ -297,6 +304,8 @@ private:
 
     struct SliderState { std::string id; Rect rect; float value; std::function<void(float)> onChange; };
     std::vector<SliderState> sliders_, lastSliders_;
+    // Rows of choices that take one Tab stop and the arrow keys between them (0.170): each row's hit ids in order.
+    std::vector<std::vector<std::string>> rovers_, lastRovers_;
     std::string dragging_;
 
     std::wstring flash_, empty_;

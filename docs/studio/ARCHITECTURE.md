@@ -261,6 +261,17 @@ Name parts also include every in-order selection of the named words that keeps t
 
 The Studio uses `cjui::northray::palette` (cool neutrals, aurora-green ribbon) instead of its own warm paper and ink blue; the top bar is the night sky with the aurora band (`northray::nightSky`, `auroraBand`, caption buttons on night), with the app mark (`web/studio-mark.png`, from `resources/writing-studio.svg`) and "NorthRay / WRITING STUDIO" like the Launcher. The editor's CSS variables follow the same palette. The icon (`writing-studio.svg/.ico`, `shared/metadata/icons/writing-studio.png`) shares Browser's and Files' sky, aurora and north star, with an open book and a ribbon on the horizon; the installer art matches Files'.
 
+## 0.170.0: book bookmarks and the first shared controls (7 Dec 2026)
+
+Request and 20 answers: `claude/studio-dropdowns-bookmarks-answers-2026-12-07.md`. The director merged the bookmarks with the shared controls into one release; the rest of the dropdown pass follows.
+
+- **Core** (`library.hpp/.cpp`): `BookType::colour` ("#RRGGBB"); fixed colours for the seven built-in types; own types persist `colour` in the "book-types" setting and `setCustomBookTypes` picks an unused palette colour when none is given (`bookTypeColourPalette()`, twelve colours apart from the built-ins); `Library::bookTypeColour(id)` and `suggestedTypeColour()`; `bookSizeFactor(role, type)`: Main 1.0, between/during 0.75, times 0.92 / 0.85 / 0.78 / 0.70 by the type's upper word limit (serial 0.85, no type 1.0).
+- **cjui**: `AppWindow::chips(id, x, y, w, options, selected, onSelect, dots, canClear)` returns its height; `rover(ids)` and `rovers_` give a row one Tab stop (the chosen option, or the one with focus) and Left/Right between its options; `segmented` registers the same rover and now fills the current choice in `pal_.ribbon` with `pal_.paper` text, so every NorthRay app using it changes look.
+- **Studio**: `drawCover` now draws `drawCoverArt` then the bookmark (solid with a hairline shadow, or faint with dotted edges for a length-fitted suggestion that a click accepts; tooltip with the type name; hits only on covers 40 px wide or more). `bookCard` draws the cover at `bookSizeFactor` size, bottom edge fixed, centred in its slot. `bookCollection` is now the key-and-filter wrapper (chips of types in use, `typeFilter_`, reordering disabled while filtered) around `bookShelf` (the old body). Settings > Your own book types shows each type's bookmark and a colour row of palette swatches.
+- **Shared bible website**: `BookPlan::typeColour`; the Plans page puts an inline SVG bookmark before each book's type. The printed bible's plan pages name the type only (the document builder has no shapes).
+- **Tests**: `testBookmarks170` (colours, suggestion, persistence, size factors) and a Plans-page check; 3,768 core checks.
+- **Not verified**: the Windows UI is compile-checked only (Wine crashes); the look of the bookmark, key chips, colour row, and arrow-key movement between chips need a Windows PC.
+
 ## 0.169.0: maps, fourth part (7 Dec 2026)
 
 **Labels** are `worldmaps::Label` (id, text, spot x/y in map units, dx/dy in screen pixels, view, entry, visible), kept in the map's JSON (`labels`). The spot is on the picture, so it follows the map on zoom; the text offset is in pixels, so it is the same size at any zoom. `globe::labelLonLat` carries a spot to a longitude and latitude through the top picture's patch, `globe::spotAtLonLat` the other way, and `globe::project` is the inverse of `sample` (on the near side only).

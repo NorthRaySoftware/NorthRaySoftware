@@ -118,7 +118,8 @@ float StudioApp::drawBookTypeSettings(const Rect& r, float y) {
     y += gfx_.text(L"What sort of book each one is (on its page, under Book settings). Until you choose, the Studio "
                    L"suggests one from the book's length.", {r.x, y, r.w, 44}, Font::Body, pal_.inkMuted) + 10;
     for (const BookType& t : builtInBookTypes()) {
-        gfx_.text(w(t.name), {r.x, y, 220, 24}, Font::Body, pal_.ink, {Align::Left, false, true, true});
+        gfx_.bookmark({r.x, y + 3, 8, 17}, hexColor(t.colour));
+        gfx_.text(w(t.name), {r.x + 18, y, 202, 24}, Font::Body, pal_.ink, {Align::Left, false, true, true});
         gfx_.text(rangeText(t), {r.x + 220, y, r.w - 220, 24}, Font::Small, pal_.inkMuted, {Align::Left, false, true, true});
         y += 26;
     }
@@ -133,7 +134,8 @@ float StudioApp::drawBookTypeSettings(const Rect& r, float y) {
     for (const BookType& t : own) {
         const bool open = focus_.kind == Focus::BookType && focus_.id == t.id;
         if (!open) {
-            gfx_.text(w(t.name), {r.x, y, 220, 26}, Font::BodyStrong, pal_.ink, {Align::Left, false, true, true});
+            gfx_.bookmark({r.x, y + 4, 8, 17}, hexColor(lib_->bookTypeColour(t.id)));
+            gfx_.text(w(t.name), {r.x + 18, y, 202, 26}, Font::BodyStrong, pal_.ink, {Align::Left, false, true, true});
             gfx_.text(rangeText(t), {r.x + 220, y, r.w - 360, 26}, Font::Small, pal_.inkMuted, {Align::Left, false, true, true});
             linkText("set:bt:" + t.id, r.right() - gfx_.measureWidth(L"Change", Font::Small) - 8, y + 2, L"Change",
                      [this, id = t.id] { setFocus({Focus::BookType, id, {}}); invalidate(); });
@@ -141,11 +143,36 @@ float StudioApp::drawBookTypeSettings(const Rect& r, float y) {
             continue;
         }
         const Rect c{r.x, y, r.w, 0};
-        gfx_.fillRounded({c.x - 10, y - 6, c.w + 20, 196}, 8, pal_.sunken);
+        gfx_.fillRounded({c.x - 10, y - 6, c.w + 20, 244}, 8, pal_.sunken);
         y = pageField(c, y, L"Name", FName);
         const float hw = (c.w - 12) / 2, y0 = y;
         y = pageField({c.x, 0, hw, 0}, y0, L"At least (words, blank for none)", FTarget);
         pageField({c.x + hw + 12, 0, hw, 0}, y0, L"At most (words, blank for no limit)", FStoryDay);
+        // The bookmark's colour: every choice visible, the current one ringed (0.170).
+        gfx_.text(L"Bookmark colour", {c.x, y - 6, 200, 18}, Font::Small, pal_.inkMuted, {Align::Left, false, true});
+        {
+            const std::string cur = lib_->bookTypeColour(t.id);
+            std::vector<std::string> row;
+            const auto& pal = bookTypeColourPalette();
+            for (const auto& hex : pal) row.push_back("set:bt:col:" + hex);
+            rover(row);
+            float sx = c.x;
+            for (size_t k = 0; k < pal.size(); ++k) {
+                const Rect sw{sx, y + 14, 26, 26};
+                addHit(row[k], sw, [this, id = t.id, hex = pal[k]] {
+                    commitFields();
+                    auto types = lib_->customBookTypes();
+                    for (BookType& x : types) if (x.id == id) x.colour = hex;
+                    lib_->setCustomBookTypes(types);
+                    invalidate();
+                }, pal[k] == cur || focused(row[k]));
+                gfx_.bookmark({sw.x + 8, sw.y + 4, 10, 20}, hexColor(pal[k]));
+                if (pal[k] == cur) gfx_.strokeRounded(sw, 6, pal_.ink, 2);
+                if (focused(row[k])) focusRing(sw);
+                sx += 30;
+            }
+        }
+        y += 40;
         linkText("set:bt:done", c.x - 4, y - 6, L"Done", [this] { commitFields(); setFocus({}); invalidate(); });
         linkText("set:bt:remove", c.x + 70, y - 6, L"Remove this type", [this, id = t.id] {
             commitFields();
@@ -167,6 +194,7 @@ void StudioApp::newBookType() {
     auto types = lib_->customBookTypes();
     BookType t;
     t.name = "New type";
+    t.colour = lib_->suggestedTypeColour();
     types.push_back(t);
     lib_->setCustomBookTypes(types);
     const auto now = lib_->customBookTypes();

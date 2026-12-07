@@ -83,15 +83,38 @@ std::optional<SeriesRole> seriesRoleFrom(const std::string& s) { return fromId(k
 
 const std::vector<BookType>& builtInBookTypes() {
     static const std::vector<BookType> t{
-        {"novel", "Novel", 40000, 0, true},
-        {"novella", "Novella", 17500, 39999, true},
-        {"novelette", "Novelette", 7500, 17499, true},
-        {"short-story", "Short story", 1000, 7499, true},
-        {"flash", "Flash fiction", 1, 999, true},
-        {"collection", "Collection or anthology", 0, 0, true},
-        {"serial", "Serial or episode", 0, 0, true},
+        {"novel", "Novel", 40000, 0, true, "#3B6FD4"},
+        {"novella", "Novella", 17500, 39999, true, "#1F9D8F"},
+        {"novelette", "Novelette", 7500, 17499, true, "#7A4FC4"},
+        {"short-story", "Short story", 1000, 7499, true, "#D97A1F"},
+        {"flash", "Flash fiction", 1, 999, true, "#D44A7A"},
+        {"collection", "Collection or anthology", 0, 0, true, "#2E8B3E"},
+        {"serial", "Serial or episode", 0, 0, true, "#B8921B"},
     };
     return t;
+}
+
+const std::vector<std::string>& bookTypeColourPalette() {
+    // Chosen to stay apart from the seven built-in colours and from each other, and to read on light and dark.
+    static const std::vector<std::string> p{"#C0392B", "#16A085", "#8E44AD", "#5D6D7E", "#A0522D", "#2C82C9",
+                                           "#E0A800", "#6C8E23", "#D35400", "#C2185B", "#00838F", "#7B6B3A"};
+    return p;
+}
+
+double bookSizeFactor(SeriesRole role, const BookType* type) {
+    double f = role == SeriesRole::Main ? 1.0 : 0.75;
+    if (type) {
+        double t = 1.0;
+        if (type->hasRange() && type->maxWords > 0) {
+            if (type->maxWords >= 39999) t = 0.92;
+            else if (type->maxWords >= 17499) t = 0.85;
+            else if (type->maxWords >= 7499) t = 0.78;
+            else if (type->maxWords >= 999) t = 0.70;
+            else t = 0.62;
+        } else if (type->id == "serial") t = 0.85;
+        f *= t;
+    }
+    return f;
 }
 
 // ---------------------------------------------------------------- helpers
@@ -1001,6 +1024,7 @@ std::vector<BookType> Library::customBookTypes() const {
         t.name = trimmed(x.value("name", std::string()));
         t.minWords = std::max<std::int64_t>(0, x.value("min", (std::int64_t)0));
         t.maxWords = std::max<std::int64_t>(0, x.value("max", (std::int64_t)0));
+        t.colour = x.value("colour", std::string());
         if (t.id.empty() || t.name.empty()) continue;
         bool clash = false;
         for (auto& b : builtInBookTypes()) if (b.id == t.id) clash = true;
@@ -1041,9 +1065,37 @@ bool Library::setCustomBookTypes(const std::vector<BookType>& types) {
         used.insert(t.id);
         std::int64_t lo = std::max<std::int64_t>(0, t.minWords), hi = std::max<std::int64_t>(0, t.maxWords);
         if (hi && lo > hi) std::swap(lo, hi);
-        j.push_back({{"id", t.id}, {"name", t.name}, {"min", lo}, {"max", hi}});
+        if (t.colour.size() != 7 || t.colour[0] != '#') {
+            t.colour.clear();
+            for (auto& c : bookTypeColourPalette()) {
+                bool taken = false;
+                for (auto& o : j) if (o.value("colour", std::string()) == c) taken = true;
+                if (!taken) { t.colour = c; break; }
+            }
+            if (t.colour.empty()) t.colour = bookTypeColourPalette()[j.size() % bookTypeColourPalette().size()];
+        }
+        j.push_back({{"id", t.id}, {"name", t.name}, {"min", lo}, {"max", hi}, {"colour", t.colour}});
     }
     return setSetting("book-types", j.empty() ? std::string() : j.dump());
+}
+std::string Library::bookTypeColour(const std::string& typeId) const {
+    auto t = bookType(typeId);
+    if (!t) return {};
+    if (!t->colour.empty()) return t->colour;
+    const auto& pal = bookTypeColourPalette();
+    size_t n = 0;
+    for (auto& o : customBookTypes()) { if (o.id == typeId) break; ++n; }
+    return pal[n % pal.size()];
+}
+std::string Library::suggestedTypeColour() const {
+    const auto& pal = bookTypeColourPalette();
+    const auto own = customBookTypes();
+    for (auto& c : pal) {
+        bool taken = false;
+        for (auto& o : own) if (o.colour == c) taken = true;
+        if (!taken) return c;
+    }
+    return pal[own.size() % pal.size()];
 }
 std::string Library::suggestedBookType(std::int64_t words) const {
     if (words <= 0) return {};

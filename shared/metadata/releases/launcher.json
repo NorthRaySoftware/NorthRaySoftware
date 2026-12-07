@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.259.0",
+      "date": "2026-12-07",
+      "notes": [
+        "Brings NorthRay Writing Studio 0.170.0: coloured type bookmarks on book covers, smaller sub-books, a type key and filter, and the first shared chip controls."
+      ]
+    },
+    {
       "version": "0.258.0",
       "date": "2026-12-07",
       "notes": [

@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.170.0",
+      "date": "2026-12-07",
+      "notes": [
+        "Book bookmarks. Every book with a type chosen wears a small ribbon bookmark hanging from the top-right corner of its cover, in a colour fixed for each built-in type (novel, novella, novelette, short story, flash fiction, collection or anthology, serial or episode) and the same in light and dark. Your own types get a colour when you add them (the app suggests an unused one; change it from the colour row under Your own book types). Point at a bookmark for the type's name. A book with no type chosen but a length that fits one shows a faint dotted bookmark; click it to accept the type.",
+        "Smaller sub-books. Books set between or during others are drawn at three quarters of the size, and shorter types are smaller again (novella, novelette, short story, flash fiction), bottoms lined up on the shelf. Above any shelf or list with two or more types is a key of the types in use; click one to show only those books, click it again to show all.",
+        "Shared controls, first part. A new row of chips (every option visible, the chosen one filled in the ribbon colour, Left/Right between them, one Tab stop) and the segmented control's current choice is now filled in the ribbon colour, in every NorthRay app that uses it. The shared bible website's Plans page shows each book's bookmark beside its type. Still to come in later releases: the pickers (fonts, languages, calendars, link-a-character), the Share, Publish and Review settings laid out, the bible and Planning pages, Maps menus, and remembered open or closed panels."
+      ]
+    },
+    {
       "version": "0.169.0",
       "date": "2026-12-07",
       "notes": [

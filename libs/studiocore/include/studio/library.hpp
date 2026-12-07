@@ -53,9 +53,15 @@ struct BookType {
     std::string name;
     std::int64_t minWords = 0, maxWords = 0;
     bool builtIn = false;
+    std::string colour;   // "#RRGGBB": the bookmark on the cover (0.170); fixed for built-in types, chosen for the author's own
     bool hasRange() const { return minWords > 0 || maxWords > 0; }
 };
 const std::vector<BookType>& builtInBookTypes();
+// Colours the app offers for the author's own types, in the order it suggests them.
+const std::vector<std::string>& bookTypeColourPalette();
+// How large a book is drawn (0.170), as a fraction of a full-size cover: sub-books (set between/during) are three
+// quarters, and shorter types are smaller again. `type` may be null (no type chosen: full size by type).
+double bookSizeFactor(SeriesRole role, const BookType* type);
 
 struct World {
     Id id;
@@ -461,6 +467,10 @@ public:
     bool setCustomBookTypes(const std::vector<BookType>& types);   // ids made from names where missing
     // The type whose range holds this many words (the narrowest when several do); "" for none or no words.
     std::string suggestedBookType(std::int64_t words) const;
+    // The colour of a type's bookmark: its own, or (for an old own type without one) a steady pick from the palette.
+    std::string bookTypeColour(const std::string& typeId) const;
+    // A palette colour no type uses yet (falls back to cycling when all are taken).
+    std::string suggestedTypeColour() const;
     // A series' numbers worked out from its reading order: main books 1, 2, 3...; one sub-book after Book 2 is
     // "2.5", several are "2.1", "2.2"...; sub-books before the first main book count from 0.
     std::vector<std::pair<Id, std::string>> autoNumbers(const Id& seriesId) const;

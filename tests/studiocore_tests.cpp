@@ -974,6 +974,7 @@ static void testPlanDates() {
         std::ifstream f(fs::path(dir) / "site" / "plans.html");
         const std::string html((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
         CHECK(html.find("<h2>Two</h2>") != std::string::npos && html.find("Novella") != std::string::npos);
+        CHECK(html.find("<svg class=\"bm\"") != std::string::npos && html.find("fill=\"#1F9D8F\"") != std::string::npos);   // the novella's bookmark (0.170)
         CHECK(html.find("Book 1.5 of The Chronicles, set during One") != std::string::npos);
         CHECK(html.find("3 Frostmoon 1204 AL, 14:30; the night of the storm") != std::string::npos);
         CHECK(html.find("Tom works late.") != std::string::npos);
@@ -9246,6 +9247,36 @@ static void testMapsSite169() {
     CHECK(withLabel >= 1 && withLabel <= 5);   // the cape is on the near side of some shots, not all
 }
 
+static void testBookmarks170() {
+    const std::string dir = tempLibrary("bookmarks170");
+    auto lib = openOk(dir);
+    // Seven built-in types, seven different colours, same wherever asked.
+    std::set<std::string> seen;
+    for (auto& b : builtInBookTypes()) { CHECK(b.colour.size() == 7 && b.colour[0] == '#'); seen.insert(b.colour); CHECK(lib->bookTypeColour(b.id) == b.colour); }
+    CHECK(seen.size() == builtInBookTypes().size());
+    CHECK(lib->bookTypeColour("").empty() && lib->bookTypeColour("nope").empty());
+    // Own types get a colour chosen when added, not one the built-ins use, and each its own.
+    const std::string s1 = lib->suggestedTypeColour();
+    CHECK(!seen.count(s1));
+    BookType a; a.name = "Radio play"; a.colour = s1;
+    BookType b; b.name = "Poem cycle";   // no colour given: the library picks an unused one
+    CHECK(lib->setCustomBookTypes({a, b}));
+    auto own = lib->customBookTypes();
+    CHECK(own.size() == 2 && own[0].colour == s1 && own[1].colour.size() == 7 && own[1].colour != s1 && !seen.count(own[1].colour));
+    CHECK(lib->bookTypeColour(own[1].id) == own[1].colour);
+    CHECK(lib->suggestedTypeColour() != s1 && lib->suggestedTypeColour() != own[1].colour);
+    // Sizes: sub-books three quarters; shorter types smaller again; a main novel is full size.
+    const auto nov = *lib->bookType("novel");
+    const auto flash = *lib->bookType("flash");
+    const auto story = *lib->bookType("short-story");
+    CHECK(bookSizeFactor(SeriesRole::Main, nullptr) == 1.0);
+    CHECK(bookSizeFactor(SeriesRole::Main, &nov) > 0.9);
+    CHECK(bookSizeFactor(SeriesRole::Between, nullptr) == 0.75);
+    CHECK(bookSizeFactor(SeriesRole::During, &story) < bookSizeFactor(SeriesRole::Between, &nov));
+    CHECK(bookSizeFactor(SeriesRole::Main, &flash) < bookSizeFactor(SeriesRole::Main, &story));
+    CHECK(bookSizeFactor(SeriesRole::Between, &flash) < 0.6 && bookSizeFactor(SeriesRole::Between, &flash) > 0.4);
+}
+
 static void testLabels169() {
     const std::string dir = tempLibrary("labels169");
     auto lib = openOk(dir);
@@ -9964,6 +9995,7 @@ int main() {
     testGlobe168();
     testMapsMarkdown169();
     testLabels169();
+    testBookmarks170();
     testMapsSite169();
     testErasFromZero();
     testPalettes();

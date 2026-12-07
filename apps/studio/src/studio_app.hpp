@@ -991,11 +991,15 @@ private:
     std::set<std::string> helpOpen_;
     // Words as a flow of small chips (0.135: pictures instead of lists), wrapping at `w`. Returns the height.
     float chipFlow(const std::vector<std::wstring>& items, float x, float y, float w);
+    float bookShelf(const Rect& r, const std::vector<const studio::Book*>& books, const std::string& listKey,
+                    const studio::Id& seriesId, bool chronological, bool reorderable);
+    std::string typeFilter_;   // the type the shelf is narrowed to (0.170), or empty
     float bookCollection(const Rect& r, const std::vector<const studio::Book*>& books, const std::string& listKey,
                          const Id& seriesId, bool chronological, bool reorderable);
     void bookCard(const Rect& r, const studio::Book& b, const Id& seriesId, const std::string& hitId);
     void bookRow(const Rect& r, const studio::Book& b, const Id& seriesId, const std::string& hitId, bool header);
     void drawCover(const Rect& r, const studio::Book& b);
+    void drawCoverArt(const Rect& r, const studio::Book& b);
     Color accentFor(const studio::Book& b) const;
     Color accentOfWorld(const Id& worldId) const;
     float pageHeader(const Rect& r, const std::wstring& kicker, const std::wstring& title, const std::wstring& sub);

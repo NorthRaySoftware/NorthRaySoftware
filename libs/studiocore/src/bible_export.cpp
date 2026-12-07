@@ -723,6 +723,7 @@ struct BookPlan {
     Id book;
     std::string title, type, placement;   // placement: "Book 2.5 of The Chronicles, set during One"
     std::string structure;
+    std::string typeColour;   // the type's bookmark colour (0.170)
     std::vector<std::pair<std::string, std::string>> beats;      // beat name, the chapters that carry it (and notes)
     std::vector<std::tuple<std::string, std::string, std::string>> threads;   // name, colour, what it's about
     std::vector<PlanRow> rows;
@@ -736,7 +737,7 @@ BookPlan planOf(const Library& lib, const Id& book, const std::string& dateForm 
     if (!b) return p;
     p.book = book;
     p.title = b->title;
-    if (const auto t = lib.bookType(b->type)) p.type = t->name;
+    if (const auto t = lib.bookType(b->type)) { p.type = t->name; p.typeColour = lib.bookTypeColour(t->id); }
     for (const Series* sr : lib.seriesOfBook(book))
         if (const Membership* m = lib.membership(sr->id, book)) {
             std::string line = (m->number.empty() ? std::string("In ") : "Book " + m->number + " of ") + sr->name;
@@ -1029,7 +1030,7 @@ dl dt{font-weight:600;margin-top:.9em}dl dd{margin:0;color:var(--muted)}
 .lang th{text-align:left;font:700 11px var(--bf);letter-spacing:.1em;text-transform:uppercase;color:var(--faint);padding:10px 12px;border-bottom:1px solid var(--rule)}
 .lang td{padding:7px 12px;width:auto}.lang td:first-child{color:var(--ink);font-weight:600;width:auto}
 .lang .ipa{color:var(--muted);font-style:italic}
-.plan{margin:0 0 56px}.plan .meta,p.meta{color:var(--faint);font-size:14px}.plan h3{margin:1.4em 0 .4em}
+.plan{margin:0 0 56px}.bm{vertical-align:-4px;margin-right:2px}.plan .meta,p.meta{color:var(--faint);font-size:14px}.plan h3{margin:1.4em 0 .4em}
 .plan table{font-size:14px;background:var(--card);border:1px solid var(--rule);border-radius:12px;overflow:hidden}
 .plan th{text-align:left;font:700 11px var(--bf);letter-spacing:.1em;text-transform:uppercase;color:var(--faint);padding:10px 12px;border-bottom:1px solid var(--rule)}
 .plan td{padding:8px 12px}.plan table.beats td:first-child{width:14em}.plan td p{margin:.3em 0 0}.plan td.num{color:var(--faint);width:3em}.plan tr.scene td:nth-child(2){padding-left:28px}
@@ -1706,7 +1707,9 @@ bool exportWebsite(const Library& lib, const Options& options, const std::string
             body += "<section class=\"plan\" id=\"plan" + std::to_string(i) + "\"><h2>" + esc(p.title) + "</h2>";
             std::string meta = p.type;
             if (!p.placement.empty()) meta += (meta.empty() ? "" : " \xC2\xB7 ") + p.placement;
-            if (!meta.empty()) body += "<div class=\"meta\">" + esc(meta) + "</div>";
+            const std::string mark = p.typeColour.empty() ? std::string()
+                : "<svg class=\"bm\" width=\"10\" height=\"19\" viewBox=\"0 0 10 19\" aria-hidden=\"true\"><path d=\"M0 0h10v19l-5-5-5 5z\" fill=\"" + p.typeColour + "\"/></svg> ";
+            if (!meta.empty()) body += "<div class=\"meta\">" + mark + esc(meta) + "</div>";
             if (!p.structure.empty()) {
                 body += "<h3>Structure: " + esc(p.structure) + "</h3><table class=\"beats\"><tbody>";
                 for (auto& [name, carried] : p.beats)

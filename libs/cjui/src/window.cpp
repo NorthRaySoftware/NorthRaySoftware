@@ -708,28 +708,66 @@ void AppWindow::segmented(const std::string& id, const Rect& r, const std::vecto
     const float w = r.w / options.size();
     const float rr = calm_ ? 7.0f : 3.0f;
     gfx_.fillRounded(r, rr, pal_.sunken);
+    std::vector<std::string> row;
+    for (size_t i = 0; i < options.size(); ++i) row.push_back(id + ":" + std::to_string(i));
+    rovers_.push_back(row);
     // The selected pill slides between options.
     const float at = anim(id + "#sel", (float)selected, 20.0f);
     for (size_t i = 0; i < options.size(); ++i) {
         const std::string sid = id + ":" + std::to_string(i);
         Rect cell{r.x + i * w, r.y, w, r.h};
-        addHit(sid, cell, [onSelect, i] { onSelect((int)i); });
+        addHit(sid, cell, [onSelect, i] { onSelect((int)i); }, (int)i == selected || focus_ == sid || (selected < 0 && i == 0));
         const float hv = hoverAmount(sid);
         if ((int)i != selected && hv > 0.01f) gfx_.fillRounded(cell.inset(2), 2, pal_.surface.withAlpha(0.5f * hv));
     }
     if (selected >= 0 && selected < (int)options.size()) {
         const Rect pill{r.x + at * w, r.y, w, r.h};
-        gfx_.fillRounded(pill.inset(2), rr - 1, pal_.surface);
-        gfx_.strokeRounded(pill.inset(2), rr - 1, pal_.rule);
+        gfx_.fillRounded(pill.inset(2), rr - 1, pal_.ribbon);   // the current choice filled in the ribbon colour (0.170)
     }
     for (size_t i = 0; i < options.size(); ++i) {
         const std::string sid = id + ":" + std::to_string(i);
         Rect cell{r.x + i * w, r.y, w, r.h};
         const float closeness = std::max(0.0f, 1.0f - std::abs(at - (float)i));
         gfx_.text(options[i], cell, (int)i == selected ? Font::SmallStrong : Font::Small,
-                  pal_.inkMuted.mix(pal_.ink, closeness), {Align::Center, false, true, true});
+                  pal_.inkMuted.mix(pal_.paper, closeness), {Align::Center, false, true, true});
         if (focused(sid)) focusRing(cell);
     }
+}
+
+float AppWindow::chips(const std::string& id, float x, float y, float w, const std::vector<std::wstring>& options,
+                       int selected, std::function<void(int)> onSelect, const std::vector<Color>* dots, bool canClear) {
+    const float h = 28, gap = 6;
+    float cx = x, cy = y;
+    std::vector<std::string> row;
+    for (size_t i = 0; i < options.size(); ++i) row.push_back(id + ":" + std::to_string(i));
+    rovers_.push_back(row);
+    for (size_t i = 0; i < options.size(); ++i) {
+        const std::wstring& t = options[i];
+        const bool dot = dots && i < dots->size();
+        const float cw = std::min(w, gfx_.measureWidth(t, Font::Small) + 22 + (dot ? 14 : 0));
+        if (cx > x && cx + cw > x + w) { cx = x; cy += h + gap; }
+        const Rect c{cx, cy, cw, h};
+        const std::string sid = row[i];
+        const bool on = (int)i == selected;
+        addHit(sid, c, [onSelect, i, on, canClear] { onSelect(on && canClear ? -1 : (int)i); },
+               on || focus_ == sid || (selected < 0 && i == 0));
+        const float hv = hoverAmount(sid);
+        if (on) gfx_.fillRounded(c, h / 2, pal_.ribbon);
+        else {
+            gfx_.fillRounded(c, h / 2, pal_.surface.mix(pal_.sunken, 0.45f - 0.3f * hv));
+            gfx_.strokeRounded(c, h / 2, pal_.rule.mix(pal_.inkFaint, hv));
+        }
+        float tx = c.x + 11;
+        if (dot) {
+            gfx_.bookmark({c.x + 9, c.y + 7, 6, 13}, on ? pal_.paper : (*dots)[i]);
+            tx += 14;
+        }
+        gfx_.text(t, {tx, c.y, c.right() - tx - 9, h}, on ? Font::SmallStrong : Font::Small, on ? pal_.paper : pal_.inkMuted.mix(pal_.ink, hv),
+                  {Align::Left, false, true, true});
+        if (focused(sid)) focusRing(c);
+        cx += cw + gap;
+    }
+    return options.empty() ? 0 : cy + h - y;
 }
 
 void AppWindow::tag(float x, float y, const std::wstring& label, Color c, float* outWidth) {
@@ -797,6 +835,7 @@ void AppWindow::paint() {
         animating_ = false;
         hits_.clear();
         sliders_.clear();
+        rovers_.clear();
         tips_.clear();
         ownPress_.clear();
         g_ambientTime = animationsOn_ && ambientAllowed_ ? std::fmod(double(c.QuadPart) / double(f.QuadPart), 86400.0) : -1;
@@ -829,6 +868,7 @@ void AppWindow::paint() {
         g_ambientWanted = false;
         lastHits_ = hits_;
         lastSliders_ = sliders_;
+        lastRovers_ = rovers_;
     }
     EndPaint(hwnd_, &ps);
     // The next frame while something moves (suite 0.233). Presenting waits for the display's refresh, so asking for the
@@ -1234,6 +1274,17 @@ LRESULT AppWindow::handle(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                         invalidate();
                         return 0;
                     }
+            }
+            // A focused chip or segment takes Left/Right between its row's options; Space or Enter chooses.
+            if ((wp == VK_LEFT || wp == VK_RIGHT) && keyboardFocus_) {
+                for (auto& row : lastRovers_)
+                    for (size_t i = 0; i < row.size(); ++i)
+                        if (row[i] == focus_) {
+                            const int n = (int)row.size(), j = ((int)i + (wp == VK_LEFT ? -1 : 1) + n) % n;
+                            focus_ = row[j];
+                            invalidate();
+                            return 0;
+                        }
             }
             // Interface zoom (0.172): Ctrl+Alt with + / - / 0 always; Ctrl alone when the app hasn't used the key itself.
             const bool zoomKey = wp == VK_OEM_PLUS || wp == VK_ADD || wp == VK_OEM_MINUS || wp == VK_SUBTRACT || wp == '0' || wp == VK_NUMPAD0;

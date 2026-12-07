@@ -1593,7 +1593,45 @@ std::vector<const Book*> StudioApp::filteredBooks(std::vector<const Book*> in) c
 
 // ------------------------------------------------------------ book covers
 
+// The cover with its type's bookmark hanging from the top-right corner (0.170): a ribbon in the type's colour, or, for
+// a book with no type chosen, a faint dotted one in the colour of the type its length suggests, which a click accepts.
 void StudioApp::drawCover(const Rect& r, const Book& b) {
+    drawCoverArt(r, b);
+    if (r.w < 14) return;
+    std::string id = b.type;
+    bool suggestion = false;
+    if (!lib_->bookType(id)) {
+        id = b.wordCount > 0 ? lib_->suggestedBookType(b.wordCount) : std::string();
+        suggestion = true;
+    }
+    if (id.empty()) return;
+    const Color c = hexColor(lib_->bookTypeColour(id));
+    const float bw = std::clamp(r.w * 0.13f, 6.0f, 20.0f), bh = bw * 2.1f;
+    const Rect m{r.right() - bw - std::max(3.0f, r.w * 0.06f), r.y - 1, bw, bh};
+    const std::string hid = "bm:" + b.id + ":" + std::to_string((int)r.x) + ":" + std::to_string((int)r.y);
+    if (!suggestion) {
+        gfx_.bookmark({m.x + 1, m.y + 1, m.w, m.h}, hexColor("#000000").withAlpha(0.22f));   // a hair of shadow
+        gfx_.bookmark(m, c);
+        if (r.w >= 40) {
+            addHit(hid, m, [] {}, false);
+            tooltip(hid, w(lib_->bookType(id)->name));
+        }
+    } else {
+        gfx_.bookmark(m, c.withAlpha(0.22f));
+        for (float yy = m.y + 2; yy < m.bottom() - m.w * 0.55f; yy += 4) {   // dotted edges
+            gfx_.fill({m.x, yy, 1, 2}, c.withAlpha(0.8f));
+            gfx_.fill({m.right() - 1, yy, 1, 2}, c.withAlpha(0.8f));
+        }
+        if (r.w >= 40) {
+            addHit(hid, m, [this, bid = b.id, id] {
+                if (const Book* x = lib_->book(bid)) { Book n = *x; n.type = id; lib_->updateBook(n); loadFields(); invalidate(); }
+            }, false);
+            tooltip(hid, w(lib_->bookType(id)->name) + L" fits its length. Click to choose it");
+        }
+    }
+}
+
+void StudioApp::drawCoverArt(const Rect& r, const Book& b) {
     if (!b.coverBlob.empty() && gfx_.drawImage(w(lib_->blobPath(b.coverBlob)), r, true)) {
         gfx_.stroke(r, pal_.rule);
         return;
@@ -1649,7 +1687,13 @@ void StudioApp::bookCard(const Rect& r, const Book& b, const Id& seriesId, const
     addHit(hitId, r, [this, id = b.id, seriesId] { goTo(View::Book, id); setFocus({Focus::Book, id, seriesId}); });   // its own page (0.69)
     // Covers rise a little on hover, with a soft shadow.
     const float lift = hoverAmount(hitId);
-    const Rect cover{r.x, r.y - 3 * lift, r.w, r.w * 1.5f};
+    // Sub-books and shorter types are drawn smaller (0.170), bottoms lined up on the shelf, centred in their slot.
+    SeriesRole role = SeriesRole::Main;
+    if (!seriesId.empty()) if (const Membership* mm = lib_->membership(seriesId, b.id)) role = mm->role;
+    const auto bt = lib_->bookType(b.type);
+    const float sf = (float)bookSizeFactor(role, bt ? &*bt : nullptr);
+    const float cw = r.w * sf, chh = cw * 1.5f;
+    const Rect cover{r.x + (r.w - cw) / 2, r.y + r.w * 1.5f - chh - 3 * lift, cw, chh};
     if (drag_.active && drag_.id == b.id) gfx_.fill(cover, pal_.sunken);
     else { softShadow(cover, 2, 0.4f + lift); drawCover(cover, b); }
     if (sel) gfx_.stroke(cover.inset(-3), pal_.ribbon, 2);
@@ -1743,8 +1787,33 @@ void StudioApp::bookRow(const Rect& r, const Book& b, const Id& seriesId, const 
 }
 
 // Books as a shelf or a list. Reorderable lists register drop positions.
+// The key to the bookmarks, above any shelf or list that has two or more types in it (0.170); clicking a type shows
+// only those books, clicking it again shows them all.
 float StudioApp::bookCollection(const Rect& r, const std::vector<const Book*>& books, const std::string& listKey,
                                 const Id& seriesId, bool chronological, bool reorderable) {
+    std::vector<std::string> used;
+    for (auto* b : books) if (lib_->bookType(b->type) && std::find(used.begin(), used.end(), b->type) == used.end()) used.push_back(b->type);
+    const std::string flt = std::find(used.begin(), used.end(), typeFilter_) != used.end() ? typeFilter_ : std::string();
+    if (used.size() < 2) return bookShelf(r, books, listKey, seriesId, chronological, reorderable);
+    std::vector<std::wstring> names;
+    std::vector<Color> cols;
+    int cur = -1;
+    for (size_t i = 0; i < used.size(); ++i) {
+        names.push_back(w(lib_->bookType(used[i])->name));
+        cols.push_back(hexColor(lib_->bookTypeColour(used[i])));
+        if (used[i] == flt) cur = (int)i;
+    }
+    const float kh = chips("types@" + listKey, r.x, r.y, r.w, names, cur,
+                           [this, used](int i) { typeFilter_ = i < 0 ? std::string() : used[i]; invalidate(); }, &cols, true);
+    std::vector<const Book*> shown;
+    for (auto* b : books) if (flt.empty() || b->type == flt) shown.push_back(b);
+    const float used2 = kh + 16;
+    return used2 + bookShelf({r.x, r.y + used2, r.w, r.h}, shown, listKey, seriesId, chronological,
+                            reorderable && shown.size() == books.size());
+}
+
+float StudioApp::bookShelf(const Rect& r, const std::vector<const Book*>& books, const std::string& listKey,
+                           const Id& seriesId, bool chronological, bool reorderable) {
     std::vector<Id> ids;
     for (auto* b : books) ids.push_back(b->id);
     const Drop::Kind kind = seriesId.empty() ? Drop::ReorderStandalone : Drop::ReorderSeriesBooks;
