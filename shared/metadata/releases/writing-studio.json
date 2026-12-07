@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.164.0",
+      "date": "2026-12-07",
+      "notes": [
+        "Import several language files at once. Import languages\u2026 on the Languages page lets you choose one file or many (a .nrlang, a Markdown, CSV or word-list file each); all the languages in them come into one preview, with one Undo. A file that can't be read is listed afterwards and the rest still come in; a language that is in two of the files is taken from the first."
+      ]
+    },
+    {
       "version": "0.163.0",
       "date": "2026-12-07",
       "notes": [

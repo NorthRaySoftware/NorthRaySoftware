@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.253.0",
+      "date": "2026-12-07",
+      "notes": [
+        "Brings NorthRay Writing Studio 0.164.0: import several language files at once."
+      ]
+    },
+    {
       "version": "0.252.0",
       "date": "2026-12-07",
       "notes": [

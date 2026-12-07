@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Application | NorthRay Writing Studio (`WritingStudio.exe`) |
-| Version at the time of writing | 0.163.0 (last checked against it on 7 December 2026). The latest entry in `shared/metadata/releases/writing-studio.json`; the installer carries the suite version, 0.252.0 |
+| Version at the time of writing | 0.164.0 (last checked against it on 7 December 2026). The latest entry in `shared/metadata/releases/writing-studio.json`; the installer carries the suite version, 0.253.0 |
 | Status | **Preview**, released. The suite's most developed app |
 | Source | `apps/studio/` (the Windows app), `apps/studio/editor/` (the ProseMirror editor, bundled to `apps/studio/web/editor.js`), `libs/studiocore/` (the portable core) |
 | Architecture notes | `docs/studio/ARCHITECTURE.md`: decisions, then a section per release, newest near the top |
@@ -393,7 +393,7 @@ Licences: `CREDITS.md` and `apps/studio/licenses/`.
 
 ## 5. Development
 
-**Status:** preview, 0.1 to 0.163 (193 entries in the release notes).
+**Status:** preview, 0.1 to 0.164 (194 entries in the release notes).
 
 **Milestones**
 
@@ -425,7 +425,7 @@ Since then:
 - 0.114 to 0.117: NorthRay Conlang and Drawing, goals with deadlines, set-ups and pay-offs.
 - 0.118 to 0.125: series-wide find and replace, manuscript submission, the Word round trip, import-friendly files (plans, comments, designs, calendars, languages) and name ideas.
 - 0.126 to 0.135: the size-70 British-first dictionary, bible names in colour, typing sounds (recorded from 0.131), reopening exactly where you left off, the side panel on bible pages and then every page, one import that adds or replaces with a preview (bible pages, languages, calendars and plans), and less text on the page.
-- 0.136 to 0.163: book versions of bible pages (in every export from 0.142 and 0.143, imported by title from 0.145, numbered by series from 0.147), the bible as PowerPoint, a colour wheel, inner-text styles with Convert marked text, Glyph symbols on name cards, animations at the display's rate, inner text converted as it's pasted, calendar eras that count from 0, colour palettes on bible pages, two-way relationship wording, palettes shared with NorthRay Drawing, a name clash finder, Planning in calendar dates, script versions of a book, screenplays, starting a plan again, template export, TV, stage and audio script formats, in-app guidance for changing prose into script, a whole world as a ZIP, your own recording of a word, and read aloud.
+- 0.136 to 0.164: book versions of bible pages (in every export from 0.142 and 0.143, imported by title from 0.145, numbered by series from 0.147), the bible as PowerPoint, a colour wheel, inner-text styles with Convert marked text, Glyph symbols on name cards, animations at the display's rate, inner text converted as it's pasted, calendar eras that count from 0, colour palettes on bible pages, two-way relationship wording, palettes shared with NorthRay Drawing, a name clash finder, Planning in calendar dates, script versions of a book, screenplays, starting a plan again, template export, TV, stage and audio script formats, in-app guidance for changing prose into script, a whole world as a ZIP, your own recording of a word, read aloud, and importing several language files at once.
 
 **Outstanding**
 - Verify the editor features on Windows.

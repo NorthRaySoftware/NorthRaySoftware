@@ -149,36 +149,60 @@ void StudioApp::importLanguages() {
     COMDLG_FILTERSPEC types[] = {{L"Languages and word lists (.nrlang, Markdown, CSV, TSV, SFM, text)", L"*.nrlang;*.md;*.csv;*.tsv;*.txt;*.sfm;*.db;*.mdf;*.lex;*.json"},
                                  {L"All files", L"*.*"}};
     dlg->SetFileTypes(2, types);
-    dlg->SetTitle(L"Import a language");
-    std::wstring path;
+    dlg->SetTitle(L"Import languages (choose one or several files)");
+    { DWORD o = 0; dlg->GetOptions(&o); dlg->SetOptions(o | FOS_ALLOWMULTISELECT); }   // 0.164: several files at once
+    std::vector<std::wstring> paths;
     if (SUCCEEDED(dlg->Show(hwnd()))) {
-        IShellItem* item = nullptr;
-        if (SUCCEEDED(dlg->GetResult(&item))) {
-            PWSTR p = nullptr;
-            if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &p))) { path = p; CoTaskMemFree(p); }
-            item->Release();
+        IShellItemArray* arr = nullptr;
+        if (SUCCEEDED(dlg->GetResults(&arr)) && arr) {
+            DWORD n = 0;
+            arr->GetCount(&n);
+            for (DWORD i = 0; i < n; ++i) {
+                IShellItem* item = nullptr;
+                if (FAILED(arr->GetItemAt(i, &item)) || !item) continue;
+                PWSTR p = nullptr;
+                if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &p))) { paths.push_back(p); CoTaskMemFree(p); }
+                item->Release();
+            }
+            arr->Release();
         }
     }
     dlg->Release();
-    if (path.empty()) return;
-    std::ifstream f(path.c_str(), std::ios::binary);
-    std::string bytes;
-    if (f) {
-        f.seekg(0, std::ios::end);
-        const auto size = (std::size_t)std::max<std::streamoff>(0, f.tellg());
-        if (size > conlang::kMaxFileBytes) {
-            cjui::messageBox(hwnd(), L"That file is too big to be a word list (over 32 MB).", L"Import a language", MB_OK | MB_ICONWARNING);
-            return;
-        }
-        f.seekg(0);
-        bytes.assign(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>());
-    }
+    if (paths.empty()) return;
+    // Every file read; what can't be read is listed at the end and the rest still comes in.
     std::vector<conlang::Language> got;
-    std::string err;
-    if (!conlang::importFile(narrow(path), bytes, got, err)) {
-        cjui::messageBox(hwnd(), w(err).c_str(), L"Import a language", MB_OK | MB_ICONWARNING);
+    std::string bytes;   // kept for the older code below
+    std::int64_t exportedOldest = -1;
+    std::wstring problems;
+    for (const std::wstring& path : paths) {
+        const std::wstring fname = std::filesystem::path(path).filename().wstring();
+        std::ifstream f(path.c_str(), std::ios::binary);
+        std::string fb;
+        if (f) {
+            f.seekg(0, std::ios::end);
+            const auto size = (std::size_t)std::max<std::streamoff>(0, f.tellg());
+            if (size > conlang::kMaxFileBytes) { problems += L"\n\u2022 " + fname + L": over 32 MB, so not a word list."; continue; }
+            f.seekg(0);
+            fb.assign(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>());
+        }
+        std::vector<conlang::Language> one;
+        std::string err;
+        if (!conlang::importFile(narrow(path), fb, one, err)) { problems += L"\n\u2022 " + fname + L": " + w(err); continue; }
+        const std::int64_t at = conlang::exportedAt(fb);
+        exportedOldest = exportedOldest < 0 ? at : (at == 0 || exportedOldest == 0 ? 0 : std::min(exportedOldest, at));
+        if (bytes.empty()) bytes = fb;
+        for (auto& l : one) {
+            bool dup = false;   // the same language in two files: the first one is used
+            for (auto& g : got) dup = dup || merge::nameKey(g.name) == merge::nameKey(l.name);
+            if (dup) { problems += L"\n\u2022 " + fname + L": \u201C" + w(l.name) + L"\u201D is in an earlier file too, so this copy was left out."; continue; }
+            got.push_back(std::move(l));
+        }
+    }
+    if (got.empty()) {
+        cjui::messageBox(hwnd(), (L"Nothing could be imported." + problems).c_str(), L"Import languages", MB_OK | MB_ICONWARNING);
         return;
     }
+    if (!problems.empty()) cjui::messageBox(hwnd(), (L"Some files were left out:" + problems).c_str(), L"Import languages", MB_OK | MB_ICONINFORMATION);
     auto langs = conlangs(wb_.world, wb_.world.empty() ? wb_.book : Id{});
     const std::string undoKey = conlangKey(wb_.world, wb_.world.empty() ? wb_.book : Id{});
     const std::string undoRaw = lib_->setting(undoKey);
@@ -225,7 +249,7 @@ void StudioApp::importLanguages() {
     // nothing taken away. A language with another name but mostly the same words is offered as a rename. A preview
     // with ticks comes first; Advanced… keeps the older choices.
     {
-        const std::int64_t exported = conlang::exportedAt(bytes);
+        const std::int64_t exported = std::max<std::int64_t>(0, exportedOldest);
         struct Plan { size_t got; int into = -1; bool rename = false; double like = 0; };
         std::vector<Plan> plans;
         std::set<int> taken;
@@ -300,7 +324,7 @@ void StudioApp::importLanguages() {
         sum += exported ? L"Exported " + w(merge::stamp(exported)) + L". Languages edited since then are marked."
                         : std::wstring(fresh == (int)plans.size() ? L"This file has no export date." : L"This file has no export date, so every language that replaces one is marked.");
         sum += L"\nUntick anything to leave it alone. Ctrl+Z takes the whole import back.";
-        const int ch = cjui::reviewBox(hwnd(), L"Import a language", sum, rows, {L"Import", L"Advanced…"}, 0);
+        const int ch = cjui::reviewBox(hwnd(), L"Import languages", sum, rows, {L"Import", L"Advanced…"}, 0);
         if (ch < 0) return;
         if (ch == 0) {
             std::string firstNew;
@@ -358,7 +382,7 @@ void StudioApp::importLanguages() {
             std::wstring q = L"Replace " + w(picked->name) + L" with the language in the file?\n\nWhat changes:";
             for (size_t i = 0; i < diffs.size() && i < 20; ++i) q += L"\n   \u2022 " + w(diffs[i]);
             q += L"\n\nWords in it now that the file doesn't have are left out. Undo afterwards puts the language back as it was.";
-            if (cjui::messageBox(hwnd(), q, L"Import a language", MB_OKCANCEL | MB_ICONQUESTION) != IDOK) return;
+            if (cjui::messageBox(hwnd(), q, L"Import languages", MB_OKCANCEL | MB_ICONQUESTION) != IDOK) return;
             for (auto& l : langs)
                 if (l.id == wb_.language) {
                     conlang::Language next = got[0];
@@ -556,7 +580,7 @@ void StudioApp::drawLanguages(const Rect& r) {
     y += pageHeader(m, L"WORLDBUILDING", L"Languages",
                     L"Your world's own languages: Writing knows their words, and suggests them for near misses.");
     float bx = m.x, bw = 0;
-    smallButton("lang:import", bx, y, L"Import a language…", [this] { importLanguages(); }, &bw);
+    smallButton("lang:import", bx, y, L"Import languages…", [this] { importLanguages(); }, &bw);
     bx += bw + 10;
     smallButton("lang:new", bx, y, L"New language", [this] { newLanguage(); }, &bw);
     y += 46;

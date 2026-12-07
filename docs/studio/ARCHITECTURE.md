@@ -415,6 +415,10 @@ with small arrows at the edges instead of scroll bars. Every long pop-up list in
   editor on Windows: the right-click menu, and the editor's keys reaching the app.
 
 
+## 0.164.0: Several language files at once (suite 0.253.0, 7 Dec 2026)
+
+`StudioApp::importLanguages` opens the file dialog with `FOS_ALLOWMULTISELECT` and reads each file with `conlang::importFile`; the languages from all of them go into the one existing preview (`got`), so the review, rename detection and the single Undo are unchanged. A file that fails, or is over 32 MB, is listed after the others; a language whose name (`merge::nameKey`) is already in an earlier file is left out and listed. The export date used for "edited since" is the oldest of the files', or none if any file has no date. Only the dialog and the reading changed, so there's no new core test. **Not run on Windows.**
+
 ## 0.163.0: Apostrophes in read aloud (suite 0.252.0, 7 Dec 2026)
 
 `readaloud::key` lowers ASCII capitals and turns every apostrophe-like mark (' ’ ‘ ʼ ʻ ʹ ` ´) into a plain one; language words are stored under it and text tokens looked up under it. A word with a mark at its start or end ('ael, doro') is found by trying the token with the mark just before or after it. A word with a mark inside was already one token; the mismatch (curly in the text, straight in the language) was the fault. Tested in `testReadAloud160`.
