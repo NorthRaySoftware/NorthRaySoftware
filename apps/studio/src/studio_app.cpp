@@ -1479,6 +1479,11 @@ bool StudioApp::onKeyDown(WPARAM vk, bool ctrl, bool shift) {
 }
 
 void StudioApp::onTimer(UINT_PTR id) {
+    {   // what the read-aloud thread has to say, now it's done
+        std::wstring note;
+        { std::lock_guard<std::mutex> lk(readNoteLock_); note.swap(readNote_); }
+        if (!note.empty()) flash(note, 8);
+    }
     if (id == kCloseTimer) {
         KillTimer(hwnd(), kCloseTimer);
         closePending_ = false;

@@ -415,6 +415,10 @@ with small arrows at the edges instead of scroll bars. Every long pop-up list in
   editor on Windows: the right-click menu, and the editor's keys reaching the app.
 
 
+## 0.162.0: Read aloud speaks the text (suite 0.251.0, 7 Dec 2026)
+
+The 0.160 voice went through MinGW's `sapi.h` vtable, and the spoken stretches were skipped (only recordings played). `Voice` (studio_languages.cpp) now drives `SAPI.SpVoice` by late binding (`IDispatch`: Speak with async and not-XML flags, WaitUntilDone, purge to stop), checked before the thread starts and again in it; failures are said through `readNote_` (drained by `onTimer`). Tried only to compile: Wine can't run it here. **Not run on Windows.**
+
 ## 0.161.0: The microphone (suite 0.250.0, 7 Dec 2026)
 
 Word recording uses `cjui::MicRecorder` (see Conlang's ARCHITECTURE 0.1.4), with a level bar in the word's panel; play, Play all and read aloud open sounds through `mciOpenSound` and use one temp file per recording. The earlier fixed temp name could replay a previous word's sound. cjui now links winmm. **Not run on Windows.**

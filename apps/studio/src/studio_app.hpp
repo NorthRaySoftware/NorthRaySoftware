@@ -40,6 +40,7 @@
 #include "web_pane.hpp"
 
 #include <atomic>
+#include <mutex>
 #include <deque>
 #include <map>
 #include <thread>
@@ -422,6 +423,8 @@ private:
     void setWordRecording(const std::string& langId, const std::string& word, const std::string& recording);
     // Read aloud (0.160): the chapter spoken by Windows' own voice; words of the book's languages come from their recordings.
     void readAloud();
+    std::mutex readNoteLock_;
+    std::wstring readNote_;   // said once the thread is done (drained by onTimer)
     void stopReadAloud();
     std::atomic<bool> readingAloud_{false};
     std::atomic<bool> stopReading_{false};

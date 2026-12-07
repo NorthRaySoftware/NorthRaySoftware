@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.251.0",
+      "date": "2026-12-07",
+      "notes": [
+        "Brings NorthRay Writing Studio 0.162.0: Read aloud reads the chapter's text as well as the recorded words."
+      ]
+    },
+    {
       "version": "0.250.0",
       "date": "2026-12-07",
       "notes": [

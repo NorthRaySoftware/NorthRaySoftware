@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.162.0",
+      "date": "2026-12-07",
+      "notes": [
+        "Read aloud now reads the chapter's text. It could play only the recorded words and stay silent for the rest, because the speech voice wasn't being driven properly. It now uses Windows' speech voice through its own automation interface, and says so if the PC has no voice or Windows won't let it speak."
+      ]
+    },
+    {
       "version": "0.161.0",
       "date": "2026-12-07",
       "notes": [

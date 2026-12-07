@@ -16,7 +16,7 @@
 
 #include <shobjidl.h>
 #include <mmsystem.h>
-#include <sapi.h>
+#include <oleauto.h>
 
 #include <algorithm>
 #include <ctime>
@@ -913,6 +913,61 @@ struct Reading { bool voice = true; std::wstring text, file; };
 
 }  // namespace
 
+namespace {
+// Windows' speech voice, driven through its automation interface (SAPI.SpVoice): it needs no header layout and no import
+// library, and says why when it can't start.
+class Voice {
+public:
+    bool open(std::wstring& err) {
+        CLSID clsid;
+        if (FAILED(CLSIDFromProgID(L"SAPI.SpVoice", &clsid))) { err = L"This PC has no speech voice installed (SAPI)."; return false; }
+        if (FAILED(CoCreateInstance(clsid, nullptr, CLSCTX_ALL, IID_IDispatch, reinterpret_cast<void**>(&d_))) || !d_) { err = L"The speech voice couldn't be started."; return false; }
+        const wchar_t* names[] = {L"Speak", L"WaitUntilDone"};
+        for (int i = 0; i < 2; ++i)
+            if (FAILED(d_->GetIDsOfNames(IID_NULL, const_cast<LPOLESTR*>(&names[i]), 1, LOCALE_USER_DEFAULT, &id_[i]))) { err = L"The speech voice is missing a part."; return false; }
+        return true;
+    }
+    ~Voice() { if (d_) d_->Release(); }
+    // Starts speaking (async). false if Windows refused.
+    bool speak(const std::wstring& text) { return call(0, text.c_str(), 1 | 16); }   // SVSFlagsAsync | SVSFIsNotXML
+    void purge() { call(0, L"", 2 | 16); }                                          // SVSFPurgeBeforeSpeak
+    // True when it has finished (waits up to `ms`).
+    bool done(int ms) {
+        VARIANT arg;
+        VariantInit(&arg);
+        arg.vt = VT_I4;
+        arg.lVal = ms;
+        DISPPARAMS dp{&arg, nullptr, 1, 0};
+        VARIANT res;
+        VariantInit(&res);
+        if (FAILED(d_->Invoke(id_[1], IID_NULL, LOCALE_USER_DEFAULT, DISPATCH_METHOD, &dp, &res, nullptr, nullptr))) return true;
+        const bool ok = res.vt == VT_BOOL ? res.boolVal != VARIANT_FALSE : true;
+        VariantClear(&res);
+        return ok;
+    }
+
+private:
+    bool call(int which, const wchar_t* text, long flags) {
+        VARIANT args[2];
+        VariantInit(&args[0]);
+        VariantInit(&args[1]);
+        args[1].vt = VT_BSTR;   // arguments go last to first
+        args[1].bstrVal = SysAllocString(text);
+        args[0].vt = VT_I4;
+        args[0].lVal = flags;
+        DISPPARAMS dp{args, nullptr, 2, 0};
+        VARIANT res;
+        VariantInit(&res);
+        const HRESULT hr = d_->Invoke(id_[which], IID_NULL, LOCALE_USER_DEFAULT, DISPATCH_METHOD, &dp, &res, nullptr, nullptr);
+        SysFreeString(args[1].bstrVal);
+        VariantClear(&res);
+        return SUCCEEDED(hr);
+    }
+    IDispatch* d_ = nullptr;
+    DISPID id_[2]{};
+};
+}  // namespace
+
 // The chapter from its start. Text is spoken by the standard Windows voice (SAPI); a word that belongs to one of the
 // book's (or its world's) languages is played from its recording, and skipped when it has none.
 void StudioApp::readAloud() {
@@ -949,26 +1004,31 @@ void StudioApp::readAloud() {
     for (const auto& p : studio::readaloud::split(narrow(text), heard))
         parts.push_back(p.voice ? Reading{true, w(p.text), {}} : Reading{false, {}, files[p.recording]});
     if (parts.empty()) { flash(L"There's nothing to read in this chapter yet.", 5); return; }
+    {   // can this PC speak? Said now, not from the thread.
+        std::wstring err;
+        Voice test;
+        if (!test.open(err)) { flash(err, 8); return; }
+    }
     stopReading_ = false;
     readingAloud_ = true;
     HWND h = hwnd();
     std::thread([this, parts, h] {
-        const bool com = SUCCEEDED(CoInitializeEx(nullptr, COINIT_MULTITHREADED));
-        static const CLSID clsidVoice = {0x96749377, 0x3391, 0x11D2, {0x9E, 0xE3, 0x00, 0xC0, 0x4F, 0x79, 0x73, 0x96}};
-        static const IID iidVoice = {0x6C44DF74, 0x72B9, 0x4992, {0xA1, 0xEC, 0xEF, 0x99, 0x6E, 0x04, 0x22, 0xE0}};
-        ISpVoice* voice = nullptr;
-        const bool haveVoice = com && SUCCEEDED(CoCreateInstance(clsidVoice, nullptr, CLSCTX_ALL, iidVoice, reinterpret_cast<void**>(&voice))) && voice;
+        const bool com = SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED));
+        std::wstring err, note;
+        Voice voice;
+        const bool haveVoice = com && voice.open(err);
+        if (!haveVoice) note = err.empty() ? L"Read aloud couldn't start the speech voice." : err;
         for (const Reading& p : parts) {
             if (stopReading_) break;
             if (p.voice) {
                 if (!haveVoice) continue;
-                voice->Speak(p.text.c_str(), SPF_ASYNC | SPF_IS_NOT_XML, nullptr);
-                while (voice->WaitUntilDone(80) == S_FALSE) {
-                    if (stopReading_) { voice->Speak(nullptr, SPF_PURGEBEFORESPEAK, nullptr); break; }
+                if (!voice.speak(p.text)) { note = L"Windows' voice wouldn't read the text."; break; }
+                while (!voice.done(80)) {
+                    if (stopReading_) { voice.purge(); break; }
                 }
             } else {
-                std::wstring err;
-                if (!mciOpenSound(L"nrread", p.file, err)) continue;
+                std::wstring merr;
+                if (!mciOpenSound(L"nrread", p.file, merr)) continue;
                 mciSendStringW(L"play nrread from 0", nullptr, 0, nullptr);
                 for (;;) {
                     wchar_t mode[64] = L"";
@@ -978,8 +1038,8 @@ void StudioApp::readAloud() {
                 mciSendStringW(L"close nrread", nullptr, 0, nullptr);
             }
         }
-        if (voice) voice->Release();
         if (com) CoUninitialize();
+        if (!note.empty()) { std::lock_guard<std::mutex> lk(readNoteLock_); readNote_ = note; }
         readingAloud_ = false;
         if (h) InvalidateRect(h, nullptr, FALSE);
     }).detach();
