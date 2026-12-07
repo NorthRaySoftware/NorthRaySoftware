@@ -34,6 +34,8 @@ struct Options {
                                  // reader's guide.
     bool excerpts = true;        // a few lines from the books where each character or creature appears (0.81); a
                                  // reader's guide has them from its book and those before it only
+    int excerptLimit = 3;        // quotes a book, 1 to 20 (0.165)
+    std::string quoteMode;       // how chosen quotes are used (studio/quotes.hpp); "" is "chosen-else-auto"
     // Family trees as pictures (0.45): every family in the bible, in the PDF (a part of their own) and on the website
     // (a page of their own). Drawn with the app's fonts; the PDF's pictures are written to `treeFolder`. Not in a
     // reader's guide (a tree would show people the guide keeps back).
@@ -100,7 +102,7 @@ private:
 // book), each from a chapter or scene Planning's Who's there puts them in or they're the viewpoint of (only those,
 // 0.82): the sentence that first names them there and the one after it (its opening lines when it doesn't name
 // them), cut to about 60 words. `texts` keeps each chapter's plain text between calls.
-struct Excerpt { Id book; std::string bookTitle; std::string where; std::string text; };
+struct Excerpt { Id book; std::string bookTitle; std::string where; std::string text; bool chosen = false; };
 std::vector<Excerpt> excerptsOf(const Library& lib, const View& view, const Entry& e, std::map<Id, std::string>& texts);
 // A book's choice (0.85, setting "excerpts-from-text:<book>"): when a chapter or scene has nobody in Who's there and no
 // viewpoint, its text decides: excerpts come from those that name the character. Off by default.

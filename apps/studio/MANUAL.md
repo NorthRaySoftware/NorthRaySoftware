@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Application | NorthRay Writing Studio (`WritingStudio.exe`) |
-| Version at the time of writing | 0.164.0 (last checked against it on 7 December 2026). The latest entry in `shared/metadata/releases/writing-studio.json`; the installer carries the suite version, 0.253.0 |
+| Version at the time of writing | 0.165.0 (last checked against it on 7 December 2026). The latest entry in `shared/metadata/releases/writing-studio.json`; the installer carries the suite version, 0.254.0 |
 | Status | **Preview**, released. The suite's most developed app |
 | Source | `apps/studio/` (the Windows app), `apps/studio/editor/` (the ProseMirror editor, bundled to `apps/studio/web/editor.js`), `libs/studiocore/` (the portable core) |
 | Architecture notes | `docs/studio/ARCHITECTURE.md`: decisions, then a section per release, newest near the top |
@@ -173,6 +173,7 @@ Status labels used in this manual:
 - Long import confirmations scroll, so OK and Cancel stay on screen (0.93).
 - For entries already in the bible, a box of its own asks Update (the default) or Replace all their text; the preview lists every section, detail and link each would lose.
 - Bible tools › Export as Markdown: the whole bible, chosen kinds or one entry, with its pictures beside it; Import many pages reads it back exactly (a backup, a record to compare, bulk editing). Appears in, ages and excerpts can be added for reading. Excerpts quote the story's words only: never date lines, headings typed as paragraphs, a repeat of the chapter's title or scene-break marks typed as text ("* * *", "#", "⁂").
+- Your own quotes: select words in a chapter, right-click and choose "Use as a quote for…", and tick the characters and creatures it is for (those the words name come first). An entry's Quotes part lists them by book, with Move up, Move down, Edit the trim and Remove; a passage is found again if the chapter changes and marked if its words are gone. Each entry decides what the bible shows: chosen quotes if there are any (otherwise the automatic pick), chosen then automatic, automatic only, or chosen only. Share the bible sets how many quotes a book (1 to 20) and the default. Automatic quotes go by the first name alone.
 - Share the bible: a themed static website, a printable PDF, or a reader's guide (cut at a chosen book). It can include excerpts, each book's plan and ages.
 - Sync a world with a private GitHub repository of your own. The token is kept in Windows Credential Manager.
 
@@ -393,7 +394,7 @@ Licences: `CREDITS.md` and `apps/studio/licenses/`.
 
 ## 5. Development
 
-**Status:** preview, 0.1 to 0.164 (194 entries in the release notes).
+**Status:** preview, 0.1 to 0.165 (195 entries in the release notes).
 
 **Milestones**
 
@@ -425,7 +426,7 @@ Since then:
 - 0.114 to 0.117: NorthRay Conlang and Drawing, goals with deadlines, set-ups and pay-offs.
 - 0.118 to 0.125: series-wide find and replace, manuscript submission, the Word round trip, import-friendly files (plans, comments, designs, calendars, languages) and name ideas.
 - 0.126 to 0.135: the size-70 British-first dictionary, bible names in colour, typing sounds (recorded from 0.131), reopening exactly where you left off, the side panel on bible pages and then every page, one import that adds or replaces with a preview (bible pages, languages, calendars and plans), and less text on the page.
-- 0.136 to 0.164: book versions of bible pages (in every export from 0.142 and 0.143, imported by title from 0.145, numbered by series from 0.147), the bible as PowerPoint, a colour wheel, inner-text styles with Convert marked text, Glyph symbols on name cards, animations at the display's rate, inner text converted as it's pasted, calendar eras that count from 0, colour palettes on bible pages, two-way relationship wording, palettes shared with NorthRay Drawing, a name clash finder, Planning in calendar dates, script versions of a book, screenplays, starting a plan again, template export, TV, stage and audio script formats, in-app guidance for changing prose into script, a whole world as a ZIP, your own recording of a word, read aloud, and importing several language files at once.
+- 0.136 to 0.164: book versions of bible pages (in every export from 0.142 and 0.143, imported by title from 0.145, numbered by series from 0.147), the bible as PowerPoint, a colour wheel, inner-text styles with Convert marked text, Glyph symbols on name cards, animations at the display's rate, inner text converted as it's pasted, calendar eras that count from 0, colour palettes on bible pages, two-way relationship wording, palettes shared with NorthRay Drawing, a name clash finder, Planning in calendar dates, script versions of a book, screenplays, starting a plan again, template export, TV, stage and audio script formats, in-app guidance for changing prose into script, a whole world as a ZIP, your own recording of a word, read aloud, importing several language files at once, and choosing your own bible quotes.
 
 **Outstanding**
 - Verify the editor features on Windows.

@@ -10,6 +10,7 @@
 #include "cjui/http.hpp"
 #include "studio/document.hpp"
 #include "studio/innertext.hpp"
+#include "studio/quotes.hpp"
 
 #include <shobjidl.h>
 
@@ -151,6 +152,12 @@ void StudioApp::ensureEditor() {
             items.push_back({L"Mark as a set-up\u2026", [this] { editor_.send(R"({"type":"command","name":"setup"})"); }});
             items.push_back({L"Mark as a pay-off\u2026", [this] { editor_.send(R"({"type":"command","name":"payoff"})"); }});
         }
+        // A passage the bible quotes for a character or creature (0.165).
+        if (!selection.empty() && currentNode_.size())
+            items.push_back({L"Use as a quote for\u2026", [this, sel = narrow(selection)] {
+                pendingQuote_ = sel;   // after the menu has closed
+                SetTimer(hwnd(), kQuoteTimer, 10, nullptr);
+            }});
         // On a scene break (0.108): its scene's own date, in the details card.
         if (!contextBreak_.sid.empty())
             items.push_back({L"Set this scene's date\u2026", [this, b = contextBreak_] { openBreakWhen(b); }});
@@ -1823,4 +1830,51 @@ void StudioApp::drawWritingBar(const Rect& r) {
     }
     gfx_.text(words, {sx, cy - 10, ww, 20}, Font::Small, pal_.inkMuted, {Align::Left, false, false, true});
 }
+// "Use as a quote for\u2026" (0.165): pick the characters and creatures the selected words are a quote for. Those the
+// words name come first and are ticked.
+void StudioApp::chooseQuoteFor(const std::string& selection) {
+    const studio::Book* bk = lib_ ? lib_->book(writingBook_) : nullptr;
+    if (!bk || currentNode_.empty()) return;
+    std::vector<const Entry*> all;
+    for (const Entry* e : lib_->entriesOf(bk->worldId, bk->worldId.empty() ? bk->id : Id{}))
+        if (e->kind == "character" || e->kind == "creature") all.push_back(e);
+    if (all.empty()) {
+        cjui::messageBox(hwnd(), L"There are no characters or creatures in the bible yet to quote for.", L"Use as a quote");
+        return;
+    }
+    std::vector<const Entry*> named;
+    for (const Entry* e : all) {
+        const std::vector<const Entry*> one{e};
+        if (!studio::findNames(selection, one).empty()) named.push_back(e);
+    }
+    std::vector<const Entry*> order = named;
+    for (const Entry* e : all)
+        if (std::find(named.begin(), named.end(), e) == named.end()) order.push_back(e);
+    std::vector<cjui::ReviewRow> rows;
+    for (const Entry* e : order) {
+        cjui::ReviewRow r;
+        r.label = widen(e->name);
+        r.tag = widen(e->kind == "creature" ? "Creature" : "Character");
+        const bool isNamed = std::find(named.begin(), named.end(), e) != named.end();
+        r.detail = isNamed ? L"Named in these words" : L"";
+        r.ticked = isNamed && named.size() == 1;   // one named: ready to go; several: you pick
+        r.tickedMeans = L"Quote";
+        r.untickedMeans = L"Leave out";
+        rows.push_back(std::move(r));
+    }
+    std::string preview = selection.size() > 160 ? selection.substr(0, 160) + "\u2026" : selection;
+    const int ch = cjui::reviewBox(hwnd(), L"Use as a quote", L"Quote these words for the entries you tick: \u201C" + widen(preview) + L"\u201D", rows, {L"Use as a quote"}, 0);
+    if (ch != 0) return;
+    int added = 0;
+    std::string err;
+    for (size_t i = 0; i < rows.size(); ++i) {
+        if (!rows[i].ticked) continue;
+        std::string e1;
+        if (studio::quotes::add(*lib_, order[i]->id, currentNode_, selection, e1)) ++added;
+        else if (err.empty()) err = e1;
+    }
+    if (!err.empty()) cjui::messageBox(hwnd(), widen(err), L"Use as a quote");
+    else if (added) invalidate();
+}
+
 }  // namespace nrs

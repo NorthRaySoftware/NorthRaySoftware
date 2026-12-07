@@ -22,6 +22,7 @@
 #include "studio/library.hpp"
 #include "studio/world_zip.hpp"
 #include "studio/readaloud.hpp"
+#include "studio/quotes.hpp"
 #include "studio/calendar.hpp"
 #include "studio/planning.hpp"
 #include "studio/sync.hpp"
@@ -5139,9 +5140,10 @@ static void testExcerpts() {
     {
         std::map<Id, std::string> tt;
         const auto fx = bible::excerptsOf(*lib, view, *lib->entry(maren), tt);
+        // Automatic picks go by the first name alone (0.165): Night says only "Holt", so it no longer joins.
         CHECK(fx.size() == 4);
         if (fx.size() == 4) {
-            CHECK(fx[0].where == "The Storm" && fx[1].where == "Night" && fx[2].where == "Morning" && fx[3].bookTitle == "Two");
+            CHECK(fx[0].where == "The Storm" && fx[1].where == "Morning" && fx[2].where == "Noon" && fx[3].bookTitle == "Two");
         }
         // Bluebolt, named in The Storm (where only Maren is chosen), still has none.
         CHECK(bible::excerptsOf(*lib, view, *lib->entry(wyrm), tt).empty());
@@ -9086,6 +9088,98 @@ static void testRelationReverses() {
 
 // Scripts of a book (adaptations) and starting a plan again (0.154).
 // A whole world in a ZIP, and back (0.157).
+// Chosen bible quotes (0.165).
+static void testQuotes165() {
+    const std::string dir = tempLibrary("quotes165");
+    auto lib = openOk(dir);
+    const Id w = lib->createWorld("Lantern Coast");
+    const Id s = lib->createSeries("Light", w);
+    const Id one = lib->createBook("One", {}, s), two = lib->createBook("Two", {}, s);
+    const Id mara = lib->createEntry(w, {}, "character", "Mara Voss");
+    auto chapter = [&](const Id& book, const char* title, const std::string& text) {
+        const Id c = lib->createNode(book, {}, NodeKind::Chapter, title);
+        CHECK(lib->saveNodeContent(c, para(text)));
+        return c;
+    };
+    const Id c1 = chapter(one, "Arrival", "Mara reached the lighthouse at dusk. The lamp was cold. She lit it anyway.");
+    const Id c2 = chapter(one, "Storm", "Voss only, no first name here. Nobody spoke.");
+    const Id c3 = chapter(two, "Later", "Years on, Mara returned to the coast. Nothing had changed.");
+    // Adding, and not twice; words the chapter doesn't have are refused.
+    std::string err;
+    CHECK(quotes::add(*lib, mara, c1, "The lamp was cold. She lit it anyway.", err));
+    CHECK(quotes::add(*lib, mara, c1, "The lamp was cold. She lit it anyway.", err));
+    CHECK(quotes::load(*lib, mara).items.size() == 1);
+    CHECK(!quotes::add(*lib, mara, c1, "Words that are not there at all", err) && !err.empty());
+    CHECK(quotes::add(*lib, mara, c3, "Nothing had changed.", err));
+    quotes::Set set = quotes::load(*lib, mara);
+    CHECK(set.items.size() == 2 && quotes::validMode("fill") && !quotes::validMode("nope"));
+    // Resolving: as it was, trimmed, moved, gone.
+    const std::string t1 = bible::quotableText(lib->nodeContent(c1), "Arrival");
+    quotes::Resolved r = quotes::resolve(t1, set.items[0]);
+    CHECK(r.state == quotes::State::Ok && r.text == "The lamp was cold. She lit it anyway.");
+    quotes::Quote trimmed = set.items[0];
+    trimmed.trimStart = 1;
+    trimmed.trimEnd = 1;
+    r = quotes::resolve(t1, trimmed);
+    CHECK(r.text == "lamp was cold. She lit it");
+    CHECK(lib->saveNodeContent(c1, para("Mara reached the lighthouse at dusk. The lamp was very cold. She lit it anyway.")));
+    r = quotes::resolve(bible::quotableText(lib->nodeContent(c1), "Arrival"), set.items[0]);
+    CHECK(r.state == quotes::State::Moved && r.full.find("very") != std::string::npos);
+    CHECK(lib->saveNodeContent(c1, para("Mara reached the lighthouse at dusk.")));
+    r = quotes::resolve(bible::quotableText(lib->nodeContent(c1), "Arrival"), set.items[0]);
+    CHECK(r.state == quotes::State::Gone);
+    CHECK(lib->saveNodeContent(c1, para("Mara reached the lighthouse at dusk. The lamp was cold. She lit it anyway.")));
+    // Modes and the limit.
+    bible::Options o{w, {}, false, {}};
+    o.excerpts = true;
+    CHECK(bible::setExcerptsFromText(*lib, one, true) && bible::setExcerptsFromText(*lib, two, true));
+    {
+        bible::View view(*lib, o);
+        std::map<Id, std::string> tx;
+        // Default: chosen if there are any.
+        auto ex = bible::excerptsOf(*lib, view, *lib->entry(mara), tx);
+        CHECK(ex.size() == 2 && ex[0].chosen && ex[1].chosen && ex[1].bookTitle == "Two");
+        // Automatic only goes by the first name: Storm names only "Voss" and is left out.
+        set = quotes::load(*lib, mara);
+        set.mode = "auto";
+        CHECK(quotes::save(*lib, mara, set));
+        ex = bible::excerptsOf(*lib, view, *lib->entry(mara), tx);
+        bool storm = false;
+        for (auto& x : ex) storm = storm || x.where == "Storm";
+        CHECK(!storm && !ex.empty() && !ex[0].chosen);
+        // Chosen only; fill puts chosen first and tops up.
+        set.mode = "chosen";
+        CHECK(quotes::save(*lib, mara, set));
+        CHECK(bible::excerptsOf(*lib, view, *lib->entry(mara), tx).size() == 2);
+        set.mode = "fill";
+        CHECK(quotes::save(*lib, mara, set));
+        ex = bible::excerptsOf(*lib, view, *lib->entry(mara), tx);
+        CHECK(ex.size() >= 2 && ex[0].chosen);
+        // The limit a book.
+        o.excerptLimit = 1;
+        bible::View v1(*lib, o);
+        CHECK(bible::excerptsOf(*lib, v1, *lib->entry(mara), tx).size() == 2);   // one a book, two books
+    }
+    // Nothing chosen, "chosen" only: nothing shows. A reader's guide to book One leaves out Two's quote.
+    {
+        quotes::Set none;
+        none.mode = "chosen";
+        CHECK(quotes::save(*lib, mara, none));
+        bible::View view(*lib, o);
+        std::map<Id, std::string> tx;
+        CHECK(bible::excerptsOf(*lib, view, *lib->entry(mara), tx).empty());
+        set.mode = "chosen";
+        CHECK(quotes::save(*lib, mara, set));
+        bible::Options g{w, {}, true, one};
+        g.excerpts = true;
+        bible::View gv(*lib, g);
+        const auto ex = bible::excerptsOf(*lib, gv, *lib->entry(mara), tx);
+        CHECK(ex.size() == 1 && ex[0].bookTitle == "One");
+    }
+    // An empty set removes the setting.
+    CHECK(quotes::save(*lib, mara, quotes::Set{}) && lib->setting("quotes:" + mara).empty());
+}
+
 static void testReadAloud160() {
     namespace ra = studio::readaloud;
     const std::map<std::string, std::string> words = {{"sael", "blob1"}, {"doro", ""}};
@@ -9435,6 +9529,7 @@ int main() {
     testWorldZip157();
     testWordRecordings158();
     testReadAloud160();
+    testQuotes165();
     testErasFromZero();
     testPalettes();
     testRelationReverses();

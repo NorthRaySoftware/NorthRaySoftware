@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.165.0",
+      "date": "2026-12-07",
+      "notes": [
+        "Choose your own bible quotes. Select words in a chapter, right-click and choose Use as a quote for\u2026, then tick the characters and creatures it is a quote for (those the words name come first). On an entry, a new Quotes part lists the chosen passages by book, with Move up and Move down, Edit the trim (words off the start or end) and Remove. A chosen passage keeps its place: if the chapter's words change it is found again and marked, and if the words are gone it is marked and left out of the bible.",
+        "In the shared bible, an entry now shows its chosen quotes when it has any and the automatic pick when it hasn't; each entry can instead show chosen quotes first and then automatic ones to fill, automatic only, or chosen only. Share the bible has Quotes a book (1 to 20, it was always 3) and the world's default for chosen quotes. The reader's guide still shows only its own and earlier books, and chosen words must be the story's own text.",
+        "Automatic quotes now find a character by their first name alone (\u201cMara\u201d for \u201cMara Voss\u201d), so a chapter that says only the surname no longer counts."
+      ]
+    },
+    {
       "version": "0.164.0",
       "date": "2026-12-07",
       "notes": [
@@ -11,7 +20,7 @@
       "version": "0.163.0",
       "date": "2026-12-07",
       "notes": [
-        "Read aloud and apostrophes: a language word with an apostrophe or glottal mark in it, or at its start or end, now plays its recording however the mark is typed (straight, curly, \u02BC or \u02BB) instead of being read by the ordinary voice."
+        "Read aloud and apostrophes: a language word with an apostrophe or glottal mark in it, or at its start or end, now plays its recording however the mark is typed (straight, curly, \u02bc or \u02bb) instead of being read by the ordinary voice."
       ]
     },
     {
@@ -40,7 +49,7 @@
       "version": "0.159.0",
       "date": "2026-12-07",
       "notes": [
-        "Your own recording of a word. On the Languages page, a word's panel has Record (with your microphone), Choose a file…, Play and Remove this recording. A recording is kept with the word in the library, goes into a .nrlang export with the word (and comes back in on import, or when a file updates the word), and travels in a world's ZIP. Not in the CSV or Markdown files, which say so."
+        "Your own recording of a word. On the Languages page, a word's panel has Record (with your microphone), Choose a file\u2026, Play and Remove this recording. A recording is kept with the word in the library, goes into a .nrlang export with the word (and comes back in on import, or when a file updates the word), and travels in a world's ZIP. Not in the CSV or Markdown files, which say so."
       ]
     },
     {
@@ -54,7 +63,7 @@
       "version": "0.157.0",
       "date": "2026-12-07",
       "notes": [
-        "A whole world in one ZIP. Export this world as a ZIP… (on a world's page, or in the side panel's More) saves everything in it: its books and chapters, the bible, series, plans, calendars, languages, comments, pictures and fonts. Import a world from a ZIP… (in the library's tools) brings one back, here or on another computer. If the world is already in the library you choose between a separate copy (every id new, named with “(copy)”) and updating the world that's here, where a chapter that differs keeps its old text as a saved version.",
+        "A whole world in one ZIP. Export this world as a ZIP\u2026 (on a world's page, or in the side panel's More) saves everything in it: its books and chapters, the bible, series, plans, calendars, languages, comments, pictures and fonts. Import a world from a ZIP\u2026 (in the library's tools) brings one back, here or on another computer. If the world is already in the library you choose between a separate copy (every id new, named with \u201c(copy)\u201d) and updating the world that's here, where a chapter that differs keeps its old text as a saved version.",
         "Not in the ZIP: the saved-version history of chapters and the Trash's older contents. The file is an ordinary ZIP of the same small files the GitHub sync keeps, so it can be opened and read by hand."
       ]
     },
@@ -77,10 +86,10 @@
       "version": "0.154.0",
       "date": "2026-12-04",
       "notes": [
-        "Script versions. A book can have scripts of itself, written in the same app: on the book's page, Editions › Script versions › New script version makes a screenplay or a comic script that starts from the book's chapters (with the book's text to turn into script, or just the chapters and their summaries). A script version has text of its own, so changing it never changes the novel, and it isn't another book on the shelf or in a series. It uses the book's bible, calendar and world.",
+        "Script versions. A book can have scripts of itself, written in the same app: on the book's page, Editions \u203a Script versions \u203a New script version makes a screenplay or a comic script that starts from the book's chapters (with the book's text to turn into script, or just the chapters and their summaries). A script version has text of its own, so changing it never changes the novel, and it isn't another book on the shelf or in a series. It uses the book's bible, calendar and world.",
         "Screenplays. A book's Format can now be Screenplay (also for a script that stands alone). Writing gets Scene heading, Action, Character, Parenthetical, Speech and Transition (Alt+1 to Alt+6); typing INT. or EXT. starts a scene heading, and Enter chooses the likely next style. Typesetting has a Screenplay layout: Courier Prime 12 pt on US Letter with the usual script margins, no cover or contents.",
-        "Start the plan again. Plan tools › Start the plan again… moves the parts, chapters and scenes with no writing to the Trash and clears the plan on the ones that have writing (summary, viewpoint, target, status, threads, structure, notes, who and where, timeline), keeping their text. Comments, set-ups and the goal stay, and it has an Undo.",
-        "Export a template. When you change the sections of a kind of bible page, Export this template… saves a blank page of that kind as Markdown."
+        "Start the plan again. Plan tools \u203a Start the plan again\u2026 moves the parts, chapters and scenes with no writing to the Trash and clears the plan on the ones that have writing (summary, viewpoint, target, status, threads, structure, notes, who and where, timeline), keeping their text. Comments, set-ups and the goal stay, and it has an Undo.",
+        "Export a template. When you change the sections of a kind of bible page, Export this template\u2026 saves a blank page of that kind as Markdown."
       ]
     },
     {
@@ -95,14 +104,14 @@
       "version": "0.152.0",
       "date": "2026-12-01",
       "notes": [
-        "Name clash finder. Review › Names now also lists names in the bible that are easy to mix up: two characters, places or groups whose first names are the same, start alike and differ by a letter or two, or share a start and an ending (Mira and Mara). Each pair says why, opens either page, and can be marked They're fine."
+        "Name clash finder. Review \u203a Names now also lists names in the bible that are easy to mix up: two characters, places or groups whose first names are the same, start alike and differ by a letter or two, or share a start and an ending (Mira and Mara). Each pair says why, opens either page, and can be marked They're fine."
       ]
     },
     {
       "version": "0.151.0",
       "date": "2026-12-01",
       "notes": [
-        "Palettes shared with NorthRay Drawing. A page's Palette has Draw with it…, which opens NorthRay Drawing with the page linked, so its named colours are in Drawing's colour panel.",
+        "Palettes shared with NorthRay Drawing. A page's Palette has Draw with it\u2026, which opens NorthRay Drawing with the page linked, so its named colours are in Drawing's colour panel.",
         "Colours added, named or imported in Drawing change the page's palette, and changes made here show in Drawing within a couple of seconds."
       ]
     },
@@ -111,9 +120,9 @@
       "date": "2026-11-30",
       "notes": [
         "Relationships now read correctly from the other page. Many more kinds come with their other side built in (Made from / Made into, Uses / Used by, Given to / Received from, Teacher of / Taught by, Created / Created by and more).",
-        "A kind of relationship whose other side isn't known no longer copies its words. The other page shows it with an arrow, “Lantern → Made from → this page”, so it can't read backwards.",
-        "Say how a new kind reads from the other page: a box asks “On the other page, this reads as…” with a guess filled in, a Reads the same both ways choice (Similar to, Neighbour of), and Not sure yet. Kinds marked as reading the same both ways show once on each page.",
-        "A pair written on both pages (A “Part of” B, and B “Includes” A) shows as one line on the page, in the bible's website, PDF and PowerPoint, and in imports.",
+        "A kind of relationship whose other side isn't known no longer copies its words. The other page shows it with an arrow, \u201cLantern \u2192 Made from \u2192 this page\u201d, so it can't read backwards.",
+        "Say how a new kind reads from the other page: a box asks \u201cOn the other page, this reads as\u2026\u201d with a guess filled in, a Reads the same both ways choice (Similar to, Neighbour of), and Not sure yet. Kinds marked as reading the same both ways show once on each page.",
+        "A pair written on both pages (A \u201cPart of\u201d B, and B \u201cIncludes\u201d A) shows as one line on the page, in the bible's website, PDF and PowerPoint, and in imports.",
         "Import many pages and pasted pages ask for the other side of any new kind in their preview, with the guess filled in, and say which lines the other page already covers. Markdown can give the other side too.",
         "User manual: the header's checked-against version now matches the text."
       ]
@@ -126,15 +135,15 @@
         "Take one from its picture: the page's picture opens in the palette, and a click takes the colour under the pointer. Suggest colours from its picture offers its main colours, leaving out those already in the palette.",
         "Palette files for artists: export as .gpl (GIMP, Krita) or .ase (Adobe apps), and add colours from either kind of file.",
         "Artist sheet (PDF): the page's name, its picture and each colour as a large swatch with its name, hex, RGB and a rough CMYK, on A4 or US Letter.",
-        "The bible's Markdown export writes “Palette colour: Hair | #6B3A2A” lines and reads them back, and Import many pages reads them too (or “Palette: Hair #6B3A2A; Eyes #2E5E8C”). Merging two pages keeps both palettes."
+        "The bible's Markdown export writes \u201cPalette colour: Hair | #6B3A2A\u201d lines and reads them back, and Import many pages reads them too (or \u201cPalette: Hair #6B3A2A; Eyes #2E5E8C\u201d). Merging two pages keeps both palettes."
       ]
     },
     {
       "version": "0.148.0",
       "date": "2026-11-30",
       "notes": [
-        "Calendar eras can count from year 0. Each era's chooser in Make the calendar › Years and eras now offers Up from 1, Up from 0, Down to 1 and Down to 0, with a note under the era showing what its first (or last) year is called.",
-        "The calendar text file has matching lines: “Era: Second Lamp (SL) from year 500, counting from 0” and “Era: …, counting down to 0”. Files without them read as before (counting from 1).",
+        "Calendar eras can count from year 0. Each era's chooser in Make the calendar \u203a Years and eras now offers Up from 1, Up from 0, Down to 1 and Down to 0, with a note under the era showing what its first (or last) year is called.",
+        "The calendar text file has matching lines: \u201cEra: Second Lamp (SL) from year 500, counting from 0\u201d and \u201cEra: \u2026, counting down to 0\u201d. Files without them read as before (counting from 1).",
         "Dates, ages, timelines, the bible's exports and Show as of all use the era's own count."
       ]
     },
@@ -142,9 +151,9 @@
       "version": "0.147.0",
       "date": "2026-11-30",
       "notes": [
-        "Book versions count books within their own series, not across the whole world. Labels name the series and the book's number there: “In The Mountain Duology 1: The First Pass (adds)”, “From The Harbour Trilogy 2 on: …”, “In The Mountain Duology 1 and 2 (replaces)”. A book in no series is named by its title alone. Adding a book to one series no longer changes how another series' books are named.",
-        "“From then on” carries through the rest of its own series only: a version from The Harbour Trilogy 2 on reaches its book 3, but never a book of another series. Books in no series follow one another in reading order.",
-        "Markdown exports write versions as “#### Only in The Mountain Duology book 1: The First Pass” or “#### From The Harbour Trilogy book 2: …”, and “#### Only in: Title” for a book in no series. Older files counting through the whole world (“#### Only in book 6: …”) are still read; versions go by their title first, as before.",
+        "Book versions count books within their own series, not across the whole world. Labels name the series and the book's number there: \u201cIn The Mountain Duology 1: The First Pass (adds)\u201d, \u201cFrom The Harbour Trilogy 2 on: \u2026\u201d, \u201cIn The Mountain Duology 1 and 2 (replaces)\u201d. A book in no series is named by its title alone. Adding a book to one series no longer changes how another series' books are named.",
+        "\u201cFrom then on\u201d carries through the rest of its own series only: a version from The Harbour Trilogy 2 on reaches its book 3, but never a book of another series. Books in no series follow one another in reading order.",
+        "Markdown exports write versions as \u201c#### Only in The Mountain Duology book 1: The First Pass\u201d or \u201c#### From The Harbour Trilogy book 2: \u2026\u201d, and \u201c#### Only in: Title\u201d for a book in no series. Older files counting through the whole world (\u201c#### Only in book 6: \u2026\u201d) are still read; versions go by their title first, as before.",
         "Show as of, A version for a book, Through the books, Share the bible and the import's questions name books by series too."
       ]
     },
@@ -152,7 +161,7 @@
       "version": "0.146.0",
       "date": "2026-11-30",
       "notes": [
-        "Inner text as you paste: Typesetting › Inner text › When pasting into Writing can convert the book's draft marking as text comes in: *asterisks*, _underscores_, angle, square or curly brackets, ‘single quotes’ or runs of italics (three words or more) become the style you choose, and your note marks become notes to self. Dialogue and anything that could be read two ways are left for Review › Inner text. A note says how many were converted, and Ctrl+Z takes back the paste.",
+        "Inner text as you paste: Typesetting \u203a Inner text \u203a When pasting into Writing can convert the book's draft marking as text comes in: *asterisks*, _underscores_, angle, square or curly brackets, \u2018single quotes\u2019 or runs of italics (three words or more) become the style you choose, and your note marks become notes to self. Dialogue and anything that could be read two ways are left for Review \u203a Inner text. A note says how many were converted, and Ctrl+Z takes back the paste.",
         "The app's description and list of features, shown on the website and in NorthRay Launcher, are up to date."
       ]
     },
@@ -162,7 +171,7 @@
       "notes": [
         "Fixed: importing a bible file put a book version whose book isn't in the world onto whichever book had the same number, without a word. A version now goes to the book of its title. A title that isn't here is asked about before anything is imported: put its versions on a book you pick, make the book, or leave them out. The number alone is only used when the heading gives no title.",
         "The import's preview lists the book versions coming in and which books they're for, marking any book that isn't in this world.",
-        "A book's number in a version's heading (“Book 2”) is its place in the whole world's reading order: each series in its reading order, then the books in no series. The guide says so.",
+        "A book's number in a version's heading (\u201cBook 2\u201d) is its place in the whole world's reading order: each series in its reading order, then the books in no series. The guide says so.",
         "Share the bible can make a PowerPoint deck too, beside the website and the PDF, with the same choices (who it's for, book versions).",
         "Message boxes with several long choices are wide enough for all their buttons (the first could be cut off)."
       ]
@@ -183,15 +192,15 @@
       "version": "0.143.0",
       "date": "2026-11-30",
       "notes": [
-        "Export as PowerPoint… with Show as of on All books: each slide lists the summary's and details' book versions under them, labelled like the PDF and website (“From book 2 on: The Second Example (adds): …”). As of a book, the slides show that book's text with no labels, as before."
+        "Export as PowerPoint\u2026 with Show as of on All books: each slide lists the summary's and details' book versions under them, labelled like the PDF and website (\u201cFrom book 2 on: The Second Example (adds): \u2026\u201d). As of a book, the slides show that book's text with no labels, as before."
       ]
     },
     {
       "version": "0.142.0",
       "date": "2026-11-30",
       "notes": [
-        "Book versions in the shared bible. The PDF and the website of your own bible print every book version under its part (the summary, the details, a section), set in from the general text with a label saying which book and whether it adds or replaces: “From book 2 on: The Second Example (adds)”, “In book 1: … (replaces)”. The same words written for books next to each other read “In books 1 and 2”.",
-        "Share the bible › Book versions chooses: All books, each book's versions labelled (the usual); As it stands in one book (its versions applied, nothing from later books, no labels); or The general text only. A reader's guide is always as it stands in its book.",
+        "Book versions in the shared bible. The PDF and the website of your own bible print every book version under its part (the summary, the details, a section), set in from the general text with a label saying which book and whether it adds or replaces: \u201cFrom book 2 on: The Second Example (adds)\u201d, \u201cIn book 1: \u2026 (replaces)\u201d. The same words written for books next to each other read \u201cIn books 1 and 2\u201d.",
+        "Share the bible \u203a Book versions chooses: All books, each book's versions labelled (the usual); As it stands in one book (its versions applied, nothing from later books, no labels); or The general text only. A reader's guide is always as it stands in its book.",
         "Share the bible no longer quietly follows Show as of; the choice is made there, and kept with the world.",
         "Markdown exports of all books already wrote each version under its part; that's unchanged, so a bible exported and imported again keeps them."
       ]
@@ -216,11 +225,11 @@
       "version": "0.139.0",
       "date": "2026-11-30",
       "notes": [
-        "Inner text: thoughts, telepathy, signed speech, remembered speech, written text and foreign words, each set apart from narration and dialogue. Select words in Writing and right-click › Mark as, or press Alt+Shift with the style's letter (T, P, S, R, W, F); the same again takes it off.",
-        "Each style's look is the book's choice, in Typesetting › Inner text: italic, bold, small capitals, single or double quotation marks round it, one of the world's typefaces, a colour in Writing only, and its shortcut letter. Add styles of your own (a dream, a radio, a prophecy). Writing, Preview, the PDF, the ebook, Word and the manuscript for agents all show the same look; italics inside a thought come out upright.",
-        "Review › Inner text turns what you marked by hand in a draft into styles: single quotes, double quotes with “she thought”, asterisks, underscores, italics, angle, square or curly brackets, a plain thought with its tag, or marks of your own. Dialogue is skipped, following speech across paragraphs, and anything that could be read two ways is left for you to tick. Convert changes only the places ticked, and Undo the conversion puts every chapter back.",
-        "The same page lists the thought tags left after set-apart thoughts (“she thought”, “he wondered”) to take out if you like, and every note to yourself in the book with Show it. Notes marked with [brackets] or your own marks can be made into notes to self, which are never printed.",
-        "Settings › Writing: how your dialogue is quoted and the marks you use for notes to self. A book can quote its dialogue differently, in Typesetting.",
+        "Inner text: thoughts, telepathy, signed speech, remembered speech, written text and foreign words, each set apart from narration and dialogue. Select words in Writing and right-click \u203a Mark as, or press Alt+Shift with the style's letter (T, P, S, R, W, F); the same again takes it off.",
+        "Each style's look is the book's choice, in Typesetting \u203a Inner text: italic, bold, small capitals, single or double quotation marks round it, one of the world's typefaces, a colour in Writing only, and its shortcut letter. Add styles of your own (a dream, a radio, a prophecy). Writing, Preview, the PDF, the ebook, Word and the manuscript for agents all show the same look; italics inside a thought come out upright.",
+        "Review \u203a Inner text turns what you marked by hand in a draft into styles: single quotes, double quotes with \u201cshe thought\u201d, asterisks, underscores, italics, angle, square or curly brackets, a plain thought with its tag, or marks of your own. Dialogue is skipped, following speech across paragraphs, and anything that could be read two ways is left for you to tick. Convert changes only the places ticked, and Undo the conversion puts every chapter back.",
+        "The same page lists the thought tags left after set-apart thoughts (\u201cshe thought\u201d, \u201che wondered\u201d) to take out if you like, and every note to yourself in the book with Show it. Notes marked with [brackets] or your own marks can be made into notes to self, which are never printed.",
+        "Settings \u203a Writing: how your dialogue is quoted and the marks you use for notes to self. A book can quote its dialogue differently, in Typesetting.",
         "Markdown exports keep inner text as *words*{.thought}, and importing that Markdown brings the style back."
       ]
     },
@@ -228,7 +237,7 @@
       "version": "0.138.0",
       "date": "2026-11-30",
       "notes": [
-        "A bible page's Colour… opens a colour wheel instead of a list of names: drag round the wheel for the hue and out from the middle for strength, set the brightness on the slider under it, pick one of the twelve colours shown as real swatches, or type a #RRGGBB. Automatic goes back to the colour it takes by itself.",
+        "A bible page's Colour\u2026 opens a colour wheel instead of a list of names: drag round the wheel for the hue and out from the middle for strength, set the brightness on the slider under it, pick one of the twelve colours shown as real swatches, or type a #RRGGBB. Automatic goes back to the colour it takes by itself.",
         "World on the left rail always opens the world bible's main page (the cards of Everything), whichever page of the bible was open. Show as of is kept."
       ]
     },
@@ -236,7 +245,7 @@
       "version": "0.137.0",
       "date": "2026-11-30",
       "notes": [
-        "Export as PowerPoint… in the bible's panel: the world bible as a 16:9 deck. It has a title slide, a divider slide for each kind with how many entries it holds, then a slide per entry with its picture (or its initials on a disc of its colour), kind, name, how it's said, other names, summary and its first details.",
+        "Export as PowerPoint\u2026 in the bible's panel: the world bible as a 16:9 deck. It has a title slide, a divider slide for each kind with how many entries it holds, then a slide per entry with its picture (or its initials on a disc of its colour), kind, name, how it's said, other names, summary and its first details.",
         "The deck follows Show as of: with a book chosen, every slide shows the page as it stands in that book, with nothing from later books, and the title slide says so.",
         "Made by the Studio itself (no template or Office needed); it opens in PowerPoint, Keynote, Google Slides and LibreOffice Impress, and every slide can be changed there."
       ]
@@ -250,7 +259,7 @@
         "While writing, the name cards show each page as of the book being written.",
         "Through the books, in a page's panel: each part with versions shown book by book, side by side, with the books where it changes marked.",
         "Exports as of a book: Export as Markdown asks whether to write all books (with each book's versions, which import back exactly) or the bible as it stands in one book. Sharing the bible (website and PDF) follows Show as of, and a reader's guide up to a book shows that book's versions.",
-        "In the Markdown file a version is a #### heading under its part, as the request asked: “#### Book 2: Title” (from that book on) or “#### Only in book 3: Title”, its first word Adds: or Replaces: (Adds when left out). A version's book is found by its title, else by its number."
+        "In the Markdown file a version is a #### heading under its part, as the request asked: \u201c#### Book 2: Title\u201d (from that book on) or \u201c#### Only in book 3: Title\u201d, its first word Adds: or Replaces: (Adds when left out). A version's book is found by its title, else by its number."
       ]
     },
     {
@@ -269,8 +278,8 @@
       "notes": [
         "Importing a plan works the same way as bible pages, languages and calendars. Each part, chapter and scene in the file is new, or replaces the one it matches (by title, ignoring numbers and symbols, or by chapter number, as before). What the plan gives (a synopsis, viewpoint, place, who's there, when, threads, beats) replaces those parts; what it leaves out stays. Nothing is reordered or put in the Trash, no plot thread is removed, and the book keeps its structure when the plan names none.",
         "New chapters go in after the plan's chapter before them, in the same part, so a short plan of a few chapters can be imported into a book in parts.",
-        "A preview lists every part, chapter and scene with a tick: New, Replaces, Renamed? (a new title whose synopsis is mostly an existing chapter's, such as “Rename The Ferry to Saltmarket to The Ferry Out”), Scene (onto a scene in a chapter's text) or No room. Untick anything to leave it alone; unticking a new chapter leaves out its scenes too. The goal, checklist and set-ups the file carries are listed under it. Undo afterwards puts the whole plan back.",
-        "Exported plans carry the date they were made, so the preview marks what has been edited since. Advanced… is the older import, where the plan replaces the book's plan."
+        "A preview lists every part, chapter and scene with a tick: New, Replaces, Renamed? (a new title whose synopsis is mostly an existing chapter's, such as \u201cRename The Ferry to Saltmarket to The Ferry Out\u201d), Scene (onto a scene in a chapter's text) or No room. Untick anything to leave it alone; unticking a new chapter leaves out its scenes too. The goal, checklist and set-ups the file carries are listed under it. Undo afterwards puts the whole plan back.",
+        "Exported plans carry the date they were made, so the preview marks what has been edited since. Advanced\u2026 is the older import, where the plan replaces the book's plan."
       ]
     },
     {
@@ -278,8 +287,8 @@
       "date": "2026-11-30",
       "notes": [
         "Importing a language works the same way as bible pages. Each language in the file is new, or replaces the one of its name: the parts the file has (sounds, spellings, tables, sound changes, notes) replace those parts, words of the same spelling are replaced, new words are added, and words not in the file stay. A word list (CSV, TSV, text) changes only words.",
-        "A language with a different name but mostly the same words is offered as a rename (“Rename tongue to Sea Tongue”), ticked; untick it to add the file's language as a new one.",
-        "Importing a calendar into a world that has one lists the file's parts with ticks: holidays, seasons, moons, eras and times of day by name, and the months, the week, how dates are written, the hours and the name as whole parts. Nothing is taken away. Advanced… still replaces the whole calendar.",
+        "A language with a different name but mostly the same words is offered as a rename (\u201cRename tongue to Sea Tongue\u201d), ticked; untick it to add the file's language as a new one.",
+        "Importing a calendar into a world that has one lists the file's parts with ticks: holidays, seasons, moons, eras and times of day by name, and the months, the week, how dates are written, the hours and the name as whole parts. Nothing is taken away. Advanced\u2026 still replaces the whole calendar.",
         "A calendar file can now hold only some things, such as a few holidays, with no months of its own: its dates are read in the world's months. A holiday or season whose month the calendar doesn't have is left out and listed.",
         "Exported languages (.nrlang and Markdown) and calendars now carry the date they were made, and the Studio keeps when each language and calendar was last changed, so an import marks the ones edited since. A file with no date says so.",
         "One Ctrl+Z (or Undo on the message) takes back the whole import of languages or calendar parts."
@@ -290,29 +299,29 @@
       "date": "2026-11-30",
       "notes": [
         "Importing bible pages now does one thing by default: each page adds a new entry, or replaces the entry of its name. An entry is found by its name or any of its other names, ignoring capitals and the style of apostrophes, and one of the same kind comes first. Nothing is deleted, and a page that only has some parts (only Details, say) replaces only those parts.",
-        "Before anything changes, a preview lists every page with a tick: New, Replaces or Renamed?, with a count at the top (“1 new, 2 replaced, 1 renamed, 0 removed”). Untick a page to leave it alone. One Ctrl+Z takes the whole import back, and a backup is made first.",
+        "Before anything changes, a preview lists every page with a tick: New, Replaces or Renamed?, with a count at the top (\u201c1 new, 2 replaced, 1 renamed, 0 removed\u201d). Untick a page to leave it alone. One Ctrl+Z takes the whole import back, and a backup is made first.",
         "Bible exports now carry the date they were made. Importing one marks every entry edited in the Studio since then. A file with no date says so, and every page that replaces an entry is marked.",
-        "Renames are spotted: a page with a new name whose text is mostly an existing entry's shows as “Rename Harrow Point to Harrow Light”, ticked. Untick it to add the page as a new entry instead.",
+        "Renames are spotted: a page with a new name whose text is mostly an existing entry's shows as \u201cRename Harrow Point to Harrow Light\u201d, ticked. Untick it to add the page as a new entry instead.",
         "An entry found by one of its other names keeps its own name, and a page in other capitals no longer renames it.",
-        "A page that asks to remove or merge an entry is shown unticked and does nothing unless you tick it. The older choices (Update, Replace all their text) are under Advanced…."
+        "A page that asks to remove or merge an entry is shown unticked and does nothing unless you tick it. The older choices (Update, Replace all their text) are under Advanced\u2026."
       ]
     },
     {
       "version": "0.131.0",
       "date": "2026-11-30",
       "notes": [
-        "Every page's tools are in a panel down its right side instead of “… tools” menus and rows of small buttons: the Library and a book's page, the bible and its pages, Planning, Writing, Review, Typesetting, Preview and Publishing. Choices show as chips that open in place, actions as icon tiles under small headings. Where a page has its own card (Typesetting's design, Preview's reader settings, an edition, a world's details, a goal, a chapter's details), the panel has two tabs: that card and Tools. On a narrow window the panel sits under the page.",
+        "Every page's tools are in a panel down its right side instead of \u201c\u2026 tools\u201d menus and rows of small buttons: the Library and a book's page, the bible and its pages, Planning, Writing, Review, Typesetting, Preview and Publishing. Choices show as chips that open in place, actions as icon tiles under small headings. Where a page has its own card (Typesetting's design, Preview's reader settings, an edition, a world's details, a goal, a chapter's details), the panel has two tabs: that card and Tools. On a narrow window the panel sits under the page.",
         "The panel follows what's selected: pick a card on the corkboard and its tiles (its page, write it, whose eyes, where, who's there, move up or down) come first. Right-click still opens menus.",
         "Writing's panel has Details and Tools tabs; its cross folds it away, Details (F4) brings it back, and Focus mode hides it.",
-        "Settings › Show tools as: A side panel (the start) or Menus, for anyone who prefers the old buttons.",
-        "Typing sounds are now real recordings: Soft (a quiet keyboard), Mechanical and Typewriter, from open-licensed packs, credited in Settings › About. Ordinary keys, Space, Enter and Backspace each have their own recordings, and every press picks one at random with a slightly different pitch and level. The recordings are loaded as soon as a set is chosen, so the first key sounds at once. The typewriter's bell and carriage return can each be turned off, and Aa › Quiet in Focus mode silences them while you focus. The Laptop and Pencil sets are gone; anyone using them hears Soft."
+        "Settings \u203a Show tools as: A side panel (the start) or Menus, for anyone who prefers the old buttons.",
+        "Typing sounds are now real recordings: Soft (a quiet keyboard), Mechanical and Typewriter, from open-licensed packs, credited in Settings \u203a About. Ordinary keys, Space, Enter and Backspace each have their own recordings, and every press picks one at random with a slightly different pitch and level. The recordings are loaded as soon as a set is chosen, so the first key sounds at once. The typewriter's bell and carriage return can each be turned off, and Aa \u203a Quiet in Focus mode silences them while you focus. The Laptop and Pencil sets are gone; anyone using them hears Soft."
       ]
     },
     {
       "version": "0.130.0",
       "date": "2026-11-30",
       "notes": [
-        "A bible entry's page has a panel down its right side in place of the ⋯ and Add a section menus. What it is (its kind, kind of creature, gender, sexuality, race, realm) shows as chips: click one and its choices open right there, each kind with its icon, the current one marked. How it looks (symbol, colour, how its icon shows, the scene break mark, the chapter header picture), what's on the page (sections to add, other names, how it's said, the picture, spoilers), pages from elsewhere and Move to Trash are icon tiles. On a narrow window the panel sits under the page.",
+        "A bible entry's page has a panel down its right side in place of the \u22ef and Add a section menus. What it is (its kind, kind of creature, gender, sexuality, race, realm) shows as chips: click one and its choices open right there, each kind with its icon, the current one marked. How it looks (symbol, colour, how its icon shows, the scene break mark, the chapter header picture), what's on the page (sections to add, other names, how it's said, the picture, spoilers), pages from elsewhere and Move to Trash are icon tiles. On a narrow window the panel sits under the page.",
         "Menus that offer a choice (right-click, the search box) show the same choices as a submenu with the current one ticked."
       ]
     },
@@ -330,7 +339,7 @@
       "version": "0.128.0",
       "date": "2026-11-30",
       "notes": [
-        "Typing sounds, off until you choose one: a mechanical keyboard, a typewriter (with the carriage return on Enter and the bell near the end of a line), soft laptop keys, or a pencil on paper. Letters, Space, Enter and Backspace each sound different, and no two presses are quite the same. Choose them and their volume in Writing's Aa or in Settings › Writing.",
+        "Typing sounds, off until you choose one: a mechanical keyboard, a typewriter (with the carriage return on Enter and the bell near the end of a line), soft laptop keys, or a pencil on paper. Letters, Space, Enter and Backspace each sound different, and no two presses are quite the same. Choose them and their volume in Writing's Aa or in Settings \u203a Writing.",
         "Every sound is made by the Studio itself as you type (nothing recorded). Only typing on the writing page makes a sound, once per key press; pasting, undo, other shortcuts and held-down keys stay quiet, and so does everything while the Studio isn't the window in front."
       ]
     },
@@ -338,7 +347,7 @@
       "version": "0.127.0",
       "date": "2026-11-30",
       "notes": [
-        "Bible names in colour: in Writing, each name from the world's bible shows in its entry's colour (the one chosen on its page, else its kind's) instead of a dotted underline, made just dark or light enough to read clearly on the page, in light, dark and warm night paper. Aa › Colour bible names turns it off, and each kind (Characters, Places, Groups…) has its own switch under it. Names are never coloured in print, ebooks, Word or review copies.",
+        "Bible names in colour: in Writing, each name from the world's bible shows in its entry's colour (the one chosen on its page, else its kind's) instead of a dotted underline, made just dark or light enough to read clearly on the page, in light, dark and warm night paper. Aa \u203a Colour bible names turns it off, and each kind (Characters, Places, Groups\u2026) has its own switch under it. Names are never coloured in print, ebooks, Word or review copies.",
         "A name two entries share is grey with a dotted line, and its card shows both. A surname on its own that several characters share (Reed, for two Reeds) is left plain. An entry's other names are matched whole and no longer split into first and last names.",
         "Style and spelling hints still show their underline on a coloured name."
       ]
@@ -363,7 +372,7 @@
       "version": "0.125.0",
       "date": "2026-11-30",
       "notes": [
-        "Name ideas (bible tools › Name ideas): names for people or places made from your world's own sounds. From a language, they're made of its sounds and syllable shapes, or put together from its words with what they mean (\"lantern + river\"); with no language yet, they follow the letter patterns of the names already in the bible. Choose short, medium or long and the letters they start or end with; More ideas gives another set.",
+        "Name ideas (bible tools \u203a Name ideas): names for people or places made from your world's own sounds. From a language, they're made of its sounds and syllable shapes, or put together from its words with what they mean (\"lantern + river\"); with no language yet, they follow the letter patterns of the names already in the bible. Choose short, medium or long and the letters they start or end with; More ideas gives another set.",
         "Click a name to make a character or place with it (its pronunciation and meaning filled in), copy it, or keep it on a list for later. Names the bible already has are never suggested."
       ]
     },
@@ -380,7 +389,7 @@
       "version": "0.123.0",
       "date": "2026-11-30",
       "notes": [
-        "Typesetting designs as files: Typeset tools › Export this design… writes the trim, typeface, sizes, margins, chapter openings, scene break, viewpoint icons and the chapter date format as readable lines (\"Typeface: Crimson Text\"); Import a design… gives another book the same look, listing every change first, with Undo. Lines a file leaves out stay as they are; values not allowed are named and left.",
+        "Typesetting designs as files: Typeset tools \u203a Export this design\u2026 writes the trim, typeface, sizes, margins, chapter openings, scene break, viewpoint icons and the chapter date format as readable lines (\"Typeface: Crimson Text\"); Import a design\u2026 gives another book the same look, listing every change first, with Undo. Lines a file leaves out stay as they are; values not allowed are named and left.",
         "Importing a calendar over a world's calendar now says first what changes (months, weekdays, eras, moons, seasons, holidays, times of day), with Undo as before."
       ]
     },
@@ -390,8 +399,8 @@
       "notes": [
         "Import planning has one Undo for everything it changed: chapters added, moved, filled in or put in the Trash, plot threads, the structure, the book's type and series, the goal, the checklist and the set-ups.",
         "The bible export and import carry each character's scene break mark (Scene break mark: ~ ~ ~, or Scene break mark picture:), so marks can be set for many characters at once.",
-        "The query letter and synopsis import from Word, Markdown or text (replacing the old text, which is kept as a version, with Undo) and save as Markdown, from Publishing › Submission.",
-        "Comments go in and out as text: Review tools › Export the comments as text… and Import comments from a text file… (Comment: who | what, Chapter:, Words:, Resolved: yes). Each is pinned to its words; anything that can't be placed is listed and not added; the same comment on the same words isn't added twice; Undo takes them off again.",
+        "The query letter and synopsis import from Word, Markdown or text (replacing the old text, which is kept as a version, with Undo) and save as Markdown, from Publishing \u203a Submission.",
+        "Comments go in and out as text: Review tools \u203a Export the comments as text\u2026 and Import comments from a text file\u2026 (Comment: who | what, Chapter:, Words:, Resolved: yes). Each is pinned to its words; anything that can't be placed is listed and not added; the same comment on the same words isn't added twice; Undo takes them off again.",
         "Words typed in an imported file are found whatever their case, so a set-up's or comment's words at the start of a sentence still match."
       ]
     },
@@ -408,15 +417,15 @@
       "version": "0.120.0",
       "date": "2026-11-30",
       "notes": [
-        "The Word round trip: Review tools › Import an editor's Word file… takes a Word file back from an editor. Its chapters are matched to yours by their titles (files from Save as Word or the manuscript format, or any file with your chapter titles as headings), and the editor's comments go on the same words with their name.",
-        "Review › Editor's changes lists their tracked changes in context, struck-through words out and shaded words in, with Accept, Reject, Accept all in this chapter, and Accept or Reject them all. Accepting makes the change in your text and keeps the text before as a version; nothing changes until you accept."
+        "The Word round trip: Review tools \u203a Import an editor's Word file\u2026 takes a Word file back from an editor. Its chapters are matched to yours by their titles (files from Save as Word or the manuscript format, or any file with your chapter titles as headings), and the editor's comments go on the same words with their name.",
+        "Review \u203a Editor's changes lists their tracked changes in context, struck-through words out and shaded words in, with Accept, Reject, Accept all in this chapter, and Accept or Reject them all. Accepting makes the change in your text and keeps the text before as a version; nothing changes until you accept."
       ]
     },
     {
       "version": "0.119.0",
       "date": "2026-11-30",
       "notes": [
-        "Manuscript format for agents and editors (Publishing › Submission): save the book as Word or PDF, 12 pt and double-spaced with 1-inch margins, a cover page with your contact details and the word count, \"Surname / Title / page\" at the top of every other page, chapters a third of the way down a new page, # between scenes and THE END. A4 or US Letter; Times New Roman or Courier. The PDF uses Liberation Serif (now included), which has the same letter widths as Times New Roman.",
+        "Manuscript format for agents and editors (Publishing \u203a Submission): save the book as Word or PDF, 12 pt and double-spaced with 1-inch margins, a cover page with your contact details and the word count, \"Surname / Title / page\" at the top of every other page, chapters a third of the way down a new page, # between scenes and THE END. A4 or US Letter; Times New Roman or Courier. The PDF uses Liberation Serif (now included), which has the same letter widths as Times New Roman.",
         "Your contact details are asked for the first time you save a manuscript and kept on this computer only, never in the library.",
         "A query letter and a synopsis for each book, started from templates (the synopsis from your chapter summaries in Planning) and written in Writing, where they sit at the bottom of the outline under Submission. They're never printed or counted with the book; save them as Word or PDF, or copy the text for an email. The templates' advice is in draft notes, which are left out."
       ]
@@ -425,15 +434,15 @@
       "version": "0.118.0",
       "date": "2026-11-29",
       "notes": [
-        "Find and replace across a book or its whole series (Review › Find and replace): every match listed by chapter with a line of text around it, Match case and Whole words, untick any chapter to leave it alone, and Undo the replace to put them all back. Each chapter changed also keeps its text before as a version.",
-        "Charts (Review › Charts): words and chapters per viewpoint, how long the sentences run (with the average and the longest), and the bible names used most in the book."
+        "Find and replace across a book or its whole series (Review \u203a Find and replace): every match listed by chapter with a line of text around it, Match case and Whole words, untick any chapter to leave it alone, and Undo the replace to put them all back. Each chapter changed also keeps its text before as a version.",
+        "Charts (Review \u203a Charts): words and chapters per viewpoint, how long the sentences run (with the average and the longest), and the bible names used most in the book."
       ]
     },
     {
       "version": "0.117.0",
       "date": "2026-11-29",
       "notes": [
-        "Set-ups and pay-offs: select the words that plant something, right-click and choose Mark as a set-up… (and give it a name); where it pays off, choose Mark as a pay-off… and pick its set-up. Review › Set-ups lists each with its pay-offs, never paid off first, and says when a pay-off comes before its set-up. They're comments, so they're never printed.",
+        "Set-ups and pay-offs: select the words that plant something, right-click and choose Mark as a set-up\u2026 (and give it a name); where it pays off, choose Mark as a pay-off\u2026 and pick its set-up. Review \u203a Set-ups lists each with its pay-offs, never paid off first, and says when a pay-off comes before its set-up. They're comments, so they're never printed.",
         "Compare two characters (in the bible's tools): their summaries and details side by side with where they agree and differ, who each is linked to and who they both know, the chapters through each one's eyes, how often each is named, and the chapters they share."
       ]
     },
@@ -441,9 +450,9 @@
       "version": "0.116.0",
       "date": "2026-11-29",
       "notes": [
-        "A goal with a deadline: give a book its length and a day to finish by (Review › Goals, in the details card), and Studio shows the words a day it needs, how many are left, whether your pace over the last two weeks is on track, and when you'd finish at that pace.",
-        "The writing heatmap: a year of days in Review › Goals, each shaded by the words written across every book, with your days written, best day and longest run. Point at a day for its words.",
-        "A revision checklist per chapter (Review › Revision): your own list (a suggested one to start) ticked chapter by chapter, with each chapter's progress and the book's. Reword, add or remove items in the details card."
+        "A goal with a deadline: give a book its length and a day to finish by (Review \u203a Goals, in the details card), and Studio shows the words a day it needs, how many are left, whether your pace over the last two weeks is on track, and when you'd finish at that pace.",
+        "The writing heatmap: a year of days in Review \u203a Goals, each shaded by the words written across every book, with your days written, best day and longest run. Point at a day for its words.",
+        "A revision checklist per chapter (Review \u203a Revision): your own list (a suggested one to start) ticked chapter by chapter, with each chapter's progress and the book's. Reword, add or remove items in the details card."
       ]
     },
     {
@@ -466,7 +475,7 @@
       "version": "0.113.0",
       "date": "2026-11-29",
       "notes": [
-        "Each book keeps its own copy of the NorthRay Glyph sets it uses, stored with the book, so it still shows and prints if a set is deleted or moved (you're told once). A copy follows Glyph unless it's kept: Typesetting › Symbols from NorthRay Glyph shows each set and switches between Keep this version and Follow NorthRay Glyph.",
+        "Each book keeps its own copy of the NorthRay Glyph sets it uses, stored with the book, so it still shows and prints if a set is deleted or moved (you're told once). A copy follows Glyph unless it's kept: Typesetting \u203a Symbols from NorthRay Glyph shows each set and switches between Keep this version and Follow NorthRay Glyph.",
         "Insert a symbol from NorthRay Glyph (right-click in the text, or Chapter tools). Typing a colon and a letter lists matching symbols (Enter or Tab puts one in), and a symbol's whole code, such as :crossed-swords:, turns into it.",
         "The symbol chooser lists the book's world's sets first, then those for every world, with other worlds' under one heading. Edit in NorthRay Glyph opens a symbol there (or draws a new one in a set), and Glyph's Done brings you back.",
         "Writing Studio tells NorthRay Glyph which books use which symbols, so Glyph can show it and ask before a change reaches a published book."
@@ -484,9 +493,9 @@
       "version": "0.111.0",
       "date": "2026-11-29",
       "notes": [
-        "Fixed: scene breaks in Writing kept the plain * * * when Typesetting › Scene breaks › Each viewpoint's own mark was on. A viewpoint whose symbol is one of the app's drawn icons, or who has no symbol, had no mark to show, so their breaks fell back without saying why. Their breaks now show the book's own mark, as print does, and the tooltip says whose eyes the scene is seen through and how to give them a mark.",
+        "Fixed: scene breaks in Writing kept the plain * * * when Typesetting \u203a Scene breaks \u203a Each viewpoint's own mark was on. A viewpoint whose symbol is one of the app's drawn icons, or who has no symbol, had no mark to show, so their breaks fell back without saying why. Their breaks now show the book's own mark, as print does, and the tooltip says whose eyes the scene is seen through and how to give them a mark.",
         "Writing follows a change to the book's design at once, without reopening the chapter.",
-        "Aa › Show viewpoint marks on scene breaks: see whose scene is whose while you draft, even when the printed book keeps a plain break. It follows the book's Typesetting until you tick or clear it, and Follow Typesetting again puts it back.",
+        "Aa \u203a Show viewpoint marks on scene breaks: see whose scene is whose while you draft, even when the printed book keeps a plain break. It follows the book's Typesetting until you tick or clear it, and Follow Typesetting again puts it back.",
         "Aa's panel scrolls when the window is too short to show all of it."
       ]
     },
@@ -496,7 +505,7 @@
       "notes": [
         "Fixed: text pasted into the middle of a paragraph (from a chat window or a web page) kept its straight quotes and apostrophes. Every paste now gets curly quotes, dashes and ellipses, as typing does.",
         "Paste as plain text: Ctrl+Shift+V, or Paste as plain text in the text's right-click menu, leaves the source's bold and italics behind.",
-        "Review › Quotes lists chapters with straight quotes, -- or ... left in the text, with Fix these and Fix all (and Undo).",
+        "Review \u203a Quotes lists chapters with straight quotes, -- or ... left in the text, with Fix these and Fix all (and Undo).",
         "Fixed: importing a bible file in the export's layout without its header line could make an entry out of a kind's heading (such as \"Realm or planes\"), read relationships as plain text, and lose links from other entries. Such a file is now recognised, and the import asks whether to read it as an export. Kind headings are never made into entries. Replacing an entry's text keeps the links other entries make to it, the preview lists any link another entry would lose, and one Undo puts every link back. Exports now head those kinds \"Realms and planes\" and \"Magic and powers\".",
         "A plan can name, date and give a viewpoint to scenes made by scene breaks: its scenes are matched to them by Position:, by name or in order. Plans now export such scenes with their positions. The import's question lists them, any scene the text has no room for (not added), and chapters with writing that would get new scenes."
       ]
@@ -505,9 +514,9 @@
       "version": "0.109.0",
       "date": "2026-11-29",
       "notes": [
-        "Viewpoint scene breaks. Typesetting › Scene breaks can give each viewpoint their own mark: a break before a scene seen through a character's eyes takes their symbol, or the mark chosen on their page (⋯ › Scene break mark: their symbol, a mark of its own, a symbol from NorthRay Glyph or a picture). Anyone without one keeps the book's mark. It prints in the book, the ebook and the Word document, and shows on the break in Writing.",
-        "A scene can have its own viewpoint. Right-click its scene break › Set this scene's viewpoint… (otherwise it's the chapter's).",
-        "Scenes can be named. Right-click a scene break › Name this scene…, click the name under the break, use the scene's details card, right-click a scene in the outline, or click a scene's card on its chapter's Planning page (new: Scenes in the text). Names show in the outline, in Planning and under the break, and are never printed.",
+        "Viewpoint scene breaks. Typesetting \u203a Scene breaks can give each viewpoint their own mark: a break before a scene seen through a character's eyes takes their symbol, or the mark chosen on their page (\u22ef \u203a Scene break mark: their symbol, a mark of its own, a symbol from NorthRay Glyph or a picture). Anyone without one keeps the book's mark. It prints in the book, the ebook and the Word document, and shows on the break in Writing.",
+        "A scene can have its own viewpoint. Right-click its scene break \u203a Set this scene's viewpoint\u2026 (otherwise it's the chapter's).",
+        "Scenes can be named. Right-click a scene break \u203a Name this scene\u2026, click the name under the break, use the scene's details card, right-click a scene in the outline, or click a scene's card on its chapter's Planning page (new: Scenes in the text). Names show in the outline, in Planning and under the break, and are never printed.",
         "Symbols drawn in NorthRay Glyph appear by themselves. They're offered when you choose a character's symbol and in the scene-break marks, they show in the text and the interface, and they print in books, picked up a moment after each save in Glyph."
       ]
     },
@@ -515,27 +524,27 @@
       "version": "0.108.0",
       "date": "2026-11-27",
       "notes": [
-        "A scene can have its own date. Right-click a scene break in Writing and choose Set this scene's date…: the details card shows “Scene 2 of” its chapter, with the same Date and Time of day boxes as a chapter's. Once set, the date shows under the break, written as the book prints it, and clicking it opens the date again.",
-        "Typed date lines straight after a scene break (“13/03/1450 | The Second Era”) are found too, beside the ones at the start of chapters. The same preview lists each with its scene, and Undo puts the lines back.",
-        "The first time a scene gets a date that isn't its chapter's, Writing Studio asks once whether to print scene dates at their breaks. Typesetting › Chapter dates keeps the setting. When it's on, the book, ebook and Word document print the scene's date under its break.",
+        "A scene can have its own date. Right-click a scene break in Writing and choose Set this scene's date\u2026: the details card shows \u201cScene 2 of\u201d its chapter, with the same Date and Time of day boxes as a chapter's. Once set, the date shows under the break, written as the book prints it, and clicking it opens the date again.",
+        "Typed date lines straight after a scene break (\u201c13/03/1450 | The Second Era\u201d) are found too, beside the ones at the start of chapters. The same preview lists each with its scene, and Undo puts the lines back.",
+        "The first time a scene gets a date that isn't its chapter's, Writing Studio asks once whether to print scene dates at their breaks. Typesetting \u203a Chapter dates keeps the setting. When it's on, the book, ebook and Word document print the scene's date under its break.",
         "Writing's outline lists each chapter's scenes under it, with each scene's date when it differs from the chapter's. Clicking a scene goes to it. Hide scenes, at the top of the outline, puts them away.",
-        "The details card of a scene page says which it is: “Scene 2 of The Harbour”.",
-        "Quotes in the bible's “In the books” use the story's words only. They now skip scene-break marks typed as text (“* * *”, “#”, “⁂”), headings typed as paragraphs (“CHAPTER THREE”, “Chapter 4: Ash”, a line in bold), the chapter's title typed again, and date lines.",
-        "Settings › Interface size has a new option, “Also scale the top bar, rail, menus and messages”. It's off by default, so only the page and panels change size until you turn it on."
+        "The details card of a scene page says which it is: \u201cScene 2 of The Harbour\u201d.",
+        "Quotes in the bible's \u201cIn the books\u201d use the story's words only. They now skip scene-break marks typed as text (\u201c* * *\u201d, \u201c#\u201d, \u201c\u2042\u201d), headings typed as paragraphs (\u201cCHAPTER THREE\u201d, \u201cChapter 4: Ash\u201d, a line in bold), the chapter's title typed again, and date lines.",
+        "Settings \u203a Interface size has a new option, \u201cAlso scale the top bar, rail, menus and messages\u201d. It's off by default, so only the page and panels change size until you turn it on."
       ]
     },
     {
       "version": "0.107.0",
       "date": "2026-11-26",
       "notes": [
-        "Date lines you typed at the start of chapters (“12 Harvestmoon 1450 SE”, “Tuesday, 3 Frostmoon 1204, at dawn”) can become the chapters' dates: Plan tools › Typed date lines into chapter dates, Chapter tools › Turn a typed date line into its date, or the link in Typesetting › Chapter dates. A preview lists what each line becomes (and the date it replaces), and lines that don't read as a date in your calendar, such as “Highcliff, Day 3”, are left as they are. The dates go on Planning's timeline, the lines come out of the text, and Undo puts everything back."
+        "Date lines you typed at the start of chapters (\u201c12 Harvestmoon 1450 SE\u201d, \u201cTuesday, 3 Frostmoon 1204, at dawn\u201d) can become the chapters' dates: Plan tools \u203a Typed date lines into chapter dates, Chapter tools \u203a Turn a typed date line into its date, or the link in Typesetting \u203a Chapter dates. A preview lists what each line becomes (and the date it replaces), and lines that don't read as a date in your calendar, such as \u201cHighcliff, Day 3\u201d, are left as they are. The dates go on Planning's timeline, the lines come out of the text, and Undo puts everything back."
       ]
     },
     {
       "version": "0.106.0",
       "date": "2026-11-26",
       "notes": [
-        "Typesetting › Chapter dates now sets how the date line looks: the date, the era and the time each italic, roman, bold or bold italic, as written, in small capitals or in capitals; aligned left, centred or right; and placed under the title, with the header picture (above the title) or just above the text. Writing, the typeset book, the ebook and the Word document all show it the same way.",
+        "Typesetting \u203a Chapter dates now sets how the date line looks: the date, the era and the time each italic, roman, bold or bold italic, as written, in small capitals or in capitals; aligned left, centred or right; and placed under the title, with the header picture (above the title) or just above the text. Writing, the typeset book, the ebook and the Word document all show it the same way.",
         "A scene's own date at its scene break: when a scene happens on another day or at another time than its chapter, its date can print after the break."
       ]
     },
@@ -543,10 +552,10 @@
       "version": "0.105.0",
       "date": "2026-11-26",
       "notes": [
-        "In Writing, a chapter's date is a line over the text written exactly as the book prints it, not a chip. It isn't part of the text, so it's never counted, checked, quoted or searched; click it to change when it happens. Aa › Show the chapter's date shows or hides it in Writing, apart from header pictures; Typesetting decides whether it prints.",
+        "In Writing, a chapter's date is a line over the text written exactly as the book prints it, not a chip. It isn't part of the text, so it's never counted, checked, quoted or searched; click it to change when it happens. Aa \u203a Show the chapter's date shows or hides it in Writing, apart from header pictures; Typesetting decides whether it prints.",
         "One date line for everything: Writing, the typeset book, the ebook and the Word document all use the same text.",
-        "Typesetting › Chapter dates sets how the book writes them, with a live example: numeric (day, month or year first), day and month name, long with the weekday, month name only, or your own pattern ({D} {Month} {Year}, {Weekday} and more) in your world's calendar; the era short, in full or left off, before or after the date with the separator you choose; and the time of day hidden, after the date or on its own line.",
-        "A chapter can have its own date format: Chapter tools › Date format."
+        "Typesetting \u203a Chapter dates sets how the book writes them, with a live example: numeric (day, month or year first), day and month name, long with the weekday, month name only, or your own pattern ({D} {Month} {Year}, {Weekday} and more) in your world's calendar; the era short, in full or left off, before or after the date with the separator you choose; and the time of day hidden, after the date or on its own line.",
+        "A chapter can have its own date format: Chapter tools \u203a Date format."
       ]
     },
     {
@@ -562,9 +571,9 @@
       "version": "0.103.0",
       "date": "2026-11-26",
       "notes": [
-        "The printed book and the ebook can show each chapter's viewpoint with its heading: Typesetting › Viewpoint icons, off until you turn it on. Choose what it shows (their picture, symbol or initials), where (above the heading, or before or beside the title) and its colour (a disc of their colour, their colour alone, or the text's black for print in grey). Their symbol's ornament gives way to the icon, so it isn't printed twice.",
+        "The printed book and the ebook can show each chapter's viewpoint with its heading: Typesetting \u203a Viewpoint icons, off until you turn it on. Choose what it shows (their picture, symbol or initials), where (above the heading, or before or beside the title) and its colour (a disc of their colour, their colour alone, or the text's black for print in grey). Their symbol's ornament gives way to the icon, so it isn't printed twice.",
         "A key of viewpoints, each icon beside its name, can go at the front (after the contents) or the back.",
-        "Icons print as shapes, crisp at any size; pictures print at full resolution, and Publishing says when a viewpoint picture may print soft. A symbol none of the book's fonts has is left out rather than printed as an empty box, and Publishing names it. In the ebook each icon is described for screen readers (“Chapter told by Ana Vell”).",
+        "Icons print as shapes, crisp at any size; pictures print at full resolution, and Publishing says when a viewpoint picture may print soft. A symbol none of the book's fonts has is left out rather than printed as an empty box, and Publishing names it. In the ebook each icon is described for screen readers (\u201cChapter told by Ana Vell\u201d).",
         "When a book's viewpoints have symbols, Typesetting suggests the icons once. Turning them on offers to take a symbol typed at the start of chapter titles off them, so it isn't printed twice."
       ]
     },
@@ -572,7 +581,7 @@
       "version": "0.102.0",
       "date": "2026-11-26",
       "notes": [
-        "Over the text in Writing, whose eyes the chapter is seen through shows larger, with the same icon as the bible: their picture with their symbol as a badge, or their symbol or initials on their colour. Aa › Viewpoint's name beside its icon shows or hides the name.",
+        "Over the text in Writing, whose eyes the chapter is seen through shows larger, with the same icon as the bible: their picture with their symbol as a badge, or their symbol or initials on their colour. Aa \u203a Viewpoint's name beside its icon shows or hides the name.",
         "The name card you see when resting the pointer on a name in the text shows that same icon.",
         "The corkboard's viewpoint icon is larger, and a colour chosen on a bible page is the one its lane, its cards coloured by viewpoint and its icons use everywhere."
       ]
@@ -582,8 +591,8 @@
       "date": "2026-11-26",
       "notes": [
         "Clearer character icons in the bible: a page without a picture shows its symbol or initials on a solid disc of its colour, in ink that reads in light and dark themes, and a page with a picture and a symbol shows the symbol as a small badge on the picture.",
-        "Each page's ⋯ menu has Colour… (a dozen colours, your own as #RRGGBB, or automatic: a character's matches their lane on the timeline), Symbol… (now also a small picture of its own or a character you type) and Its icon shows: its picture with the symbol as a badge, or the symbol alone.",
-        "Settings › Appearance › Character icons: Small, Medium or Large, for the bible's cards and rows, relationships and search.",
+        "Each page's \u22ef menu has Colour\u2026 (a dozen colours, your own as #RRGGBB, or automatic: a character's matches their lane on the timeline), Symbol\u2026 (now also a small picture of its own or a character you type) and Its icon shows: its picture with the symbol as a badge, or the symbol alone.",
+        "Settings \u203a Appearance \u203a Character icons: Small, Medium or Large, for the bible's cards and rows, relationships and search.",
         "Export as Markdown keeps a page's colour, how its icon shows and a picture used as its symbol, and Import many pages reads them back."
       ]
     },
@@ -592,7 +601,7 @@
       "date": "2026-11-26",
       "notes": [
         "Tools you can see: the Library, a book's page, Planning, the bible and Writing each show their tools in one row under the tabs (in Writing, under the chapter's bar), grouped as Create, Import & export, Organise, Check and Settings. When the row is short of room, tools show as icons (their names when you rest the pointer on them), then the last ones go under More. Rare tools such as Move to Trash and Reset the bible stay under More.",
-        "Make a toolbar your own: right-click a tool to pin it (it keeps its name and stays longest), move it left or right or to another group, or hide it; Show a hidden tool and Reset this toolbar are there too. The ⌃ at the end hides a toolbar (its tools menu comes back, with Show the toolbar at the foot), and Settings › Appearance › Show tools as: Menus puts every toolbar back into its menu.",
+        "Make a toolbar your own: right-click a tool to pin it (it keeps its name and stays longest), move it left or right or to another group, or hide it; Show a hidden tool and Reset this toolbar are there too. The \u2303 at the end hides a toolbar (its tools menu comes back, with Show the toolbar at the foot), and Settings \u203a Appearance \u203a Show tools as: Menus puts every toolbar back into its menu.",
         "Ctrl+K finds the page's tools by name too, including those inside a tool's own menu."
       ]
     },
@@ -615,15 +624,15 @@
       "version": "0.97.0",
       "date": "2026-11-26",
       "notes": [
-        "The writing page has its own zoom, apart from the interface's: Ctrl and + or − while writing, Ctrl and the mouse wheel over the page, or Aa › Page zoom, from 50% to 200%; Ctrl+0 goes back to 100%. The text and the column grow together; the writing bar stays the interface's size. Kept on this PC.",
-        "Aa › Page width › Auto: the usual column, wider on a wide window, so the space beside the page is used."
+        "The writing page has its own zoom, apart from the interface's: Ctrl and + or \u2212 while writing, Ctrl and the mouse wheel over the page, or Aa \u203a Page zoom, from 50% to 200%; Ctrl+0 goes back to 100%. The text and the column grow together; the writing bar stays the interface's size. Kept on this PC.",
+        "Aa \u203a Page width \u203a Auto: the usual column, wider on a wide window, so the space beside the page is used."
       ]
     },
     {
       "version": "0.96.0",
       "date": "2026-11-26",
       "notes": [
-        "Interface size: Ctrl and + or −, or Ctrl with the mouse wheel, make the whole window larger or smaller, from 50% to 200%, on top of Windows' display scaling; Ctrl+0 goes back to 100%. Settings › Appearance › Interface size has Small, Default, Large and Extra large and a slider. Menus and message boxes follow the window's size. Zooming in makes the window bigger if it would be too small for its layout, as far as the screen allows. The size is kept for this app on this PC.",
+        "Interface size: Ctrl and + or \u2212, or Ctrl with the mouse wheel, make the whole window larger or smaller, from 50% to 200%, on top of Windows' display scaling; Ctrl+0 goes back to 100%. Settings \u203a Appearance \u203a Interface size has Small, Default, Large and Extra large and a slider. Menus and message boxes follow the window's size. Zooming in makes the window bigger if it would be too small for its layout, as far as the screen allows. The size is kept for this app on this PC.",
         "Over Planning's corkboard and timeline, a family tree or a map, Ctrl and the wheel keep their own meaning (card size, the timeline's zoom, the tree's and the map's). The text boxes and the writing page grow with the interface."
       ]
     },
@@ -631,20 +640,20 @@
       "version": "0.95.0",
       "date": "2026-11-26",
       "notes": [
-        "Bible tools › Export as Markdown: the whole bible, chosen kinds or the open entry, in the form Import many pages reads, with its pictures in a folder beside the file. Every part is there: other names, how it's said, symbol, summary, details, sections (empty ones too), notes per book, family, relationships, notes, spoilers, gallery and map pins.",
+        "Bible tools \u203a Export as Markdown: the whole bible, chosen kinds or the open entry, in the form Import many pages reads, with its pictures in a folder beside the file. Every part is there: other names, how it's said, symbol, summary, details, sections (empty ones too), notes per book, family, relationships, notes, spoilers, gallery and map pins.",
         "Importing that file again changes nothing, and an entry changed in the file is all that changes: use it as a backup, to compare versions, or to edit many entries at once. Text comes back exactly as written, asterisks and all.",
         "Appears in, ages and excerpts from the books can be added for reading; importing skips them.",
-        "Planning › Export the plan › Save as Markdown: parts, chapters and scenes as headings. Import planning reads it back the same."
+        "Planning \u203a Export the plan \u203a Save as Markdown: parts, chapters and scenes as headings. Import planning reads it back the same."
       ]
     },
     {
       "version": "0.94.0",
       "date": "2026-11-26",
       "notes": [
-        "Importing a plan matches chapter titles whatever their apostrophes, quotation marks, dashes or spacing (Reader’s Guide is Reader's Guide), so it no longer adds an empty second copy of a chapter. Before importing, the question lists by name every new chapter and part the plan will add.",
+        "Importing a plan matches chapter titles whatever their apostrophes, quotation marks, dashes or spacing (Reader\u2019s Guide is Reader's Guide), so it no longer adds an empty second copy of a chapter. Before importing, the question lists by name every new chapter and part the plan will add.",
         "In a plan written as headings, front or back matter at the parts' level (with Matter: back, or already back matter in the book) is that chapter, never a part of its own. A part that only holds the back matter of the same name isn't printed or listed, and a heading at the top of a chapter's text that repeats its title prints once. Back matter is never numbered.",
         "Importing a plan into a long book matches every chapter it should: before, the matching could fail part way through and add duplicates.",
-        "Draft notes: the Draft note style for a whole paragraph, and Ctrl+Shift+D or right-click › Draft note (not printed) for words in a sentence. They show muted and dashed while you write and are never printed, exported, sent in review copies or quoted. Publishing's checks warn about any other [bracketed text] left in chapters, naming where.",
+        "Draft notes: the Draft note style for a whole paragraph, and Ctrl+Shift+D or right-click \u203a Draft note (not printed) for words in a sentence. They show muted and dashed while you write and are never printed, exported, sent in review copies or quoted. Publishing's checks warn about any other [bracketed text] left in chapters, naming where.",
         "Exported PDFs have real spaces between words, so text copied from a justified line, searched or read aloud by a screen reader comes out as words.",
         "The chapter's opening (first words in small capitals, drop cap) follows one rule in print and the ebook: the first paragraph of prose, after any date line, epigraph, heading or picture, and never on front or back matter. Typesetting says so under the switches.",
         "The bible's excerpts from the books skip date lines, headings, scene-break marks and draft notes.",
@@ -665,16 +674,16 @@
       "notes": [
         "Writing shows each chapter's opening above its text, as the book sets it: the header picture with the title under, above or over it (or its ornament), then whose eyes it's seen through (their portrait, symbol or initials, ringed in their colour) and its date, written the way the book's Dates setting says, with the time of day. A scene shows its own date when it differs from its chapter's.",
         "Click the date to change when it happens: the chapter's details open at When in the story (new there), kept in step with Planning. Click the viewpoint to open their bible page.",
-        "Chapter tools has Header picture (choose a picture or an ornament, remove it, no header for this one, or open its page in Planning for the size and title), When it happens… and Open its page in Planning; the text's right-click menu has Choose header picture….",
-        "Aa › Show dates and header pictures turns them off for just the text. They're shown only: word counts, Checks, quotes, exports and imports never see them."
+        "Chapter tools has Header picture (choose a picture or an ornament, remove it, no header for this one, or open its page in Planning for the size and title), When it happens\u2026 and Open its page in Planning; the text's right-click menu has Choose header picture\u2026.",
+        "Aa \u203a Show dates and header pictures turns them off for just the text. They're shown only: word counts, Checks, quotes, exports and imports never see them."
       ]
     },
     {
       "version": "0.91.0",
       "date": "2026-11-26",
       "notes": [
-        "Scene breaks can be a mark, an ornament or a small picture: Typesetting's design card has Scene breaks, with ready marks (* * *, ⁂, ❦, ✧ ✧ ✧, ~, • • •), Your own mark… and Choose a picture…. A picture is set a fifth of the text's width, at most three lines tall, in the PDF and the ebook, where readers hear only that it's a scene break.",
-        "A header picture can be described (Describe it… under it), for readers of the ebook who can't see it; the chooser says whether it is. Undescribed ones are treated as decoration.",
+        "Scene breaks can be a mark, an ornament or a small picture: Typesetting's design card has Scene breaks, with ready marks (* * *, \u2042, \u2766, \u2727 \u2727 \u2727, ~, \u2022 \u2022 \u2022), Your own mark\u2026 and Choose a picture\u2026. A picture is set a fifth of the text's width, at most three lines tall, in the PDF and the ebook, where readers hear only that it's a scene break.",
+        "A header picture can be described (Describe it\u2026 under it), for readers of the ebook who can't see it; the chooser says whether it is. Undescribed ones are treated as decoration.",
         "Publishing's checks name header and scene-break pictures that will print soft or blurred, with their pixels per inch; note colour header pictures in an edition printed in grey; and, for the ebook, list chapters whose header pictures have no description.",
         "A new box for typing a line (a description, your own scene-break mark), in the app's own look."
       ]
@@ -683,10 +692,10 @@
       "version": "0.90.0",
       "date": "2026-11-26",
       "notes": [
-        "Every chapter and scene in Planning has a page of its own. Click a card on the corkboard to open it; right-click a card for its quick details beside the board. “Click opens” on the corkboard swaps the two, kept for each book, and the quick details have Open as page.",
+        "Every chapter and scene in Planning has a page of its own. Click a card on the corkboard to open it; right-click a card for its quick details beside the board. \u201cClick opens\u201d on the corkboard swaps the two, kept for each book, and the quick details have Open as page.",
         "The page opens as the book does: the header picture with the title over, above or under it (click the title to rename it), then the date with the moon, the viewpoint's portrait, the place, the status and words against the target, each a click away from changing.",
         "Below: the synopsis, Notes with room to write, the chapter's scenes as cards (each opens its own page), and the text itself, its first paragraphs with Show all and Open in Writing. At the side: when it happens, the target, who's there as portraits, plot threads, the beats it carries and its header picture.",
-        "Names on the page open their bible pages, threads open the Threads view and beats open Structure. ‹ › step through every card in the corkboard's order, a scene's page links to its chapter's, and Back or Esc returns to the corkboard where you were.",
+        "Names on the page open their bible pages, threads open the Threads view and beats open Structure. \u2039 \u203a step through every card in the corkboard's order, a scene's page links to its chapter's, and Back or Esc returns to the corkboard where you were.",
         "Notes are new: each chapter and scene has its own, kept with the plan, written as Notes: lines when the plan is exported and read back when it's imported, and shown on the shared bible's Plans page and in its PDF.",
         "A box in Planning's details scrolled partly out of view shows what's in it instead of looking empty."
       ]
@@ -699,17 +708,17 @@
         "A header is the full text width, a band cropped from the picture's middle, or a small ornament, with the title under it, above it or over it. Over it, the picture is darkened under a light title or faded under an ink one.",
         "Typesetting's design card has Chapter headers: a default for every chapter and another for every part.",
         "A chapter or part can choose its own, or No header here, in Planning's details. Front and back matter open with a header only when one is chosen for them.",
-        "A viewpoint character can have a chapter header picture of their own (⋯ on their page), so their chapters open with it; without one, their symbol prints as an ornament. Planning shows where a chapter's header comes from.",
-        "The symbol menu has ornaments that print (✧ ✦ ❦ ❧ ⁂ 🗡 and more)."
+        "A viewpoint character can have a chapter header picture of their own (\u22ef on their page), so their chapters open with it; without one, their symbol prints as an ornament. Planning shows where a chapter's header comes from.",
+        "The symbol menu has ornaments that print (\u2727 \u2726 \u2766 \u2767 \u2042 \ud83d\udde1 and more)."
       ]
     },
     {
       "version": "0.88.0",
       "date": "2026-11-26",
       "notes": [
-        "With Settings › Buttons and menus show › Icons only, the small links on bible pages, Checks and Review (Open, Show it, It's fine and the like) show their icon alone too, with the words as a tooltip. New world, New book and New series each have their own icon.",
+        "With Settings \u203a Buttons and menus show \u203a Icons only, the small links on bible pages, Checks and Review (Open, Show it, It's fine and the like) show their icon alone too, with the words as a tooltip. New world, New book and New series each have their own icon.",
         "The calendar's year can be shown as a strip as well as a wheel: the months left to right, as wide as their days and coloured by season, holiday symbols above with a tick to their day, full and new moons and eclipses, each book's span below, and the story's now as a line through it. Click a month to open it.",
-        "Holidays can have a symbol or emoji (the button beside each holiday in Make the calendar). It shows on the month, the year wheel and the strip; in the calendar's text form it's written “| symbol: …” at the end of the holiday's line.",
+        "Holidays can have a symbol or emoji (the button beside each holiday in Make the calendar). It shows on the month, the year wheel and the strip; in the calendar's text form it's written \u201c| symbol: \u2026\u201d at the end of the holiday's line.",
         "Writing's chapter list shows each chapter's status as a ring: empty for an outline, a third for a draft, two thirds for revised, full for final. Point at it for the status and the words against the chapter's target.",
         "Books on the bookshelf with a word target show a progress ring on their cover.",
         "Faster drawing: anything wholly outside the window or the panel it's in (cards, their shadows, text) is no longer drawn."
@@ -720,14 +729,14 @@
       "date": "2026-11-26",
       "notes": [
         "Each kind of bible page has its own symbol and colour (a person, a paw, a house, a mountain, a shield, a gem, a scroll, a star, a flag, a speech bubble), shown on the kind tabs, the cards and list rows, search results, Checks, relationship lists and map pins.",
-        "Pages show their picture as a round portrait in lists, search results, Who's there, relationships, the family tree and the timeline. A page without a picture can choose a symbol or an emoji (⋯ › Symbol); otherwise it shows its initials.",
+        "Pages show their picture as a round portrait in lists, search results, Who's there, relationships, the family tree and the timeline. A page without a picture can choose a symbol or an emoji (\u22ef \u203a Symbol); otherwise it shows its initials.",
         "Relationships can be shown as a web: the page in the middle, everyone it's linked to round it, joined by lines in each kind of link's colour with the link's words on them, and a chip for each kind of link to leave it out.",
         "Planning cards show the viewpoint's portrait, who's there as small faces, the status as a coloured badge, plot threads as stripes, the place's symbol and name, and the date as a little calendar page with the moon's phase.",
         "The calendar has a year view: the months round a wheel coloured by season, holidays as stars, full and new moons and eclipses, each book's span inside, and the chapter open in Writing marked as the story's now.",
         "The timeline leads each viewpoint or place lane with its portrait, gives story events their symbol, and shows the world's other books as coloured spans above the lanes.",
-        "Bible tools › World map picks a realm's or place's map as the world map (or makes one). Map pins carry the place's symbol, and a place inside another pinned place is drawn smaller, joined to it.",
+        "Bible tools \u203a World map picks a realm's or place's map as the world map (or makes one). Map pins carry the place's symbol, and a place inside another pinned place is drawn smaller, joined to it.",
         "Progress rings show a book's share of its target, the note after importing pages leads with symbols and counts, and Bible tools shows how many Checks found.",
-        "Settings › Buttons and menus show: icons and words, icons alone (the words as tooltips), or words alone. Menus show each command's icon.",
+        "Settings \u203a Buttons and menus show: icons and words, icons alone (the words as tooltips), or words alone. Menus show each command's icon.",
         "Faster drawing: text is laid out once and kept between frames, and pictures shown small use a small copy. Pages full of text and portraits draw about twice as fast.",
         "The character page template has Born, Died, Ageless and Appears lines."
       ]
@@ -736,7 +745,7 @@
       "version": "0.86.0",
       "date": "2026-11-26",
       "notes": [
-        "Ages are worked out from the calendar for each book: from Born: (or Birthday: with a Born: year), as of the book's first dated chapter or a date chosen in Plan tools › Ages in the bible. When a birthday falls inside a book its page says so and names the chapter; a year alone gives \"about\"; years count through eras, month 0 and the years before the first era.",
+        "Ages are worked out from the calendar for each book: from Born: (or Birthday: with a Born: year), as of the book's first dated chapter or a date chosen in Plan tools \u203a Ages in the bible. When a birthday falls inside a book its page says so and names the chapter; a year alone gives \"about\"; years count through eras, month 0 and the years before the first era.",
         "Ageless: yes and Appears: 30 lines show \"Ageless\" or \"Looks 30\" in place of a worked-out age.",
         "The ages are on the entry's page, in the shared bible's PDF and website, and in reader's guides only up to their book.",
         "Checks flags a typed Age that no worked-out age agrees with, an age in the text that the calendar contradicts, a chapter whose opening (\"over a year later\", \"three days later\", \"the next morning\") disagrees with the timeline's dates, and bible names written with the wrong capitals (\"mimic\" for the Mimic), with Change everywhere and It's fine."
@@ -746,7 +755,7 @@
       "version": "0.85.0",
       "date": "2026-11-26",
       "notes": [
-        "Export the plan now gives back exactly the same plan when imported again, Writing's changes included: chapters after a part come back outside it (an \"End of part\" line), front and back matter keep their place (\"Matter: front\"), and each beat's notes travel too (\"Beat note: Setup: …\").",
+        "Export the plan now gives back exactly the same plan when imported again, Writing's changes included: chapters after a part come back outside it (an \"End of part\" line), front and back matter keep their place (\"Matter: front\"), and each beat's notes travel too (\"Beat note: Setup: \u2026\").",
         "Plan tools has a per-book choice for the shared bible's quotes: only from chapters that Who's there or the viewpoint puts a character in, or also from chapters with nobody chosen whose text names them.",
         "Typesetting can print each chapter's date from Planning's timeline under its heading, with month names or numbers and the era short, in full or left off. The ebook gets the same. Share the bible has the same choices for the dates in its plans.",
         "Typesetting's design card and Preview's reader's settings scroll with the wheel again, so everything below the window's foot can be reached.",
@@ -842,17 +851,17 @@
       "version": "0.75.0",
       "date": "2026-11-23",
       "notes": [
-        "Dates on bible entries: while you edit an entry's details, Insert a date… opens a little calendar of your world, and the day you pick goes where the caret is. Typing dates works too.",
+        "Dates on bible entries: while you edit an entry's details, Insert a date\u2026 opens a little calendar of your world, and the day you pick goes where the caret is. Typing dates works too.",
         "An entry with a date of birth says the day of the week it fell on, and its age in each book whose timeline is in calendar dates. With a date of death too, it says how long they lived.",
         "Month by month in the calendar shows the bible's dates on their days: births, deaths, events and any other dated detail, each opening its entry.",
-        "Planning's timeline can count in your world's calendar dates (Counts in ▾, beside Lanes). Cards take a date and a time of day in their details, the scale shows days, months or years, and full and new moons appear along the top."
+        "Planning's timeline can count in your world's calendar dates (Counts in \u25be, beside Lanes). Cards take a date and a time of day in their details, the scale shows days, months or years, and full and new moons appear along the top."
       ]
     },
     {
       "version": "0.74.0",
       "date": "2026-11-23",
       "notes": [
-        "A calendar for your world: Bible tools › Calendar. Start from the Gregorian calendar, from a blank one, or from a text file, then make it your own: months and their days, the week, leap years, years and eras, moons, seasons, holidays and the hours in a day.",
+        "A calendar for your world: Bible tools \u203a Calendar. Start from the Gregorian calendar, from a blank one, or from a text file, then make it your own: months and their days, the week, leap years, years and eras, moons, seasons, holidays and the hours in a day.",
         "Months can be numbered from 1, from 0, or with a month 0 of its own before month 1.",
         "Month by month shows the calendar as a page of the bible: each day with its holidays, the first day of each season and the moons' phases. Go to any date or year by typing it.",
         "While you make the calendar, the month you're working on is drawn beside the form as it will look.",
@@ -864,7 +873,7 @@
       "date": "2026-11-23",
       "notes": [
         "Sub-books in a series: a book can be one of the main books, set between two of them (numbered like 2.5), or set during one, and then it follows that book in reading order. Choose it on the book's page under Book settings, beside its number in each series.",
-        "Types of book: novel, novella, novelette, short story, flash fiction, collection or anthology, and serial or episode, plus your own with a range in words (Settings › Book types). Until you choose, the Studio says which type fits the book's length.",
+        "Types of book: novel, novella, novelette, short story, flash fiction, collection or anthology, and serial or episode, plus your own with a range in words (Settings \u203a Book types). Until you choose, the Studio says which type fits the book's length.",
         "A series that numbers its books 1, 2, 3 keeps doing so with sub-books (2.5, or 2.1 and 2.2 when there are several); numbers you've typed yourself are left alone.",
         "A series' list shows its sub-books indented under the book they follow, and a book's page names its type above the title."
       ]
@@ -884,11 +893,11 @@
       "date": "2026-11-23",
       "notes": [
         "Review, Typesetting, Preview and Publishing have no sidebars and no details panel, so every workspace now has the same layout: a header with the book, its parts as tabs, one tools menu, and details in a card at the right when there's something to show.",
-        "Review: Changes, Snapshots, Names, Comments and Goals are tabs, and Review tools ▾ has Make a review copy… and Import a reader's comments…. A snapshot you click, and your daily goal on the Goals tab, show in a card beside the page.",
-        "Typesetting: a bar over the pages has Export PDF…, Design (the design's choices in a card beside the pages; click it to put them away for more room), Contents ▾ (each chapter with its page number) and Typeset tools ▾ (the page size, the text width, any notes about the setting, and Publishing).",
-        "Preview: a bar over the device has Back and Next, Reader's settings (the device, the page colour, text size and font in a card beside it), Contents ▾ for the chapters, and Preview tools ▾ with Refresh from the text.",
-        "Publishing: the editions are tabs along the top, the chosen edition's name, ISBN, kind, trim and design are in a card at the right, and Publishing tools ▾ has Add an edition…, the cover designer, the print design, reading it as an ebook and the book's page.",
-        "Settings › Appearance has Chapter details in Writing in place of the details panel, and F3 and F4 are now Writing's outline and chapter details."
+        "Review: Changes, Snapshots, Names, Comments and Goals are tabs, and Review tools \u25be has Make a review copy\u2026 and Import a reader's comments\u2026. A snapshot you click, and your daily goal on the Goals tab, show in a card beside the page.",
+        "Typesetting: a bar over the pages has Export PDF\u2026, Design (the design's choices in a card beside the pages; click it to put them away for more room), Contents \u25be (each chapter with its page number) and Typeset tools \u25be (the page size, the text width, any notes about the setting, and Publishing).",
+        "Preview: a bar over the device has Back and Next, Reader's settings (the device, the page colour, text size and font in a card beside it), Contents \u25be for the chapters, and Preview tools \u25be with Refresh from the text.",
+        "Publishing: the editions are tabs along the top, the chosen edition's name, ISBN, kind, trim and design are in a card at the right, and Publishing tools \u25be has Add an edition\u2026, the cover designer, the print design, reading it as an ebook and the book's page.",
+        "Settings \u203a Appearance has Chapter details in Writing in place of the details panel, and F3 and F4 are now Writing's outline and chapter details."
       ]
     },
     {
@@ -897,7 +906,7 @@
       "notes": [
         "Writing has more room for the text: the outline is narrower (F3 still hides it), and the details panel is gone until you want it.",
         "A bar over the page shows the chapter you're in: its kind, its name (click it to rename it there; Enter keeps it and goes on to the text, Esc puts it back), its status (click it to change it) and its words.",
-        "At the bar's right, Details (or F4) opens the chapter's details in a card beside the text, and Chapter tools ▾ has Details, Earlier versions…, Plan it on the corkboard, New chapter, New scene, New part, Move up, Move down, Import into this book… and Move to Trash.",
+        "At the bar's right, Details (or F4) opens the chapter's details in a card beside the text, and Chapter tools \u25be has Details, Earlier versions\u2026, Plan it on the corkboard, New chapter, New scene, New part, Move up, Move down, Import into this book\u2026 and Move to Trash.",
         "A picture or a comment chosen in the text opens its details in the same card. The top bar's details button in Writing shows and hides the chapter's details."
       ]
     },
@@ -905,10 +914,10 @@
       "version": "0.69.0",
       "date": "2026-11-23",
       "notes": [
-        "The Library has no sidebar. Your worlds, All books, Independent books, Artwork and the Trash are tabs along the top, with Library tools ▾ at the end of the row (a new world, book or series, importing a book, opening a world from GitHub, backing up, exporting, another library). A world's or series' details sit in a card at the right of its page.",
-        "Clicking a book opens its own page: its cover and series line, its words against the target, its chapters and status, and the ways in (Open in Writing, or Continue writing at the chapter you were on; Plan; The bible; Book tools ▾).",
+        "The Library has no sidebar. Your worlds, All books, Independent books, Artwork and the Trash are tabs along the top, with Library tools \u25be at the end of the row (a new world, book or series, importing a book, opening a world from GitHub, backing up, exporting, another library). A world's or series' details sit in a card at the right of its page.",
+        "Clicking a book opens its own page: its cover and series line, its words against the target, its chapters and status, and the ways in (Open in Writing, or Continue writing at the chapter you were on; Plan; The bible; Book tools \u25be).",
         "A book's page has tabs. Overview has the synopsis (click it to change it, where it's shown) and the manuscript. Book settings has what the details panel held, in cards: title, subtitle, status, format and tags; author, pen name, genre, language, edition, ISBN and trim; the cover; and the series it's in. Editions lists each edition with its ISBN. Import & export gathers bringing a manuscript or a plan in, and sending the book out as print-ready PDF and EPUB, a proof, a review copy or the plan as text. History has when it last changed and its snapshots, with Take a snapshot.",
-        "Planning has no sidebar either. Its header shows the book with its progress (click it to set the target), + Chapter and Plan tools ▾ (the target, a new thread, importing and exporting the plan, Writing and the bible). Corkboard, Timeline, Structure and the new Threads are tabs, with All statuses ▾, Any viewpoint ▾ and Any thread ▾ at the end of the row.",
+        "Planning has no sidebar either. Its header shows the book with its progress (click it to set the target), + Chapter and Plan tools \u25be (the target, a new thread, importing and exporting the plan, Writing and the bible). Corkboard, Timeline, Structure and the new Threads are tabs, with All statuses \u25be, Any viewpoint \u25be and Any thread \u25be at the end of the row.",
         "On the corkboard, a card's details open beside it as a pop-over; the cross or Esc puts them away. On the other views they're a card at the right of the page.",
         "Threads shows each plot thread as a card, with how many cards it runs through; click one to name it, colour it and say what it's about."
       ]
@@ -918,27 +927,27 @@
       "date": "2026-11-23",
       "notes": [
         "A warmer look: the Studio's pages are warm paper, with cards that sit up from it on soft shadows, and gold labels over the page titles. The night-sky bar and the workspaces down the left stay as they were.",
-        "Worldbuilding has no sidebar and no details panel. The top of the bible shows the world's name, + New entry and Bible tools ▾, a menu with the Glossary, Languages, Relationships, Fonts, Checks, image boards, Share the bible, Sync with GitHub, the world's books, importing pages and Reset the bible.",
+        "Worldbuilding has no sidebar and no details panel. The top of the bible shows the world's name, + New entry and Bible tools \u25be, a menu with the Glossary, Languages, Relationships, Fonts, Checks, image boards, Share the bible, Sync with GitHub, the world's books, importing pages and Reset the bible.",
         "The kinds of entry are tabs along the top of the bible, with how many each has (kinds with nothing in them yet are under More), and the find box sits at the end of the tab row. Under the tabs, a kind's entries can be narrowed by gender, race, realm or type with a click on a chip, and characters can be grouped by gender, sexuality or race from a small menu.",
         "Entries are edited where they're shown. Click the name, the summary, the details, a section, a book's notes or the notes and type there; Enter (Ctrl+Enter in longer text) or a click elsewhere keeps it, and Esc puts back what was there. A section with choices shows them as buttons while it's being written.",
-        "On an entry's page, Add a section ▾ lists the sections still to write, the books it has no notes for yet, and changing the sections every page of its kind has. The ⋯ button holds the rest: its kind, gender, race and the like, other names, how it's said, the picture, spoilers, filling the page from what you've copied, and Move to Trash. The kind and the gender or race over the name can be clicked to change them too.",
+        "On an entry's page, Add a section \u25be lists the sections still to write, the books it has no notes for yet, and changing the sections every page of its kind has. The \u22ef button holds the rest: its kind, gender, race and the like, other names, how it's said, the picture, spoilers, filling the page from what you've copied, and Move to Trash. The kind and the gender or race over the name can be clicked to change them too.",
         "A new entry opens with its name ready to type. An entry with no picture has a place for one: click it to choose a picture, or drag one from its gallery onto it.",
-        "Pages of the bible's tools (Languages, Relationships, Fonts, Share, Sync, image boards, family trees, the map, the Glossary and Checks) have ‹ The bible and Bible tools ▾ along the top, and those with details show them in a card at the right of the page."
+        "Pages of the bible's tools (Languages, Relationships, Fonts, Share, Sync, image boards, family trees, the map, the Glossary and Checks) have \u2039 The bible and Bible tools \u25be along the top, and those with details show them in a card at the right of the page."
       ]
     },
     {
       "version": "0.67.2",
       "date": "2026-11-23",
       "notes": [
-        "Sync with GitHub works for big worlds: GitHub gave up (“your request timed out”) when a whole world was sent as one piece, so it now goes in batches, and a batch GitHub can't take is sent again in smaller ones.",
-        "While it sends, the Sync page counts the files (“Sending to GitHub: 62 of 129 files…”), and once the repository has been checked the note says the world is being sent instead of staying on “Checking the repository…”."
+        "Sync with GitHub works for big worlds: GitHub gave up (\u201cyour request timed out\u201d) when a whole world was sent as one piece, so it now goes in batches, and a batch GitHub can't take is sent again in smaller ones.",
+        "While it sends, the Sync page counts the files (\u201cSending to GitHub: 62 of 129 files\u2026\u201d), and once the repository has been checked the note says the world is being sent instead of staying on \u201cChecking the repository\u2026\u201d."
       ]
     },
     {
       "version": "0.67.1",
       "date": "2026-11-23",
       "notes": [
-        "Settings › About has Visit the website, which opens Writing Studio's page on NorthRay Software's website in your browser."
+        "Settings \u203a About has Visit the website, which opens Writing Studio's page on NorthRay Software's website in your browser."
       ]
     },
     {
@@ -947,7 +956,7 @@
       "notes": [
         "Every drop-down in the Studio looks the same: a box like a text field, the choice on the left and a small arrow on the right (Review's chapter and version choosers, Typesetting's trim size and typeface, Share the bible, a series' book kind).",
         "Text fields have the same rounded corners as the buttons.",
-        "Typesetting's bar no longer overlaps: where you are sits between the view switch and the guides and zoom, and drops the “(1 of 7)” when there isn't room.",
+        "Typesetting's bar no longer overlaps: where you are sits between the view switch and the guides and zoom, and drops the \u201c(1 of 7)\u201d when there isn't room.",
         "Typesetting lists its designs by name; only the chosen one shows its description (point at the others to read theirs).",
         "Review, Preview and Publishing explain themselves in one line in the panel instead of several paragraphs."
       ]
@@ -962,7 +971,7 @@
         "The Trash is a quiet list: Restore shows on the row you point at, and an empty Trash is one line.",
         "A new library's page is one line and one button, with Import, New world and Open a world from GitHub in the usual row.",
         "Planning's panel notes and the timeline's introduction are one line each; the timeline's + button shows one plus.",
-        "The ‹ Library link is gone from every workspace's sidebar (the rail has it).",
+        "The \u2039 Library link is gone from every workspace's sidebar (the rail has it).",
         "Icons with curves (Undo, Sync, Person, Share) are drawn the same way on every PC."
       ]
     },
@@ -1002,7 +1011,7 @@
       "version": "0.62.0",
       "date": "2026-11-22",
       "notes": [
-        "Importing a plan replaces the book's plan instead of adding to it. Chapters are matched ignoring numbers and symbols (\"Steel and Snow\" finds \"1. 🗡 Steel and Snow\", \"Chapter 13\" finds \"13. Chapter 13\"), take the plan's synopsis, viewpoint, place, who's there, time, threads and beats, and are put in its order; their titles and writing stay.",
+        "Importing a plan replaces the book's plan instead of adding to it. Chapters are matched ignoring numbers and symbols (\"Steel and Snow\" finds \"1. \ud83d\udde1 Steel and Snow\", \"Chapter 13\" finds \"13. Chapter 13\"), take the plan's synopsis, viewpoint, place, who's there, time, threads and beats, and are put in its order; their titles and writing stay.",
         "Empty parts, chapters and scenes the plan doesn't have go to the Trash; anything with writing is always kept, and named afterwards. Where an earlier import added every chapter twice, importing the plan again keeps the written copies and clears the empty ones.",
         "Thread descriptions are replaced rather than repeated, and a thread's chapter numbers are only used when the outline doesn't give each chapter its threads.",
         "Sexuality works like gender: characters can be grouped by it, list rows show it, and cards have a small banded mark beside the gender sign (point at it for the word)."
@@ -1053,7 +1062,7 @@
       "date": "2026-11-21",
       "notes": [
         "Former partners: \"Ex-husband\", \"Ex-wife\", \"Former partner\" or \"Divorced from\" (or + Former partner on a page) keeps someone as the parent of their children without drawing them as a couple. Pages list them under Former partners; the tree marks them Ex-partner.",
-        "Engaged couples: \"Fiancé\", \"Fiancée\", \"Betrothed\" or \"Engaged to\" links two people as engaged. They're drawn as a couple, and the one with a gender is named as fiancé or fiancée. + Partner asks for partner, married, engaged or former partner, and clicking a partner changes which.",
+        "Engaged couples: \"Fianc\u00e9\", \"Fianc\u00e9e\", \"Betrothed\" or \"Engaged to\" links two people as engaged. They're drawn as a couple, and the one with a gender is named as fianc\u00e9 or fianc\u00e9e. + Partner asks for partner, married, engaged or former partner, and clicking a partner changes which.",
         "Triplets: \"Triplets\" (or Triplet under + Brother or sister) links all three, so linking one to the other two makes those two triplets as well. They stand together in the tree and come down from one point.",
         "Creatures have a Family part: parents, partners, brothers and sisters (twins and triplets too) and children, all creatures, with their own family tree.",
         "After importing pages, the note names any character with family but no gender, who would otherwise be called sibling, child or partner rather than sister, son or wife.",
@@ -1066,7 +1075,7 @@
       "notes": [
         "Notes per book match titles with a colon in them, such as \"Alvora: The Fall of Valona\", so they no longer have to go by number.",
         "Notes for a book that isn't in Writing Studio yet are kept on the entry under the title you gave (shown on its page, with Remove), and move onto the book when a book of that title or number is added. They no longer fall into Notes.",
-        "Each line under a book in Notes per book is a paragraph of its own, and a line starting like a sentence (\"Later: …\") stays with the book above it instead of being taken for another book."
+        "Each line under a book in Notes per book is a paragraph of its own, and a line starting like a sentence (\"Later: \u2026\") stays with the book above it instead of being taken for another book."
       ]
     },
     {
@@ -1101,8 +1110,8 @@
       "version": "0.52.0",
       "date": "2026-11-20",
       "notes": [
-        "Timeline: drag a card from below onto the timeline to place it, and zoom with Ctrl and the mouse wheel or the −, Fit and + buttons.",
-        "Lanes by viewpoint, plot thread or place, or one lane. Each chapter and scene can say where it happens (a place from the bible), in its panel or with “Place:” in an imported outline.",
+        "Timeline: drag a card from below onto the timeline to place it, and zoom with Ctrl and the mouse wheel or the \u2212, Fit and + buttons.",
+        "Lanes by viewpoint, plot thread or place, or one lane. Each chapter and scene can say where it happens (a place from the bible), in its panel or with \u201cPlace:\u201d in an imported outline.",
         "The bible's events go on the timeline too: drag them on from below, drag them along, and click one to open it or take it off."
       ]
     },
@@ -1148,14 +1157,14 @@
         "Fewer underlines: style hints start on Quiet (everyone is moved to it once; Full is a click away in Aa), are drawn thinner, and never show in the paragraph you're writing in.",
         "Click the chapter's name in the writing bar for every part, chapter and scene with its words, and open one.",
         "Line spacing in Aa: Close, Normal, Open or Double.",
-        "The saved note no longer flickers to Saving… while you type."
+        "The saved note no longer flickers to Saving\u2026 while you type."
       ]
     },
     {
       "version": "0.48.5",
       "date": "2026-11-20",
       "notes": [
-        "Places nest: the Places and Everything cards show only the outermost places, each with an \"N inside ›\" button into the places within it and a path back up. Finding still shows every place, and New place made while inside one goes in it.",
+        "Places nest: the Places and Everything cards show only the outermost places, each with an \"N inside \u203a\" button into the places within it and a path back up. Finding still shows every place, and New place made while inside one goes in it.",
         "Writing with no book chosen opens the book you last wrote in (or the one changed most recently) instead of asking you to pick one in the Library.",
         "The paragraph style box in the writing bar is wide enough for its names."
       ]
@@ -1197,7 +1206,7 @@
         "Maps open over the whole page: zoom with the wheel about the pointer, drag to move about, drag pins to move them, and Fit to see it all.",
         "Maps inside maps: a pinned place with its own map has a ring, its menu opens that map, and that map leads back up.",
         "Pin names step aside rather than cover each other; pointing at a pin shows its name.",
-        "A place's page shows where it is (Elandroth › Aquiera › …) and what's in it: places inside, who lives or was born there, groups based there and what happened there; + Place inside makes one.",
+        "A place's page shows where it is (Elandroth \u203a Aquiera \u203a \u2026) and what's in it: places inside, who lives or was born there, groups based there and what happened there; + Place inside makes one.",
         "Creatures show the kinds they belong to the same way."
       ]
     },
@@ -1231,7 +1240,7 @@
         "Family trees are reworked: cards with a picture or initials, the name on up to two lines, a gender sign and an age, birth date or title.",
         "Two parents of the same children who aren't partners are joined by a dashed line, and a key under the tree says what each line means.",
         "The picked person sits in a bar above the tree with Parent, Partner, Child and Brother or sister buttons, and zoom sits in the board's corner.",
-        "Save as a picture… writes the tree you're looking at as a PNG, set for paper.",
+        "Save as a picture\u2026 writes the tree you're looking at as a PNG, set for paper.",
         "Share the bible as a PDF now carries a Family trees part, one tree to a page, turned when a tree is wider than tall; the bible's website gets a Family trees page."
       ]
     },
@@ -1281,7 +1290,7 @@
       "version": "0.40.0",
       "date": "2026-11-20",
       "notes": [
-        "Your own fonts, per world: Worldbuilding › Fonts imports TrueType font files, puts a family's regular, italic, bold and bold italic together, and shows each in a line of its own type. Every book in the world can then use them for its pages and PDFs, its cover and its ebook, and Share the bible can use them for the website and the bible's PDF. They're kept in the library folder, so they go wherever the library goes.",
+        "Your own fonts, per world: Worldbuilding \u203a Fonts imports TrueType font files, puts a family's regular, italic, bold and bold italic together, and shows each in a line of its own type. Every book in the world can then use them for its pages and PDFs, its cover and its ebook, and Share the bible can use them for the website and the bible's PDF. They're kept in the library folder, so they go wherever the library goes.",
         "Fonts that can't be printed properly are turned away with the reason: PostScript-outline (CFF) .otf files, web fonts, font collections, and fonts whose licence forbids putting them in documents.",
         "Typesetting's typeface is now a list, so any number of typefaces fit."
       ]
@@ -1290,28 +1299,28 @@
       "version": "0.39.0",
       "date": "2026-11-20",
       "notes": [
-        "Import many pages: a whole bible, or a good part of one, from a text, Markdown, Word or OpenDocument file or from what you've copied (Ctrl+V on the cards does it too). Pages start at their Name: lines or title headings; headings such as “# Characters” or a “Kind: Place” line say what kind they are. Each page fills the entry of its name or a new one, pages that name each other link up, a backup is made first, and Ctrl+Z takes the whole import back.",
+        "Import many pages: a whole bible, or a good part of one, from a text, Markdown, Word or OpenDocument file or from what you've copied (Ctrl+V on the cards does it too). Pages start at their Name: lines or title headings; headings such as \u201c# Characters\u201d or a \u201cKind: Place\u201d line say what kind they are. Each page fills the entry of its name or a new one, pages that name each other link up, a backup is made first, and Ctrl+Z takes the whole import back.",
         "The user manual has a blank page for every kind of entry, ready to fill in and paste or import.",
-        "Lore's “Details” section, written under its own heading in a pasted page, now goes to that section instead of the detail lines."
+        "Lore's \u201cDetails\u201d section, written under its own heading in a pasted page, now goes to that section instead of the detail lines."
       ]
     },
     {
       "version": "0.38.3",
       "date": "2026-11-20",
       "notes": [
-        "Family trees keep families apart: each family starts from its own founders, and someone who married in appears on the tree marked “Married in”, with a link to their own family, instead of pulling their parents and cousins in.",
+        "Family trees keep families apart: each family starts from its own founders, and someone who married in appears on the tree marked \u201cMarried in\u201d, with a link to their own family, instead of pulling their parents and cousins in.",
         "Two views: a family's whole tree from its founders down (from the Family trees list), and one person's own tree (their lines up, brothers and sisters, partners and descendants). Each has a link to the other.",
-        "Smoother to use: click someone to pick them (their lines light up, and the panel shows their parents, partners, brothers and sisters and children), double-click to see the tree from them, add a parent, partner, child or brother or sister from the toolbar, and zoom with −, Fit and + or the keyboard (arrows look around, + and − zoom, 0 fits, Esc goes back). Zooming and moving glide."
+        "Smoother to use: click someone to pick them (their lines light up, and the panel shows their parents, partners, brothers and sisters and children), double-click to see the tree from them, add a parent, partner, child or brother or sister from the toolbar, and zoom with \u2212, Fit and + or the keyboard (arrows look around, + and \u2212 zoom, 0 fits, Esc goes back). Zooming and moving glide."
       ]
     },
     {
       "version": "0.38.2",
       "date": "2026-11-19",
       "notes": [
-        "Pasted relationships fill in properly: a fuller form of a name finds the entry (“Yonvaan Akumes Yerasuun” finds Yonvaan Yerasuun), “The” doesn't matter, and wordings like Grandparents, Former teacher, Crew of and Taught by are understood.",
+        "Pasted relationships fill in properly: a fuller form of a name finds the entry (\u201cYonvaan Akumes Yerasuun\u201d finds Yonvaan Yerasuun), \u201cThe\u201d doesn't matter, and wordings like Grandparents, Former teacher, Crew of and Taught by are understood.",
         "What a pasted page names that the bible doesn't have is made: a person, place or group in Family or Relationships becomes a new entry of the right kind, linked; a race or realm in the details joins the bible's Races or Realms. Undo the paste takes them away again.",
         "Copy a blank page to fill in: a template for the entry's kind, with your world's sections and books. Lines left blank are ignored when it's pasted back.",
-        "Your own kinds of relationship: any wording in a pasted page's Relationships that Writing Studio doesn't know (Admires, Haunted by) becomes one of your world's relationships and is linked, reading the other way from the other side (Admired by, Haunts). Worldbuilding › Relationships lists them with their links, makes new ones, renames them (their links follow) and changes how they read from the other side; Add a relationship offers them."
+        "Your own kinds of relationship: any wording in a pasted page's Relationships that Writing Studio doesn't know (Admires, Haunted by) becomes one of your world's relationships and is linked, reading the other way from the other side (Admired by, Haunts). Worldbuilding \u203a Relationships lists them with their links, makes new ones, renames them (their links follow) and changes how they read from the other side; Add a relationship offers them."
       ]
     },
     {
@@ -1338,9 +1347,9 @@
       "version": "0.37.0",
       "date": "2026-11-19",
       "notes": [
-        "Paste a whole bible page: copy a character sheet (Name, Other names, How it's said, Summary, Details, sections like Appearance or History, Notes per book, Family, Relationships, Spoilers) and paste it onto an entry, or press Ctrl+V on the bible's cards to make a new entry from it. Each part goes to its place: sections into the page's own (Appearance into “Appearance & personality”), notes to each book by title or “Book 2”, and family and relationships become links to entries already in the bible. Ctrl+Z or “Undo the paste” puts it back.",
-        "Sections can be choices: in a kind's sections, “Status: Alive | Dead | Missing” shows those as buttons to pick from, with a box to write something else instead; “Traits (any): Brave | Loyal | Proud” lets you pick several.",
-        "Pasting into chapters: text from Google Docs no longer turns all bold, and its bold and italics are kept; Word's hidden formatting goes; quotes turn curly, “--” becomes a dash and “...” an ellipsis, as when typing; blank paragraphs and typed indents go; “***” lines become scene breaks; plain text joins lines wrapped short. Pictures can be pasted straight into the text.",
+        "Paste a whole bible page: copy a character sheet (Name, Other names, How it's said, Summary, Details, sections like Appearance or History, Notes per book, Family, Relationships, Spoilers) and paste it onto an entry, or press Ctrl+V on the bible's cards to make a new entry from it. Each part goes to its place: sections into the page's own (Appearance into \u201cAppearance & personality\u201d), notes to each book by title or \u201cBook 2\u201d, and family and relationships become links to entries already in the bible. Ctrl+Z or \u201cUndo the paste\u201d puts it back.",
+        "Sections can be choices: in a kind's sections, \u201cStatus: Alive | Dead | Missing\u201d shows those as buttons to pick from, with a box to write something else instead; \u201cTraits (any): Brave | Loyal | Proud\u201d lets you pick several.",
+        "Pasting into chapters: text from Google Docs no longer turns all bold, and its bold and italics are kept; Word's hidden formatting goes; quotes turn curly, \u201c--\u201d becomes a dash and \u201c...\u201d an ellipsis, as when typing; blank paragraphs and typed indents go; \u201c***\u201d lines become scene breaks; plain text joins lines wrapped short. Pictures can be pasted straight into the text.",
         "The side panel's boxes tidy what's pasted: several lines pasted into a one-line box (a name, other names) are joined rather than cut off."
       ]
     },
@@ -1348,9 +1357,9 @@
       "version": "0.36.0",
       "date": "2026-11-19",
       "notes": [
-        "Your world's own languages: Worldbuilding › Languages. Each language is a list of words with their meaning, part of speech, how they're said and notes, edited on the page and in the side panel.",
-        "Import a language from a spreadsheet (CSV or TSV), an SFM lexicon (Toolbox, Lexique Pro, FieldWorks), a plain word list (“khaz = mountain”) or a NorthRay .nrlang file; into a new language or added to one you have. Export as .nrlang or CSV.",
-        "The spell checker knows them: a word from one of your languages isn't marked as a misspelling, words built from its endings and beginnings (“-in”, “ve-”) count too, and a near miss is marked with the right word suggested: “Did you mean the Telvani word ‘veyth’ar’ (light)?”"
+        "Your world's own languages: Worldbuilding \u203a Languages. Each language is a list of words with their meaning, part of speech, how they're said and notes, edited on the page and in the side panel.",
+        "Import a language from a spreadsheet (CSV or TSV), an SFM lexicon (Toolbox, Lexique Pro, FieldWorks), a plain word list (\u201ckhaz = mountain\u201d) or a NorthRay .nrlang file; into a new language or added to one you have. Export as .nrlang or CSV.",
+        "The spell checker knows them: a word from one of your languages isn't marked as a misspelling, words built from its endings and beginnings (\u201c-in\u201d, \u201cve-\u201d) count too, and a near miss is marked with the right word suggested: \u201cDid you mean the Telvani word \u2018veyth\u2019ar\u2019 (light)?\u201d"
       ]
     },
     {
@@ -1358,7 +1367,7 @@
       "date": "2026-11-18",
       "notes": [
         "Ctrl+K takes you anywhere: type a few letters of a chapter, scene, bible entry or book and press Enter. Ctrl+/ shows every keyboard shortcut. (Link in the text is now Ctrl+Alt+K.)",
-        "A smooth typing cursor that glides to where you type, and a clearer save note: “Saved just now”, “Saved a moment ago”, “Saved 5 minutes ago”.",
+        "A smooth typing cursor that glides to where you type, and a clearer save note: \u201cSaved just now\u201d, \u201cSaved a moment ago\u201d, \u201cSaved 5 minutes ago\u201d.",
         "Each chapter remembers where you'd scrolled to, and Undo now works after closing and reopening a book, stepping back through earlier versions of the chapter.",
         "Warm night paper for writing in the dark: choose it under Aa.",
         "Style hints wait until you pause typing before they appear.",
@@ -1402,8 +1411,8 @@
       "version": "0.34.2",
       "date": "2026-11-14",
       "notes": [
-        "Fixed: clicking OK (or any button) in a question box did nothing when Windows' display scaling was above 100%; only Enter worked. The box was drawn smaller than the places it took clicks. This is what stopped Review › Names › “Change to” from working with the mouse.",
-        "Fixed: “Change to” now changes every use of the name, including ones in curly quotes (“Marren, wait!”), with a possessive (Marren’s), or next to a dash or an ellipsis. Before, those were skipped. “Appears in” counts them too."
+        "Fixed: clicking OK (or any button) in a question box did nothing when Windows' display scaling was above 100%; only Enter worked. The box was drawn smaller than the places it took clicks. This is what stopped Review \u203a Names \u203a \u201cChange to\u201d from working with the mouse.",
+        "Fixed: \u201cChange to\u201d now changes every use of the name, including ones in curly quotes (\u201cMarren, wait!\u201d), with a possessive (Marren\u2019s), or next to a dash or an ellipsis. Before, those were skipped. \u201cAppears in\u201d counts them too."
       ]
     },
     {
@@ -1418,11 +1427,11 @@
       "version": "0.34.0",
       "date": "2026-11-14",
       "notes": [
-        "Right-click a name in Writing: “Add “Maren” to the bible…” (as whichever kind), or “Open “Maren” in the bible” when it's there. A name of several words (“Maren Holt”) is taken whole, or select the words you want.",
-        "New names as you write: Writing's panel lists names in the open chapter that aren't in the bible yet, with “Add to the bible…” and “Not a name”.",
-        "Maps: a place's or realm's page can have a map, any picture you've made. “+ Pin an entry…” and a click on the map puts it there; click a pin to open it, move it or take it off. Places lists your maps.",
+        "Right-click a name in Writing: \u201cAdd \u201cMaren\u201d to the bible\u2026\u201d (as whichever kind), or \u201cOpen \u201cMaren\u201d in the bible\u201d when it's there. A name of several words (\u201cMaren Holt\u201d) is taken whole, or select the words you want.",
+        "New names as you write: Writing's panel lists names in the open chapter that aren't in the bible yet, with \u201cAdd to the bible\u2026\u201d and \u201cNot a name\u201d.",
+        "Maps: a place's or realm's page can have a map, any picture you've made. \u201c+ Pin an entry\u2026\u201d and a click on the map puts it there; click a pin to open it, move it or take it off. Places lists your maps.",
         "Checks (Worldbuilding's sidebar): names spelt like a bible name, facts that disagree (two lines of an entry's details, or its eyes, hair or age against what the text says about them), and entries never named in the text. Anything can be marked as fine.",
-        "Glossary (Worldbuilding's sidebar): every name and other name from A to Z, with how it's said (“How it's said” on each page) and its line or two.",
+        "Glossary (Worldbuilding's sidebar): every name and other name from A to Z, with how it's said (\u201cHow it's said\u201d on each page) and its line or two.",
         "Magic and powers: a kind of its own, with pages for how it works, its rules, costs and limits, who can use it and what it can't do.",
         "Spoilers: mark any fact (a detail, a section, the summary, or the whole entry) as revealed in a later book. The page shows it, and a reader's guide leaves it out for readers of earlier books.",
         "Share the bible: a website (a folder of linked pages, with the glossary, families, relationships, maps and galleries, ready to put online), or a printable bible as a PDF, typeset like a book. Either can be everything, or a reader's guide up to the end of a chosen book, without spoilers from later books or your notes."
@@ -1432,9 +1441,9 @@
       "version": "0.33.0",
       "date": "2026-11-14",
       "notes": [
-        "Family trees: a character's page has a Family section with their parents, partners, brothers and sisters, and children (anyone sharing a parent counts as a brother or sister), with “+ Parent”, “+ Partner”, “+ Brother or sister” and “+ Child”: someone already in the bible, or a new character opened with its name ready to type.",
-        "“See the family tree”: the whole family drawn by generation, partners side by side (two lines for a marriage), lines down to their children. Click anyone to open their page. A wide tree shrinks to fit; wider still, Shift and the mouse wheel move across it.",
-        "Characters lists the bible's families (“The Wren family · 7”), each opening its tree. Families are named after the surname most of them share."
+        "Family trees: a character's page has a Family section with their parents, partners, brothers and sisters, and children (anyone sharing a parent counts as a brother or sister), with \u201c+ Parent\u201d, \u201c+ Partner\u201d, \u201c+ Brother or sister\u201d and \u201c+ Child\u201d: someone already in the bible, or a new character opened with its name ready to type.",
+        "\u201cSee the family tree\u201d: the whole family drawn by generation, partners side by side (two lines for a marriage), lines down to their children. Click anyone to open their page. A wide tree shrinks to fit; wider still, Shift and the mouse wheel move across it.",
+        "Characters lists the bible's families (\u201cThe Wren family \u00b7 7\u201d), each opening its tree. Families are named after the surname most of them share."
       ]
     },
     {
@@ -1442,18 +1451,18 @@
       "date": "2026-11-14",
       "notes": [
         "A character's Race lists only your own races: the bible's Races and the races you've written on characters. There's no built-in list of elves, dwarves and so on any more.",
-        "“New race…” in the Race list makes a race in the bible and opens it with its name ready to type."
+        "\u201cNew race\u2026\u201d in the Race list makes a race in the bible and opens it with its name ready to type."
       ]
     },
     {
       "version": "0.32.0",
       "date": "2026-11-14",
       "notes": [
-        "Entry pages in the world bible: each kind has its sections (a character: Appearance & personality, Backstory & goals, Abilities & powers, Age, birth & status). Written sections show on the page in full; the rest wait under “Still to write” — click one to write it in the panel.",
-        "Change the sections every page of a kind has (“Change the sections every Character page has…”): one per line, for the whole world. Writing already in a section you take out stays on the page.",
+        "Entry pages in the world bible: each kind has its sections (a character: Appearance & personality, Backstory & goals, Abilities & powers, Age, birth & status). Written sections show on the page in full; the rest wait under \u201cStill to write\u201d \u2014 click one to write it in the panel.",
+        "Change the sections every page of a kind has (\u201cChange the sections every Character page has\u2026\u201d): one per line, for the whole world. Writing already in a section you take out stays on the page.",
         "Notes per book: what happens to an entry in each book, written for one book at a time and shown on its page under the book's name.",
         "A gallery in every entry: add pictures of it (art, sketches, references), caption them, and choose which is the main picture.",
-        "Image boards inside entries: “+ New board” on an entry's page makes a board kept there, not in the sidebar. A board from the sidebar can be moved onto an entry's page from its panel (“Kept in”).",
+        "Image boards inside entries: \u201c+ New board\u201d on an entry's page makes a board kept there, not in the sidebar. A board from the sidebar can be moved onto an entry's page from its panel (\u201cKept in\u201d).",
         "Merging two copies of an entry keeps both sets of sections, pictures and book notes."
       ]
     },
@@ -1463,9 +1472,9 @@
       "notes": [
         "The world bible tidies itself: copies of one entry (the same name, either apostrophe) are merged into one, keeping every name, detail, picture and relationship. The merged copies go to the Trash, so one can be brought back. A character and a creature of the same name become one character that is that creature.",
         "When a book joins a world, its own bible entries move into the world's bible (merging any it already has).",
-        "Fixed: “Add to the bible” in Review › Names could add the same name again and again.",
-        "“Check these kinds”: entries that look filed under the wrong kind are pointed out (Zornov's race is Demon, so Demon reads like a race), with “Make it a Race” or “Keep it”. Right-click any entry's card to change its kind.",
-        "Creatures, one level at a time: each species as a card; click it for its kinds; click a kind for the named characters of that kind. A path back up at the top, “+ Add a kind”, and drag a card onto another to move it under it. A character can be a creature too (“A creature?” on its page).",
+        "Fixed: \u201cAdd to the bible\u201d in Review \u203a Names could add the same name again and again.",
+        "\u201cCheck these kinds\u201d: entries that look filed under the wrong kind are pointed out (Zornov's race is Demon, so Demon reads like a race), with \u201cMake it a Race\u201d or \u201cKeep it\u201d. Right-click any entry's card to change its kind.",
+        "Creatures, one level at a time: each species as a card; click it for its kinds; click a kind for the named characters of that kind. A path back up at the top, \u201c+ Add a kind\u201d, and drag a card onto another to move it under it. A character can be a creature too (\u201cA creature?\u201d on its page).",
         "Bigger gender and sex signs on character cards and group headings."
       ]
     },
@@ -1475,32 +1484,32 @@
       "notes": [
         "The cover designer works for every edition. For a paperback, hardback or large print edition it makes the whole print cover (back, spine and front) at that edition's trim size and spine width, with 0.125 in bleed, as a print-ready PDF at 300 pixels per inch.",
         "The back cover carries your blurb (it starts as the book's synopsis) and keeps a white space for the ISBN barcode the printer adds; the spine has the title and author once it's wide enough for words (0.25 in).",
-        "Easier to find: “Design a cover…” under the cover in a book's details, “Design the print cover…” in Spine and cover, and a link in Publishing's sidebar for whichever edition is open.",
-        "“Use the front as the ebook cover” makes the matching 1600 × 2560 ebook cover from the same design."
+        "Easier to find: \u201cDesign a cover\u2026\u201d under the cover in a book's details, \u201cDesign the print cover\u2026\u201d in Spine and cover, and a link in Publishing's sidebar for whichever edition is open.",
+        "\u201cUse the front as the ebook cover\u201d makes the matching 1600 \u00d7 2560 ebook cover from the same design."
       ]
     },
     {
       "version": "0.29.0",
       "date": "2026-11-14",
       "notes": [
-        "Design a cover: Publishing › Cover and look › “Design a cover…” makes an ebook cover from the title, author and series line, at 1600 × 2560 pixels (the size ebook stores ask for). Four layouts (Classic frame, Picture, Picture and band, Minimal), seven colour sets, your own picture if you like, and the typeface. The design is kept, so the cover can be changed later.",
-        "EPUBs look like the printed book: chapters open as in your Typesetting design (“Chapter One” over the title, or a large number), with the drop cap and first words in small capitals if you chose them, your own scene-break symbol, and left-aligned text if you set that. Prologues and front matter are never numbered.",
+        "Design a cover: Publishing \u203a Cover and look \u203a \u201cDesign a cover\u2026\u201d makes an ebook cover from the title, author and series line, at 1600 \u00d7 2560 pixels (the size ebook stores ask for). Four layouts (Classic frame, Picture, Picture and band, Minimal), seven colour sets, your own picture if you like, and the typeface. The design is kept, so the cover can be changed later.",
+        "EPUBs look like the printed book: chapters open as in your Typesetting design (\u201cChapter One\u201d over the title, or a large number), with the drop cap and first words in small capitals if you chose them, your own scene-break symbol, and left-aligned text if you set that. Prologues and front matter are never numbered.",
         "The book's typeface goes inside the ebook (with its licence), and the copyright page says what it's set in. Readers can still choose their own.",
         "A choice of spaced paragraphs with no indent, for non-fiction ebooks.",
         "The cover fills the screen on every e-reader, whatever its shape.",
-        "“Read it as an ebook” shows the same styling as the EPUB."
+        "\u201cRead it as an ebook\u201d shows the same styling as the EPUB."
       ]
     },
     {
       "version": "0.28.0",
       "date": "2026-11-14",
       "notes": [
-        "Review copies for beta readers: Review › Comments › “Make a review copy…” saves the book as one web page. Your reader opens it in any browser, selects words to comment on them (or comments on a whole chapter), and sends you back the small file it makes. “Import a reader’s comments…” puts each comment on the words it was about, with the reader’s name.",
-        "Messages and questions (“Delete this?”, “Saved”) now appear in a NorthRay dialog that matches the app, instead of the plain grey Windows box.",
+        "Review copies for beta readers: Review \u203a Comments \u203a \u201cMake a review copy\u2026\u201d saves the book as one web page. Your reader opens it in any browser, selects words to comment on them (or comments on a whole chapter), and sends you back the small file it makes. \u201cImport a reader\u2019s comments\u2026\u201d puts each comment on the words it was about, with the reader\u2019s name.",
+        "Messages and questions (\u201cDelete this?\u201d, \u201cSaved\u201d) now appear in a NorthRay dialog that matches the app, instead of the plain grey Windows box.",
         "Clearer top bar: the tabs you're not on are brighter against the night sky.",
-        "Words and names with apostrophes (Zah’mes, Brennick’s) can be added to the dictionary and match the bible, whichever apostrophe you type (’ or ').",
+        "Words and names with apostrophes (Zah\u2019mes, Brennick\u2019s) can be added to the dictionary and match the bible, whichever apostrophe you type (\u2019 or ').",
         "Ctrl+Backspace and Ctrl+Delete remove a whole word at a time.",
-        "Page width has a new “Fit” setting: the text fills the window.",
+        "Page width has a new \u201cFit\u201d setting: the text fills the window.",
         "Long words move whole to the next line; the editor never breaks a word with a hyphen.",
         "Fixed: Enter in a bulleted or numbered list didn't start a new item."
       ]
@@ -1516,8 +1525,8 @@
       "version": "0.27.2",
       "date": "2026-11-14",
       "notes": [
-        "Fancy dialogue tags are marked far less: an action as a tag only when a comma joins it to the speech (“Fine,” she smiled), never after a question, an exclamation or a full stop (“What’s the matter, Blue?” I sighed / “We need this.” I laughed).",
-        "Groups and races have Members: the people (and creatures) in them as cards, \"+ Add members…\" to tick them in and out, and a cross to take one out.",
+        "Fancy dialogue tags are marked far less: an action as a tag only when a comma joins it to the speech (\u201cFine,\u201d she smiled), never after a question, an exclamation or a full stop (\u201cWhat\u2019s the matter, Blue?\u201d I sighed / \u201cWe need this.\u201d I laughed).",
+        "Groups and races have Members: the people (and creatures) in them as cards, \"+ Add members\u2026\" to tick them in and out, and a cross to take one out.",
         "Characters can be grouped by gender or sex, by race, or not at all (Group by, at the top of Characters). Creatures are split by their top-level kind (Dragon: the dragon, its types and the dragons themselves)."
       ]
     },
@@ -1525,10 +1534,10 @@
       "version": "0.27.1",
       "date": "2026-11-14",
       "notes": [
-        "Fixed: the fix buttons on style hints (\"Change to…\", \"Remove…\", rewrites) didn't change anything. They all work now.",
-        "Fancy dialogue tags and tag adverbs are only marked on real tags, verbs attached to the speech (“Go,” he hissed / She hissed, “Go.”), not actions after it (“Then I just-” Bluebolt roared; “Fine.” I laughed warmly). And only when it's overdone: an action as a tag (she smiled), the same tag a third time, or six or more and over twice the plain ones.",
+        "Fixed: the fix buttons on style hints (\"Change to\u2026\", \"Remove\u2026\", rewrites) didn't change anything. They all work now.",
+        "Fancy dialogue tags and tag adverbs are only marked on real tags, verbs attached to the speech (\u201cGo,\u201d he hissed / She hissed, \u201cGo.\u201d), not actions after it (\u201cThen I just-\u201d Bluebolt roared; \u201cFine.\u201d I laughed warmly). And only when it's overdone: an action as a tag (she smiled), the same tag a third time, or six or more and over twice the plain ones.",
         "\"seemed to know\" is offered as \"knew\" instead of being cut.",
-        "Creatures are a family tree of your own: each can be \"A kind of\" another creature in the bible (Dragon › Glimmerwyrm › Bluebolt). They nest that way in Worldbuilding, and your top-level kinds are filters in the sidebar. The fixed list of creature types is gone."
+        "Creatures are a family tree of your own: each can be \"A kind of\" another creature in the bible (Dragon \u203a Glimmerwyrm \u203a Bluebolt). They nest that way in Worldbuilding, and your top-level kinds are filters in the sidebar. The fixed list of creature types is gone."
       ]
     },
     {
@@ -1542,9 +1551,9 @@
       "version": "0.26.0",
       "date": "2026-11-14",
       "notes": [
-        "Comic scripts: set a book's Format to \"Comic script\" (its details panel). Writing then has Page, Panel, Dialogue, Caption and SFX (style menu, or Alt+1 to Alt+5); typing \"PAGE \", \"PANEL \", \"CAPTION: \", \"SFX: \" or a name and a colon (\"TOM: \") starts that kind of line, and Enter moves on to the likely next one. Pages, panels and balloons are numbered for you as you write: PAGE ONE (right · two panels), Panel 1, 1. CAPTION:, 2. TOM:.",
+        "Comic scripts: set a book's Format to \"Comic script\" (its details panel). Writing then has Page, Panel, Dialogue, Caption and SFX (style menu, or Alt+1 to Alt+5); typing \"PAGE \", \"PANEL \", \"CAPTION: \", \"SFX: \" or a name and a colon (\"TOM: \") starts that kind of line, and Enter moves on to the likely next one. Pages, panels and balloons are numbered for you as you write: PAGE ONE (right \u00b7 two panels), Panel 1, 1. CAPTION:, 2. TOM:.",
         "The \"Comic script\" typesetting design sets the script the way artists and letterers expect: Courier Prime on US Letter, each comic page on a new page, panels and balloons numbered, names in bold capitals. Export it from Typesetting as a PDF.",
-        "The world bible is grouped by the book each entry first appears in, in series reading order (\"Not in a book yet\" last). Places inside other places sit with them, marked \"in …\".",
+        "The world bible is grouped by the book each entry first appears in, in series reading order (\"Not in a book yet\" last). Places inside other places sit with them, marked \"in \u2026\".",
         "Characters are split by gender or sex within each book, with a sign on each card.",
         "Races and Realms are categories in the bible. A character's race and realm (and a place's or creature's realm) are chosen from the bible's own; choosing a common one it doesn't have yet adds it.",
         "The small text links are now proper buttons."
@@ -1556,14 +1565,14 @@
       "notes": [
         "Every kind of style hint now explains itself and suggests a fix: break a long sentence at a natural point, start a \"There was\" sentence with its subject, rewrite \"was eaten by the dog\" as \"the dog ate\", join repeated sentence starts, swap \"said quietly\" for \"whispered\", and filter words come with an example of showing instead.",
         "Fancy dialogue tags are only marked when it's overdone: tags that are actions (\"she smiled\"), more fancy tags than plain ones, or the same one again and again.",
-        "Spelling suggestions catch jumbled letters (\"Capitan\" → \"Captain\") and words written as one (\"alot\" → \"a lot\").",
+        "Spelling suggestions catch jumbled letters (\"Capitan\" \u2192 \"Captain\") and words written as one (\"alot\" \u2192 \"a lot\").",
         "Worldbuilding: a new Creatures kind; characters can be filtered by gender or sex, race, and realm; places by type and realm; creatures by type. Choose them in the details panel; what you've already written as \"Gender:\" or \"Race:\" lines counts.",
         "Each kind of entry has its own colour, on the Worldbuilding cards, in the name links in your text and on the name cards.",
         "Relationships suit the kind of entry: a place offers \"Located in\", \"Borders\", \"Capital of\" and \"Home of\" rather than family ties, and the entries that fit come first.",
-        "Review › Names: \"Change to …\" corrects a name everywhere in the book (the old text stays in each chapter's versions); \"Add to the bible\" asks what kind of entry it is. Names with curly apostrophes (Zah’mes) now match the bible, and word forms (Fluxian, Elven) aren't taken for misspellings.",
+        "Review \u203a Names: \"Change to \u2026\" corrects a name everywhere in the book (the old text stays in each chapter's versions); \"Add to the bible\" asks what kind of entry it is. Names with curly apostrophes (Zah\u2019mes) now match the bible, and word forms (Fluxian, Elven) aren't taken for misspellings.",
         "\"Show it\" and Appears in open the chapter with the name highlighted and scrolled into view.",
         "Front matter and back matter: a chapter-level section can be marked as either (Kind in its details). They're never numbered, so Chapter 1 stays Chapter 1, and front matter keeps roman page numbers.",
-        "Typesetting keeps the symbols you use for point of view (✧, 🗡, 🪶, ★): characters the book font doesn't have come from bundled symbol fonts (Noto, OFL) instead of empty boxes.",
+        "Typesetting keeps the symbols you use for point of view (\u2727, \ud83d\udde1, \ud83e\udeb6, \u2605): characters the book font doesn't have come from bundled symbol fonts (Noto, OFL) instead of empty boxes.",
         "Hide the outline or the details panel for more room: the two buttons beside Settings, or F3 and F4.",
         "Links look cleaner: no underlines, a soft highlight when you point at them."
       ]
@@ -1572,9 +1581,9 @@
       "version": "0.24.0",
       "date": "2026-11-14",
       "notes": [
-        "Style hints offer fixes you can click: remove a doubled word, a filler word or a dialogue-tag adverb; change a fancy tag to \"said\" or \"asked\"; plainer phrasings for clichés (\"in the nick of time\" → \"just in time\"); \"began to run\" → \"ran\"; the spelling or dash the chapter mostly uses; and your own rules' replacements.",
+        "Style hints offer fixes you can click: remove a doubled word, a filler word or a dialogue-tag adverb; change a fancy tag to \"said\" or \"asked\"; plainer phrasings for clich\u00e9s (\"in the nick of time\" \u2192 \"just in time\"); \"began to run\" \u2192 \"ran\"; the spelling or dash the chapter mostly uses; and your own rules' replacements.",
         "Echoes suggest other words and phrases to use instead, and can show you the earlier use.",
-        "A thesaurus: select a word or a phrase (or put the cursor in a word) and press ≈ on the toolbar or Ctrl+Shift+O for other ways to say it, in the same form (\"passed away\" → \"died\", \"kicked the bucket\"). Built from WordNet, works offline."
+        "A thesaurus: select a word or a phrase (or put the cursor in a word) and press \u2248 on the toolbar or Ctrl+Shift+O for other ways to say it, in the same form (\"passed away\" \u2192 \"died\", \"kicked the bucket\"). Built from WordNet, works offline."
       ]
     },
     {
@@ -1608,7 +1617,7 @@
       "notes": [
         "Planning has three views. Corkboard: your chapters and scenes as index cards pinned to a cork board (the pin is the status). Drag a card beside another to move it before or after, or onto the middle of a chapter to make a scene part of it.",
         "Timeline: place chapters and scenes on the story's own calendar (days, weeks, months or years, plus words such as \"Midsummer, 1204\"), in a lane for each viewpoint character. Drag a card along to move it in time. A line joins them in reading order and turns orange where the story jumps back, so flashbacks stand out.",
-        "Structure: lay a story shape over the book (three acts, fifteen beats, the hero's journey, seven points, five acts or kishōtenketsu). The book is shown by length with each beat marked, each beat says which chapter falls there, and you can match beats to chapters and see whether yours come early or late. An empty book can be outlined from a structure in one step.",
+        "Structure: lay a story shape over the book (three acts, fifteen beats, the hero's journey, seven points, five acts or kish\u014dtenketsu). The book is shown by length with each beat marked, each beat says which chapter falls there, and you can match beats to chapters and see whether yours come early or late. An empty book can be outlined from a structure in one step.",
         "Characters' names link by their parts too: \"Maren Ada Holt\" is also found as Maren, Holt or Maren Holt (titles and words such as \"of\" don't count on their own). When characters share a name, it links to all of them and its card shows each one. Worldbuilding's \"Appears in\" and the cards' cast use the same rule, and a full name is no longer counted twice.",
         "Fixed: choosing from a menu opened by a button could act on the wrong item, or close the Studio."
       ]
@@ -1625,7 +1634,7 @@
       "version": "0.21.0",
       "date": "2026-11-14",
       "notes": [
-        "Style hints, rebuilt: they now tell dialogue from narration, so characters can talk naturally. New kinds: echoes (the same word again within a few lines), repeated sentence starts, adverbs on dialogue tags, fancy dialogue tags, redundancies (\"nodded his head\"), clichés, and mixed spellings or dash styles. Names from your bible are never counted as echoes.",
+        "Style hints, rebuilt: they now tell dialogue from narration, so characters can talk naturally. New kinds: echoes (the same word again within a few lines), repeated sentence starts, adverbs on dialogue tags, fancy dialogue tags, redundancies (\"nodded his head\"), clich\u00e9s, and mixed spellings or dash styles. Names from your bible are never counted as echoes.",
         "Hints have three modes: Off, Quiet (only clear slips, the new default) and Full. Click the hint count in the editor's toolbar to turn each kind on or off, see how many are in the chapter, jump from one to the next, and see a reading-ease figure.",
         "Hover a hint to see why it's marked, with Ignore once, Ignore it everywhere in this world, or Turn off this kind.",
         "Your own style rules, kept with the world (or with the book when it isn't in a world): flag words, suggest a replacement, limit how often a word is used, flag a word used again too soon, keep to one spelling of a name, or, for experts, a pattern (run safely, so it can never freeze the editor). Each shows how many times it matches in the open chapter as you make it. Rules can be exported and imported as files to share.",
@@ -1670,7 +1679,7 @@
       "version": "0.18.0",
       "date": "2026-11-13",
       "notes": [
-        "Comments: select some words and choose Comment (✎) in the toolbar, or press Ctrl+Alt+M, to leave a note on them. A chapter's details list its comments, and Review has a Comments section for the whole book.",
+        "Comments: select some words and choose Comment (\u270e) in the toolbar, or press Ctrl+Alt+M, to leave a note on them. A chapter's details list its comments, and Review has a Comments section for the whole book.",
         "Resolve a comment once it's dealt with: it stays with its words, unhighlighted, and can be reopened. Comments never appear in the PDF or EPUB.",
         "The \"preview\" notes are gone from the About box, Settings, Typesetting and Publishing, which now say what the Studio includes."
       ]
@@ -1702,7 +1711,7 @@
       "notes": [
         "Review (new): compare any chapter or scene with an earlier version or a snapshot. Added words are shaded and removed words struck through, with counts, and you can restore the older text (the current one is kept, so it can be undone).",
         "Snapshots: save the whole book as it is (before a revision, before sending it to an editor) and see later which chapters changed and by how much. Snapshots are kept until you remove them.",
-        "Names: a continuity check finds spellings close to a name in the world's bible (“Marren” for “Maren”) and names used often that aren't in it yet. Add one as another name, add it to the bible, or mark it as fine.",
+        "Names: a continuity check finds spellings close to a name in the world's bible (\u201cMarren\u201d for \u201cMaren\u201d) and names used often that aren't in it yet. Add one as another name, add it to the bible, or mark it as fine.",
         "Goals: set a daily word goal and see today's words, the last 7 and 28 days, your streak, and a chart of each day. Writing's status bar shows today's progress.",
         "Libraries are upgraded automatically."
       ]
@@ -1724,7 +1733,7 @@
       "notes": [
         "Worldbuilding (new): every world keeps a bible of characters, places, groups, things, lore and events, shared by all its books. Independent books get their own.",
         "Each entry has other names it goes by, a summary, a picture, a list of details (Age: 34, Eyes: grey), and notes.",
-        "Relationships between entries read correctly from both sides: “Lives in Highcliff” on a character shows as “Home of” on the place.",
+        "Relationships between entries read correctly from both sides: \u201cLives in Highcliff\u201d on a character shows as \u201cHome of\u201d on the place.",
         "Appears in: each entry lists the chapters and scenes its name (or another name it goes by) appears in, with how often and the first time in context. Click one to open it in Writing.",
         "A world's page in the Library summarises its entries. Entries go to the Trash and can be restored."
       ]
@@ -1757,8 +1766,8 @@
       "notes": [
         "Preview (new): see the book as an ebook on a phone, a 6-inch e-ink reader or a tablet. Turn pages by clicking or with the arrow keys, and try the reader's own settings: white, sepia or night pages, text size, and the book's typeface, a serif or a sans-serif.",
         "Typesetting: zoom (fit, actual size, 200%), single pages as well as spreads, and guides showing the margins, the baseline grid and the spine edge.",
-        "Typesetting: chapter openings with “Chapter One” above the title, or a large numeral; drop caps; front matter numbered i, ii, iii, with the story starting at page 1 on a right-hand page.",
-        "Chapters already titled “Chapter 3: …” keep their number; prologues, acknowledgements and the like aren't numbered."
+        "Typesetting: chapter openings with \u201cChapter One\u201d above the title, or a large numeral; drop caps; front matter numbered i, ii, iii, with the story starting at page 1 on a right-hand page.",
+        "Chapters already titled \u201cChapter 3: \u2026\u201d keep their number; prologues, acknowledgements and the like aren't numbered."
       ]
     },
     {
@@ -1770,7 +1779,7 @@
         "Typesetting: chapters can open with their first words in small capitals.",
         "Typesetting: margin controls (inside, outside, top and bottom).",
         "Exported PDFs are much smaller: only the letters used are embedded.",
-        "PDF import: a title page in large type stays front matter instead of becoming chapters; “CHAPTER ONE” joins the title on the line below it; placeholder details such as “unspecified” are ignored."
+        "PDF import: a title page in large type stays front matter instead of becoming chapters; \u201cCHAPTER ONE\u201d joins the title on the line below it; placeholder details such as \u201cunspecified\u201d are ignored."
       ]
     },
     {
@@ -1778,7 +1787,7 @@
       "date": "2026-11-13",
       "notes": [
         "Typesetting (new): the Typesetting tab sets your whole book as printed pages and shows them as two-page spreads. Text is justified and hyphenated, with real kerning, ligatures and small capitals.",
-        "Paragraphs are set as a whole (the Knuth–Plass method TeX uses), so spacing stays even. Widows and orphans are prevented, and chapters open part-way down a new page.",
+        "Paragraphs are set as a whole (the Knuth\u2013Plass method TeX uses), so spacing stays even. Widows and orphans are prevented, and chapters open part-way down a new page.",
         "Pages include a title page, part pages, running heads (book title on the left, chapter on the right), page numbers, scene breaks, and your pictures with their crops and captions.",
         "Four starting designs (Classic, Open, Ragged right, Large print), plus typeface, type size, line spacing, trim size, justified or ragged text, hyphenation, chapters on right-hand pages, running heads and title page. Each book remembers its design.",
         "Export the typeset book as a PDF with the fonts embedded and text that can be searched and copied. Print-ready PDF/X for printers comes with publishing.",
@@ -1792,7 +1801,7 @@
         "Artwork library: a new Artwork page lists every picture in your library, stored once however many chapters use it. Add pictures, name them, mark them as a map, illustration, ornament and so on, and see which chapters use each one.",
         "Pictures in the text can be cropped, sized and aligned from the details panel: drag the frame or its corners to crop. The stored picture is never changed, so a crop can always be undone.",
         "Print checks: each picture shows its printed size and resolution for the book's trim size, with a warning below 300 ppi and a stronger one below 150, and a one-click size that prints sharply.",
-        "Books have a trim size (6 × 9 in, A5, B-format and more), and measurements can be shown in inches, centimetres, millimetres or pixels (Settings).",
+        "Books have a trim size (6 \u00d7 9 in, A5, B-format and more), and measurements can be shown in inches, centimetres, millimetres or pixels (Settings).",
         "New pictures start at the widest size that prints sharply. Pictures that came with imported books are listed in the artwork library too.",
         "+ Scene now adds a *** divider at the end of the chapter, with the cursor ready for the new scene, instead of a separate page.",
         "Captions and screen-reader descriptions for pictures."

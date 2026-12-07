@@ -675,6 +675,13 @@ private:
     static constexpr UINT_PTR kSceneAskTimer = 13;
     static constexpr UINT_PTR kBreakPovTimer = 14;
     static constexpr UINT_PTR kBreakNameTimer = 15;
+    static constexpr UINT_PTR kQuoteTimer = 16;
+    struct QuoteRow { std::string id, book, where, text; int state = 0; };   // state: 0 found, 1 moved, 2 gone
+    std::string quoteCacheKey_;
+    std::vector<QuoteRow> quoteCache_;
+    ULONGLONG quoteCacheAt_ = 0;
+    std::string pendingQuote_;           // words selected in the chapter to use as a quote (0.165)
+    void chooseQuoteFor(const std::string& selection);
     BreakAt pendingBreakPov_, pendingBreakName_;
     // A set-up or pay-off just made (0.117), labelled once the editor's message has been handled.
     struct PendingPlant { std::string id, purpose, quote; };
@@ -1307,6 +1314,8 @@ private:
         std::string versions = "all";
         Id versionsBook;
         bool pictures = true, family = true, languages = true, glossary = true, plans = true, excerpts = true;   // excerpts (0.81)
+        int excerptLimit = 3;            // quotes a book (0.165)
+        std::string quoteMode;           // how chosen quotes are used; "" = chosen, else automatic
         std::string dateForm, dateEra;   // how dates are written (0.85): "" = as the calendar writes them
         // plans (0.76): never in a reader's guide
         studio::bible::Look look;

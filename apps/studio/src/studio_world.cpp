@@ -4,6 +4,7 @@
 // relationships and where it appears in the manuscripts; the right-hand panel
 // edits it.
 #include "studio_app.hpp"
+#include "studio/quotes.hpp"
 #include "studio/asof.hpp"
 #include "studio/compare.hpp"
 #include "studio/entry_paste.hpp"
@@ -2495,6 +2496,114 @@ void StudioApp::drawWorldPage(const Rect& r) {
                 }
                 y += 50;
             }
+        }
+
+        // The passages chosen for it (0.165): by book, with a way to reorder, trim and remove them.
+        if (e->kind == "character" || e->kind == "creature") {
+            const studio::quotes::Set qs = studio::quotes::load(*lib_, e->id);
+            anchor(L"Quotes", y);
+            gfx_.text(L"QUOTES", {m.x, y, cw, 18}, Font::Label, pal_.inkFaint, {Align::Left, false});
+            y += 28;
+            const std::string qkey = e->id + lib_->setting("quotes:" + e->id);
+            if (qkey != quoteCacheKey_ || GetTickCount64() - quoteCacheAt_ > 3000) {
+                quoteCacheKey_ = qkey;
+                quoteCacheAt_ = GetTickCount64();
+                quoteCache_.clear();
+                std::map<Id, std::string> qt;
+                for (const auto& q : qs.items) {
+                    QuoteRow row;
+                    row.id = q.id;
+                    const ManuscriptNode* n = lib_->node(q.node);
+                    if (n && !n->deleted) {
+                        auto t = qt.find(n->id);
+                        if (t == qt.end()) t = qt.emplace(n->id, bible::quotableText(lib_->nodeContent(n->id), n->title)).first;
+                        const studio::quotes::Resolved rs = studio::quotes::resolve(t->second, q);
+                        row.state = rs.state == studio::quotes::State::Ok ? 0 : rs.state == studio::quotes::State::Moved ? 1 : 2;
+                        row.text = rs.state == studio::quotes::State::Gone ? q.text : rs.text;
+                        if (const studio::Book* b = lib_->book(n->bookId)) row.book = b->title;
+                        row.where = n->title.empty() ? std::string(label(n->kind)) : n->title;
+                    } else {
+                        row.state = 2;
+                        row.text = q.text;
+                        row.where = "A chapter that's gone";
+                    }
+                    quoteCache_.push_back(std::move(row));
+                }
+            }
+            // What the bible does with them for this entry.
+            {
+                const std::wstring now = w(studio::quotes::modeLabel(qs.mode));
+                const std::wstring cap = L"In the bible: " + now;
+                linkText("wb:qmode", m.x, y, cap, [this, eid = e->id] {
+                    const char* modes[] = {"", "chosen-else-auto", "fill", "auto", "chosen"};
+                    std::vector<std::wstring> items;
+                    int cur = 0;
+                    studio::quotes::Set cs = studio::quotes::load(*lib_, eid);
+                    for (int k = 0; k < 5; ++k) {
+                        items.push_back(w(studio::quotes::modeLabel(modes[k])));
+                        if (cs.mode == modes[k]) cur = k;
+                    }
+                    const int i = popupAt(hwnd(), items, cur);
+                    if (i < 0) return;
+                    cs.mode = modes[i];
+                    studio::quotes::save(*lib_, eid, cs);
+                    quoteCacheKey_.clear();
+                    invalidate();
+                }, Font::Body);
+                y += 30;
+            }
+            if (quoteCache_.empty()) {
+                y += gfx_.text(L"None chosen. Select words in a chapter, right-click and choose \u201CUse as a quote for\u2026\u201D. Until you do, the bible picks a few lines itself.",
+                               {m.x, y, cw, 44}, Font::Small, pal_.inkFaint) + 12;
+            }
+            std::string lastBook = "\x01";
+            for (size_t qi = 0; qi < quoteCache_.size(); ++qi) {
+                const QuoteRow& row = quoteCache_[qi];
+                if (row.book != lastBook) {
+                    lastBook = row.book;
+                    gfx_.text(w(row.book.empty() ? std::string("Book") : row.book), {m.x, y, cw, 22}, Font::BodyStrong, pal_.ink, {Align::Left, false, true});
+                    y += 24;
+                }
+                gfx_.text(w(row.where), {m.x, y, cw * 0.6f, 20}, Font::Small, pal_.inkMuted, {Align::Left, false, true});
+                if (row.state == 1) gfx_.text(L"Words changed in the chapter", {m.x + cw * 0.6f, y, cw * 0.4f, 20}, Font::Small, pal_.inkFaint, {Align::Right, false, true});
+                if (row.state == 2) gfx_.text(L"Words are gone from the chapter", {m.x + cw * 0.4f, y, cw * 0.6f, 20}, Font::Small, pal_.demo, {Align::Right, false, true});
+                y += 22;
+                const float th = gfx_.measureHeight(w(row.text), cw - 16, Font::Body);
+                gfx_.text(w(row.text), {m.x + 8, y, cw - 16, th + 4}, Font::Body, row.state == 2 ? pal_.inkFaint : pal_.ink);
+                y += th + 8;
+                float bx = m.x + 8;
+                auto act = [&](const std::string& tag, const std::wstring& lbl, std::function<void()> fn) {
+                    linkText("wb:q" + tag + ":" + row.id, bx, y, lbl, std::move(fn), Font::Small);
+                    bx += gfx_.measureWidth(lbl, Font::Small) + 18;
+                };
+                const std::string qid = row.id, eid = e->id;
+                auto edit = [this, eid, qid](std::function<void(std::vector<studio::quotes::Quote>&, size_t)> f) {
+                    studio::quotes::Set cs = studio::quotes::load(*lib_, eid);
+                    for (size_t i = 0; i < cs.items.size(); ++i)
+                        if (cs.items[i].id == qid) { f(cs.items, i); break; }
+                    studio::quotes::save(*lib_, eid, cs);
+                    quoteCacheKey_.clear();
+                    invalidate();
+                };
+                if (qi > 0 && quoteCache_[qi - 1].book == row.book)
+                    act("up", L"Move up", [edit] { edit([](auto& v, size_t i) { std::swap(v[i], v[i - 1]); }); });
+                if (qi + 1 < quoteCache_.size() && quoteCache_[qi + 1].book == row.book)
+                    act("dn", L"Move down", [edit] { edit([](auto& v, size_t i) { if (i + 1 < v.size()) std::swap(v[i], v[i + 1]); }); });
+                act("tr", L"Edit the trim", [this, edit] {
+                    const int i = popupAt(hwnd(), {L"Take a word off the start", L"Put a word back at the start",
+                                                   L"Take a word off the end", L"Put a word back at the end"}, -1);
+                    if (i < 0) return;
+                    edit([i](auto& v, size_t k) {
+                        if (i == 0) ++v[k].trimStart;
+                        else if (i == 1) v[k].trimStart = std::max(0, v[k].trimStart - 1);
+                        else if (i == 2) ++v[k].trimEnd;
+                        else v[k].trimEnd = std::max(0, v[k].trimEnd - 1);
+                    });
+                });
+                act("rm", L"Remove", [edit] { edit([](auto& v, size_t i) { v.erase(v.begin() + (long)i); }); });
+                y += 34;
+            }
+            y += 14;
         }
 
         // Where it appears: looked up when the entry or its names change.

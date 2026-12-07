@@ -1,5 +1,6 @@
 // Sharing a world bible as a website or a printable book (see studio/bible_export.hpp).
 #include "studio/bible_export.hpp"
+#include "studio/quotes.hpp"
 #include "studio/asof.hpp"
 #include "studio/fonts.hpp"
 #include "studio/family_tree.hpp"
@@ -382,6 +383,30 @@ std::string quotableText(const std::string& docJson, const std::string& title) {
 bool excerptsFromText(const Library& lib, const Id& book) { return lib.setting("excerpts-from-text:" + book) == "1"; }
 bool setExcerptsFromText(Library& lib, const Id& book, bool on) { return lib.setSetting("excerpts-from-text:" + book, on ? "1" : ""); }
 
+namespace {
+// The place a passage came from, as pages name it.
+std::string whereOf(const Library& lib, const ManuscriptNode* n) {
+    std::string where = n->title.empty() ? std::string(n->kind == NodeKind::Scene ? "A scene" : "A chapter") : n->title;
+    if (n->kind == NodeKind::Scene)
+        if (const ManuscriptNode* parent = lib.node(n->parentId); parent && !parent->title.empty()) where = parent->title + ", " + where;
+    return where;
+}
+
+// Automatic picks find a character by their first name alone (0.165): "Mara" for "Mara Voss", whatever else they're called.
+std::vector<NameSpan> firstNameSpans(const std::string& text, const Entry& e) {
+    Entry just = e;
+    just.aliases.clear();
+    const std::string full = e.name;
+    size_t a = 0;
+    while (a < full.size() && (full[a] == ' ' || full[a] == '\t')) ++a;
+    size_t b = a;
+    while (b < full.size() && full[b] != ' ' && full[b] != '\t') ++b;
+    just.name = full.substr(a, b - a);
+    const std::vector<const Entry*> one{&just};
+    return findNames(text, one);
+}
+}  // namespace
+
 std::vector<Excerpt> excerptsOf(const Library& lib, const View& view, const Entry& e, std::map<Id, std::string>& texts) {
     std::vector<Excerpt> out;
     if (e.kind != "character" && e.kind != "creature") return out;
@@ -391,16 +416,42 @@ std::vector<Excerpt> excerptsOf(const Library& lib, const View& view, const Entr
         auto it = std::find(books.begin(), books.end(), o.upTo);
         if (it != books.end()) books.erase(it + 1, books.end());
     }
-    const std::vector<const Entry*> just{&e};
+    const int limit = std::clamp(o.excerptLimit, 1, 20);
+    // The chosen quotes (0.165) that can be shown: in a book that is shown, still found in their chapter.
+    const quotes::Set set = quotes::load(lib, e.id);
+    std::string mode = set.mode.empty() ? o.quoteMode : set.mode;
+    if (mode.empty()) mode = "chosen-else-auto";
+    std::map<Id, std::vector<Excerpt>> chosen;
+    for (const quotes::Quote& q : set.items) {
+        const ManuscriptNode* n = lib.node(q.node);
+        if (!n || n->deleted || std::find(books.begin(), books.end(), n->bookId) == books.end()) continue;
+        auto t = texts.find(n->id);
+        if (t == texts.end()) t = texts.emplace(n->id, quotableText(lib.nodeContent(n->id), n->title)).first;
+        const quotes::Resolved r = quotes::resolve(t->second, q);
+        if (r.state == quotes::State::Gone) continue;
+        const Book* book = lib.book(n->bookId);
+        if (!book) continue;
+        chosen[n->bookId].push_back({n->bookId, book->title, whereOf(lib, n), r.text, true});
+    }
+    bool anyChosen = false;
+    for (auto& [b, v] : chosen) anyChosen = anyChosen || !v.empty();
+    const bool useChosen = mode != "auto";
+    const bool useAuto = mode == "auto" || mode == "fill" || (mode == "chosen-else-auto" && !anyChosen);
     for (const Id& bk : books) {
         const Book* book = lib.book(bk);
         if (!book) continue;
+        int taken = 0;
+        if (useChosen)
+            for (const Excerpt& x : chosen[bk]) {
+                if (taken >= limit) break;
+                out.push_back(x);
+                ++taken;
+            }
+        if (!useAuto || taken >= limit) continue;
         const auto cast = plan::nodeCast(lib, bk);
         const bool fromText = excerptsFromText(lib, bk);
-        int taken = 0;
-        std::map<Id, std::string> chapterOf;
         for (const ManuscriptNode* n : lib.manuscriptOf(bk)) {
-            if (taken >= 3) break;
+            if (taken >= limit) break;
             if (n->deleted || n->kind == NodeKind::Part) continue;
             // Only chapters and scenes Planning puts them in (0.82): Who's there, or the viewpoint.
             const auto c = cast.find(n->id);
@@ -411,17 +462,18 @@ std::vector<Excerpt> excerptsOf(const Library& lib, const View& view, const Entr
             auto t = texts.find(n->id);
             if (t == texts.end()) t = texts.emplace(n->id, quotableText(lib.nodeContent(n->id), n->title)).first;
             // The passage that first names them there, or, when the text doesn't name them, its opening lines.
-            const auto spans = findNames(t->second, just);
+            const auto spans = firstNameSpans(t->second, e);
             if (!inIt && spans.empty()) continue;
             size_t from = 0;
             while (from < t->second.size() && std::isspace((unsigned char)t->second[from])) ++from;
             const std::string passage = spans.empty() ? excerptAround(t->second, from, from)
                                                       : excerptAround(t->second, spans.front().start, spans.front().end);
             if (passage.empty()) continue;
-            std::string where = n->title.empty() ? std::string(n->kind == NodeKind::Scene ? "A scene" : "A chapter") : n->title;
-            if (n->kind == NodeKind::Scene)
-                if (const ManuscriptNode* parent = lib.node(n->parentId); parent && !parent->title.empty()) where = parent->title + ", " + where;
-            out.push_back({bk, book->title, where, passage});
+            // Not one already chosen from this place.
+            bool dup = false;
+            for (const Excerpt& x : out) dup = dup || (x.book == bk && x.where == whereOf(lib, n) && x.text == passage);
+            if (dup) continue;
+            out.push_back({bk, book->title, whereOf(lib, n), passage, false});
             ++taken;
         }
     }

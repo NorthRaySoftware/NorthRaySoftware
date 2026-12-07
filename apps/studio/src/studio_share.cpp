@@ -8,6 +8,7 @@
 #include "studio_app.hpp"
 #include "studio/calendar.hpp"
 #include "studio/publish.hpp"
+#include "studio/quotes.hpp"
 #include "cjui/dialog.hpp"
 #include "cjui/menu.hpp"
 
@@ -62,6 +63,9 @@ void StudioApp::loadShare() {
         s.glossary = j.value("glossary", true);
         s.plans = j.value("plans", true);
         s.excerpts = j.value("excerpts", true);
+        s.excerptLimit = std::clamp(j.value("excerptLimit", 3), 1, 20);
+        s.quoteMode = j.value("quoteMode", std::string());
+        if (!quotes::validMode(s.quoteMode)) s.quoteMode.clear();
         s.dateForm = j.value("dateForm", std::string());
         s.dateEra = j.value("dateEra", std::string());
         s.preset = j.value("preset", 0);
@@ -74,7 +78,7 @@ void StudioApp::loadShare() {
 void StudioApp::saveShare() {
     const ShareState& s = wb_.shareState;
     json j{{"pdf", s.pdf}, {"deck", s.deck}, {"upTo", s.upTo}, {"guide", s.guide}, {"versions", s.versions}, {"versionsBook", s.versionsBook}, {"pictures", s.pictures}, {"family", s.family}, {"languages", s.languages},
-           {"glossary", s.glossary}, {"plans", s.plans}, {"excerpts", s.excerpts}, {"dateForm", s.dateForm}, {"dateEra", s.dateEra}, {"preset", s.preset}, {"font", s.font}, {"look", json::parse(bible::toJson(s.look))}};
+           {"glossary", s.glossary}, {"plans", s.plans}, {"excerpts", s.excerpts}, {"excerptLimit", s.excerptLimit}, {"quoteMode", s.quoteMode}, {"dateForm", s.dateForm}, {"dateEra", s.dateEra}, {"preset", s.preset}, {"font", s.font}, {"look", json::parse(bible::toJson(s.look))}};
     lib_->setSetting(wb_.shareKey, j.dump());
     invalidate();
 }
@@ -313,6 +317,30 @@ void StudioApp::drawShare(const Rect& r) {
         // Each book's plan (0.76): it shows everything to come, so never in a reader's guide.
         if (!s.guide) items.push_back({L"Each book's plan", &s.plans});
         toggles(items, "share:inc:");
+        if (s.excerpts) {
+            // Quotes a book, and what to do with the ones you've chosen (0.165).
+            chooser("share:qlimit", L"Quotes a book", std::to_wstring(s.excerptLimit), [this] {
+                std::vector<std::wstring> items;
+                for (int n = 1; n <= 20; ++n) items.push_back(std::to_wstring(n));
+                const int i = popupAt(hwnd(), items, wb_.shareState.excerptLimit - 1);
+                if (i < 0) return;
+                wb_.shareState.excerptLimit = i + 1;
+                saveShare();
+            });
+            chooser("share:qmode", L"Your chosen quotes", w(quotes::modeLabel(s.quoteMode.empty() ? std::string("chosen-else-auto") : s.quoteMode)), [this] {
+                const char* modes[] = {"chosen-else-auto", "fill", "auto", "chosen"};
+                std::vector<std::wstring> items;
+                int cur = 0;
+                for (int k = 0; k < 4; ++k) {
+                    items.push_back(w(quotes::modeLabel(modes[k])));
+                    if ((wb_.shareState.quoteMode.empty() ? std::string("chosen-else-auto") : wb_.shareState.quoteMode) == modes[k]) cur = k;
+                }
+                const int i = popupAt(hwnd(), items, cur);
+                if (i < 0) return;
+                wb_.shareState.quoteMode = modes[i];
+                saveShare();
+            });
+        }
         if (!s.guide && s.plans)
             y += gfx_.text(L"Plans hold everything to come (outlines, dates, who's there), so keep this one for yourself and your team.",
                            {col.x, y - 4, col.w, 40}, Font::Small, pal_.inkFaint) + 10;
@@ -557,6 +585,8 @@ void StudioApp::makeSharedBible() {
     o.glossary = s.glossary;
     o.plans = s.plans && !s.guide;
     o.excerpts = s.excerpts;
+    o.excerptLimit = s.excerptLimit;
+    o.quoteMode = s.quoteMode;
     o.dateForm = s.dateForm;
     o.dateEra = s.dateEra;
     // Book versions (0.142): labelled, as of a book, or the general text only.
