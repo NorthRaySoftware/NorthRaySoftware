@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Application | NorthRay Writing Studio (`WritingStudio.exe`) |
-| Version at the time of writing | 0.165.0 (last checked against it on 7 December 2026). The latest entry in `shared/metadata/releases/writing-studio.json`; the installer carries the suite version, 0.254.0 |
+| Version at the time of writing | 0.166.0 (last checked against it on 7 December 2026). The latest entry in `shared/metadata/releases/writing-studio.json`; the installer carries the suite version, 0.255.0 |
 | Status | **Preview**, released. The suite's most developed app |
 | Source | `apps/studio/` (the Windows app), `apps/studio/editor/` (the ProseMirror editor, bundled to `apps/studio/web/editor.js`), `libs/studiocore/` (the portable core) |
 | Architecture notes | `docs/studio/ARCHITECTURE.md`: decisions, then a section per release, newest near the top |
@@ -148,6 +148,7 @@ Status labels used in this manual:
 - Place nesting.
 - Maps with pins, zoom and maps inside maps.
 - A world map.
+- World maps (0.166, first part): World map › Maps… holds a world's maps, each built from pictures placed side by side (drag to place, edges snap), with views to switch between (a picture is in every view or one), pan and zoom, optional east-to-west wrap, and transparency kept. Planned next: sub-maps as layers, one map per realm, a globe, and carrying them in Markdown, ZIP, the website and PDF.
 
 **Words and time**
 - Glossary with pronunciation.
@@ -394,7 +395,7 @@ Licences: `CREDITS.md` and `apps/studio/licenses/`.
 
 ## 5. Development
 
-**Status:** preview, 0.1 to 0.165 (195 entries in the release notes).
+**Status:** preview, 0.1 to 0.166 (196 entries in the release notes).
 
 **Milestones**
 

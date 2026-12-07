@@ -11,6 +11,7 @@
 
 #include "cjui/window.hpp"
 #include "cjui/icons.hpp"
+#include "studio/worldmaps.hpp"
 #include "studio/goals.hpp"
 #include "studio/plants.hpp"
 #include "studio/findreplace.hpp"
@@ -29,6 +30,7 @@
 #include "studio/import.hpp"
 #include "studio/bible_export.hpp"
 #include "studio/library.hpp"
+#include "studio/worldmaps.hpp"
 #include "studio/calendar.hpp"
 #include "studio/entry_paste.hpp"
 #include "studio/fonts.hpp"
@@ -749,6 +751,29 @@ private:
     void openLastWriting();
     float drawPlaceSection(const cjui::Rect& m, float y, const studio::Entry& e);
     void drawMapView(const cjui::Rect& r);
+    // World maps (0.166): the Maps page, a map built from pictures placed side by side, with views.
+    struct WorldMapsUi {
+        bool open = false;
+        std::string map, view, piece, cacheKey;   // the map shown, its view, the picture selected
+        std::vector<studio::worldmaps::Map> maps;
+        double cx = 0, cy = 0;                    // the map's point at the board's centre, in map units
+        float zoom = 1, scale = 1;                // 1 = the whole map fits; screen pixels a map unit
+        int drag = 0;                             // 1 moving the map about, 2 a picture
+        bool moved = false;
+        float downX = 0, downY = 0;
+        double startCX = 0, startCY = 0, startPX = 0, startPY = 0;
+        cjui::Rect board;
+    } wm_;
+    void openWorldMaps();
+    void drawWorldMaps(const cjui::Rect& r);
+    void wmReload();
+    void wmSave();
+    studio::worldmaps::Map* wmCurrent();
+    void wmAddPicture();
+    bool wmMouseDown(float x, float y);
+    bool wmMouseMove(float x, float y, bool leftDown);
+    bool wmMouseUp(float x, float y);
+    bool wmWheel(float x, float y, float lines);
     bool mapMouseDown(float x, float y);
     bool mapMouseMove(float x, float y, bool leftDown);
     bool mapMouseUp(float x, float y);

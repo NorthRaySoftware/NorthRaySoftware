@@ -1680,6 +1680,7 @@ bool StudioApp::onMouseDown(float x, float y) {
             return true;
         }
     }
+    if (wmMouseDown(x, y)) return true;   // world maps (0.166)
     if (mapMouseDown(x, y)) return true;   // the map viewer: move the map, drag pins (0.48)
     const std::string id = hitAt(x, y);
     // The family tree's background: drag to move the tree about (0.35).
@@ -1722,6 +1723,7 @@ bool StudioApp::onMouseDown(float x, float y) {
 }
 
 void StudioApp::onMouseMove(float x, float y, bool leftDown) {
+    if (wmMouseMove(x, y, leftDown)) return;
     if (mapMouseMove(x, y, leftDown)) return;
     if (wb_.treePan) {
         if (!leftDown) { wb_.treePan = false; ReleaseCapture(); return; }
@@ -1779,6 +1781,7 @@ const StudioApp::Drop* StudioApp::dropAt(float x, float y) const {
 }
 
 bool StudioApp::onMouseUp(float x, float y) {
+    if (wmMouseUp(x, y)) return true;
     if (mapMouseUp(x, y)) return true;
     if (wb_.treePan) {
         wb_.treePan = false;
@@ -1933,6 +1936,7 @@ bool StudioApp::onWheel(float x, float y, float lines) {
         return true;
     }
     if (ws_ == Workspace::Worldbuilding) {
+        if (wmWheel(x, y, lines)) return true;
         if (mapWheel(x, y, lines)) return true;
         if (panelRect_.contains(x, y)) wb_.panelScroll = std::clamp(wb_.panelScroll + lines * 20, 0.0f, std::max(0.0f, wb_.panelContent - panelRect_.h));
         else if (sideRect_.contains(x, y)) wb_.sideScroll = std::clamp(wb_.sideScroll + lines * 20, 0.0f, std::max(0.0f, wb_.sideContent - sideRect_.h));
@@ -2137,6 +2141,7 @@ void StudioApp::createFields() {
 bool StudioApp::ownZoomAt(float x, float y) {
     if (ws_ == Workspace::Planning && pl_.page.empty() && pageRect_.contains(x, y) && (pl_.view == 0 || pl_.view == 1)) return true;
     if (ws_ == Workspace::Worldbuilding && !wb_.mapView.empty() && wb_.mapBoard.contains(x, y)) return true;
+    if (ws_ == Workspace::Worldbuilding && wm_.open && wm_.board.contains(x, y)) return true;
     if (ws_ == Workspace::Worldbuilding && !wb_.familyRoot.empty() && pageRect_.contains(x, y)) return true;
     return false;
 }

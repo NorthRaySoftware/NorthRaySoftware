@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.255.0",
+      "date": "2026-12-07",
+      "notes": [
+        "Brings NorthRay Writing Studio 0.166.0: world maps built from several pictures, with views."
+      ]
+    },
+    {
       "version": "0.254.0",
       "date": "2026-12-07",
       "notes": [

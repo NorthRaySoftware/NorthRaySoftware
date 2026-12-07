@@ -1,6 +1,14 @@
 {
   "releases": [
     {
+      "version": "0.166.0",
+      "date": "2026-12-07",
+      "notes": [
+        "Maps, first part: a world can now hold maps built from several pictures. World map \u203a Maps\u2026 opens a Maps page where you make a map, add one or many pictures (they go side by side), and drag each into place; its edges snap to the others'. A map can have views (Terrain, Political, an earlier era) with a button for each; a picture can belong to every view or to one. Maps pan and zoom, and can wrap east to west. Pictures keep their transparency, so a drawing on a clear background sits on whatever is under it.",
+        "Not in this part yet: sub-maps as layers, one map per realm, the globe, Markdown, ZIP, website and PDF carrying of these maps, and Show as of. They come in the next releases. Your existing place and realm maps are unchanged."
+      ]
+    },
+    {
       "version": "0.165.0",
       "date": "2026-12-07",
       "notes": [

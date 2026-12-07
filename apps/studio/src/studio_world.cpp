@@ -402,6 +402,7 @@ void StudioApp::openEntry(const Id& id) {
     wb_.pinning.clear();
     wb_.palettePicking = false;
     wb_.mapView.clear();
+    wm_.open = false;
     wb_.checks = false;
     wb_.comparePage = false;
     wb_.namesPage = false;
@@ -707,6 +708,7 @@ std::vector<StudioApp::ToolItem> StudioApp::bibleTools() {
                     openMap(id);
                 }, wm && wm->id == x->id));
         if (!pick.empty()) sub.push_back(ToolItem::menu(L"Use as the world map", pick));
+        sub.push_back(ToolItem::item(L"Maps (pictures side by side, views)\u2026", [this] { openWorldMaps(); }));
         sub.push_back(ToolItem::item(L"Make a world map…", [this, key] {
             // A realm for the whole world, whose map is the world map: the picture is added on its page.
             std::string name = "The world";
@@ -802,6 +804,7 @@ void StudioApp::drawWorldPage(const Rect& r) {
     wb_.scopeEntries = lib_->entriesOf(wb_.world, wb_.book);
     if (!wb_.board.empty()) { drawBoard(r); return; }
     if (!wb_.familyRoot.empty()) { drawFamilyTree(r); return; }
+    if (wm_.open) { drawWorldMaps(r); return; }
     if (!wb_.mapView.empty()) { drawMapView(r); return; }
     if (wb_.share) { drawShare(r); return; }
     if (wb_.syncPage) { drawSync(r); return; }

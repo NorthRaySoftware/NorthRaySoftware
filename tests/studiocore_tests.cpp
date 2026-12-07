@@ -23,6 +23,7 @@
 #include "studio/world_zip.hpp"
 #include "studio/readaloud.hpp"
 #include "studio/quotes.hpp"
+#include "studio/worldmaps.hpp"
 #include "studio/calendar.hpp"
 #include "studio/planning.hpp"
 #include "studio/sync.hpp"
@@ -9088,6 +9089,50 @@ static void testRelationReverses() {
 
 // Scripts of a book (adaptations) and starting a plan again (0.154).
 // A whole world in a ZIP, and back (0.157).
+// World maps (0.166).
+static void testWorldMaps166() {
+    const std::string dir = tempLibrary("worldmaps166");
+    auto lib = openOk(dir);
+    const Id w = lib->createWorld("Lantern Coast");
+    const std::string scope = worldmaps::scopeOf(w, {});
+    CHECK(worldmaps::load(*lib, scope).empty());
+    worldmaps::Map m;
+    m.id = worldmaps::newId();
+    m.name = "The surface";
+    m.wrap = true;
+    m.views = {{"v1", "Terrain"}, {"v2", "Political"}};
+    worldmaps::Piece a{"a", "blobA", "West", 0, 0, 400, 300, "", };
+    worldmaps::placeBeside(m, a, "");
+    CHECK(a.x == 0 && a.y == 0);
+    m.pieces.push_back(a);
+    worldmaps::Piece b{"b", "blobB", "East", 0, 0, 500, 300, "", };
+    worldmaps::placeBeside(m, b, "");
+    CHECK(b.x == 400 && b.y == 0);
+    m.pieces.push_back(b);
+    worldmaps::Piece c{"c", "blobC", "Borders", 0, 0, 900, 300, "v2"};
+    worldmaps::placeBeside(m, c, "v2");
+    m.pieces.push_back(c);
+    // Views: the first holds the pieces for every view; the political one adds its own.
+    CHECK(worldmaps::shown(m, "v1").size() == 2 && worldmaps::shown(m, "v2").size() == 3 && worldmaps::shown(m, "nope").size() == 2);
+    const auto bb = worldmaps::bounds(m, "v1");
+    CHECK(bb.x == 0 && bb.w == 900 && bb.h == 300);
+    CHECK(worldmaps::bounds(m, "v2").w == 1800);   // the third sits beside the first two
+    // Snapping edges.
+    worldmaps::moveSnapped(m, "b", 396, 4, 8);
+    CHECK(m.pieces[1].x == 400 && m.pieces[1].y == 0);
+    worldmaps::moveSnapped(m, "b", 450, 80, 8);
+    CHECK(m.pieces[1].x == 450 && m.pieces[1].y == 80);
+    // Saved and read back; a sphere asked for is a plane for now; an unknown view on a piece means every view.
+    CHECK(worldmaps::save(*lib, scope, {m}));
+    auto back = worldmaps::load(*lib, scope);
+    CHECK(back.size() == 1 && back[0].name == "The surface" && back[0].wrap && back[0].pieces.size() == 3 && back[0].views.size() == 2);
+    CHECK(back[0].pieces[2].view == "v2" && back[0].pieces[1].x == 450);
+    // Removing a view takes the pieces made for it.
+    CHECK(worldmaps::removeView(back[0], "v2") && back[0].pieces.size() == 2 && back[0].views.size() == 1);
+    CHECK(!worldmaps::removeView(back[0], "v2"));
+    CHECK(worldmaps::save(*lib, scope, {}) && lib->setting("worldmaps:" + scope).empty());
+}
+
 // Chosen bible quotes (0.165).
 static void testQuotes165() {
     const std::string dir = tempLibrary("quotes165");
@@ -9530,6 +9575,7 @@ int main() {
     testWordRecordings158();
     testReadAloud160();
     testQuotes165();
+    testWorldMaps166();
     testErasFromZero();
     testPalettes();
     testRelationReverses();
