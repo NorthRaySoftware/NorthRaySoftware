@@ -307,15 +307,21 @@ void StudioApp::drawPlanPage(const Rect& r) {
             }, [this, node] {
                 const ManuscriptNode* x = lib_->node(node);
                 if (!x) return;
-                std::vector<std::wstring> items;
-                for (NodeStatus s2 : kPageStatuses) items.push_back(w(label(s2)));
-                const int i = popupAtCursor(hwnd(), items, (int)x->status);
-                if (i < 0) return;
-                commitFields();
-                ManuscriptNode u = *lib_->node(node);
-                u.status = kPageStatuses[i];
-                lib_->updateNode(u);
-                invalidate();
+                std::vector<PickItem> items;
+                for (NodeStatus s2 : kPageStatuses) {
+                    PickItem it;
+                    it.label = w(label(s2));
+                    it.current = s2 == x->status;
+                    it.act = [this, node, s2] {
+                        commitFields();
+                        ManuscriptNode u = *lib_->node(node);
+                        u.status = s2;
+                        lib_->updateNode(u);
+                        invalidate();
+                    };
+                    items.push_back(std::move(it));
+                }
+                openPicker(L"Status", std::move(items));
             }, L"How far the writing has got: click to change"});
         }
         // Words against the target.

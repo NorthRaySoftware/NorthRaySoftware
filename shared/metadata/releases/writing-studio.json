@@ -1,6 +1,14 @@
 {
   "releases": [
     {
+      "version": "0.174.0",
+      "date": "2026-12-08",
+      "notes": [
+        "More pop-up lists became the searchable picker: choosing the kind of a new bible page or changing a page's kind, when a spoiler is revealed, which book's note you are writing, what the bible does with an entry's quotes, whose eyes a chapter or scene is seen through (and a scene break's), where a chapter happens, a chapter's status (on its card, in the details panel and on its page), the cover's typeface, and on Maps a layer's opacity and when it appears, and which realm a map belongs to.",
+        "Still menus: the right-click menus of a quote's trim and a map pin, the month lists, the group-members list, and a few import choices, where a menu is the right shape."
+      ]
+    },
+    {
       "version": "0.173.0",
       "date": "2026-12-07",
       "notes": [

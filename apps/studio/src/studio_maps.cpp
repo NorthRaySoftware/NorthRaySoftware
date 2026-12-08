@@ -646,16 +646,19 @@ void StudioApp::drawWorldMaps(const Rect& r) {
                 items.push_back({re && !re->deleted ? L"Realm: " + w(re->name) + L"…" : L"Give it to a realm or plane…", [this] {
                     worldmaps::Map* mm = wmCurrent();
                     if (!mm) return;
-                    std::vector<std::wstring> names{L"None (the world's own map)"};
-                    std::vector<Id> ids{Id{}};
-                    int cur2 = mm->realm.empty() ? 0 : -1;
+                    std::vector<PickItem> items;
+                    auto add = [&](const std::wstring& label, bool cur, Id rid) {
+                        PickItem it;
+                        it.label = label;
+                        it.current = cur;
+                        it.act = [this, rid] { if (auto* m2 = wmCurrent()) { m2->realm = rid; wmSave(); } };
+                        items.push_back(std::move(it));
+                    };
+                    add(L"None (the world's own map)", mm->realm.empty(), Id{});
                     for (const Entry* e : lib_->entriesOf(wb_.world, wb_.world.empty() ? wb_.book : Id{}))
-                        if (e->kind == "realm") { names.push_back(w(e->name)); ids.push_back(e->id); if (e->id == mm->realm) cur2 = (int)ids.size() - 1; }
-                    if (names.size() == 1) { flash(L"Add a realm or plane to the bible first, then give it a map here.", 7); return; }
-                    const int i = popupAt(hwnd(), names, cur2);
-                    if (i < 0) return;
-                    mm->realm = ids[(size_t)i];
-                    wmSave();
+                        if (e->kind == "realm") add(w(e->name), e->id == mm->realm, e->id);
+                    if (items.size() == 1) { flash(L"Add a realm or plane to the bible first, then give it a map here.", 7); return; }
+                    openPicker(L"Which realm or plane is this map of?", std::move(items));
                 }});
                 items.push_back({});
                 items.push_back({L"Delete the map…", [this] {
@@ -879,16 +882,34 @@ void StudioApp::drawWorldMaps(const Rect& r) {
                     wmSave();
                 });
                 x += pill("wm:fade", x, y, L"Opacity  ▾", false, [this] {
-                    const int i = popupAt(hwnd(), {L"Solid (100%)", L"75%", L"50%", L"25%"});
-                    if (i < 0) return;
-                    if (auto* m = wmCurrent()) for (auto& p : m->pieces) if (wmSelected(p.id)) p.opacity = i == 0 ? 1.0 : i == 1 ? 0.75 : i == 2 ? 0.5 : 0.25;
-                    wmSave();
+                    std::vector<PickItem> items;
+                    const wchar_t* names[4] = {L"Solid (100%)", L"75%", L"50%", L"25%"};
+                    const double vals[4] = {1.0, 0.75, 0.5, 0.25};
+                    for (int k = 0; k < 4; ++k) {
+                        PickItem it;
+                        it.label = names[k];
+                        it.act = [this, v = vals[k]] {
+                            if (auto* m = wmCurrent()) for (auto& p : m->pieces) if (wmSelected(p.id)) p.opacity = v;
+                            wmSave();
+                        };
+                        items.push_back(std::move(it));
+                    }
+                    openPicker(L"How solid is the layer?", std::move(items));
                 });
                 x += pill("wm:fadein", x, y, L"Appears on zoom  ▾", false, [this] {
-                    const int i = popupAt(hwnd(), {L"Always shown", L"When zoomed in to 2×", L"When zoomed in to 4×", L"When zoomed in to 8×"});
-                    if (i < 0) return;
-                    if (auto* m = wmCurrent()) for (auto& p : m->pieces) if (wmSelected(p.id)) p.fadeIn = i == 0 ? 0 : i == 1 ? 2 : i == 2 ? 4 : 8;
-                    wmSave();
+                    std::vector<PickItem> items;
+                    const wchar_t* names[4] = {L"Always shown", L"When zoomed in to 2×", L"When zoomed in to 4×", L"When zoomed in to 8×"};
+                    const int vals[4] = {0, 2, 4, 8};
+                    for (int k = 0; k < 4; ++k) {
+                        PickItem it;
+                        it.label = names[k];
+                        it.act = [this, v = vals[k]] {
+                            if (auto* m = wmCurrent()) for (auto& p : m->pieces) if (wmSelected(p.id)) p.fadeIn = v;
+                            wmSave();
+                        };
+                        items.push_back(std::move(it));
+                    }
+                    openPicker(L"When does the layer appear?", std::move(items));
                 });
                 if (picked.size() == 1 && !picked[0]->submap.empty())
                     x += pill("wm:openmap", x, y, L"Open that map ›", false, [this, id = picked[0]->submap] { wm_.map = id; wm_.view.clear(); wmSelectOnly({}); wm_.zoom = 1; invalidate(); });

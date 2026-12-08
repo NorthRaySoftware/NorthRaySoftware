@@ -386,19 +386,16 @@ void StudioApp::drawCoverDesigner(const Rect& r) {
         const std::wstring fl = L"Typeface: " + fontName + L"\u2026";
         const float fw = gfx_.measureWidth(fl, Font::Small) + 28;
         button("cv:font", {cx, cy, fw, 30}, fl, [this, fams] {
-            std::vector<std::wstring> items;
-            std::vector<std::string> ids;
-            int cur = 0;
+            std::vector<PickItem> items;
             for (size_t i = 0; i < fams.size(); ++i) {
                 if (fams[i].id == "symbols" || fams[i].id == "courier-prime") continue;
-                if (fams[i].id == cv_.spec.fontId) cur = (int)items.size();
-                items.push_back(w(fams[i].name));
-                ids.push_back(fams[i].id);
+                PickItem it;
+                it.label = w(fams[i].name);
+                it.current = fams[i].id == cv_.spec.fontId;
+                it.act = [this, fid = fams[i].id] { cv_.spec.fontId = fid; renderCoverPreview(); };
+                items.push_back(std::move(it));
             }
-            const int i = popupAtMouse(hwnd(), items, cur);
-            if (i < 0) return;
-            cv_.spec.fontId = ids[(size_t)i];
-            renderCoverPreview();
+            openPicker(L"Typeface for the cover", std::move(items));
         }, false);
         const std::wstring capsL = cv_.spec.titleCaps ? L"Title in capitals: on" : L"Title in capitals: off";
         const float kw = gfx_.measureWidth(capsL, Font::Small) + 28;

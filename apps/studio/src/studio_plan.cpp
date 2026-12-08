@@ -108,19 +108,25 @@ void StudioApp::chooseViewpoint(const Id& nodeId) {
     for (const Entry* e : bk->worldId.empty() ? lib_->entriesOf({}, bk->id) : lib_->entriesOf(bk->worldId))
         if (e->kind == "character") people.push_back(e);
     if (people.empty()) { flash(L"Add characters in Worldbuilding first; then choose whose eyes this is seen through.", 6); return; }
-    std::vector<std::wstring> items{L"None"};
-    int cur = 0;
-    for (size_t i = 0; i < people.size(); ++i) {
-        items.push_back(w(people[i]->name));
-        if (people[i]->id == x->povId) cur = (int)i + 1;
-    }
-    const int i = popupAtCursor(hwnd(), items, cur);
-    if (i < 0 || i == cur) return;
-    commitFields();
-    ManuscriptNode u = *lib_->node(nodeId);
-    u.povId = i == 0 ? Id{} : people[i - 1]->id;
-    lib_->updateNode(u);
-    invalidate();
+    std::vector<PickItem> items;
+    auto add = [&](const std::wstring& label, bool cur, Id pov) {
+        PickItem it;
+        it.label = label;
+        it.current = cur;
+        it.act = [this, nodeId, pov] {
+            const ManuscriptNode* c = lib_->node(nodeId);
+            if (!c || c->povId == pov) return;
+            commitFields();
+            ManuscriptNode u = *c;
+            u.povId = pov;
+            lib_->updateNode(u);
+            invalidate();
+        };
+        items.push_back(std::move(it));
+    };
+    add(L"None", x->povId.empty(), Id{});
+    for (const Entry* pe : people) add(w(pe->name), pe->id == x->povId, pe->id);
+    openPicker(L"Whose eyes is this seen through?", std::move(items));
 }
 
 // Where a chapter or scene happens: one of the bible's places or realms (0.52).
@@ -133,17 +139,21 @@ void StudioApp::choosePlace(const Id& nodeId) {
     if (list.empty()) { flash(L"Add places in Worldbuilding first; then choose where this happens.", 6); return; }
     const auto places = plan::nodePlaces(*lib_, pl_.book);
     const auto had = places.find(nodeId);
-    std::vector<std::wstring> items{L"None"};
-    int cur = 0;
-    for (size_t i = 0; i < list.size(); ++i) {
-        items.push_back(w(list[i]->name));
-        if (had != places.end() && list[i]->id == had->second) cur = (int)i + 1;
-    }
-    const int i = popupAtCursor(hwnd(), items, cur);
-    if (i < 0 || i == cur) return;
-    commitFields();
-    plan::setNodePlace(*lib_, pl_.book, nodeId, i == 0 ? Id{} : list[i - 1]->id);
-    invalidate();
+    std::vector<PickItem> items;
+    auto add = [&](const std::wstring& label, bool cur, Id place) {
+        PickItem it;
+        it.label = label;
+        it.current = cur;
+        it.act = [this, nodeId, place] {
+            commitFields();
+            plan::setNodePlace(*lib_, pl_.book, nodeId, place);
+            invalidate();
+        };
+        items.push_back(std::move(it));
+    };
+    add(L"None", had == places.end() || had->second.empty(), Id{});
+    for (const Entry* pe : list) add(w(pe->name), had != places.end() && pe->id == had->second, pe->id);
+    openPicker(L"Where does this happen?", std::move(items));
 }
 
 // Who's present in a chapter or scene (0.59): chosen here, not worked out from names in the text, so a character
@@ -728,15 +738,21 @@ void StudioApp::drawPlanBoard(const Rect& r) {
             if (pl_.node != nid) selectQuiet(nid);
             const ManuscriptNode* x = lib_->node(nid);
             if (!x) return;
-            std::vector<std::wstring> items;
-            for (NodeStatus s2 : kStatuses) items.push_back(w(label(s2)));
-            const int i = popupAtCursor(hwnd(), items, (int)x->status);
-            if (i < 0) return;
-            commitFields();
-            ManuscriptNode u = *lib_->node(nid);
-            u.status = kStatuses[i];
-            lib_->updateNode(u);
-            invalidate();
+            std::vector<PickItem> items;
+            for (NodeStatus s2 : kStatuses) {
+                PickItem it;
+                it.label = w(label(s2));
+                it.current = s2 == x->status;
+                it.act = [this, nid, s2] {
+                    commitFields();
+                    ManuscriptNode u = *lib_->node(nid);
+                    u.status = s2;
+                    lib_->updateNode(u);
+                    invalidate();
+                };
+                items.push_back(std::move(it));
+            }
+            openPicker(L"Status", std::move(items));
         });
         tooltip(sid, L"Change its status");
         // A badge in the status's colour, with its word (0.87).
@@ -1065,15 +1081,22 @@ void StudioApp::drawPlanPanel(const Rect& r) {
             panelChoice("pl:status", c, y, L"Status", w(label(n->status)), [this] {
                 const ManuscriptNode* x = lib_->node(pl_.node);
                 if (!x) return;
-                std::vector<std::wstring> items;
-                for (NodeStatus st : kStatuses) items.push_back(w(label(st)));
-                const int i = popupAtCursor(hwnd(), items, (int)x->status);
-                if (i < 0) return;
-                commitFields();
-                ManuscriptNode u = *lib_->node(pl_.node);
-                u.status = kStatuses[i];
-                lib_->updateNode(u);
-                invalidate();
+                std::vector<PickItem> items;
+                const Id nid = pl_.node;
+                for (NodeStatus st : kStatuses) {
+                    PickItem it;
+                    it.label = w(label(st));
+                    it.current = st == x->status;
+                    it.act = [this, nid, st] {
+                        commitFields();
+                        ManuscriptNode u = *lib_->node(nid);
+                        u.status = st;
+                        lib_->updateNode(u);
+                        invalidate();
+                    };
+                    items.push_back(std::move(it));
+                }
+                openPicker(L"Status", std::move(items));
             });
             // The viewpoint: one of the world's characters.
             const studio::Book* bk = lib_->book(pl_.book);

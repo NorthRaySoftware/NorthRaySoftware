@@ -261,6 +261,10 @@ Name parts also include every in-order selection of the named words that keeps t
 
 The Studio uses `cjui::northray::palette` (cool neutrals, aurora-green ribbon) instead of its own warm paper and ink blue; the top bar is the night sky with the aurora band (`northray::nightSky`, `auroraBand`, caption buttons on night), with the app mark (`web/studio-mark.png`, from `resources/writing-studio.svg`) and "NorthRay / WRITING STUDIO" like the Launcher. The editor's CSS variables follow the same palette. The icon (`writing-studio.svg/.ico`, `shared/metadata/icons/writing-studio.png`) shares Browser's and Files' sky, aurora and north star, with an open book and a ribbon on the horizon; the installer art matches Files'.
 
+## 0.174.0: more pickers (8 Dec 2026)
+
+- Converted from `popupAt`/`popupAtCursor` to `openPicker` (each item's `act` does the change, so nothing waits for a return value): `newEntry` (kind, which re-calls itself with the kind), `entryKindMenu`, `entrySpoilerChoice`, `entryNoteBookChoice`, the quote mode link, `chooseViewpoint`, the place chooser, the status in three places (`studio_plan.cpp` card and panel, `studio_planpage.cpp` chip), `chooseBreakViewpoint`, the cover's typeface, and on Maps the layer opacity, appears-on-zoom and realm choices. Left as menus: the quote trim and map pin right-click menus, the import choices in `studio_pages.cpp`, the language-import choice. Compile-checked only; not run on Windows.
+
 ## 0.173.0: the Maps page as a globe viewer (7 Dec 2026)
 
 - `drawWorldMaps(r)` draws the board over the whole page (`studio_pages.cpp` skips the world strip and tools card when `wm_.open`); `wm_.full` ends the zoom area and gives it the whole window (no rail, top bar). The controls are lambdas (`drawTop`, `drawStrip`, `drawViews`, `drawSelection`) called after the board and layers panel so their hits win; each card registers an empty `wm:cardbg*` hit so clicks on it don't turn the globe. Icons are drawn in code (`gfx_.path`, lines, circles).

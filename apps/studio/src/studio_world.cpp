@@ -429,12 +429,16 @@ void StudioApp::openEntry(const Id& id) {
 
 void StudioApp::newEntry(const std::string& kindIn) {
     std::string kind = kindIn;
-    if (kind.empty()) {
-        std::vector<std::wstring> items;
-        for (auto& k : entryKinds()) items.push_back(w(entryKindLabel(k)));
-        const int i = popupAt(hwnd(), items);
-        if (i < 0) return;
-        kind = entryKinds()[i];
+    if (kind.empty()) {   // 0.174: chosen from the searchable picker, then made
+        std::vector<PickItem> items;
+        for (auto& k : entryKinds()) {
+            PickItem it;
+            it.label = w(entryKindLabel(k));
+            it.act = [this, k] { newEntry(k); };
+            items.push_back(std::move(it));
+        }
+        openPicker(L"What kind of page?", std::move(items));
+        return;
     }
     const Id id = lib_->createEntry(wb_.world, wb_.book, kind, std::string("New ") + [&] {
         std::string l = entryKindLabel(kind);
@@ -2538,19 +2542,23 @@ void StudioApp::drawWorldPage(const Rect& r) {
                 const std::wstring cap = L"In the bible: " + now;
                 linkText("wb:qmode", m.x, y, cap, [this, eid = e->id] {
                     const char* modes[] = {"", "chosen-else-auto", "fill", "auto", "chosen"};
-                    std::vector<std::wstring> items;
-                    int cur = 0;
-                    studio::quotes::Set cs = studio::quotes::load(*lib_, eid);
+                    std::vector<PickItem> items;
+                    const studio::quotes::Set cs0 = studio::quotes::load(*lib_, eid);
                     for (int k = 0; k < 5; ++k) {
-                        items.push_back(w(studio::quotes::modeLabel(modes[k])));
-                        if (cs.mode == modes[k]) cur = k;
+                        PickItem it;
+                        it.label = w(studio::quotes::modeLabel(modes[k]));
+                        it.current = cs0.mode == modes[k];
+                        const std::string mode = modes[k];
+                        it.act = [this, eid, mode] {
+                            studio::quotes::Set cs = studio::quotes::load(*lib_, eid);
+                            cs.mode = mode;
+                            studio::quotes::save(*lib_, eid, cs);
+                            quoteCacheKey_.clear();
+                            invalidate();
+                        };
+                        items.push_back(std::move(it));
                     }
-                    const int i = popupAt(hwnd(), items, cur);
-                    if (i < 0) return;
-                    cs.mode = modes[i];
-                    studio::quotes::save(*lib_, eid, cs);
-                    quoteCacheKey_.clear();
-                    invalidate();
+                    openPicker(L"What the bible does with quotes", std::move(items));
                 }, Font::Body);
                 y += 30;
             }
@@ -2962,42 +2970,54 @@ void StudioApp::entryFacetChoice(const std::string& key, int pick) {
 }
 
 void StudioApp::entrySpoilerChoice(const std::string& key) {
-                    const Entry* x = lib_->entry(wb_.entry);
-                    if (!x) return;
-                    std::vector<std::wstring> items{L"Not a spoiler"};
-                    int cur = 0;
-                    for (size_t i = 0; i < wb_.bookOrder.size(); ++i) {
-                        const studio::Book* bk = lib_->book(wb_.bookOrder[i]);
-                        items.push_back(L"Revealed in " + (bk ? w(bk->title) : std::wstring(L"?")));
-                        if (x->revealedIn(key) == wb_.bookOrder[i]) cur = (int)i + 1;
-                    }
-                    const int i = popupAt(hwnd(), items, cur);
-                    if (i < 0 || i == cur) return;
-                    commitFields();
-                    Entry u = *lib_->entry(wb_.entry);
-                    u.setRevealedIn(key, i == 0 ? Id{} : wb_.bookOrder[(size_t)i - 1]);
-                    lib_->updateEntry(u);
-                    invalidate();
+    const Entry* x = lib_->entry(wb_.entry);
+    if (!x) return;
+    std::vector<PickItem> items;
+    auto add = [&](const std::wstring& label, bool cur, Id book) {
+        PickItem it;
+        it.label = label;
+        it.current = cur;
+        it.act = [this, key, book] {
+            const Entry* c = lib_->entry(wb_.entry);
+            if (!c || c->revealedIn(key) == book) return;
+            commitFields();
+            Entry u = *lib_->entry(wb_.entry);
+            u.setRevealedIn(key, book);
+            lib_->updateEntry(u);
+            invalidate();
+        };
+        items.push_back(std::move(it));
+    };
+    add(L"Not a spoiler", x->revealedIn(key).empty(), Id{});
+    for (const Id& b : wb_.bookOrder) {
+        const studio::Book* bk = lib_->book(b);
+        add(L"Revealed in " + (bk ? w(bk->title) : std::wstring(L"?")), x->revealedIn(key) == b, b);
+    }
+    openPicker(L"When is this revealed?", std::move(items));
 }
 
 void StudioApp::entryNoteBookChoice() {
-                    std::vector<std::wstring> items;
-                    int cur = -1;
-                    const Entry* x = lib_->entry(wb_.entry);
-                    if (!x) return;
-                    const Id now = noteBookFor(*x);
-                    for (size_t i = 0; i < wb_.bookOrder.size(); ++i) {
-                        const studio::Book* bk = lib_->book(wb_.bookOrder[i]);
-                        items.push_back(bk ? w(bk->title) + (x->bookNote(bk->id).empty() ? L"" : L"  ✓") : L"?");
-                        if (wb_.bookOrder[i] == now) cur = (int)i;
-                    }
-                    const int i = popupAt(hwnd(), items, cur);
-                    if (i < 0 || i == cur) return;
-                    commitFields();
-                    wb_.noteBook = wb_.bookOrder[(size_t)i];
-                    loadedFocus_ = {Focus::None, "-", ""};
-                    focusFieldSoon_ = FBookNote;
-                    invalidate();
+    const Entry* x = lib_->entry(wb_.entry);
+    if (!x) return;
+    const Id now = noteBookFor(*x);
+    std::vector<PickItem> items;
+    for (const Id& b : wb_.bookOrder) {
+        const studio::Book* bk = lib_->book(b);
+        PickItem it;
+        it.label = bk ? w(bk->title) : std::wstring(L"?");
+        if (bk && !x->bookNote(bk->id).empty()) it.detail = L"has a note";
+        it.current = b == now;
+        it.act = [this, b, now] {
+            if (b == now) return;
+            commitFields();
+            wb_.noteBook = b;
+            loadedFocus_ = {Focus::None, "-", ""};
+            focusFieldSoon_ = FBookNote;
+            invalidate();
+        };
+        items.push_back(std::move(it));
+    }
+    openPicker(L"Which book's note?", std::move(items));
 }
 
 void StudioApp::trashOpenEntry() {
@@ -3279,22 +3299,28 @@ void StudioApp::addKindUnder(const Id& parent) {
 void StudioApp::entryKindMenu(const Id& id) {
     const Entry* x = lib_->entry(id);
     if (!x) return;
-    std::vector<std::wstring> items;
-    int cur = 0;
-    for (size_t i = 0; i < entryKinds().size(); ++i) {
-        items.push_back(L"Change to " + w(entryKindLabel(entryKinds()[i])));
-        if (entryKinds()[i] == x->kind) cur = (int)i;
+    std::vector<PickItem> items;
+    for (const std::string& k : entryKinds()) {
+        PickItem it;
+        it.label = L"Change to " + w(entryKindLabel(k));
+        it.current = k == x->kind;
+        it.act = [this, id, k] {
+            const Entry* c = lib_->entry(id);
+            if (!c || c->kind == k) return;
+            commitFields();
+            Entry u = *c;
+            u.kind = k;
+            lib_->updateEntry(u);
+            flash(w(u.name) + L" is now " + w(entryKindLabel(u.kind)) + L".", 4);
+            invalidate();
+        };
+        items.push_back(std::move(it));
     }
-    items.push_back(L"Open");
-    const int i = popupAt(hwnd(), items, cur);
-    if (i < 0 || i == cur) return;
-    if (i == (int)entryKinds().size()) { openEntry(id); return; }
-    commitFields();
-    Entry u = *x;
-    u.kind = entryKinds()[(size_t)i];
-    lib_->updateEntry(u);
-    flash(w(x->name) + L" is now " + w(entryKindLabel(u.kind)) + L".", 4);
-    invalidate();
+    PickItem open;
+    open.label = L"Open";
+    open.act = [this, id] { openEntry(id); };
+    items.push_back(std::move(open));
+    openPicker(w(x->name), std::move(items));
 }
 
 // Kinds that look wrong, with a way to change them or let them be.

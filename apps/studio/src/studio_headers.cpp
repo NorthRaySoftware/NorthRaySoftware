@@ -613,20 +613,25 @@ void StudioApp::chooseBreakViewpoint(const BreakAt& b) {
         if (e->kind == "character" || e->kind == "creature") people.push_back(e);
     if (people.empty()) { flash(L"Add characters in Worldbuilding first; then choose whose eyes this scene is seen through.", 6); return; }
     const Entry* chapterPov = lib_->entry(studio::icons::viewpointOf(*lib_, *n));
-    std::vector<std::wstring> items{chapterPov ? L"The chapter's (" + w(chapterPov->name) + L")" : std::wstring(L"The chapter's (none)")};
-    int cur = 0;
-    for (size_t i = 0; i < people.size(); ++i) {
-        items.push_back(w(people[i]->name));
-        if (people[i]->id == b.pov) cur = (int)i + 1;
-    }
-    const int i = popupAtCursor(hwnd(), items, cur);
-    if (i < 0 || i == cur) return;
-    const std::string pov = i == 0 ? std::string() : people[(size_t)i - 1]->id;
-    if (editor_.ready()) editor_.send(nlohmann::json{{"type", "breakPov"}, {"sid", b.sid}, {"pov", pov}}.dump());
-    const studio::typeset::Design d = studio::typeset::designFromJson(lib_->setting("typeset:" + n->bookId));
-    flash(i == 0 ? L"This scene is seen through the chapter's viewpoint."
-                 : L"This scene is seen through " + items[(size_t)i] + L"'s eyes." +
-                       (d.povBreaks ? L"" : L" Typesetting › Scene breaks can give its break their mark."), 6);
+    std::vector<PickItem> items;
+    const std::string breakSid = b.sid;
+    const Id nodeId = n->id, bookId = n->bookId;
+    auto add = [&](const std::wstring& label, bool cur, std::string pov) {
+        PickItem it;
+        it.label = label;
+        it.current = cur;
+        it.act = [this, breakSid, nodeId, bookId, pov, label] {
+            if (editor_.ready()) editor_.send(nlohmann::json{{"type", "breakPov"}, {"sid", breakSid}, {"pov", pov}}.dump());
+            const studio::typeset::Design d = studio::typeset::designFromJson(lib_->setting("typeset:" + bookId));
+            flash(pov.empty() ? L"This scene is seen through the chapter's viewpoint."
+                              : L"This scene is seen through " + label + L"'s eyes." +
+                                    (d.povBreaks ? L"" : L" Typesetting › Scene breaks can give its break their mark."), 6);
+        };
+        items.push_back(std::move(it));
+    };
+    add(chapterPov ? L"The chapter's (" + w(chapterPov->name) + L")" : std::wstring(L"The chapter's (none)"), b.pov.empty(), std::string());
+    for (const Entry* pe : people) add(w(pe->name), pe->id == b.pov, pe->id);
+    openPicker(L"Whose eyes is this scene seen through?", std::move(items));
 }
 
 // ------------------------------------------------- scene names (0.109)
