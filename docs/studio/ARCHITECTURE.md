@@ -261,6 +261,10 @@ Name parts also include every in-order selection of the named words that keeps t
 
 The Studio uses `cjui::northray::palette` (cool neutrals, aurora-green ribbon) instead of its own warm paper and ink blue; the top bar is the night sky with the aurora band (`northray::nightSky`, `auroraBand`, caption buttons on night), with the app mark (`web/studio-mark.png`, from `resources/writing-studio.svg`) and "NorthRay / WRITING STUDIO" like the Launcher. The editor's CSS variables follow the same palette. The icon (`writing-studio.svg/.ico`, `shared/metadata/icons/writing-studio.png`) shares Browser's and Files' sky, aurora and north star, with an open book and a ribbon on the horizon; the installer art matches Files'.
 
+## 0.176.0: month pickers (8 Dec 2026)
+
+- `monthMenu` in `studio_calendar.cpp` opens `openPicker` (month name, number as the detail) instead of a tools menu; all sixteen call sites share it. Compile-checked only.
+
 ## 0.175.0: remembered panels (8 Dec 2026)
 
 - `wm_.layersOpen` and `wb_.kindsOpen` are loaded once per library from the settings `ui:maps-layers` ("closed" when shut) and `ui:name-kinds` ("open"), and written when toggled. Planning's and the bible's per-selection panels are not remembered: they follow what is selected. Compile-checked only.

@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.176.0",
+      "date": "2026-12-08",
+      "notes": [
+        "The calendar's month choices (leap months, seasons, holidays, moon pauses and eclipses, a moon's starting month) use the searchable picker, listing each month with its number. The dropdown pass is finished: what remains as menus are short lists where a menu fits (the first weekday, eclipse kinds, a few import choices), right-click menus, and the group-members list, which stays open so several can be ticked."
+      ]
+    },
+    {
       "version": "0.175.0",
       "date": "2026-12-08",
       "notes": [

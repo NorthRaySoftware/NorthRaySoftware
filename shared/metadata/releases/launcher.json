@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.265.0",
+      "date": "2026-12-08",
+      "notes": [
+        "Brings NorthRay Writing Studio 0.176.0: the calendar's month choices use the searchable picker, finishing the pass that replaced dropdowns."
+      ]
+    },
+    {
       "version": "0.264.0",
       "date": "2026-12-08",
       "notes": [

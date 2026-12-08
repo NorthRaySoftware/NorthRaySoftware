@@ -539,11 +539,16 @@ void StudioApp::drawCalendar(const Rect& r) {
     };
     auto monthMenu = [this](int current, std::function<void(int)> pick) {
         const cal::Calendar c2 = scopeCalendar();
-        std::vector<ToolItem> items;
-        for (int i = 0; i < (int)c2.months.size(); ++i)
-            items.push_back(ToolItem::item(std::to_wstring(cal::monthNumber(c2, i)) + L"  " + w(cal::monthLabel(c2, i)),
-                                           [pick, i] { pick(i); }, i == current));
-        showTools(items, mouseX(), mouseY());
+        std::vector<PickItem> items;
+        for (int i = 0; i < (int)c2.months.size(); ++i) {
+            PickItem it;
+            it.label = w(cal::monthLabel(c2, i));
+            it.detail = std::to_wstring(cal::monthNumber(c2, i));
+            it.current = i == current;
+            it.act = [pick, i] { pick(i); };
+            items.push_back(std::move(it));
+        }
+        openPicker(L"Which month?", std::move(items));
     };
 
     if (wb_.calMode == 2) {
