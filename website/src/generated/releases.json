@@ -1,24 +1,24 @@
 {
-  "version": "0.267.0",
-  "builtUtc": "2026-12-08T00:42:17Z",
+  "version": "0.268.0",
+  "builtUtc": "2026-12-08T20:54:23Z",
   "installers": [
     {
       "id": "launcher",
       "name": "NorthRay Launcher",
-      "version": "0.267.0",
-      "file": "NorthRayLauncher-Setup-0.267.0.exe",
-      "url": "downloads/NorthRayLauncher-Setup-0.267.0.exe",
-      "size": 1995782,
-      "sha256": "51723936fdb1f8e2f0b47d1b4bf26f7c7bd32348fa60bab8b5d06b9ad8de039a"
+      "version": "0.268.0",
+      "file": "NorthRayLauncher-Setup-0.268.0.exe",
+      "url": "downloads/NorthRayLauncher-Setup-0.268.0.exe",
+      "size": 1995524,
+      "sha256": "dfd109ea5c9b381b841515e5c8a8fe7d2539c188c8c374e21a56d4bb17d74240"
     },
     {
       "id": "writing-studio",
       "name": "NorthRay Writing Studio",
-      "version": "0.267.0",
-      "file": "WritingStudio-Setup-0.267.0.exe",
-      "url": "downloads/WritingStudio-Setup-0.267.0.exe",
-      "size": 18030983,
-      "sha256": "56315065fce41f783a5303612be1a12113224f751f23699bfdb1a34116743773"
+      "version": "0.268.0",
+      "file": "WritingStudio-Setup-0.268.0.exe",
+      "url": "downloads/WritingStudio-Setup-0.268.0.exe",
+      "size": 18030648,
+      "sha256": "dfbfe1281e3dbdbc4206be57aeb05754bf86c1784eead85b1716f11773cbaa27"
     },
     {
       "id": "browser",
@@ -26,8 +26,8 @@
       "version": "0.9.6",
       "file": "NorthRayBrowser-Setup-0.9.6.exe",
       "url": "downloads/NorthRayBrowser-Setup-0.9.6.exe",
-      "size": 2368286,
-      "sha256": "441295cc2e709fc88fcc6252bf1553e3350069a3fbd491714afc0c1299ae3516"
+      "size": 2368370,
+      "sha256": "248ba2775fbccf25f86d88e6d206447094fca9979a621c9d988b177f96f71450"
     },
     {
       "id": "files",
@@ -35,8 +35,8 @@
       "version": "0.9.5",
       "file": "NorthRayFiles-Setup-0.9.5.exe",
       "url": "downloads/NorthRayFiles-Setup-0.9.5.exe",
-      "size": 1623277,
-      "sha256": "0159df6695cf8939bd2c6613ec482834300f0a810a6681ca6015051b95e7b536"
+      "size": 1623119,
+      "sha256": "b45234e5193924f331b73d6d2490cbebd6a054af6bbd937bf12c0d1940525ba2"
     },
     {
       "id": "capture",
@@ -44,8 +44,8 @@
       "version": "0.28.1",
       "file": "NorthRayCapture-Setup-0.28.1.exe",
       "url": "downloads/NorthRayCapture-Setup-0.28.1.exe",
-      "size": 3447622,
-      "sha256": "f658310c0fadff046db04458b9725f981d03bacbb6cd565e1d6649dd9f0ba25e"
+      "size": 3447440,
+      "sha256": "533e9cce2a389edcd87a91de7c99d1b8ebb4f11535068d1eaaece89cebb6f09a"
     },
     {
       "id": "glyph",
@@ -53,8 +53,8 @@
       "version": "0.4.0",
       "file": "NorthRayGlyph-Setup-0.4.0.exe",
       "url": "downloads/NorthRayGlyph-Setup-0.4.0.exe",
-      "size": 1642748,
-      "sha256": "05d8a55e4f191d65f22cf1622ba53ba6b767a2b74b7e389474903f50c1e50e6e"
+      "size": 1642612,
+      "sha256": "9f8542a32a90e5e4b3111fe5dced1c7ce262fca58941313f6df115738ede253d"
     },
     {
       "id": "conlang",
@@ -62,8 +62,8 @@
       "version": "0.1.4",
       "file": "NorthRayConlang-Setup-0.1.4.exe",
       "url": "downloads/NorthRayConlang-Setup-0.1.4.exe",
-      "size": 3704992,
-      "sha256": "30d526745e69fc7e2add4cd7396ef1cbd4278b20bdf579f2e15ad95726326d09"
+      "size": 3704340,
+      "sha256": "5f651df78c32b0fa7bc21378cceab5ce4905e41ec232c8f43aef2cfaf1b4555e"
     },
     {
       "id": "drawing",
@@ -71,8 +71,8 @@
       "version": "0.1.1",
       "file": "NorthRayDrawing-Setup-0.1.1.exe",
       "url": "downloads/NorthRayDrawing-Setup-0.1.1.exe",
-      "size": 5050901,
-      "sha256": "3ee3a95df2edbb18fd19e714a67a7b93b5223bcacccf47a081e120fce7521479"
+      "size": 5050577,
+      "sha256": "3134a62d535e59248a024c41863b15980254e25a968ea9830f4d9e73c9db3462"
     }
   ]
 }
