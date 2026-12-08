@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.182.0",
+      "date": "2026-12-08",
+      "notes": [
+        "Rename and other popup text boxes now delete a word with Ctrl+Backspace/Delete and make key sounds like every other box; key sounds work whenever the Studio (or one of its popups) is the window in front."
+      ]
+    },
+    {
       "version": "0.181.0",
       "date": "2026-12-08",
       "notes": [

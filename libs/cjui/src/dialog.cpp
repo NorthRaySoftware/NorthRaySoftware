@@ -18,6 +18,9 @@
 
 namespace cjui {
 
+std::function<void(HWND)>& editHook() { static std::function<void(HWND)> h; return h; }
+
+
 namespace {
 
 const wchar_t* kDialogClass = L"CJUIDialog";
@@ -696,6 +699,7 @@ int askTextChoice(HWND owner, const std::wstring& title, const std::wstring& tex
     d.scale = dpi / 96.0f;
     d.gfx.setDpi(dpi);
     d.edit = CreateWindowExW(0, L"EDIT", value.c_str(), WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL, 0, 0, 10, 10, d.hwnd, nullptr, GetModuleHandleW(nullptr), nullptr);
+    if (d.edit && editHook()) editHook()(d.edit);
     d.layout();
     d.font = CreateFontW(-(int)std::lround(14 * d.scale), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
     SendMessageW(d.edit, WM_SETFONT, reinterpret_cast<WPARAM>(d.font), FALSE);

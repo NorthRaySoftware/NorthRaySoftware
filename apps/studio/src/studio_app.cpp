@@ -150,7 +150,11 @@ static LRESULT CALLBACK keyAssist(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_P
 // One key sound from the recordings beside the program (web/sounds/<set>/<kind>-NN.wav), at the volume chosen in
 // Settings, only while the Studio is the front window.
 void StudioApp::keySound(int kind) {
-    if (!lib_ || GetForegroundWindow() != GetAncestor(hwnd(), GA_ROOT)) return;
+    {   // only while this program is the one in front (its window, or a box it opened)
+        DWORD pid = 0;
+        GetWindowThreadProcessId(GetForegroundWindow(), &pid);
+        if (!lib_ || pid != GetCurrentProcessId()) return;
+    }
     Id world;
     if (ws_ == Workspace::Worldbuilding) world = wb_.world;
     else if (view_ == View::World) world = viewId_;
@@ -2268,6 +2272,7 @@ void StudioApp::createFields() {
         SendMessageW(fields_[f], EM_SETLIMITTEXT, multi ? 200000 : 2000, 0);
     }
     watchFieldPastes();
+    cjui::editHook() = [this](HWND e) { SetWindowSubclass(e, keyAssist, 2, reinterpret_cast<DWORD_PTR>(this)); };   // boxes of dialogs (rename, ask)
     SendMessageW(fields_[FSearch], EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(L"Search titles, authors, tags"));
     SendMessageW(fields_[FPicker], EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(L"Type to search"));
     SendMessageW(fields_[FFind], EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(L"Find in the bible: a name, a word"));

@@ -4,6 +4,12 @@ Status: **Milestones 1-4 and 6 built, Milestone 5 (typesetting) first version** 
 
 This records the research findings that shaped the design (full report: the research brief of 13 Nov 2026), the decisions taken, and what each later milestone builds on.
 
+## 0.182.0: key sounds and word delete in popup boxes (suite 0.271.0, 8 Dec 2026)
+
+- Report: typing sounds in "every text box" didn't sound. In Wine (no sound card) a temporary log showed `keySound` reached and played for each key in a bible page's box, so the logic runs; I couldn't reproduce silence and couldn't hear output.
+- Real gaps fixed: the rename and ask-text boxes of `cjui::askText` (dialog.cpp) were never given the subclass, and `keySound` required the main window to be in front, which a popup isn't. `cjui::editHook()` is called with each dialog text box; Writing Studio sets it (in `createFields`) to add `keyAssist`. `keySound` now checks the foreground window belongs to this process.
+- Still unknown on a real PC: whether Windows plays the in-memory WAV (`PlaySoundW`, SND_MEMORY|SND_ASYNC) on the director's machine; asked for which set and which box.
+
 ## 0.181.0: word delete, keyboard sounds, typing shortcuts, a book font and Conlang read aloud (suite 0.270.0, 8 Dec 2026)
 
 - Native text boxes (`createFields`) share the `keyAssist` subclass (studio_app.cpp): Ctrl+Backspace/Delete delete a word Word-style (`charClass`, EM_GETSEL/EM_REPLACESEL, the 0x7F char swallowed) and every key plays a sound through `StudioApp::keySound(kind)` (the PC's set and volume from `writingView`; random WAV from `web/sounds/<set>/`; world setting `keysounds:<world>` "0" turns it off; none in password boxes). The editor already had Mod-Backspace/Delete; `sounds.js` `kindOf` now sounds Ctrl+Backspace/Delete/Z/Y/X/V/C/B/I/U. `sendView` sends sound "off" for a silenced world.

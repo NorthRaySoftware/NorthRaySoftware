@@ -1,5 +1,6 @@
 // A message box drawn in the app's own look (see dialog.cpp). Same arguments and answers as MessageBoxW.
 #pragma once
+#include <functional>
 
 #include <windows.h>
 
@@ -7,6 +8,10 @@
 #include <vector>
 
 namespace cjui {
+
+// Called with each text box a cjui dialog (askText) creates, so an app can add its own behaviour to it (Writing Studio: Ctrl+Backspace
+// and key sounds, 0.182).
+std::function<void(HWND)>& editHook();
 
 int messageBox(HWND owner, const std::wstring& text, const std::wstring& title, UINT flags = MB_OK);
 

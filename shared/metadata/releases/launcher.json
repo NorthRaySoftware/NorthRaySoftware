@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.271.0",
+      "date": "2026-12-08",
+      "notes": [
+        "Brings NorthRay Writing Studio 0.182.0: word delete and key sounds in the rename and popup text boxes."
+      ]
+    },
+    {
       "version": "0.270.0",
       "date": "2026-12-08",
       "notes": [
