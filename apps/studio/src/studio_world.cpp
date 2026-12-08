@@ -3339,11 +3339,13 @@ float StudioApp::drawKindSuggestions(const Rect& m, float y) {
         if (!dismissed && e && (wb_.kind.empty() || e->kind == wb_.kind || s.kind == wb_.kind)) list.push_back(s);
     }
     if (list.empty()) return y;
+    static const void* kindsFor = nullptr;   // open or shut as it was last left (0.175)
+    if (kindsFor != lib_.get()) { kindsFor = lib_.get(); wb_.kindsOpen = lib_->setting("ui:name-kinds") == "open"; }
     if (!wb_.kindsOpen) {
         // One line, out of the way: open it to see them (0.43).
         const Rect note{m.x, y, m.w, 38};
         const std::string id = "wb:sug:open";
-        addHit(id, note, [this] { wb_.kindsOpen = true; invalidate(); });
+        addHit(id, note, [this] { wb_.kindsOpen = true; lib_->setSetting("ui:name-kinds", "open"); invalidate(); });
         // Quiet (0.65): a plain line with a small dot, no coloured box.
         const float hv = hoverAmount(id);
         if (hv > 0.01f) gfx_.fillRounded(note, 7, pal_.ink.withAlpha(0.035f * hv));
@@ -3361,7 +3363,7 @@ float StudioApp::drawKindSuggestions(const Rect& m, float y) {
     gfx_.fillRounded(card, 6, pal_.surface);
     gfx_.strokeRounded(card, 6, pal_.demo.withAlpha(0.6f), 1);
     gfx_.text(L"CHECK THESE KINDS", {card.x + 18, card.y + 12, card.w - 36, 18}, Font::Label, pal_.inkMuted, {Align::Left, false});
-    linkText("wb:sug:hide", card.right() - 18 - gfx_.measureWidth(L"Hide", Font::Small), card.y + 8, L"Hide", [this] { wb_.kindsOpen = false; invalidate(); });
+    linkText("wb:sug:hide", card.right() - 18 - gfx_.measureWidth(L"Hide", Font::Small), card.y + 8, L"Hide", [this] { wb_.kindsOpen = false; lib_->setSetting("ui:name-kinds", std::string()); invalidate(); });
     float ry = card.y + 40;
     for (size_t i = 0; i < list.size() && i < 6; ++i) {
         const auto& s = list[i];

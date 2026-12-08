@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.175.0",
+      "date": "2026-12-08",
+      "notes": [
+        "Panels you open and close remember it. The On this map panel on Maps and the Check these kinds panel on the name finder stay as you left them, from one visit to the next."
+      ]
+    },
+    {
       "version": "0.174.0",
       "date": "2026-12-08",
       "notes": [

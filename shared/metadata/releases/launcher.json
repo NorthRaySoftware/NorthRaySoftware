@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.264.0",
+      "date": "2026-12-08",
+      "notes": [
+        "Brings NorthRay Writing Studio 0.175.0: the Maps layers panel and the name finder's kinds panel remember whether you left them open."
+      ]
+    },
+    {
       "version": "0.263.0",
       "date": "2026-12-08",
       "notes": [

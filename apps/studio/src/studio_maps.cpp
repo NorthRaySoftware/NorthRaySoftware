@@ -36,6 +36,8 @@ static std::wstring w(const std::string& s) { return cjui::widen(s); }
 static std::string scope(const Id& world, const Id& book) { return worldmaps::scopeOf(world, world.empty() ? book : Id{}); }
 
 void StudioApp::wmReload() {
+    static const void* layersFor = nullptr;   // the "On this map" panel is open or shut as it was last left (0.175)
+    if (layersFor != lib_.get()) { layersFor = lib_.get(); wm_.layersOpen = lib_->setting("ui:maps-layers") != "closed"; }
     const std::string sc = scope(wb_.world, wb_.book);
     const std::string key = sc + "|" + lib_->setting("worldmaps:" + sc);
     if (key == wm_.cacheKey) return;
@@ -1036,7 +1038,7 @@ void StudioApp::drawWorldMaps(const Rect& r) {
             gfx_.fillRounded(lr, 10, pal_.surface.withAlpha(0.96f));
             gfx_.strokeRounded(lr, 10, pal_.rule);
             const Rect hd{lr.x, lr.y, lr.w, head};
-            addHit("wm:layers", hd, [this] { wm_.layersOpen = !wm_.layersOpen; invalidate(); });
+            addHit("wm:layers", hd, [this] { wm_.layersOpen = !wm_.layersOpen; lib_->setSetting("ui:maps-layers", wm_.layersOpen ? std::string() : std::string("closed")); invalidate(); });
             gfx_.text(std::wstring(wm_.layersOpen ? L"▾  " : L"▸  ") + L"On this map", {hd.x + 12, hd.y, hd.w - 24, hd.h}, Font::SmallStrong, pal_.ink, {Align::Left, false, true, true});
             if (wm_.layersOpen) {
                 float ry = lr.y + head;
