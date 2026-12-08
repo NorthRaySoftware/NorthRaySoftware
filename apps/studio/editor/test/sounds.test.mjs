@@ -58,8 +58,12 @@ test("keys map to sounds, and the old made-in-code sets map to recorded ones", (
   assert.equal(kindOf({ key: "Enter" }), "enter");
   assert.equal(kindOf({ key: "Backspace" }), "backspace");
   assert.equal(kindOf({ key: "Delete" }), "backspace");
-  assert.equal(kindOf({ key: "v", ctrlKey: true }), "");
-  assert.equal(kindOf({ key: "z", ctrlKey: true }), "");
+  assert.equal(kindOf({ key: "v", ctrlKey: true }), "space");
+  assert.equal(kindOf({ key: "z", ctrlKey: true }), "backspace");
+  assert.equal(kindOf({ key: "Backspace", ctrlKey: true }), "backspace");
+  assert.equal(kindOf({ key: "b", ctrlKey: true }), "letter");
+  assert.equal(kindOf({ key: "a", ctrlKey: true }), "");
+  assert.equal(kindOf({ key: "z", ctrlKey: true, altKey: true }), "");
   assert.equal(kindOf({ key: "ArrowLeft" }), "");
   assert.equal(setName("keyboard"), "mechanical");
   assert.equal(setName("laptop"), "soft");

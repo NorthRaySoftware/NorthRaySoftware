@@ -751,6 +751,7 @@ void StudioApp::drawLanguagePanel(const Rect& r) {
         panelHeading(c, y, L"LANGUAGE", true);
         y = panelField(c, y, L"Name", FName);
         y = panelField(c, y, L"Notes (grammar, sounds, where it's spoken)", FNotes, 220);
+        panelChoice("lang:voice", c, y, L"Voice when read aloud", readVoiceLabel("readvoice:" + focus_.id), [this, k = "readvoice:" + focus_.id] { chooseReadVoice(k); });
         y += 4;
         linkText("lang:conlang", c.x, y, L"Open in NorthRay Conlang", [this, id = focus_.id] { openInConlang(id); });
         y += 24;
@@ -933,7 +934,7 @@ void StudioApp::nextWordWithoutRecording(const std::string& langId) {
 
 namespace {
 // One stretch to speak: Windows' voice reads `text`, or a recording of a word of one of the book's languages plays.
-struct Reading { bool voice = true; std::wstring text, file; };
+struct Reading { bool voice = true; std::wstring text, file, ipa, voiceName; };
 
 }  // namespace
 
@@ -949,9 +950,58 @@ public:
         const wchar_t* names[] = {L"Speak", L"WaitUntilDone"};
         for (int i = 0; i < 2; ++i)
             if (FAILED(d_->GetIDsOfNames(IID_NULL, const_cast<LPOLESTR*>(&names[i]), 1, LOCALE_USER_DEFAULT, &id_[i]))) { err = L"The speech voice is missing a part."; return false; }
+        {
+            VARIANT r;
+            VariantInit(&r);
+            if (SUCCEEDED(dcall(d_, L"Voice", DISPATCH_PROPERTYGET, {}, &r)) && r.vt == VT_DISPATCH && r.pdispVal) { def_ = r.pdispVal; def_->AddRef(); }
+            VariantClear(&r);
+        }
         return true;
     }
-    ~Voice() { if (d_) d_->Release(); }
+    ~Voice() { if (def_) def_->Release(); if (d_) d_->Release(); }
+    // Every voice installed on this PC, by the name Windows gives it.
+    std::vector<std::wstring> voices() {
+        std::vector<std::wstring> out;
+        IDispatch* toks = nullptr;
+        if (!tokens(toks)) return out;
+        VARIANT cnt;
+        VariantInit(&cnt);
+        if (SUCCEEDED(dcall(toks, L"Count", DISPATCH_PROPERTYGET, {}, &cnt)) && cnt.vt == VT_I4)
+            for (long i = 0; i < cnt.lVal && i < 200; ++i) {
+                IDispatch* t = token(toks, i);
+                if (!t) continue;
+                const std::wstring n = describe(t);
+                if (!n.empty()) out.push_back(n);
+                t->Release();
+            }
+        toks->Release();
+        return out;
+    }
+    // Chooses the voice named `name` (the default voice when empty or not found). Returns whether it found it.
+    bool select(const std::wstring& name) {
+        if (!d_) return false;
+        if (name.empty()) { setVoice(def_); return true; }
+        IDispatch* toks = nullptr;
+        if (!tokens(toks)) return false;
+        bool found = false;
+        VARIANT cnt;
+        VariantInit(&cnt);
+        if (SUCCEEDED(dcall(toks, L"Count", DISPATCH_PROPERTYGET, {}, &cnt)) && cnt.vt == VT_I4)
+            for (long i = 0; i < cnt.lVal && !found; ++i) {
+                IDispatch* t = token(toks, i);
+                if (!t) continue;
+                if (describe(t) == name) { setVoice(t); found = true; }
+                t->Release();
+            }
+        toks->Release();
+        return found;
+    }
+    // A word said from sounds: `phones` in the US English voice's phoneme codes, `word` as the fallback text.
+    bool speakPhones(const std::wstring& word, const std::wstring& phones) {
+        std::wstring esc;
+        for (wchar_t c : word) { if (c == L'<') esc += L"&lt;"; else if (c == L'>') esc += L"&gt;"; else if (c == L'&') esc += L"&amp;"; else if (c == L'"') esc += L"&quot;"; else esc += c; }
+        return call(0, (L"<pron sym=\"" + phones + L"\">" + esc + L"</pron>").c_str(), 1 | 8);   // SVSFlagsAsync | SVSFIsXML
+    }
     // Starts speaking (async). false if Windows refused.
     bool speak(const std::wstring& text) { return call(0, text.c_str(), 1 | 16); }   // SVSFlagsAsync | SVSFIsNotXML
     void purge() { call(0, L"", 2 | 16); }                                          // SVSFPurgeBeforeSpeak
@@ -971,6 +1021,56 @@ public:
     }
 
 private:
+    static HRESULT dcall(IDispatch* d, const wchar_t* name, WORD flags, std::vector<VARIANT> args, VARIANT* res) {
+        DISPID id;
+        LPOLESTR n = const_cast<LPOLESTR>(name);
+        HRESULT hr = d->GetIDsOfNames(IID_NULL, &n, 1, LOCALE_USER_DEFAULT, &id);
+        if (FAILED(hr)) return hr;
+        std::reverse(args.begin(), args.end());   // arguments go last to first
+        DISPPARAMS dp{args.empty() ? nullptr : args.data(), nullptr, (UINT)args.size(), 0};
+        DISPID put = DISPID_PROPERTYPUT;
+        if (flags & (DISPATCH_PROPERTYPUT | DISPATCH_PROPERTYPUTREF)) { dp.rgdispidNamedArgs = &put; dp.cNamedArgs = 1; }
+        return d->Invoke(id, IID_NULL, LOCALE_USER_DEFAULT, flags, &dp, res, nullptr, nullptr);
+    }
+    bool tokens(IDispatch*& toks) {
+        VARIANT r;
+        VariantInit(&r);
+        if (!d_ || FAILED(dcall(d_, L"GetVoices", DISPATCH_METHOD, {}, &r)) || r.vt != VT_DISPATCH || !r.pdispVal) { VariantClear(&r); return false; }
+        toks = r.pdispVal;
+        toks->AddRef();
+        VariantClear(&r);
+        return true;
+    }
+    static IDispatch* token(IDispatch* toks, long i) {
+        VARIANT a, r;
+        VariantInit(&a);
+        VariantInit(&r);
+        a.vt = VT_I4;
+        a.lVal = i;
+        IDispatch* out = nullptr;
+        if (SUCCEEDED(dcall(toks, L"Item", DISPATCH_METHOD | DISPATCH_PROPERTYGET, {a}, &r)) && r.vt == VT_DISPATCH && r.pdispVal) { out = r.pdispVal; out->AddRef(); }
+        VariantClear(&r);
+        return out;
+    }
+    static std::wstring describe(IDispatch* t) {
+        VARIANT a, r;
+        VariantInit(&a);
+        VariantInit(&r);
+        a.vt = VT_I4;
+        a.lVal = 0;
+        std::wstring out;
+        if (SUCCEEDED(dcall(t, L"GetDescription", DISPATCH_METHOD, {a}, &r)) && r.vt == VT_BSTR && r.bstrVal) out = r.bstrVal;
+        VariantClear(&r);
+        return out;
+    }
+    void setVoice(IDispatch* t) {
+        if (!t) return;
+        VARIANT a;
+        VariantInit(&a);
+        a.vt = VT_DISPATCH;
+        a.pdispVal = t;
+        dcall(d_, L"Voice", DISPATCH_PROPERTYPUTREF, {a}, nullptr);
+    }
     bool call(int which, const wchar_t* text, long flags) {
         VARIANT args[2];
         VariantInit(&args[0]);
@@ -988,6 +1088,7 @@ private:
         return SUCCEEDED(hr);
     }
     IDispatch* d_ = nullptr;
+    IDispatch* def_ = nullptr;   // the voice it started with
     DISPID id_[2]{};
 };
 }  // namespace
@@ -1004,6 +1105,8 @@ void StudioApp::readAloud() {
     // The languages' words, lowercased: the key of its recording (a copy somewhere playable), or none.
     std::map<std::string, std::string> heard;
     std::map<std::string, std::wstring> files;
+    std::map<std::string, std::wstring> phones, voiceOf;   // by word: how it's said, and which voice says it
+    std::map<std::string, std::string> noSound;            // words with neither a recording nor a pronunciation
     std::vector<studio::conlang::Language> langs;
     if (const Book* b = lib_->book(n->bookId)) {
         if (!b->worldId.empty()) for (auto& l : conlangs(b->worldId, Id{})) langs.push_back(l);
@@ -1012,20 +1115,36 @@ void StudioApp::readAloud() {
     wchar_t tmp[MAX_PATH];
     GetTempPathW(MAX_PATH, tmp);
     int made = 0;
-    for (auto& l : langs)
+    for (auto& l : langs) {
+        const std::wstring lv = w(lib_->setting("readvoice:" + l.id));
         for (auto& x : l.words) {
             if (x.word.empty() || x.word.front() == '-' || x.word.back() == '-' || x.word.find(' ') != std::string::npos) continue;
             const std::string key = studio::readaloud::key(x.word);
+            if (heard.count(key) && !heard[key].empty()) continue;   // an earlier language's word of the same spelling wins
             if (x.recording.size() >= 64) {
                 const std::string src = lib_->blobPath(x.recording.substr(0, 64));
                 const std::wstring f = std::wstring(tmp) + L"northray-" + w(x.recording.substr(0, 16)) + L"." + w(x.recording.size() > 65 ? x.recording.substr(65) : std::string("wav"));
                 if (!src.empty() && CopyFileW(w(src).c_str(), f.c_str(), FALSE)) { files[key] = f; heard[key] = key; ++made; continue; }
             }
-            if (!heard.count(key)) heard[key] = std::string();   // no recording: left out
+            // No recording: said from its pronunciation, or from its letters through the language's sounds (0.181).
+            const std::string ipa = studio::readaloud::wordIpa(l, x);
+            const std::string codes = ipa.empty() ? std::string() : studio::readaloud::sapiPhonemes(ipa);
+            if (!codes.empty()) { heard[key] = "~" + key; phones[key] = w(codes); voiceOf[key] = lv; noSound.erase(key); continue; }
+            if (!heard.count(key)) { heard[key] = std::string(); noSound[key] = key; }   // nothing to say it with: left out
         }
+    }
     std::vector<Reading> parts;
-    for (const auto& p : studio::readaloud::split(narrow(text), heard))
-        parts.push_back(p.voice ? Reading{true, w(p.text), {}} : Reading{false, {}, files[p.recording]});
+    for (const auto& p : studio::readaloud::split(narrow(text), heard)) {
+        if (p.voice) parts.push_back(Reading{true, w(p.text), {}, {}, {}});
+        else if (!p.recording.empty() && p.recording[0] == '~') {
+            const std::string k = p.recording.substr(1);
+            parts.push_back(Reading{true, w(k), {}, phones[k], voiceOf[k]});
+        } else parts.push_back(Reading{false, {}, files[p.recording], {}, {}});
+    }
+    // The words left out, for the note (each once).
+    std::vector<std::string> skipped;
+    for (const auto& p : studio::readaloud::split(narrow(text), noSound))
+        if (!p.voice && std::find(skipped.begin(), skipped.end(), p.recording) == skipped.end()) skipped.push_back(p.recording);
     if (parts.empty()) { flash(L"There's nothing to read in this chapter yet.", 5); return; }
     {   // can this PC speak? Said now, not from the thread.
         std::wstring err;
@@ -1035,17 +1154,23 @@ void StudioApp::readAloud() {
     stopReading_ = false;
     readingAloud_ = true;
     HWND h = hwnd();
-    std::thread([this, parts, h] {
+    const std::wstring baseVoice = w(lib_->setting("readvoice"));
+    std::thread([this, parts, h, baseVoice] {
         const bool com = SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED));
         std::wstring err, note;
         Voice voice;
         const bool haveVoice = com && voice.open(err);
         if (!haveVoice) note = err.empty() ? L"Read aloud couldn't start the speech voice." : err;
+        std::wstring current = L"?";
         for (const Reading& p : parts) {
             if (stopReading_) break;
             if (p.voice) {
                 if (!haveVoice) continue;
-                if (!voice.speak(p.text)) { note = L"Windows' voice wouldn't read the text."; break; }
+                const std::wstring want = p.voiceName.empty() ? baseVoice : p.voiceName;
+                if (want != current) { voice.select(want); current = want; }
+                if (!p.ipa.empty()) {
+                    if (!voice.speakPhones(p.text, p.ipa) && !voice.speak(p.text)) { note = L"Windows' voice wouldn't read the text."; break; }
+                } else if (!voice.speak(p.text)) { note = L"Windows' voice wouldn't read the text."; break; }
                 while (!voice.done(80)) {
                     if (stopReading_) { voice.purge(); break; }
                 }
@@ -1066,8 +1191,54 @@ void StudioApp::readAloud() {
         readingAloud_ = false;
         if (h) InvalidateRect(h, nullptr, FALSE);
     }).detach();
-    flash(L"Reading this chapter aloud. Use Stop reading to end it.", 5);
+    if (skipped.empty()) flash(L"Reading this chapter aloud. Use Stop reading to end it.", 5);
+    else {
+        std::wstring list;
+        for (size_t i = 0; i < skipped.size() && i < 4; ++i) list += (i ? L", " : L"") + w(skipped[i]);
+        if (skipped.size() > 4) list += L"…";
+        flash(L"Reading aloud. Left out, with no recording or sounds to say them: " + list + L".", 9);
+    }
     invalidate();
+}
+
+// The voice for read aloud (0.181): `key` is "readvoice" (the narrator and fallback) or "readvoice:<language id>". Only voices
+// installed in Windows are listed; picking one says a line in it so it can be judged.
+std::wstring StudioApp::readVoiceLabel(const std::string& key) const {
+    const std::wstring v = w(lib_ ? lib_->setting(key) : std::string());
+    if (!v.empty()) return v;
+    return key == "readvoice" ? L"Windows' default voice" : L"Same as the narrator";
+}
+
+void StudioApp::chooseReadVoice(const std::string& key) {
+    std::vector<std::wstring> names;
+    {
+        std::wstring err;
+        Voice v;
+        if (!v.open(err)) { flash(err, 8); return; }
+        names = v.voices();
+    }
+    std::vector<PickItem> items;
+    const std::wstring cur = w(lib_->setting(key));
+    items.push_back({key == "readvoice" ? L"Windows' default voice" : L"Same as the narrator", L"", cur.empty(), [this, key] {
+        lib_->setSetting(key, ""); closePicker(); invalidate();
+    }});
+    for (const std::wstring& n : names)
+        items.push_back({n, L"", n == cur, [this, key, n] {
+            lib_->setSetting(key, narrow(n));
+            closePicker();
+            invalidate();
+            std::thread([n] {   // a line in that voice
+                if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED))) return;
+                {
+                    std::wstring err;
+                    Voice v;
+                    if (v.open(err) && v.select(n) && v.speak(L"This is how I sound when I read your book aloud.")) while (!v.done(100)) {}
+                }
+                CoUninitialize();
+            }).detach();
+        }});
+    if (names.empty()) { flash(L"No other voices are installed in Windows. More can be added in Windows' Settings, under Time & language, Speech.", 8); }
+    openPicker(key == "readvoice" ? L"Read-aloud voice" : L"Voice for this language", std::move(items));
 }
 
 void StudioApp::stopReadAloud() {

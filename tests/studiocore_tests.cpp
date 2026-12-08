@@ -9712,6 +9712,20 @@ static void testReadAloud160() {
     const std::map<std::string, std::string> acc = {{"s\xC3\xA6l", "b2"}};
     const auto a = ra::split("\xE2\x80\x9Cs\xC3\xA6l\xE2\x80\x9D she said", acc);
     CHECK(a.size() == 3 && !a[1].voice && a[1].recording == "b2" && a[0].text == "\xE2\x80\x9C");
+    // 0.181: how a word is said
+    {
+        studio::conlang::Language lg;
+        lg.consonants = {{"k", {"c"}}, {"t", {"t"}}, {"ʃ", {"sh"}}, {"s", {"s"}}};
+        lg.vowels = {{"a", {"a"}}, {"o", {"o"}}};
+        studio::conlang::Word w1, w2, w3;
+        w1.word = "Cashta"; w2.word = "tok"; w2.pronunciation = "/ˈtok/"; w3.word = "xyz";
+        CHECK(ra::wordIpa(lg, w1) == "kaʃta");   // longest spelling first: sh before s
+        CHECK(ra::wordIpa(lg, w2) == "ˈtok");    // its own IPA, brackets taken off
+        CHECK(ra::wordIpa(lg, w3).empty());
+        CHECK(ra::sapiPhonemes("ˈtok") == "t ow 1 k");
+        CHECK(ra::sapiPhonemes("kaʃta") == "k aa sh t aa");
+        CHECK(ra::sapiPhonemes("tʃi") == "ch iy");
+    }
 }
 
 static void testWordRecordings158() {

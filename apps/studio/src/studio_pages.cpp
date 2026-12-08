@@ -2247,6 +2247,45 @@ float StudioApp::pageWorld(const Rect& r) {
     smallButton("world:newbook", bx, y, L"New standalone book", [this] { newBook(viewId_, {}); }, &bw); bx += bw + 8;
     y += viewSwitch("world:view", r.x, bx, y, r.right());
     y += 48;
+    {   // Key sounds in this world's text boxes (0.181), on unless turned off; the sound itself is chosen in Settings.
+        const std::string key = "keysounds:" + viewId_;
+        const bool on = lib_->setting(key) != "0";
+        gfx_.text(L"Keyboard sounds in text boxes", {r.x, y, 250, 28}, Font::Small, pal_.inkMuted, {Align::Left, false, true, true});
+        segmented("world:keysounds", {r.x + 260, y, 150, 28}, {L"On", L"Off"}, on ? 0 : 1, [this, key](int i) {
+            lib_->setSetting(key, i == 0 ? "1" : "0"); sendView(); invalidate();
+        });
+        y += 44;
+    }
+    {   // The world's own typing shortcuts (0.182): "type this = get that", one after another, in the writing editor.
+        const std::string key = "typing:" + viewId_;
+        using json = nlohmann::json;
+        const json cur = json::parse(lib_->setting(key), nullptr, false);
+        const size_t n = cur.is_array() ? cur.size() : 0;
+        gfx_.text(L"Typing shortcuts of your own", {r.x, y, 250, 28}, Font::Small, pal_.inkMuted, {Align::Left, false, true, true});
+        smallButton("world:typing", r.x + 260, y, n ? std::to_wstring(n) + L" set   Change\u2026" : L"Add\u2026", [this, key, cur] {
+            std::wstring v;
+            if (cur.is_array())
+                for (const auto& t : cur) v += (v.empty() ? L"" : L"; ") + w(t.value("from", std::string())) + L" = " + w(t.value("to", std::string()));
+            if (!cjui::askText(hwnd(), L"Typing shortcuts",
+                               L"Text that turns into a symbol as you type it in this world's writing, in pairs: ae = \u00E6; oe = \u0153; (moon) = \u263E. "
+                               L"Each is at least two characters; Backspace right after puts back what you typed. The built-in ones (?! \u203D, 1/2 \u00BD, -> \u2192, (c) \u00A9) stay.",
+                               v, L"Save")) return;
+            json out = json::array();
+            std::wstring item;
+            std::wstringstream ss(v);
+            while (std::getline(ss, item, L';')) {
+                const size_t eq = item.find(L'=');
+                if (eq == std::wstring::npos) continue;
+                auto trim = [](std::wstring x) { while (!x.empty() && iswspace(x.front())) x.erase(x.begin()); while (!x.empty() && iswspace(x.back())) x.pop_back(); return x; };
+                const std::wstring from = trim(item.substr(0, eq)), to = trim(item.substr(eq + 1));
+                if (from.size() >= 2 && !to.empty() && out.size() < 200) out.push_back({{"from", narrow(from)}, {"to", narrow(to)}});
+            }
+            lib_->setSetting(key, out.empty() ? std::string() : out.dump());
+            sendView();
+            invalidate();
+        });
+        y += 44;
+    }
 
     const auto series = lib_->seriesIn(wd.id);
     std::vector<Id> seriesIds;
@@ -2550,6 +2589,7 @@ float StudioApp::pageBook(const Rect& r) {
             panelChoice("book:type", c, cy, L"Type of book", bookTypeValue(b), [this, bid = b.id] { chooseBookType(bid); });
             panelChoice("book:format", c, cy, L"Format", formatLabel(formatOf(b.id)), [this, bid = b.id] { chooseFormat(bid); });
             cy += helpText("book:formathelp", formatHelp(formatOf(b.id), !b.adaptationOf.empty()), {c.x, cy, c.w, 40}) + 8;
+            panelChoice("book:font", c, cy, L"Font for the whole book", bookFontLabel(b.id), [this, bid = b.id] { chooseBookFont(bid); });
             cy = pageField(c, cy, L"Tags, with commas between", FTags);
             const float nh = cy - c1.y + 6;
             if (std::abs(nh - *h) > 0.5f) { *h = nh; invalidate(); }
@@ -3023,6 +3063,7 @@ void StudioApp::drawPanel(const Rect& r) {
             panelChoice("panel:btype", c, y, L"Type of book", bookTypeValue(*b), [this] { chooseBookType(focus_.id); });
             panelChoice("panel:format", c, y, L"Format", formatLabel(formatOf(b->id)), [this] { chooseFormat(focus_.id); });
             y += helpText("panel:formathelp", formatHelp(formatOf(b->id), !b->adaptationOf.empty()), {c.x, y, c.w, 40}) + 8;
+            panelChoice("panel:bookfont", c, y, L"Font for the whole book", bookFontLabel(b->id), [this] { chooseBookFont(focus_.id); });
             heading(L"PUBLISHING DETAILS");
             panelChoice("panel:trim", c, y, L"Trim size (for print)", w(trimSize(b->trim).label), [this] { popupTrimMenu(); });
             y = panelField(c, y, L"Author", FAuthor);
@@ -3164,6 +3205,11 @@ float StudioApp::pageSettings(const Rect& r0) {
         toggle("set:shelf-compact", L"Compact shelf", "shelf-compact", false);
         toggle("set:shelf-group", L"Group by type", "shelf-group", false);
     }
+    if (lib_) {
+        rowLabel(L"Read-aloud voice");
+        chooserBox("set:readvoice", {cx, y, cw, 30}, readVoiceLabel("readvoice"), [this] { chooseReadVoice("readvoice"); });
+        y += 42;
+    }
     rowLabel(L"Measurements in");
     {
         static const char* units[] = {"in", "cm", "mm", "px"};
@@ -3270,7 +3316,7 @@ float StudioApp::pageSettings(const Rect& r0) {
         y += gfx_.text(L"Recorded key presses as you type on the writing page, one a press: letters, Space, Enter and Backspace each "
                        L"sound different, and no two presses are quite alike. The typewriter's bell and carriage return can be turned "
                        L"off in Writing's Aa, which also keeps them quiet in Focus mode if you like. Quiet while the Studio isn't the "
-                       L"window in front, and for pasting, undo and held-down keys.",
+                       L"window in front, and for held-down keys. Ctrl+Backspace, Ctrl+Delete, undo, cut, copy and paste have a sound too. Each world has its own On/Off on its page.",
                        {cx, y, std::min(460.0f, r.w - 200), 60}, Font::Small, pal_.inkFaint) + 16;
     }
 

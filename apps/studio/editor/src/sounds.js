@@ -106,7 +106,14 @@ export function render(set, kind, take = 0, rate = 44100) {
 
 // Which sound a key makes, or "" for none (arrows, shortcuts, modifiers).
 export function kindOf(e) {
-  if (e.ctrlKey || e.metaKey || e.altKey) return "";
+  if (e.metaKey || e.altKey) return "";
+  if (e.ctrlKey) {   // shortcuts sound too (0.181): deleting and undoing like Backspace, paste like Space, the rest a letter
+    const k = typeof e.key === "string" ? e.key.toLowerCase() : "";
+    if (k === "backspace" || k === "delete" || k === "z" || k === "y" || k === "x") return "backspace";
+    if (k === "v") return "space";
+    if (k === "c" || k === "b" || k === "i" || k === "u") return "letter";
+    return "";
+  }
   if (e.key === " ") return "space";
   if (e.key === "Enter") return "enter";
   if (e.key === "Backspace" || e.key === "Delete") return "backspace";

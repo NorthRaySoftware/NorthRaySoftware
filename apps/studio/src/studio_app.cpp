@@ -15,8 +15,10 @@
 #include <shobjidl.h>
 #include <windowsx.h>
 #include <commctrl.h>
+#include <mmsystem.h>
 
 #include <algorithm>
+#include <map>
 #include <filesystem>
 #include <cstring>
 #include <dwmapi.h>
@@ -76,6 +78,128 @@ static LRESULT CALLBACK wheelScroll(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT
     }
     if (msg == WM_NCDESTROY) RemoveWindowSubclass(h, wheelScroll, 1);
     return DefSubclassProc(h, msg, wp, lp);
+}
+
+// ---------------------------------------------------- text boxes: word delete and key sounds (0.181)
+
+// Word boundaries as Word draws them: a run of spaces, a word (with its apostrophes), or a run of punctuation.
+static int charClass(wchar_t c) {
+    if (iswspace(c)) return 0;
+    if (iswalnum(c) || c == L'_' || c == L'\'' || c == 0x2019) return 1;
+    return 2;
+}
+
+static LRESULT CALLBACK keyAssist(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR ref) {
+    StudioApp* app = reinterpret_cast<StudioApp*>(ref);
+    const bool pass = (GetWindowLongW(h, GWL_STYLE) & ES_PASSWORD) != 0;
+    if (msg == WM_KEYDOWN) {
+        const bool ctrl = (GetKeyState(VK_CONTROL) & 0x8000) != 0, alt = (GetKeyState(VK_MENU) & 0x8000) != 0;
+        const bool repeat = (lp & (1 << 30)) != 0;
+        const bool readOnly = (GetWindowLongW(h, GWL_STYLE) & ES_READONLY) != 0;
+        if (ctrl && !alt && (wp == VK_BACK || wp == VK_DELETE) && !readOnly) {
+            // The same in every text box: Ctrl+Backspace to the start of the word, Ctrl+Delete to the start of the next.
+            DWORD a = 0, b = 0;
+            SendMessageW(h, EM_GETSEL, (WPARAM)&a, (LPARAM)&b);
+            if (a == b) {
+                const int n = GetWindowTextLengthW(h);
+                std::wstring t((size_t)n + 1, L'\0');
+                GetWindowTextW(h, t.data(), n + 1);
+                t.resize((size_t)n);
+                size_t j = a;
+                if (wp == VK_BACK) {
+                    if (j > 0 && t[j - 1] == L'\n') j -= (j >= 2 && t[j - 2] == L'\r') ? 2 : 1;   // at a line's start: just the break
+                    else {
+                        while (j > 0 && charClass(t[j - 1]) == 0 && t[j - 1] != L'\n') --j;
+                        if (j > 0 && t[j - 1] != L'\n') { const int c = charClass(t[j - 1]); while (j > 0 && charClass(t[j - 1]) == c) --j; }
+                    }
+                    a = (DWORD)j;
+                } else {
+                    if (j < t.size() && t[j] == L'\r') j += (j + 1 < t.size() && t[j + 1] == L'\n') ? 2 : 1;
+                    else {
+                        if (j < t.size() && charClass(t[j]) != 0) { const int c = charClass(t[j]); while (j < t.size() && charClass(t[j]) == c) ++j; }
+                        while (j < t.size() && charClass(t[j]) == 0 && t[j] != L'\r' && t[j] != L'\n') ++j;
+                    }
+                    b = (DWORD)j;
+                }
+                SendMessageW(h, EM_SETSEL, a, b);
+            }
+            if (a != b) SendMessageW(h, EM_REPLACESEL, TRUE, reinterpret_cast<LPARAM>(L""));
+            if (!repeat && !pass && app) app->keySound(3);
+            return 0;
+        }
+        if (!repeat && !pass && app && !alt) {
+            if (wp == VK_BACK || wp == VK_DELETE) app->keySound(3);
+            else if (ctrl && (wp == 'Z' || wp == 'Y' || wp == 'X')) app->keySound(3);
+            else if (ctrl && wp == 'V') app->keySound(1);
+            else if (ctrl && wp == 'C') app->keySound(0);
+        }
+    } else if (msg == WM_CHAR) {
+        if (wp == 0x7F) return 0;   // what Ctrl+Backspace would otherwise type
+        const bool repeat = (lp & (1 << 30)) != 0;
+        if (!repeat && !pass && app && !(GetKeyState(VK_CONTROL) & 0x8000)) {
+            if (wp == L' ') app->keySound(1);
+            else if (wp == L'\r') app->keySound(2);
+            else if (wp >= 32) app->keySound(0);
+        }
+    } else if (msg == WM_NCDESTROY) {
+        RemoveWindowSubclass(h, keyAssist, 2);
+    }
+    return DefSubclassProc(h, msg, wp, lp);
+}
+
+// One key sound from the recordings beside the program (web/sounds/<set>/<kind>-NN.wav), at the volume chosen in
+// Settings, only while the Studio is the front window.
+void StudioApp::keySound(int kind) {
+    if (!lib_ || GetForegroundWindow() != GetAncestor(hwnd(), GA_ROOT)) return;
+    Id world;
+    if (ws_ == Workspace::Worldbuilding) world = wb_.world;
+    else if (view_ == View::World) world = viewId_;
+    if (world.empty())
+        if (const Book* b = lib_->book(ws_ == Workspace::Writing ? writingBook_ : (view_ == View::Book ? viewId_ : Id{}))) world = b->worldId;
+    if (!world.empty() && lib_->setting("keysounds:" + world) == "0") return;
+    using json = nlohmann::json;
+    const json view = json::parse(settings_.writingView, nullptr, false);
+    std::string set = view.is_object() ? view.value("sound", std::string("off")) : std::string("off");
+    if (set == "keyboard") set = "mechanical"; else if (set == "laptop" || set == "pencil") set = "soft";
+    if (set != "soft" && set != "mechanical" && set != "typewriter") return;
+    const double vol = std::clamp(view.is_object() ? view.value("soundVolume", 0.6) : 0.6, 0.0, 1.0);
+    if (vol <= 0.01) return;
+    static const char* kinds[] = {"letter", "space", "enter", "backspace"};
+    static std::map<std::string, std::vector<std::wstring>> files;
+    const std::string key = set + "/" + kinds[kind];
+    auto it = files.find(key);
+    if (it == files.end()) {
+        std::vector<std::wstring> found;
+        WIN32_FIND_DATAW fd;
+        const std::wstring dir = exeDir() + L"\\web\\sounds\\" + w(set) + L"\\";
+        if (HANDLE hf = FindFirstFileW((dir + w(kinds[kind]) + L"-*.wav").c_str(), &fd); hf != INVALID_HANDLE_VALUE) {
+            do found.push_back(dir + fd.cFileName); while (FindNextFileW(hf, &fd));
+            FindClose(hf);
+        }
+        it = files.emplace(key, std::move(found)).first;
+    }
+    if (it->second.empty()) return;
+    static unsigned seed = (unsigned)GetTickCount64();
+    seed = seed * 1664525u + 1013904223u;
+    std::ifstream f(std::filesystem::path(it->second[(seed >> 8) % it->second.size()]), std::ios::binary);
+    std::vector<char> raw((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    if (raw.size() < 44) return;
+    // 16-bit PCM: scale the samples by the volume.
+    for (size_t p = 12; p + 8 < raw.size();) {
+        const std::uint32_t len = *reinterpret_cast<const std::uint32_t*>(&raw[p + 4]);
+        if (std::memcmp(&raw[p], "data", 4) == 0) {
+            auto* smp = reinterpret_cast<std::int16_t*>(&raw[p + 8]);
+            const size_t cnt = std::min<size_t>(len, raw.size() - p - 8) / 2;
+            for (size_t i = 0; i < cnt; ++i) smp[i] = (std::int16_t)(smp[i] * vol);
+            break;
+        }
+        p += 8 + len + (len & 1);
+    }
+    static std::vector<char> bufs[2];
+    static int cur = 0;
+    cur ^= 1;
+    bufs[cur] = std::move(raw);
+    PlaySoundW(reinterpret_cast<LPCWSTR>(bufs[cur].data()), nullptr, SND_MEMORY | SND_ASYNC | SND_NODEFAULT);
 }
 
 static std::wstring knownFolder(REFKNOWNFOLDERID id) {
@@ -2140,6 +2264,7 @@ void StudioApp::createFields() {
         fields_[f] = CreateWindowExW(0, L"EDIT", L"", style, 0, 0, 10, 10, hwnd(), nullptr, GetModuleHandleW(nullptr), nullptr);
         // No scroll bar on the longer fields; the wheel still scrolls them.
         if (multi) SetWindowSubclass(fields_[f], wheelScroll, 1, 0);
+        SetWindowSubclass(fields_[f], keyAssist, 2, reinterpret_cast<DWORD_PTR>(this));
         SendMessageW(fields_[f], EM_SETLIMITTEXT, multi ? 200000 : 2000, 0);
     }
     watchFieldPastes();

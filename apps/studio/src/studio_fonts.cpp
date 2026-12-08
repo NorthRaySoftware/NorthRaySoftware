@@ -295,6 +295,14 @@ nlohmann::json StudioApp::editorFonts(const Id& book) const {
         for (const char* id : {"caveat", "dancing-script", "special-elite", "courier-prime", "noto-sans-runic", "im-fell-english",
                                "uncial-antiqua", "medievalsharp", "cinzel"})
             if (f.id == id) list.push_back({f, app});
+    // The book's own typeface (0.183), whichever folder it is in, so the writing page can show it.
+    if (const std::string bf = lib_->setting("bookfont:" + book); !bf.empty()) {
+        bool have = false;
+        for (const auto& pr : list) have = have || pr.first.id == bf;
+        if (!have)
+            for (const auto& f : fonts::familiesIn(app))
+                if (f.id == bf) list.push_back({f, app});
+    }
     for (const auto& [f, where] : list) {
         nlohmann::json faces = nlohmann::json::object();
         const std::string dir = fonts::familyFolder(where, f.id);

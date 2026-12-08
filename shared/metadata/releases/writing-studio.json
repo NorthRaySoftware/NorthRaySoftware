@@ -1,6 +1,16 @@
 {
   "releases": [
     {
+      "version": "0.181.0",
+      "date": "2026-12-08",
+      "notes": [
+        "Ctrl+Backspace and Ctrl+Delete delete a word in every text box, as in Word. Keyboard sounds now work in all text boxes and for the Ctrl shortcuts (undo, redo, cut, copy, paste, bold, italic, underline); each world's page has Keyboard sounds in text boxes (On or Off).",
+        "Typing shortcuts: ?! gives ‽, plus arrows, ≤ ≥ ≠ ±, © ® ™, fractions and × (Backspace undoes one). A world's page has Typing shortcuts of your own.",
+        "A book's page has Font for the whole book; bold, italic and passage fonts (such as runes) are kept.",
+        "Read aloud says Conlang words that have no recording from their pronunciation, or from their letters through the language's sounds; words with neither are named. Settings has Read-aloud voice and each language has its own voice, from the voices installed in Windows, with a spoken sample."
+      ]
+    },
+    {
       "version": "0.180.0",
       "date": "2026-12-08",
       "notes": [

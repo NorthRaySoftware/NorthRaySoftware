@@ -1,4 +1,5 @@
 #include "studio/readaloud.hpp"
+#include <algorithm>
 
 namespace studio::readaloud {
 namespace {
@@ -104,6 +105,81 @@ std::vector<Part> split(const std::string& text, const std::map<std::string, std
     }
     flush();
     return parts;
+}
+
+
+std::string wordIpa(const conlang::Language& lang, const conlang::Word& word) {
+    auto trim = [](std::string t) {
+        auto bad = [](unsigned char c) { return c == '/' || c == '[' || c == ']' || c == ' ' || c == '.'; };
+        while (!t.empty() && bad((unsigned char)t.front())) t.erase(t.begin());
+        while (!t.empty() && bad((unsigned char)t.back())) t.pop_back();
+        return t;
+    };
+    if (const std::string given = trim(word.pronunciation); !given.empty()) return given;
+    // letters -> sounds: every sound's spelling in the first system (or its IPA when it has none)
+    struct Pair { std::string spelling, ipa; };
+    std::vector<Pair> table;
+    for (const auto* set : {&lang.consonants, &lang.vowels})
+        for (const auto& p : *set) {
+            std::string sp = !p.spellings.empty() && !p.spellings.front().empty() ? p.spellings.front() : p.ipa;
+            if (!sp.empty() && !p.ipa.empty()) table.push_back({key(sp), p.ipa});
+        }
+    std::stable_sort(table.begin(), table.end(), [](const Pair& a, const Pair& b) { return a.spelling.size() > b.spelling.size(); });
+    const std::string w = key(word.word);
+    std::string out;
+    for (size_t i = 0; i < w.size();) {
+        bool hit = false;
+        for (const auto& p : table)
+            if (w.compare(i, p.spelling.size(), p.spelling) == 0) { out += p.ipa; i += p.spelling.size(); hit = true; break; }
+        if (hit) continue;
+        if (w[i] == '\'' || w[i] == '-') { ++i; continue; }   // a glottal mark or hyphen with no sound of its own
+        return {};
+    }
+    return out;
+}
+
+std::string sapiPhonemes(const std::string& ipa) {
+    static const std::vector<std::pair<std::string, std::string>> map = {
+        {"tʃ", "ch"}, {"dʒ", "jh"}, {"ʃ", "sh"}, {"ʒ", "zh"}, {"θ", "th"}, {"ð", "dh"}, {"ŋ", "ng"}, {"ɲ", "n y"}, {"ʎ", "l y"},
+        {"j", "y"}, {"ɹ", "r"}, {"ɾ", "d"}, {"r", "r"}, {"ʁ", "r"}, {"ɡ", "g"}, {"g", "g"}, {"x", "h"}, {"χ", "h"}, {"ç", "h"}, {"ħ", "h"},
+        {"β", "b"}, {"ɣ", "g"}, {"ɬ", "l"}, {"ɫ", "l"}, {"ʋ", "v"}, {"ɸ", "f"}, {"ʍ", "w"}, {"ɱ", "m"}, {"ɳ", "n"}, {"ɖ", "d"}, {"ʈ", "t"},
+        {"ɛ", "eh"}, {"ɪ", "ih"}, {"ʊ", "uh"}, {"ɔ", "ao"}, {"ɑ", "aa"}, {"æ", "ae"}, {"ə", "ax"}, {"ɐ", "ax"}, {"ʌ", "ah"}, {"ɜ", "er"}, {"ɝ", "er"},
+        {"ɯ", "uw"}, {"ø", "ey"}, {"œ", "eh"}, {"ɒ", "ao"}, {"ɨ", "ih"}, {"ʉ", "uw"}, {"y", "iy"}, {"i", "iy"}, {"e", "ey"}, {"o", "ow"},
+        {"u", "uw"}, {"a", "aa"}, {"b", "b"}, {"d", "d"}, {"f", "f"}, {"h", "h"}, {"k", "k"}, {"l", "l"}, {"m", "m"}, {"n", "n"}, {"p", "p"},
+        {"s", "s"}, {"t", "t"}, {"v", "v"}, {"w", "w"}, {"z", "z"}, {"c", "k"}, {"q", "k"}};
+    static const std::string vowels = "aa ae ah ao aw ax ay eh er ey ih iy ow oy uh uw";
+    auto isVowel = [&](const std::string& c) {
+        for (size_t i = 0; i + c.size() <= vowels.size(); i += 3) if (vowels.compare(i, c.size(), c) == 0 && c.size() == 2) return true;
+        return false;
+    };
+    std::vector<std::string> codes;
+    bool stress = false;
+    for (size_t i = 0; i < ipa.size();) {
+        if (ipa.compare(i, 2, "ˈ") == 0) { stress = true; i += 2; continue; }   // 2 bytes in UTF-8
+        bool hit = false;
+        for (const auto& [from, to] : map)
+            if (ipa.compare(i, from.size(), from) == 0) {
+                size_t pos = 0;
+                while (pos < to.size()) {
+                    size_t sp = to.find(' ', pos);
+                    std::string c = to.substr(pos, sp == std::string::npos ? std::string::npos : sp - pos);
+                    if (stress && isVowel(c)) { c += " 1"; stress = false; }
+                    codes.push_back(c);
+                    if (sp == std::string::npos) break;
+                    pos = sp + 1;
+                }
+                i += from.size();
+                hit = true;
+                break;
+            }
+        if (hit) continue;
+        size_t len = 0;
+        decode(ipa, i, len);
+        i += len;   // a length mark, tie, space, stress we don't use...
+    }
+    std::string out;
+    for (auto& c : codes) out += (out.empty() || c == "1" ? "" : " ") + c;
+    return out;
 }
 
 }  // namespace studio::readaloud

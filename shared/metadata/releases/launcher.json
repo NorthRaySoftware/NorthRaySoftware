@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.270.0",
+      "date": "2026-12-08",
+      "notes": [
+        "Brings NorthRay Writing Studio 0.181.0: word delete and keyboard sounds in every text box, typing shortcuts for symbols such as ‽, a font for a whole book, and read aloud that says Conlang words from their sounds."
+      ]
+    },
+    {
       "version": "0.269.0",
       "date": "2026-12-08",
       "notes": [

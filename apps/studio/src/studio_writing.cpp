@@ -431,6 +431,21 @@ void StudioApp::sendView() {
     if (!editor_.ready() || !lib_) return;
     json v = json::parse(settings_.writingView, nullptr, false);
     json msg = {{"type", "view"}, {"settings", v.is_object() ? v : json::object()}, {"names", json::array()}};
+    if (const Book* wb = lib_->book(writingBook_))   // this world can have its key sounds off (0.181)
+        if (!wb->worldId.empty() && lib_->setting("keysounds:" + wb->worldId) == "0") msg["settings"]["sound"] = "off";
+    if (lib_->book(writingBook_)) {   // the book's one typeface, on the writing page too (0.183)
+        const std::string bf = lib_->setting("bookfont:" + writingBook_);
+        if (!bf.empty()) {
+            for (auto& f : studio::typeset::fontFamilies(typesetResources(writingBook_).fontsFolder))
+                if (f.id == bf) msg["bookFont"] = f.name;
+        }
+    }
+    msg["typing"] = json::array();   // the world's own typing shortcuts (0.182)
+    if (const Book* tb = lib_->book(writingBook_))
+        if (!tb->worldId.empty()) {
+            const json t = json::parse(lib_->setting("typing:" + tb->worldId), nullptr, false);
+            if (t.is_array()) msg["typing"] = t;
+        }
     if (const Book* b = lib_->book(writingBook_)) {
         // As of the book being written (0.136): its versions, and nothing revealed in a later book.
         const studio::asof::Shelf order = b->worldId.empty() ? studio::asof::Shelf{} : studio::asof::shelfOf(*lib_, b->worldId, {});   // by series (0.147)

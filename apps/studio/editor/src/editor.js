@@ -27,12 +27,13 @@ import { clampZoom, stepZoom, pageWidth } from "./zoom.js";
 import { Schema } from "prosemirror-model";
 import { cleanPastedHTML, tidySlice, textToSlice } from "./paste.js";
 import { convertSlice } from "./innerpaste.js";
-import { EditorState, Plugin, TextSelection, NodeSelection } from "prosemirror-state";
+import { EditorState, Plugin, PluginKey, TextSelection, NodeSelection } from "prosemirror-state";
 import { EditorView, Decoration, DecorationSet } from "prosemirror-view";
 import { baseKeymap, toggleMark, setBlockType, wrapIn, chainCommands, exitCode, lift } from "prosemirror-commands";
 import { keymap } from "prosemirror-keymap";
 import { history, undo, redo, closeHistory } from "prosemirror-history";
 import { inputRules, InputRule, smartQuotes, ellipsis, emDash, wrappingInputRule, textblockTypeInputRule } from "prosemirror-inputrules";
+import { replacement as symbolReplacement } from "./symbols.js";
 import { splitListItem, liftListItem, sinkListItem, wrapInList } from "prosemirror-schema-list";
 import { dropCursor } from "prosemirror-dropcursor";
 import { gapCursor } from "prosemirror-gapcursor";
@@ -67,6 +68,8 @@ const SCRIPT_SETS = {
 const SCRIPT_NAMES = { screenplay: "Screenplay", tv: "TV script", stage: "Stage play", audio: "Audio drama" };
 const SCREEN_IDS = Object.keys(SCRIPT_LABELS);
 const STYLE_IDS = [...STYLES.map((s) => s[0]), ...COMIC_IDS, ...SCREEN_IDS];
+let bookFont = "";   // the book's one typeface, when it has one (0.183)
+let customTyping = [];   // the world's own typing shortcuts: [{from, to}] (0.182)
 let comicMode = false;
 let screenMode = "";   // "", "screenplay", "tv", "stage" or "audio"
 const OBJECTS = "https://objects.nrstudio.localhost/";
@@ -732,9 +735,41 @@ function reportComment(state) {
 // Ctrl+Up / Ctrl+Down: the previous or next chapter (the app picks it and loads it).
 const navigate = (delta) => () => { flush(); send({ type: "navigate", delta }); return true; };
 
+// Typing shortcuts for symbols (0.182): ?! becomes an interrobang, 1/2 a half and so on (symbols.js), and the world's own.
+const symbolKey = new PluginKey("symbols");
+const symbolTyping = new Plugin({
+  key: symbolKey,
+  state: {
+    init: () => null,
+    apply(tr, value) { return tr.getMeta(symbolKey) || (tr.docChanged || tr.selectionSet ? null : value); },
+  },
+  props: {
+    handleTextInput(view, from, to, text) {
+      if (from !== to || text.length !== 1 || readOnly) return false;
+      const $from = view.state.doc.resolve(from);
+      if (!$from.parent.isTextblock || $from.parent.type === S.code_block) return false;
+      const before = $from.parent.textBetween(Math.max(0, $from.parentOffset - 24), $from.parentOffset, null, "\ufffc");
+      const r = symbolReplacement(before, text, customTyping);
+      if (!r) return false;
+      const start = from - r.length;
+      const tr = view.state.tr.insertText(r.text, start, to);
+      tr.setMeta(symbolKey, { start, end: start + r.text.length, typed: r.typed });
+      view.dispatch(tr);
+      return true;
+    },
+  },
+});
+const undoSymbol = (state, dispatch) => {
+  const m = symbolKey.getState(state);
+  if (!m || !state.selection.empty || state.selection.head !== m.end) return false;
+  if (dispatch) dispatch(state.tr.insertText(m.typed, m.start, m.end));
+  return true;
+};
+
 const keys = {
   "Mod-ArrowUp": navigate(-1), "Mod-ArrowDown": navigate(1),
   "Mod-z": undo, "Mod-y": redo, "Shift-Mod-z": redo,
+  "Backspace": undoSymbol,   // straight after a symbol turned up, Backspace puts back what you typed (0.182)
   "Mod-Backspace": deleteWord(-1), "Mod-Delete": deleteWord(1),
   "Mod-b": toggleMark(M.strong), "Mod-i": toggleMark(M.em), "Mod-u": toggleMark(M.underline),
   "Mod-=": () => zoomPage(1), "Mod-+": () => zoomPage(1), "Mod-Shift-=": () => zoomPage(1), "Mod--": () => zoomPage(-1), "Mod-0": () => zoomPage(0),
@@ -807,7 +842,7 @@ const SPACINGS = { tight: "1.45", normal: "1.65", loose: "1.9", double: "2.2" };
 
 function applyView() {
   const v = viewSettings, root = document.documentElement;
-  root.style.setProperty("--text-font", FONTS[v.font] || FONTS.serif);
+  root.style.setProperty("--text-font", bookFont ? `"${bookFont.replace(/"/g, "")}", ${FONTS.serif}` : (FONTS[v.font] || FONTS.serif));
   root.style.setProperty("--text-size", ((SIZES[v.size] ?? SIZES[1]) * clampZoom(v.zoom)).toFixed(4) + "rem");
   root.style.setProperty("--page-width", pageWidth(v.width, v.zoom));
   root.style.setProperty("--line", SPACINGS[v.spacing] || SPACINGS.normal);
@@ -2146,7 +2181,7 @@ const codes = new Plugin({
 function makeState(docJSON, id) {
   let doc = parseDoc(docJSON);
   if (!doc) doc = schema.node("doc", null, [schema.node("paragraph")]);
-  const plugins = [codes, innerKeys, rules, keymap(keys), keymap(baseKeymap), history({ depth: 200 }), dropCursor({ color: "var(--accent)" }), gapCursor(), watcher, breakIds, placeholder, commentLook, focusLook, hereLook, lookups, foundLook, comicLook];
+  const plugins = [codes, innerKeys, symbolTyping, rules, keymap(keys), keymap(baseKeymap), history({ depth: 200 }), dropCursor({ color: "var(--accent)" }), gapCursor(), watcher, breakIds, placeholder, commentLook, focusLook, hereLook, lookups, foundLook, comicLook];
   // Earlier versions kept from before: start from the oldest and step forward to the text as it is now.
   const older = (id ? store.get(UNDO_PREFIX + id, []) : []).map(parseDoc).filter(Boolean).filter((d) => !d.eq(doc));
   if (!older.length) return EditorState.create({ doc, plugins });
@@ -2395,6 +2430,8 @@ function receive(msg) {
   else if (msg.type === "styleImported") styleImported(msg.data);
   else if (msg.type === "notice") notice(String(msg.text || ""));
   else if (msg.type === "view") {
+    if ("bookFont" in msg || "typing" in msg) bookFont = typeof msg.bookFont === "string" ? msg.bookFont : "";
+    if ("typing" in msg) customTyping = Array.isArray(msg.typing) ? msg.typing.filter((t) => t && typeof t.from === "string" && typeof t.to === "string").slice(0, 200) : [];
     if ("screen" in msg) {
       screenMode = SCRIPT_SETS[msg.screen] ? msg.screen : "";
       const g = document.getElementById("screenstyles");

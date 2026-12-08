@@ -236,6 +236,9 @@ protected:
     bool onWheel(float x, float y, float lines) override;
     // Interface zoom (suite 0.172): what has its own Ctrl+wheel zoom here, and the native fields' fonts following it.
     bool ownZoomAt(float x, float y) override;
+public:
+    void keySound(int kind);   // 0 letter, 1 space, 2 enter, 3 backspace: a text box's key sound, if this world and this PC want it (0.181)
+protected:
     void onInterfaceZoomChanged() override;
     const char* navPrefix() const override { return "side:"; }
 
@@ -391,6 +394,8 @@ private:
     }
     static std::wstring formatHelp(const std::string& format, bool isVersion);   // how to get to it from prose
     void chooseFormat(const Id& bookId);                // Novel, comic script or screenplay (the Format choice)
+    void chooseBookFont(const Id& bookId);              // one typeface for the whole book (0.183)
+    std::wstring bookFontLabel(const Id& bookId) const;
     void newScript(const Id& bookId);                   // a script version of a book, under its Editions (0.154)
     void resetPlanUi();                                 // the plan started again, keeping chapters with writing (0.154)
     void showInWriting(const Id& book, const Id& node, std::vector<std::string> words);
@@ -448,6 +453,8 @@ private:
     void setWordRecording(const std::string& langId, const std::string& word, const std::string& recording);
     // Read aloud (0.160): the chapter spoken by Windows' own voice; words of the book's languages come from their recordings.
     void readAloud();
+    void chooseReadVoice(const std::string& key);
+    std::wstring readVoiceLabel(const std::string& key) const;
     std::mutex readNoteLock_;
     std::wstring readNote_;   // said once the thread is done (drained by onTimer)
     void stopReadAloud();

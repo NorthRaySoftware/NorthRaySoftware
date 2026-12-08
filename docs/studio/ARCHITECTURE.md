@@ -4,6 +4,14 @@ Status: **Milestones 1-4 and 6 built, Milestone 5 (typesetting) first version** 
 
 This records the research findings that shaped the design (full report: the research brief of 13 Nov 2026), the decisions taken, and what each later milestone builds on.
 
+## 0.181.0: word delete, keyboard sounds, typing shortcuts, a book font and Conlang read aloud (suite 0.270.0, 8 Dec 2026)
+
+- Native text boxes (`createFields`) share the `keyAssist` subclass (studio_app.cpp): Ctrl+Backspace/Delete delete a word Word-style (`charClass`, EM_GETSEL/EM_REPLACESEL, the 0x7F char swallowed) and every key plays a sound through `StudioApp::keySound(kind)` (the PC's set and volume from `writingView`; random WAV from `web/sounds/<set>/`; world setting `keysounds:<world>` "0" turns it off; none in password boxes). The editor already had Mod-Backspace/Delete; `sounds.js` `kindOf` now sounds Ctrl+Backspace/Delete/Z/Y/X/V/C/B/I/U. `sendView` sends sound "off" for a silenced world.
+- `editor/src/symbols.js` (tested): IMMEDIATE and AFTER_SPACE tables and `replacement(before, typed, custom)`. `symbolTyping` plugin in editor.js (handleTextInput) inserts the symbol and Backspace undoes it. The world's own pairs are `typing:<world>` (JSON array, at most 200, from at least 2 characters) sent as `msg.typing`.
+- Book font: `typeset:<book>` JSON "font" plus `bookfont:<book>`; `chooseBookFont`/`bookFontLabel` (studio_typeset.cpp) pick from `ts::fontFamilies`; `editorFonts` adds the family; `sendView` sends `bookFont`, used as `--text-font`. Ebook and print follow `typeset:<book>`.
+- Read aloud: `studio/readaloud.hpp` gains `wordIpa(lang, word)` (own IPA with brackets trimmed, else the letters through the first spelling system, longest first) and `sapiPhonemes(ipa)` (US English codes; stress becomes a 1 after the vowel). `Voice` (studio_languages.cpp) now lists voices, selects one, and speaks `<pron sym>` XML; falls back to plain text if that fails. Settings `readvoice` and `readvoice:<language id>`. Unspeakable words are named in the start note.
+- Tested: core tests (wordIpa, sapiPhonemes), editor tests (symbols, sounds: 54). The Windows build compiles. Nothing here has run on Windows; whether the voice honours `<pron>` for non-English voices is unknown. Per-character voices and highlighting skipped words in the text are not built.
+
 ## 0.180.0: the globe removed (8 Dec 2026)
 
 - `worldmaps::load` forces `shape = "plane"`; the globe fields (`globeSize`, `north`, `tilt`, a picture's `globeWidth/Lon/Lat`, `coverage`) are still read and written so nothing is lost. The Markdown export no longer writes Shape or the globe lines (import ignores them); `Scale:` is written for every map.

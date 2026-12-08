@@ -1383,4 +1383,39 @@ void StudioApp::importDesignText() {
     }, 12);
 }
 
+
+// One typeface for the whole book (0.183): the print and ebook design's font and the writing page's, set together. Bold
+// and italic stay; words set in a face of their own (runes, handwriting) keep it.
+std::wstring StudioApp::bookFontLabel(const Id& bid) const {
+    const auto j = nlohmann::json::parse(lib_ ? lib_->setting("typeset:" + bid) : std::string(), nullptr, false);
+    const std::string id = j.is_object() ? j.value("font", std::string()) : std::string();
+    const std::string cur = id.empty() ? ts::Design{}.font : id;
+    for (auto& f : ts::fontFamilies(typesetResources(bid).fontsFolder)) if (f.id == cur) return w(f.name);
+    return w(cur);
+}
+
+void StudioApp::chooseBookFont(const Id& bid) {
+    if (!lib_) return;
+    const auto j0 = nlohmann::json::parse(lib_->setting("typeset:" + bid), nullptr, false);
+    const std::string now = j0.is_object() && j0.contains("font") ? j0.value("font", std::string()) : ts::Design{}.font;
+    std::vector<PickItem> items;
+    for (auto& f : ts::fontFamilies(typesetResources(bid).fontsFolder)) {
+        PickItem it;
+        it.label = w(f.name);
+        it.current = f.id == now;
+        it.act = [this, bid, id = f.id] {
+            nlohmann::json j = nlohmann::json::parse(lib_->setting("typeset:" + bid), nullptr, false);
+            if (!j.is_object()) j = nlohmann::json::object();
+            j["font"] = id;
+            lib_->setSetting("typeset:" + bid, j.dump());
+            lib_->setSetting("bookfont:" + bid, id);
+            if (ts_.book == bid) ts_.design.font = id;
+            if (writingBook_ == bid) { sendView(); }
+            invalidate();
+        };
+        items.push_back(std::move(it));
+    }
+    openPicker(L"Font for the whole book", std::move(items));
+}
+
 }  // namespace nrs
