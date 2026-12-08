@@ -600,6 +600,7 @@ private:
     bool nodeShown(const studio::ManuscriptNode* n) const;
     void chooseViewpoint(const Id& nodeId);              // a menu of the world's characters (0.51)
     void choosePlace(const Id& nodeId);                  // a menu of the bible's places and realms (0.52)
+    void quoteFromScene(const Id& nodeId);               // a sentence of the scene as a quote for a character (0.177)
     void addToCast(const Id& nodeId);                    // who's present: a menu of characters and creatures (0.59)
     void cardCast(const Rect& c, float& y);              // the WHO'S THERE part of the planning panel
     void zoomTimeline(float factor, float atX);

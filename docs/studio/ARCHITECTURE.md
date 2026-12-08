@@ -261,6 +261,11 @@ Name parts also include every in-order selection of the named words that keeps t
 
 The Studio uses `cjui::northray::palette` (cool neutrals, aurora-green ribbon) instead of its own warm paper and ink blue; the top bar is the night sky with the aurora band (`northray::nightSky`, `auroraBand`, caption buttons on night), with the app mark (`web/studio-mark.png`, from `resources/writing-studio.svg`) and "NorthRay / WRITING STUDIO" like the Launcher. The editor's CSS variables follow the same palette. The icon (`writing-studio.svg/.ico`, `shared/metadata/icons/writing-studio.png`) shares Browser's and Files' sky, aurora and north star, with an open book and a ribbon on the horizon; the installer art matches Files'.
 
+## 0.177.0: bible quotes, release 2 (8 Dec 2026)
+
+- `bible_markdown.cpp`: an entry's `### Quotes` part: `Mode: <mode>` then `- Book / Chapter | trim: S, E | words`. `readPage` reads it into `Exact::quotes` (split on the first two ` | `, so the words may contain bars); `importExact` sets the entry's whole set from the page (when the page has the part), finding each chapter by book title and chapter title in `booksInOrder`, keeping the id of the same chapter and words, and listing a quote whose chapter isn't found in `Import::unread`. Tested in `testQuotesMarkdown177`.
+- `StudioApp::quoteFromScene(node)` (studio_plan.cpp): sentences of `bible::quotableText` (up to 100) in a picker, then characters and creatures (the scene's cast first), then `quotes::add`. Reached from the scene card's link and its tools. Compile-checked only.
+
 ## 0.176.0: month pickers (8 Dec 2026)
 
 - `monthMenu` in `studio_calendar.cpp` opens `openPicker` (month name, number as the detail) instead of a tools menu; all sixteen call sites share it. Compile-checked only.

@@ -9533,6 +9533,40 @@ static void testWorldMapLayers167() {
 }
 
 // Chosen bible quotes (0.165).
+// 0.177: chosen quotes travel in the Markdown.
+static void testQuotesMarkdown177() {
+    namespace pa = studio::paste;
+    const std::string dir = tempLibrary("quotes177");
+    auto lib = openOk(dir);
+    const Id w = lib->createWorld("Lantern Coast");
+    const Id one = lib->createBook("One", {}, {});
+    const Id mara = lib->createEntry(w, {}, "character", "Mara Voss");
+    const Id c1 = lib->createNode(one, {}, NodeKind::Chapter, "Arrival");
+    CHECK(lib->saveNodeContent(c1, para("Mara reached the lighthouse at dusk. The lamp was cold. She lit it anyway.")));
+    std::string err;
+    CHECK(quotes::add(*lib, mara, c1, "The lamp was cold. She lit it anyway.", err));
+    quotes::Set set = quotes::load(*lib, mara);
+    set.mode = "fill";
+    set.items[0].trimEnd = 1;
+    const std::string keepId = set.items[0].id;
+    CHECK(quotes::save(*lib, mara, set));
+    pa::MarkdownOptions o;
+    o.picturesFolder.clear();
+    const pa::MarkdownExport ex = pa::exportMarkdown(*lib, w, {}, o);
+    CHECK(ex.text.find("### Quotes") != std::string::npos);
+    CHECK(ex.text.find("Mode: fill") != std::string::npos);
+    CHECK(ex.text.find("- One / Arrival | trim: 0, 1 | The lamp was cold. She lit it anyway.") != std::string::npos);
+    CHECK(quotes::save(*lib, mara, quotes::Set{}));   // gone
+    CHECK(quotes::load(*lib, mara).items.empty());
+    auto pages = pa::exportPages(ex.text);
+    pa::Import imp;
+    CHECK(pa::importPages(*lib, w, {}, pages, {one}, imp));
+    const quotes::Set back = quotes::load(*lib, mara);
+    CHECK(back.mode == "fill" && back.items.size() == 1 && back.items[0].node == c1 && back.items[0].trimEnd == 1);
+    CHECK(back.items[0].text == "The lamp was cold. She lit it anyway.");
+    (void)keepId;
+}
+
 static void testQuotes165() {
     const std::string dir = tempLibrary("quotes165");
     auto lib = openOk(dir);
@@ -9990,6 +10024,7 @@ int main() {
     testWordRecordings158();
     testReadAloud160();
     testQuotes165();
+    testQuotesMarkdown177();
     testWorldMaps166();
     testWorldMapLayers167();
     testGlobe168();

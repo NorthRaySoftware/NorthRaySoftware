@@ -1,6 +1,14 @@
 {
   "releases": [
     {
+      "version": "0.177.0",
+      "date": "2026-12-08",
+      "notes": [
+        "Chosen bible quotes travel with the bible. The Markdown export writes each entry's Quotes (its mode, and each quote with its book, chapter, trims and words), and importing it puts them back, found by book and chapter title; a quote from a chapter that isn't there is listed, not guessed.",
+        "On a chapter or scene in Planning, Quote for a character… (a link under Who's there, and in the card's tools) lets you pick a sentence of the scene and then the character it is for, those in the scene first."
+      ]
+    },
+    {
       "version": "0.176.0",
       "date": "2026-12-08",
       "notes": [

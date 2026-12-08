@@ -403,6 +403,7 @@ void StudioApp::drawFrameBody(float W, float H) {
                 sel.push_back(ToolItem::item(L"Whose eyes…", [this, nid] { chooseViewpoint(nid); }).withIcon(cjui::Icon::Eye));
                 sel.push_back(ToolItem::item(L"Where…", [this, nid] { choosePlace(nid); }).withIcon(cjui::Icon::Pin));
                 sel.push_back(ToolItem::item(L"Who's there…", [this, nid] { addToCast(nid); }).withIcon(cjui::Icon::People));
+                sel.push_back(ToolItem::item(L"Quote for a character…", [this, nid] { quoteFromScene(nid); }).withIcon(cjui::Icon::Speech));
                 sel.push_back(ToolItem::item(L"Move up", [this, nid] { moveNodeBy(nid, -1); }).withIcon(cjui::Icon::Up));
                 sel.push_back(ToolItem::item(L"Move down", [this, nid] { moveNodeBy(nid, 1); }).withIcon(cjui::Icon::Down));
             }

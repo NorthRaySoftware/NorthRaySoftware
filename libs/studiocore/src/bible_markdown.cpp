@@ -7,6 +7,7 @@
 #include <ctime>
 #include "studio/bible_export.hpp"
 #include "studio/palette.hpp"
+#include "studio/quotes.hpp"
 #include "studio/worldmaps.hpp"
 #include "internal.hpp"
 
@@ -141,6 +142,11 @@ struct Exact {
     std::vector<std::pair<std::string, std::string>> gallery;    // path -> caption
     struct Pin { std::string name, kind; double x = 0, y = 0; };
     std::vector<Pin> pins;
+    // Chosen quotes (0.177): "### Quotes", "Mode: fill", then "- Book / Chapter | trim: 1, 0 | the words".
+    struct Quote { std::string book, chapter, text; int trimStart = 0, trimEnd = 0; };
+    std::vector<Quote> quotes;
+    std::string quoteMode;
+    bool hasQuotes = false;
     std::vector<std::string> unread;
 };
 
@@ -148,7 +154,7 @@ Exact readPage(const std::string& text) {
     Exact p;
     std::vector<std::string> ls = linesOf(text);
     if (!ls.empty() && ls.back().empty()) ls.pop_back();   // the text's own last newline
-    enum Part { Head, Text, Links, Spoilers, Gallery, Pins, Skip } part = Head;
+    enum Part { Head, Text, Links, Spoilers, Gallery, Pins, Quotes, Skip } part = Head;
     std::string* target = nullptr;
     std::string buf;
     bool inBuf = false;
@@ -257,6 +263,7 @@ Exact readPage(const std::string& text) {
             } else if (h == "Notes per book") part = Skip;   // each book a #### of its own
             else if (h == "Family" || h == "Relationships") part = Links;
             else if (h == "Spoilers") part = Spoilers;
+            else if (h == "Quotes") { part = Quotes; p.hasQuotes = true; }
             else if (h == "Gallery") { part = Gallery; p.hasGallery = true; }
             else if (h == "Map pins") { part = Pins; p.hasPins = true; }
             else { part = Skip; p.unread.push_back(l); }
@@ -291,6 +298,22 @@ Exact readPage(const std::string& text) {
         }
         if (part == Skip) continue;
         const std::string item = t.rfind("- ", 0) == 0 ? t.substr(2) : t;
+        if (part == Quotes) {
+            if (t.rfind("Mode: ", 0) == 0) { p.quoteMode = t.substr(6); continue; }
+            const size_t b1 = item.find(" | ");
+            const size_t b2 = b1 == std::string::npos ? b1 : item.find(" | ", b1 + 3);
+            if (b2 == std::string::npos) { p.unread.push_back(t); continue; }
+            Exact::Quote q;
+            const std::string where = item.substr(0, b1), trim = item.substr(b1 + 3, b2 - b1 - 3);
+            const size_t sl = where.find(" / ");
+            q.book = sl == std::string::npos ? std::string() : where.substr(0, sl);
+            q.chapter = sl == std::string::npos ? where : where.substr(sl + 3);
+            int a = 0, b = 0;
+            if (std::sscanf(trim.c_str(), "trim: %d, %d", &a, &b) == 2) { q.trimStart = std::max(0, a); q.trimEnd = std::max(0, b); }
+            q.text = item.substr(b2 + 3);
+            p.quotes.push_back(q);
+            continue;
+        }
         if (part == Links || part == Spoilers) {
             const size_t a = item.find(kArrow);
             if (a == std::string::npos) { p.unread.push_back(t); continue; }
@@ -490,6 +513,17 @@ MarkdownExport exportMarkdown(const Library& lib, const Id& world, const Id& boo
                 for (const auto& [k, bid] : e->revealed)
                     if (const std::string title = bookTitle(lib, bid); !title.empty()) sp += "- " + oneLine(k) + kArrow + oneLine(title) + "\n";
                 if (!sp.empty()) t += "### Spoilers\n\n" + sp + "\n";
+            }
+            {
+                const quotes::Set qs = quotes::load(lib, e->id);
+                std::string q;
+                if (!qs.mode.empty()) q += "Mode: " + qs.mode + "\n";
+                for (const quotes::Quote& qu : qs.items) {
+                    const ManuscriptNode* n = lib.node(qu.node);
+                    if (!n || n->deleted) continue;
+                    q += "- " + oneLine(bookTitle(lib, n->bookId)) + " / " + oneLine(n->title) + " | trim: " + std::to_string(qu.trimStart) + ", " + std::to_string(qu.trimEnd) + " | " + oneLine(qu.text) + "\n";
+                }
+                if (!q.empty()) t += "### Quotes\n\n" + q + "\n";
             }
             {
                 std::string g;
@@ -728,6 +762,30 @@ bool importExact(Library& lib, const Id& world, const Id& book, const std::vecto
                 if (const Id to = entryFor(pin.name, pin.kind); !to.empty()) e.pins.push_back({to, pin.x, pin.y});
         }
         if (!lib.updateEntry(e)) return false;
+        if (p.hasQuotes) {   // chosen quotes (0.177): exactly the page's, each found by its book's and chapter's titles
+            quotes::Set qs;
+            qs.mode = quotes::validMode(p.quoteMode) ? p.quoteMode : std::string();
+            const quotes::Set old = quotes::load(lib, e.id);
+            for (const auto& q : p.quotes) {
+                Id nodeId;
+                for (const Id& bid : booksInOrder) {
+                    if (!q.book.empty() && bookTitle(lib, bid) != q.book) continue;
+                    for (const ManuscriptNode* n : lib.manuscriptOf(bid))
+                        if (!n->deleted && n->title == q.chapter) { nodeId = n->id; break; }
+                    if (!nodeId.empty()) break;
+                }
+                if (nodeId.empty()) { out.unread.push_back(e.name + ": a quote from a chapter that isn't here, " + q.chapter); continue; }
+                quotes::Quote nq;
+                nq.node = nodeId;
+                nq.text = q.text;
+                nq.trimStart = q.trimStart;
+                nq.trimEnd = q.trimEnd;
+                nq.id = quotes::newQuoteId();
+                for (const auto& o2 : old.items) if (o2.node == nodeId && o2.text == q.text) nq.id = o2.id;   // the same quote keeps its id
+                qs.items.push_back(nq);
+            }
+            quotes::save(lib, e.id, qs);
+        }
         // The relationships this entry starts: exactly the page's.
         std::vector<std::tuple<Id, std::string>> want;
         for (const auto& k : p.links)

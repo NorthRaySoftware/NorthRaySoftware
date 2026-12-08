@@ -7,6 +7,7 @@
 #include "studio/calendar.hpp"
 #include "cjui/menu.hpp"
 #include "studio/planning.hpp"
+#include "studio/quotes.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -156,6 +157,60 @@ void StudioApp::choosePlace(const Id& nodeId) {
     openPicker(L"Where does this happen?", std::move(items));
 }
 
+// A passage from a chapter or scene as a quote for one of its characters (0.177): pick the sentence, then who it is for.
+void StudioApp::quoteFromScene(const Id& nodeId) {
+    const ManuscriptNode* n = lib_->node(nodeId);
+    const studio::Book* bk = n ? lib_->book(n->bookId) : nullptr;
+    if (!n || !bk) return;
+    const std::string text = studio::bible::quotableText(lib_->nodeContent(nodeId), n->title);
+    if (text.empty()) { flash(L"There's no text here yet to quote.", 5); return; }
+    // Sentences, up to a hundred.
+    std::vector<std::string> sentences;
+    {
+        std::string cur;
+        for (size_t i = 0; i < text.size(); ++i) {
+            cur += text[i];
+            const bool end = (text[i] == '.' || text[i] == '!' || text[i] == '?') && (i + 1 >= text.size() || text[i + 1] == ' ');
+            if (end) { while (!cur.empty() && cur.front() == ' ') cur.erase(0, 1); if (cur.size() > 12) sentences.push_back(cur); cur.clear(); }
+            if (sentences.size() >= 100) break;
+        }
+        if (!cur.empty() && sentences.size() < 100) { while (!cur.empty() && cur.front() == ' ') cur.erase(0, 1); if (cur.size() > 12) sentences.push_back(cur); }
+    }
+    if (sentences.empty()) { flash(L"There's no sentence here long enough to quote.", 5); return; }
+    std::vector<PickItem> items;
+    for (const std::string& sen : sentences) {
+        PickItem it;
+        it.label = w(sen.size() > 110 ? sen.substr(0, 110) + "…" : sen);
+        it.act = [this, nodeId, sen] {
+            const studio::Book* b2 = lib_->book(lib_->node(nodeId) ? lib_->node(nodeId)->bookId : Id{});
+            if (!b2) return;
+            std::vector<const Entry*> all, first;
+            for (const Entry* e : lib_->entriesOf(b2->worldId, b2->worldId.empty() ? b2->id : Id{}))
+                if (e->kind == "character" || e->kind == "creature") all.push_back(e);
+            if (all.empty()) { flash(L"There are no characters or creatures in the bible yet to quote for.", 6); return; }
+            const auto cast = plan::castOf(*lib_, pl_.book, nodeId);
+            std::vector<PickItem> who;
+            auto push = [&](const Entry* e, const std::wstring& detail) {
+                PickItem p;
+                p.label = w(e->name);
+                p.detail = detail;
+                p.act = [this, id = e->id, nodeId, sen] {
+                    std::string err;
+                    if (studio::quotes::add(*lib_, id, nodeId, sen, err)) flash(L"Added as a quote for " + w(lib_->entry(id) ? lib_->entry(id)->name : std::string()) + L".", 5);
+                    else flash(w(err.empty() ? std::string("Those words can't be used as a quote.") : err), 7);
+                    invalidate();
+                };
+                who.push_back(std::move(p));
+            };
+            for (const Entry* e : all) if (std::find(cast.begin(), cast.end(), e->id) != cast.end()) push(e, L"in this scene");
+            for (const Entry* e : all) if (std::find(cast.begin(), cast.end(), e->id) == cast.end()) push(e, L"");
+            openPicker(L"A quote for…", std::move(who));
+        };
+        items.push_back(std::move(it));
+    }
+    openPicker(L"Which passage?", std::move(items));
+}
+
 // Who's present in a chapter or scene (0.59): chosen here, not worked out from names in the text, so a character
 // only mentioned isn't counted and one surname doesn't bring every Smith. The menu puts the characters (and
 // creatures) the text names first, as suggestions.
@@ -252,6 +307,7 @@ void StudioApp::cardCast(const Rect& c, float& y) {
         y += gfx_.text(L"No one chosen yet. Until you choose, Capture's cast list goes by the names in the text.", {c.x, y, c.w, 60},
                        Font::Small, pal_.inkFaint) + 8;
     linkText("pl:castadd", c.x, y, L"+ Who's there", [this, node] { addToCast(node); });
+    linkText("pl:quotefor", c.x + gfx_.measureWidth(L"+ Who's there", Font::Body) + 24, y, L"Quote for a character…", [this, node] { quoteFromScene(node); });
     y += 32;
 }
 
