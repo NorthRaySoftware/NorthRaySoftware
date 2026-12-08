@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.269.0",
+      "date": "2026-12-08",
+      "notes": [
+        "Brings NorthRay Writing Studio 0.180.0: the globe is removed from Maps; saved globes open as flat maps."
+      ]
+    },
+    {
       "version": "0.268.0",
       "date": "2026-12-08",
       "notes": [

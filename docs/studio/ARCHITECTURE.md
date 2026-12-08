@@ -4,6 +4,12 @@ Status: **Milestones 1-4 and 6 built, Milestone 5 (typesetting) first version** 
 
 This records the research findings that shaped the design (full report: the research brief of 13 Nov 2026), the decisions taken, and what each later milestone builds on.
 
+## 0.180.0: the globe removed (8 Dec 2026)
+
+- `worldmaps::load` forces `shape = "plane"`; the globe fields (`globeSize`, `north`, `tilt`, a picture's `globeWidth/Lon/Lat`, `coverage`) are still read and written so nothing is lost. The Markdown export no longer writes Shape or the globe lines (import ignores them); `Scale:` is written for every map.
+- `studio_maps.cpp`: `wmDrawGlobe`, `wmGlobeMenu`, `wmGlobePoint`, the Map menu's shape items, Arrange pictures, rotate and spin, the globe branches of mouse, wheel and keys and the camera's coasting and follow are deleted. `wm_` still carries unused globe members (`tex`, `texKey`, `roll`, `spin`...), and `globe.hpp` stays because `flatten`, `encodePng`, `decode` and `drawMarker` are shared with the website and printed bible.
+- `map_site.cpp`: the six shots and the in-page turnable globe are gone. Compile-checked and core tests only.
+
 ## 0.179.0: a flowing bookshelf (8 Dec 2026)
 
 - `bookShelf` (gallery) lays out `Item`s by x/y instead of a fixed grid: a sub-book (membership role During or Between) gets a slot as wide as its cover (at least 84 px), a 12 px gap to the book before it and `tucked = true`; others keep 26 px (20 compact). `bookCard` takes `baseW`/`coverX` so the shelf places the cover. Lines are drawn between consecutive covers in a row; a Between book reaches faintly to the next main book.

@@ -1,6 +1,14 @@
 {
   "releases": [
     {
+      "version": "0.180.0",
+      "date": "2026-12-08",
+      "notes": [
+        "The globe is gone. Maps are flat: the globe view, its settings, Arrange pictures, the rotate and spin controls, the website's turnable globe and the printed bible's six globe shots are removed. A map saved as a globe opens as a flat map with its pictures, layers, labels and settings kept; Measure, Edit in Drawing, layers, views and labels are unchanged.",
+        "The Markdown export writes a map's Scale for every map (before, only a globe's)."
+      ]
+    },
+    {
       "version": "0.179.0",
       "date": "2026-12-08",
       "notes": [

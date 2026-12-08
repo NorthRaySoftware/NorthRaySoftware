@@ -1014,17 +1014,11 @@ std::string mapsText(const Library& lib, const Id& world, const Id& book, const 
     };
     for (const auto& m : maps) {
         t += "## " + plain(m.name) + "\n";
-        t += std::string("Shape: ") + (m.shape == "sphere" ? "Globe" : "Plane") + "\n";
         if (!m.realm.empty()) if (const Entry* r = lib.entry(m.realm)) t += "Realm: " + plain(r->name) + "\n";
         if (m.wrap) t += "Wraps: yes\n";
         if (!m.baseColour.empty()) t += "Base colour: " + m.baseColour + "\n";
         if (!m.baseTexture.empty()) if (const std::string f = pictureFor(m.baseTexture); !f.empty()) t += "Base texture: " + f + "\n";
-        if (m.shape == "sphere") {
-            t += "Globe size: " + num(m.globeSize * 100) + "\nNorth: " + num(m.north) + "\nTilt: " + num(m.tilt) + "\n";
-            if (m.size > 0) t += "Scale: " + num(m.size) + " " + oneLine(m.unit) + "\n";
-            t += "Covers: " + num(m.coverage) + " | " + num(m.centreLon) + " | " + num(m.centreLat) + "\n";
-            if (m.fit == "stretch") t += "Stretch: yes\n";
-        }
+        if (m.size > 0) t += "Scale: " + num(m.size) + " " + oneLine(m.unit) + "\n";
         for (const auto& v : m.views) t += "View: " + plain(v.name) + "\n";
         for (size_t i = 0; i < m.pieces.size(); ++i) {
             const auto& p = m.pieces[i];
@@ -1093,7 +1087,7 @@ MapsImport importMaps(Library& lib, const Id& world, const Id& book, const std::
         std::string r;
         for (size_t n = 1; n < sec.size(); ++n) {
             const std::string& l = sec[n];
-            if (startsWithKey(l, "Shape", r)) m.shape = lowerWords(r) == "globe" || lowerWords(r) == "sphere" ? "sphere" : "plane";
+            if (startsWithKey(l, "Shape", r)) m.shape = "plane";
             else if (startsWithKey(l, "Realm", r)) { if (const Entry* e = lib.findEntryNamed(world, book, r)) m.realm = e->id; }
             else if (startsWithKey(l, "Wraps", r)) m.wrap = lowerWords(r) == "yes";
             else if (startsWithKey(l, "Base colour", r)) m.baseColour = r;

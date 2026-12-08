@@ -9185,7 +9185,7 @@ static void testMapsMarkdown169() {
     paste::MarkdownOptions mo;
     mo.picturesFolder = "pictures";
     const auto ex = paste::exportMarkdown(*lib, w, {}, mo);
-    CHECK(ex.text.find("# Maps") != std::string::npos && ex.text.find("Shape: Globe") != std::string::npos);
+    CHECK(ex.text.find("# Maps") != std::string::npos && ex.text.find("Shape:") == std::string::npos);
     CHECK(ex.text.find("Layer map: Town map") != std::string::npos);
     // Maps are not read as pages.
     for (const auto& b : paste::exportPages(ex.text)) CHECK(b.name != "The surface" && b.name != "Town map");
@@ -9204,8 +9204,8 @@ static void testMapsMarkdown169() {
     CHECK(got.size() == 2);
     if (got.size() == 2) {
         const auto& g = got[0];
-        CHECK(g.name == "The surface" && g.shape == "sphere" && g.baseColour == "#112233" && std::fabs(g.globeSize - 0.8) < 1e-6 && g.north == 15 && g.tilt == 20);
-        CHECK(g.coverage == 90 && g.centreLon == 10 && g.centreLat == -5 && g.fit == "stretch" && g.size == 24901 && g.unit == "leagues" && g.realm == realm && g.views.size() == 2);
+        CHECK(g.name == "The surface" && g.shape == "plane" && g.baseColour == "#112233");   // a saved globe opens flat (0.180)
+        CHECK(g.size == 24901 && g.unit == "leagues" && g.realm == realm && g.views.size() == 2);
         CHECK(g.pieces.size() == 3 && g.pieces[0].globeWidth == 40 && g.pieces[0].globeLon == 3 && !g.pieces[0].blob.empty());
         CHECK(g.pieces[1].layer && g.pieces[1].attach == g.pieces[0].id && g.pieces[1].opacity == 0.5 && g.pieces[1].fadeIn == 4 && g.pieces[1].locked && !g.pieces[1].visible);
         CHECK(g.pieces[1].view == g.views[1].id && g.pieces[2].submap == got[1].id && g.pieces[2].x == 40);
@@ -9232,7 +9232,7 @@ static void testMapsSite169() {
     worldmaps::Label l1; l1.id = "l1"; l1.text = "Port Ember"; l1.x = 20; l1.y = 10; l1.dx = 40; l1.dy = -30; l1.entry = port;
     worldmaps::Label l2; l2.id = "l2"; l2.text = "Open sea"; l2.x = 60; l2.y = 30;
     plane.labels = {l1, l2};
-    sph.id = "gl"; sph.name = "The world"; sph.shape = "sphere"; sph.baseColour = "#223344";
+    sph.id = "gl"; sph.name = "The world"; sph.baseColour = "#223344";
     sph.pieces.push_back({"g", worldBlob, "World", 0, 0, 64, 32, ""});
     worldmaps::Label g1; g1.id = "g1"; g1.text = "Ember Cape"; g1.x = 40; g1.y = 16; g1.entry = port;
     sph.labels = {g1};
@@ -9247,16 +9247,9 @@ static void testMapsSite169() {
     CHECK(html.find("class=\"wl\" href=\"e-" + port + ".html\"") != std::string::npos);   // a linked label opens its page
     CHECK(html.find("Open sea") != std::string::npos && html.find("data-p=\"r\"") != std::string::npos && html.find("opacity:0.50") != std::string::npos);
     CHECK(html.find("<input type=\"checkbox\" data-p=\"r\" checked> Roads") != std::string::npos);
-    CHECK(html.find("North pole") != std::string::npos && html.find("South pole") != std::string::npos && html.find("class=\"gturn\"") != std::string::npos);
-    for (int i = 0; i < 6; ++i) CHECK(fs::exists(fs::path(dir) / "site" / "images" / ("map-gl-0-" + std::to_string(i) + ".png")));
-    CHECK(fs::exists(fs::path(dir) / "site" / "images" / "map-gl-0-tex.png"));
+    CHECK(html.find("North pole") == std::string::npos && html.find("class=\"gturn\"") == std::string::npos);   // no globe (0.180): a saved globe is a flat map
     CHECK(home.find("href=\"maps.html\"") != std::string::npos);
-    {   // The front shot is the world picture (red) lit round, with the base only outside the disc.
-        const globe::Image shot = globe::decode(read("images/map-gl-0-0.png"));
-        CHECK(shot.w == 800 && shot.px[(400 * 800 + 400) * 4] > 150 && shot.px[(400 * 800 + 400) * 4 + 1] < 90);
-        CHECK(shot.px[3] == 0);   // outside the globe stays clear
-    }
-    // The printed bible: a Maps part with a picture for the plane and six shots of the globe, markers and a list.
+    // The printed bible: a Maps part with a picture for each map, markers and a list.
     const typeset::Source src = bible::printableSource(*lib, o, "Lantern", "");
     int figures = 0;
     bool part = false;
@@ -9267,12 +9260,9 @@ static void testMapsSite169() {
     CHECK(part);
     int pics = 0;
     for (const auto& kv : src.picturePaths) pics += kv.first.rfind("map-figure-", 0) == 0;
-    CHECK(pics == 7);
+    CHECK(pics == 2);
     const auto figs = mapsite::figures(*lib, w, {}, {});
-    CHECK(figs.size() == 7 && figs[0].legend.size() == 2 && figs[0].legend[0] == "1  Port Ember");
-    int withLabel = 0;
-    for (size_t i = 1; i < figs.size(); ++i) withLabel += !figs[i].legend.empty();
-    CHECK(withLabel >= 1 && withLabel <= 5);   // the cape is on the near side of some shots, not all
+    CHECK(figs.size() == 2 && figs[0].legend.size() == 2 && figs[0].legend[0] == "1  Port Ember" && figs[1].legend.size() == 1);
 }
 
 static void testBookmarks170() {
@@ -9494,7 +9484,7 @@ static void testGlobe168() {
     m.tilt = 23.5;
     CHECK(worldmaps::save(*lib, "g", {m}));
     const auto back = worldmaps::load(*lib, "g");
-    CHECK(back.size() == 1 && back[0].shape == "sphere" && back[0].baseColour == "#112233" && back[0].baseTexture == "tex" &&
+    CHECK(back.size() == 1 && back[0].shape == "plane" && back[0].baseColour == "#112233" && back[0].baseTexture == "tex" &&
           back[0].globeSize == 0.8 && back[0].north == 15 && back[0].tilt == 23.5 && back[0].coverage == 360);
 }
 
@@ -9815,7 +9805,7 @@ static void testWorldZip157() {
     CHECK(b->setting("calendar:world:" + world).find("Coast Reckoning") != std::string::npos);
     {
         const auto wmaps = worldmaps::load(*b, worldmaps::scopeOf(world, {}));
-        CHECK(wmaps.size() == 1 && wmaps[0].shape == "sphere" && wmaps[0].pieces.size() == 1 && wmaps[0].pieces[0].blob == hash);
+        CHECK(wmaps.size() == 1 && wmaps[0].shape == "plane" && wmaps[0].pieces.size() == 1 && wmaps[0].pieces[0].blob == hash);
     }
     CHECK(!b->artworks().empty());
     if (b->artworks().empty()) return;

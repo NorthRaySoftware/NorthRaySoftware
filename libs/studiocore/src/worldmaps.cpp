@@ -34,7 +34,7 @@ std::vector<Map> load(const Library& lib, const std::string& scope) {
         if (map.id.empty()) map.id = newId();
         map.name = m.value("name", std::string("Map"));
         map.shape = m.value("shape", std::string("plane"));
-        if (map.shape != "sphere") map.shape = "plane";
+        map.shape = "plane";   // the globe is gone (0.180): a saved globe opens flat, its settings kept
         map.baseColour = m.value("baseColour", std::string());
         map.baseTexture = m.value("baseTexture", std::string());
         map.globeSize = std::clamp(m.value("globeSize", 1.0), 0.3, 1.0);

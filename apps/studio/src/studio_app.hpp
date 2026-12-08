@@ -839,9 +839,6 @@ private:
     void wmAddLabel(double x, double y);
     void wmEditLabel(const std::string& id);
     void wmFlyToLabel(const std::string& id);
-    void wmDrawGlobe(const cjui::Rect& board, studio::worldmaps::Map& map);
-    void wmGlobeMenu();
-    bool wmGlobePoint(float x, float y, double& lon, double& lat);
     void openWorldMaps();
     void drawWorldMaps(const cjui::Rect& r);
     void wmReload();
