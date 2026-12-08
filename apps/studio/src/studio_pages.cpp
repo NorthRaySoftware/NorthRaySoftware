@@ -1666,7 +1666,7 @@ void StudioApp::drawCoverArt(const Rect& r, const Book& b) {
     gfx_.line(r.x + m, r.y + m, r.right() - m, r.y + m, ink.withAlpha(0.5f));
     gfx_.line(r.x + m, r.bottom() - m, r.right() - m, r.bottom() - m, ink.withAlpha(0.5f));
     const Rect t{r.x + m + 2, r.y + m + 10, r.w - 2 * m - 4, r.h * 0.55f};
-    gfx_.text(w(b.title), t, r.w > 150 ? Font::SerifTitle : Font::Serif, ink, {Align::Center, true, true, false});
+    gfx_.text(w(b.title), t, r.w > 150 ? Font::SerifTitle : Font::Serif, ink, {Align::Center, true, true, true});
     const std::string by = !b.penName.empty() ? b.penName : b.author;
     if (!by.empty())
         gfx_.text(w(by), {r.x + m, r.bottom() - m - 26, r.w - 2 * m, 20}, Font::SerifSmall, ink.withAlpha(0.85f),
@@ -1702,7 +1702,7 @@ std::wstring StudioApp::wordsText(std::int64_t n) const {
     return out + (n == 1 ? L" word" : L" words");
 }
 
-void StudioApp::bookCard(const Rect& r, const Book& b, const Id& seriesId, const std::string& hitId) {
+void StudioApp::bookCard(const Rect& r, const Book& b, const Id& seriesId, const std::string& hitId, float baseW, float coverX) {
     const bool sel = focus_.kind == Focus::Book && focus_.id == b.id;
     addHit(hitId, r, [this, id = b.id, seriesId] { goTo(View::Book, id); setFocus({Focus::Book, id, seriesId}); });   // its own page (0.69)
     // Covers rise a little on hover, with a soft shadow.
@@ -1712,8 +1712,10 @@ void StudioApp::bookCard(const Rect& r, const Book& b, const Id& seriesId, const
     if (!seriesId.empty()) if (const Membership* mm = lib_->membership(seriesId, b.id)) role = mm->role;
     const auto bt = lib_->bookType(b.type);
     const float sf = (float)bookSizeFactor(role, bt ? &*bt : nullptr);
-    const float cw = r.w * sf, chh = cw * 1.5f;
-    const Rect cover{r.x + (r.w - cw) / 2, r.y + r.w * 1.5f - chh - 3 * lift, cw, chh};
+    // baseW > 0: the shelf places the cover itself (coverX), so a short book can sit close to the one before it (0.179).
+    const float bw0 = baseW > 0 ? baseW : r.w;
+    const float cw = bw0 * sf, chh = cw * 1.5f;
+    const Rect cover{baseW > 0 ? coverX : r.x + (r.w - cw) / 2, r.y + bw0 * 1.5f - chh - 3 * lift, cw, chh};
     if (drag_.active && drag_.id == b.id) gfx_.fill(cover, pal_.sunken);
     else { softShadow(cover, 2, 0.4f + lift); drawCover(cover, b); }
     if (sel) gfx_.stroke(cover.inset(-3), pal_.ribbon, 2);
@@ -1732,11 +1734,14 @@ void StudioApp::bookCard(const Rect& r, const Book& b, const Id& seriesId, const
         gfx_.fillRounded({cover.x, cover.bottom() + 3, cover.w, 3}, 1.5f, pal_.sunken);
         if (f > 0) gfx_.fillRounded({cover.x, cover.bottom() + 3, std::max(3.0f, cover.w * f), 3}, 1.5f, f >= 1 ? pal_.ribbon : bookStatusColour(b.status));
         // And as a ring on the cover's corner, with the percentage (0.88).
-        const float rx = cover.right() - 20, ry = cover.y + 20;
-        gfx_.circle(rx, ry, 17, pal_.surface.withAlpha(0.92f), true);
-        drawProgressRing(rx, ry, 14, (float)b.wordCount / (float)target);
+        // On the left, so it never covers the bookmark; small covers keep only the bar (0.179).
+        if (cover.w >= 90) {
+            const float rx = cover.x + 20, ry = cover.y + 20;
+            gfx_.circle(rx, ry, 17, pal_.surface.withAlpha(0.92f), true);
+            drawProgressRing(rx, ry, 14, (float)b.wordCount / (float)target);
+        }
     }
-    gfx_.text(w(b.title), {r.x, y, r.w, 20}, Font::BodyStrong, pal_.ink, {Align::Left, false, true});
+    gfx_.text(w(b.title), {r.x, y, r.w, 20}, Font::BodyStrong, pal_.ink, {Align::Left, false, true, true});
     statusTag(r.x, y + 23, b.status, r.w);
     gfx_.text(wordsText(b.wordCount), {r.x, y + 46, r.w, 18}, Font::Small, pal_.inkFaint, {Align::Left, false, true});
     if (focused(hitId)) focusRing(cover);
@@ -1848,16 +1853,79 @@ float StudioApp::bookShelf(const Rect& r, const std::vector<const Book*>& books,
     }
     const std::string suffix = seriesId.empty() ? "" : "|" + seriesId;
     if (settings_.gallery) {
-        const float cw = 132, gap = 26;
-        const int perRow = std::max(1, (int)((r.w + gap) / (cw + gap)));
+        // A flowing shelf (0.179): a book set during or between others tucks up to the book before it, with a thin
+        // line joining them; the rest keep an even gap. Compact shows smaller covers; Group by type adds captions.
+        const bool compact = lib_->setting("shelf-compact") == "1";
+        const bool lines = lib_->setting("shelf-lines") != "0";
+        const bool grouped = lib_->setting("shelf-group") == "1";
+        const float cw = compact ? 100.0f : 132.0f, gap = compact ? 20.0f : 26.0f, tuck = 12.0f;
         const float rowH = cw * 1.5f + 84;   // number, title, status, words
-        for (size_t i = 0; i < books.size(); ++i) {
-            const Rect cr{r.x + (i % perRow) * (cw + gap), r.y + (i / perRow) * (rowH + 18), cw, rowH};
-            bookCard(cr, *books[i], seriesId, "book:" + books[i]->id + suffix + "@" + listKey);
-            if (reorderable) addDrop({kind, {cr.x - gap / 2, cr.y, cw + gap, rowH}, books[i]->id, owner, true, chronological, ids});
+        std::vector<size_t> order(books.size());
+        for (size_t i = 0; i < order.size(); ++i) order[i] = i;
+        if (grouped)
+            std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b2) {
+                const auto ta = lib_->bookType(books[a]->type); const auto tb = lib_->bookType(books[b2]->type);
+                const std::string na = ta ? ta->name : "\xff", nb = tb ? tb->name : "\xff";
+                return na < nb;
+            });
+        struct Item { size_t i; float x, y, slotW, coverL, coverR, gapBefore; bool sub, tucked; Id role; SeriesRole r; };
+        std::vector<Item> items;
+        float x = 0, y = 0;
+        std::string lastGroup = "\x01";
+        float rowTop = 0;
+        std::vector<std::pair<float, std::wstring>> captions;
+        for (size_t k = 0; k < order.size(); ++k) {
+            const Book& bk = *books[order[k]];
+            if (grouped) {
+                const auto t = lib_->bookType(bk.type);
+                const std::string g = t ? t->name : std::string();
+                if (g != lastGroup) {
+                    if (k > 0) y += rowH + 18;
+                    captions.push_back({y, g.empty() ? L"No type chosen" : w(g)});
+                    y += 28;
+                    x = 0;
+                    lastGroup = g;
+                }
+            }
+            SeriesRole role = SeriesRole::Main;
+            if (!grouped && !seriesId.empty()) if (const Membership* mm = lib_->membership(seriesId, bk.id)) role = mm->role;
+            const auto bt = lib_->bookType(bk.type);
+            const float sf = (float)bookSizeFactor(role, bt ? &*bt : nullptr);
+            const float coverW = cw * sf;
+            const bool sub = role != SeriesRole::Main;
+            const float slotW = sub ? std::max(coverW, 84.0f) : cw;
+            float gb = x > 0 ? ((sub && !items.empty()) ? tuck : gap) : 0;
+            if (x > 0 && x + gb + slotW > r.w) {   // a new row
+                x = 0; gb = 0; y += rowH + 18;
+            }
+            const float sx = r.x + x + gb;
+            const float cl = sub ? sx : sx + (slotW - coverW) / 2;
+            items.push_back({order[k], sx, r.y + y, slotW, cl, cl + coverW, gb, sub, sub && x > 0, Id{}, role});
+            x += gb + slotW;
+            rowTop = y;
         }
-        const size_t rows = (books.size() + perRow - 1) / perRow;
-        return rows * (rowH + 18);
+        for (size_t k = 0; k < items.size(); ++k) {
+            const Item& it = items[k];
+            const float lineY = it.y + cw * 1.5f - 14;
+            if (lines && it.tucked && k > 0 && items[k - 1].y == it.y) {
+                gfx_.line(items[k - 1].coverR, lineY, it.coverL, lineY, pal_.inkFaint, 1.5f);
+                gfx_.circle(items[k - 1].coverR, lineY, 2.5f, pal_.inkFaint, true);
+                gfx_.circle(it.coverL, lineY, 2.5f, pal_.inkFaint, true);
+            }
+            // A book set between two others also reaches, more faintly, to the book after it.
+            if (lines && it.r == SeriesRole::Between && k + 1 < items.size() && items[k + 1].y == it.y && !items[k + 1].sub)
+                gfx_.line(it.coverR, lineY, items[k + 1].coverL, lineY, pal_.inkFaint.withAlpha(0.4f), 1.5f);
+        }
+        for (const Item& it : items) {
+            const float tw = it.sub ? std::max(it.coverR - it.coverL, it.slotW) + 12 : it.slotW;
+            bookCard({it.x, it.y, tw, rowH}, *books[it.i], seriesId, "book:" + books[it.i]->id + suffix + "@" + listKey, cw, it.coverL);
+            if (reorderable && !grouped)
+                addDrop({kind, {it.x - it.gapBefore / 2, it.y, it.slotW + it.gapBefore / 2 + gap / 2, rowH}, books[it.i]->id, owner, true, chronological, ids});
+        }
+        for (const auto& c : captions)
+            gfx_.text(c.second, {r.x, r.y + c.first, r.w, 22}, Font::BodyStrong, pal_.inkMuted, {Align::Left, false, true, true});
+        (void)rowTop;
+        return y + rowH + 18;
     }
     float y = r.y;
     bookRow({r.x, y, r.w, 24}, *books[0], seriesId, "", true);
@@ -3085,6 +3153,17 @@ float StudioApp::pageSettings(const Rect& r0) {
         settings_.gallery = i == 0; saveSettings();
     });
     y += 40;
+    if (settings_.gallery && lib_) {
+        const auto toggle = [&](const char* id, const wchar_t* lab, const char* key, bool dflt) {
+            rowLabel(lab);
+            const bool on = lib_->setting(key).empty() ? dflt : lib_->setting(key) == "1";
+            segmented(id, {cx, y, cw, 28}, {L"On", L"Off"}, on ? 0 : 1, [this, key](int i) { lib_->setSetting(key, i == 0 ? "1" : "0"); invalidate(); });
+            y += 40;
+        };
+        toggle("set:shelf-lines", L"Line joining short books", "shelf-lines", true);
+        toggle("set:shelf-compact", L"Compact shelf", "shelf-compact", false);
+        toggle("set:shelf-group", L"Group by type", "shelf-group", false);
+    }
     rowLabel(L"Measurements in");
     {
         static const char* units[] = {"in", "cm", "mm", "px"};

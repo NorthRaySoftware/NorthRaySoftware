@@ -1040,7 +1040,7 @@ private:
     std::string typeFilter_;   // the type the shelf is narrowed to (0.170), or empty
     float bookCollection(const Rect& r, const std::vector<const studio::Book*>& books, const std::string& listKey,
                          const Id& seriesId, bool chronological, bool reorderable);
-    void bookCard(const Rect& r, const studio::Book& b, const Id& seriesId, const std::string& hitId);
+    void bookCard(const Rect& r, const studio::Book& b, const Id& seriesId, const std::string& hitId, float baseW = 0, float coverX = 0);
     void bookRow(const Rect& r, const studio::Book& b, const Id& seriesId, const std::string& hitId, bool header);
     void drawCover(const Rect& r, const studio::Book& b);
     void drawCoverArt(const Rect& r, const studio::Book& b);

@@ -1,6 +1,14 @@
 {
   "releases": [
     {
+      "version": "0.179.0",
+      "date": "2026-12-08",
+      "notes": [
+        "The bookshelf flows. A book set during or between others sits close to the book before it, with a thin line joining them (several short books share one line; one set between two books also reaches, more faintly, to the next). Other books keep an even gap. Settings › Appearance has Line joining short books, Compact shelf and Group by type, which adds a caption for each type.",
+        "Long titles on a cover and under it end in an ellipsis instead of spilling out, and the progress ring sits on the cover's left so it never hides the bookmark; small covers keep just the bar."
+      ]
+    },
+    {
       "version": "0.178.0",
       "date": "2026-12-08",
       "notes": [

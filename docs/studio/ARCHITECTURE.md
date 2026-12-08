@@ -4,6 +4,12 @@ Status: **Milestones 1-4 and 6 built, Milestone 5 (typesetting) first version** 
 
 This records the research findings that shaped the design (full report: the research brief of 13 Nov 2026), the decisions taken, and what each later milestone builds on.
 
+## 0.179.0: a flowing bookshelf (8 Dec 2026)
+
+- `bookShelf` (gallery) lays out `Item`s by x/y instead of a fixed grid: a sub-book (membership role During or Between) gets a slot as wide as its cover (at least 84 px), a 12 px gap to the book before it and `tucked = true`; others keep 26 px (20 compact). `bookCard` takes `baseW`/`coverX` so the shelf places the cover. Lines are drawn between consecutive covers in a row; a Between book reaches faintly to the next main book.
+- Library settings `shelf-lines` (default on), `shelf-compact`, `shelf-group` (grouping sorts by type name, adds captions, turns tucking and drag-drop off).
+- The progress ring moved to the cover's left and only shows when the cover is 90 px or wider. Compile-checked only; not run on Windows.
+
 ## 0.178.0: measuring maps, rotate, Edit in Drawing (8 Dec 2026)
 
 - `worldmaps::Map::size/unit` (a globe's way round, a plane's width), `globeDistance` (great circle), `planeDistance`, `parseScale`, `travelTimes`, `formatDistance`, `formatDays`; the Markdown map part has a `Scale:` line. Tested in `testMapScale178`.

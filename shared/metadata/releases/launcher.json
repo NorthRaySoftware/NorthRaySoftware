@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.268.0",
+      "date": "2026-12-08",
+      "notes": [
+        "Brings NorthRay Writing Studio 0.179.0: a bookshelf where short books sit beside their book with a link line, a compact shelf and grouping by type."
+      ]
+    },
+    {
       "version": "0.267.0",
       "date": "2026-12-08",
       "notes": [
