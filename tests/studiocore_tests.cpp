@@ -9093,6 +9093,34 @@ static void testRelationReverses() {
 // Scripts of a book (adaptations) and starting a plan again (0.154).
 // A whole world in a ZIP, and back (0.157).
 // World maps (0.166).
+// 0.178: measuring a map.
+static void testMapScale178() {
+    namespace wm = studio::worldmaps;
+    wm::Map m;
+    CHECK(wm::globeDistance(m, 0, 0, 90, 0) == 0);   // no scale set
+    m.size = 24000;
+    m.unit = "miles";
+    CHECK(std::abs(wm::globeDistance(m, 0, 0, 90, 0) - 6000) < 1);        // a quarter of the way round
+    CHECK(std::abs(wm::globeDistance(m, -170, 0, 170, 0) - 24000.0 * 20 / 360) < 1);   // across the date line
+    CHECK(std::abs(wm::globeDistance(m, 0, 0, 0, 90) - 6000) < 1);
+    wm::Map flat;
+    flat.size = 800;
+    wm::Rect bb{0, 0, 4000, 2000};
+    CHECK(std::abs(wm::planeDistance(flat, bb, 0, 0, 1000, 0) - 200) < 1e-6);
+    double sz = 0;
+    std::string unit;
+    CHECK(wm::parseScale("24,901 miles", sz, unit) && sz == 24901 && unit == "miles");
+    CHECK(wm::parseScale("300 leagues", sz, unit) && sz == 300 && unit == "leagues");
+    CHECK(wm::parseScale("500", sz, unit) && unit == "miles");
+    CHECK(!wm::parseScale("far", sz, unit) && !wm::parseScale("0 miles", sz, unit));
+    auto t = wm::travelTimes(200, "miles");
+    CHECK(t.size() == 4 && std::abs(t[0].days - 10) < 1e-9 && t[3].how == "By ship");
+    CHECK(wm::travelTimes(200, "marches").empty());
+    CHECK(std::abs(wm::travelTimes(300, "km")[0].days - 300 * 0.621371 / 20) < 1e-6);
+    CHECK(wm::formatDistance(24901, "miles") == "24,901 miles" && wm::formatDistance(12.34, "leagues") == "12.3 leagues");
+    CHECK(wm::formatDays(0.4) == "under a day" && wm::formatDays(3) == "3 days" && wm::formatDays(30) == "about 4 weeks");
+}
+
 static void testWorldMaps166() {
     const std::string dir = tempLibrary("worldmaps166");
     auto lib = openOk(dir);
@@ -9146,7 +9174,7 @@ static void testMapsMarkdown169() {
     const std::string b1 = lib->storeBlob(pngOf(64, 32)), b2 = lib->storeBlob(pngOf(32, 32));
     worldmaps::Map m, n;
     m.id = "m1"; m.name = "The surface"; m.shape = "sphere"; m.baseColour = "#112233"; m.globeSize = 0.8; m.north = 15; m.tilt = 20;
-    m.coverage = 90; m.centreLon = 10; m.centreLat = -5; m.fit = "stretch"; m.realm = realm;
+    m.coverage = 90; m.centreLon = 10; m.centreLat = -5; m.fit = "stretch"; m.realm = realm; m.size = 24901; m.unit = "leagues";
     m.views = {{"v1", "Terrain"}, {"v2", "Political"}};
     worldmaps::Piece a{"a", b1, "West", 0, 0, 64, 32, "", }; a.globeWidth = 40; a.globeLon = 3; a.globeLat = 4;
     worldmaps::Piece c{"c", b2, "Roads", 10, 5, 20, 10, "v2"}; c.layer = true; c.attach = "a"; c.opacity = 0.5; c.fadeIn = 4; c.locked = true; c.visible = false;
@@ -9177,7 +9205,7 @@ static void testMapsMarkdown169() {
     if (got.size() == 2) {
         const auto& g = got[0];
         CHECK(g.name == "The surface" && g.shape == "sphere" && g.baseColour == "#112233" && std::fabs(g.globeSize - 0.8) < 1e-6 && g.north == 15 && g.tilt == 20);
-        CHECK(g.coverage == 90 && g.centreLon == 10 && g.centreLat == -5 && g.fit == "stretch" && g.realm == realm && g.views.size() == 2);
+        CHECK(g.coverage == 90 && g.centreLon == 10 && g.centreLat == -5 && g.fit == "stretch" && g.size == 24901 && g.unit == "leagues" && g.realm == realm && g.views.size() == 2);
         CHECK(g.pieces.size() == 3 && g.pieces[0].globeWidth == 40 && g.pieces[0].globeLon == 3 && !g.pieces[0].blob.empty());
         CHECK(g.pieces[1].layer && g.pieces[1].attach == g.pieces[0].id && g.pieces[1].opacity == 0.5 && g.pieces[1].fadeIn == 4 && g.pieces[1].locked && !g.pieces[1].visible);
         CHECK(g.pieces[1].view == g.views[1].id && g.pieces[2].submap == got[1].id && g.pieces[2].x == 40);
@@ -10026,6 +10054,7 @@ int main() {
     testQuotes165();
     testQuotesMarkdown177();
     testWorldMaps166();
+    testMapScale178();
     testWorldMapLayers167();
     testGlobe168();
     testMapsMarkdown169();

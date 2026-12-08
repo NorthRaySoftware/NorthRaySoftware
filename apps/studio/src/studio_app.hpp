@@ -815,6 +815,9 @@ private:
         // flight (`fly`) eases in and out between two views; otherwise the zoom and the centre follow their targets
         // (`tZoom`, `tLon`/`tLat`) smoothly, and a drag let go while moving coasts (`coast`) and slows.
         bool full = false, spin = false;
+        bool rA = false, rB = false;              // the Measure tool's two points: a globe's longitude and latitude, a plane's map units (0.178)
+        double rax = 0, ray = 0, rbx = 0, rby = 0;
+        double roll = 0, tRoll = 0;               // the globe turned on the screen, kept only while looking (0.178)
         bool fly = false, flyPlane = false, follow = false, coast = false;
         double flyT0 = 0, flyDur = 1, fa0 = 0, fb0 = 0, fa1 = 0, fb1 = 0, flyHop = 0;
         float fz0 = 1, fz1 = 1, tZoom = 1, zoomSeen = 1;

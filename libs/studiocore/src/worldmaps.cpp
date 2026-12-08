@@ -2,6 +2,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cctype>
+#include <cstdlib>
+#include <cstdio>
 #include <random>
 
 #include <nlohmann/json.hpp>
@@ -38,6 +41,9 @@ std::vector<Map> load(const Library& lib, const std::string& scope) {
         map.north = std::clamp(m.value("north", 0.0), -180.0, 180.0);
         map.tilt = std::clamp(m.value("tilt", 0.0), -60.0, 60.0);
         map.coverage = std::clamp(m.value("coverage", 360.0), 2.0, 360.0);
+        map.size = std::max(0.0, m.value("size", 0.0));
+        map.unit = m.value("unit", std::string("miles"));
+        if (map.unit.empty()) map.unit = "miles";
         map.centreLon = std::clamp(m.value("centreLon", 0.0), -180.0, 180.0);
         map.centreLat = std::clamp(m.value("centreLat", 0.0), -90.0, 90.0);
         map.fit = m.value("fit", std::string()) == "stretch" ? "stretch" : "";
@@ -104,7 +110,7 @@ bool save(Library& lib, const std::string& scope, const std::vector<Map>& maps) 
         for (const Piece& p : m.pieces)
             pieces.push_back({{"id", p.id}, {"blob", p.blob}, {"name", p.name}, {"x", p.x}, {"y", p.y}, {"w", p.w}, {"h", p.h}, {"view", p.view},
                           {"globeWidth", p.globeWidth}, {"globeLon", p.globeLon}, {"globeLat", p.globeLat}, {"layer", p.layer}, {"attach", p.attach}, {"submap", p.submap}, {"visible", p.visible}, {"locked", p.locked}, {"opacity", p.opacity}, {"fadeIn", p.fadeIn}});
-        arr.push_back({{"id", m.id}, {"name", m.name}, {"shape", m.shape}, {"baseColour", m.baseColour}, {"baseTexture", m.baseTexture}, {"globeSize", m.globeSize}, {"north", m.north}, {"tilt", m.tilt}, {"fit", m.fit}, {"coverage", m.coverage}, {"centreLon", m.centreLon}, {"centreLat", m.centreLat}, {"wrap", m.wrap}, {"realm", m.realm}, {"views", views}, {"pieces", pieces}, {"labels", labels}});
+        arr.push_back({{"id", m.id}, {"name", m.name}, {"shape", m.shape}, {"baseColour", m.baseColour}, {"baseTexture", m.baseTexture}, {"globeSize", m.globeSize}, {"north", m.north}, {"tilt", m.tilt}, {"fit", m.fit}, {"coverage", m.coverage}, {"centreLon", m.centreLon}, {"centreLat", m.centreLat}, {"wrap", m.wrap}, {"size", m.size}, {"unit", m.unit}, {"realm", m.realm}, {"views", views}, {"pieces", pieces}, {"labels", labels}});
     }
     return lib.setSetting("worldmaps:" + scope, arr.dump());
 }
@@ -249,6 +255,76 @@ bool removeView(Map& map, const std::string& viewId) {
     map.views.erase(it);
     map.pieces.erase(std::remove_if(map.pieces.begin(), map.pieces.end(), [&](const Piece& p) { return p.view == viewId; }), map.pieces.end());
     return true;
+}
+
+double globeDistance(const Map& map, double lon1, double lat1, double lon2, double lat2) {
+    if (map.size <= 0) return 0;
+    const double r = 3.14159265358979 / 180.0;
+    const double dl = (lon2 - lon1) * r, p1 = lat1 * r, p2 = lat2 * r;
+    const double a = std::pow(std::sin((p2 - p1) / 2), 2) + std::cos(p1) * std::cos(p2) * std::pow(std::sin(dl / 2), 2);
+    const double angle = 2 * std::asin(std::min(1.0, std::sqrt(a)));   // radians
+    return angle / (2 * 3.14159265358979) * map.size;
+}
+
+double planeDistance(const Map& map, const Rect& bounds, double x1, double y1, double x2, double y2) {
+    if (map.size <= 0 || bounds.w <= 0) return 0;
+    return std::hypot(x2 - x1, y2 - y1) / bounds.w * map.size;
+}
+
+bool parseScale(const std::string& text, double& size, std::string& unit) {
+    std::string t;
+    for (char c : text) if (c != ',') t += c;
+    char* end = nullptr;
+    const double v = std::strtod(t.c_str(), &end);
+    if (end == t.c_str() || !(v > 0)) return false;
+    std::string u(end);
+    while (!u.empty() && u.front() == ' ') u.erase(0, 1);
+    while (!u.empty() && u.back() == ' ') u.pop_back();
+    size = v;
+    unit = u.empty() ? std::string("miles") : u;
+    return true;
+}
+
+static double milesPer(const std::string& unit) {
+    std::string u;
+    for (char c : unit) u += (char)std::tolower((unsigned char)c);
+    if (u == "mile" || u == "miles" || u == "mi") return 1.0;
+    if (u == "km" || u == "kilometre" || u == "kilometres" || u == "kilometer" || u == "kilometers") return 0.621371;
+    if (u == "league" || u == "leagues") return 3.0;
+    return 0;
+}
+
+std::vector<Travel> travelTimes(double distance, const std::string& unit) {
+    const double f = milesPer(unit);
+    if (f <= 0 || distance <= 0) return {};
+    const double miles = distance * f;
+    static const std::pair<const char*, double> ways[] = {{"On foot", 20}, {"By cart", 15}, {"On horseback", 35}, {"By ship", 90}};
+    std::vector<Travel> out;
+    for (const auto& [how, perDay] : ways) out.push_back({how, miles / perDay});
+    return out;
+}
+
+std::string formatDistance(double d, const std::string& unit) {
+    char b[48];
+    if (d >= 100) std::snprintf(b, sizeof b, "%.0f", d);
+    else if (d >= 10) std::snprintf(b, sizeof b, "%.1f", d);
+    else std::snprintf(b, sizeof b, "%.2f", d);
+    std::string n = b;
+    if (d >= 1000) {   // thousands apart
+        const size_t dot = n.find('.');
+        std::string whole = dot == std::string::npos ? n : n.substr(0, dot), rest = dot == std::string::npos ? "" : n.substr(dot);
+        for (int i = (int)whole.size() - 3; i > 0; i -= 3) whole.insert((size_t)i, ",");
+        n = whole + rest;
+    }
+    return n + " " + unit;
+}
+
+std::string formatDays(double days) {
+    char b[48];
+    if (days < 1) return "under a day";
+    if (days < 14) { std::snprintf(b, sizeof b, "%.0f day%s", std::round(days), std::round(days) == 1 ? "" : "s"); return b; }
+    if (days < 90) { std::snprintf(b, sizeof b, "about %.0f weeks", std::round(days / 7)); return b; }
+    std::snprintf(b, sizeof b, "about %.0f months", std::round(days / 30.4)); return b;
 }
 
 }  // namespace studio::worldmaps

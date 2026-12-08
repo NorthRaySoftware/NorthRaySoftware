@@ -369,7 +369,7 @@ void StudioApp::wmZoomBy(float factor, bool sphere) {
 void StudioApp::wmHome() {
     worldmaps::Map* m = wmCurrent();
     if (!m) return;
-    if (m->shape == "sphere") { wmFly(0, 15, 1.0f); return; }
+    if (m->shape == "sphere") { wm_.tRoll = std::round(wm_.tRoll / 360.0) * 360.0; wm_.tRoll = 0; wmFly(0, 15, 1.0f); return; }
     const worldmaps::Rect bb = worldmaps::bounds(*m, wm_.view);
     if (bb.empty()) { wm_.tZoom = 1; invalidate(); return; }
     wmFlyPlane(bb.x + bb.w / 2, bb.y + bb.h / 2, 1.0f);
@@ -423,6 +423,11 @@ void StudioApp::wmStepCamera(bool sphere) {
             wm_.lon = wrapLon(wm_.lon + 7.0 * dt);
             moving = true;
         }
+    }
+    if (std::abs(wm_.tRoll - wm_.roll) > 0.02) {   // the turn on the screen eases to its target
+        wm_.roll += (wm_.tRoll - wm_.roll) * (1 - std::exp(-9.0 * dt));
+        if (std::abs(wm_.tRoll - wm_.roll) <= 0.02) wm_.roll = wm_.tRoll;
+        moving = true;
     }
     wm_.zoom = std::clamp(wm_.zoom, 1.0f, zmax);
     wm_.zoomSeen = wm_.zoom;
@@ -487,6 +492,7 @@ bool StudioApp::wmKey(WPARAM vk, bool ctrl, bool shift) {
     if (!ctrl && vk == 'F') { wm_.full = !wm_.full; invalidate(); return true; }
     if (!ctrl && (vk == VK_OEM_PLUS || vk == VK_ADD)) { wmZoomBy(1.4f, !plane); return true; }
     if (!ctrl && (vk == VK_OEM_MINUS || vk == VK_SUBTRACT)) { wmZoomBy(1 / 1.4f, !plane); return true; }
+    if (!ctrl && !plane && (vk == 'Q' || vk == 'E')) { wm_.tRoll += vk == 'Q' ? -15.0 : 15.0; invalidate(); return true; }
     if (!ctrl && (vk == 'R' || vk == 'N')) { wmHome(); return true; }
     if (!ctrl && !plane && (vk == VK_LEFT || vk == VK_RIGHT || vk == VK_UP || vk == VK_DOWN) && wm_.sel.empty() && wm_.label.empty()) {
         // Arrow keys turn the globe, a step that is smaller the closer in it is.
@@ -501,6 +507,7 @@ bool StudioApp::wmKey(WPARAM vk, bool ctrl, bool shift) {
         return true;
     }
     if (vk == VK_ESCAPE) {
+        if (wm_.rA) { wm_.rA = wm_.rB = false; invalidate(); return true; }
         if (wm_.tool != 0) { wm_.tool = 0; invalidate(); return true; }
         if (!wm_.label.empty() || !wm_.sel.empty()) { wmSelectOnly({}); return true; }
         return false;
@@ -514,7 +521,7 @@ bool StudioApp::wmKey(WPARAM vk, bool ctrl, bool shift) {
         invalidate();
         return true;
     }
-    if (!ctrl && (vk == 'V' || vk == 'H' || vk == 'L')) { wm_.tool = vk == 'V' ? 0 : vk == 'H' ? 1 : 2; invalidate(); return true; }
+    if (!ctrl && (vk == 'V' || vk == 'H' || vk == 'L' || vk == 'M')) { wm_.tool = vk == 'V' ? 0 : vk == 'H' ? 1 : vk == 'L' ? 2 : 3; invalidate(); return true; }
     if (!ctrl && (vk == VK_LEFT || vk == VK_RIGHT || vk == VK_UP || vk == VK_DOWN) && plane && wm_.scale > 0) {
         const double step = (shift ? 10.0 : 1.0) / wm_.scale;
         const double dx = vk == VK_LEFT ? -step : vk == VK_RIGHT ? step : 0, dy = vk == VK_UP ? -step : vk == VK_DOWN ? step : 0;
@@ -715,7 +722,7 @@ void StudioApp::drawWorldMaps(const Rect& r) {
     // ---- the floating controls (0.173): drawn over the globe or map after it, so they win the mouse
     auto drawStrip = [&]() {
         const float sx = board.x + 10, sy = board.y + 58, bw = 40;
-        const int n = 4 + (sphere ? 1 : 0);
+        const int n = 5 + (sphere ? 1 : 0);
         const Rect panel{sx - 4, sy - 4, bw + 8, n * (bw + 2) + 18};
         softShadow(panel, 12, 0.8f);
         gfx_.fillRounded(panel, 12, pal_.surface.withAlpha(0.94f));
@@ -747,6 +754,11 @@ void StudioApp::drawWorldMaps(const Rect& r) {
                    gfx_.circle(cx, cy - 3, 6, c, true);
                    gfx_.line(cx, cy + 2, cx, cy + 10, c, 2.0f);
                    gfx_.circle(cx, cy - 3, 2.2f, wm_.tool == 2 ? pal_.ribbon : pal_.surface, true);
+               });
+        button("wm:tool3", wm_.tool == 3, L"Measure a distance: click two places (M)", [this] { wm_.tool = 3; invalidate(); },
+               [&](float cx, float cy, Color c) {
+                   gfx_.line(cx - 9, cy + 5, cx + 9, cy - 5, c, 2.0f);
+                   for (int k = -2; k <= 2; ++k) gfx_.line(cx + k * 3.6f - 1.0f, cy - k * 2.0f + 2.5f, cx + k * 3.6f + 1.0f, cy - k * 2.0f - 1.5f + (k % 2 ? 0.0f : -1.5f), c, 1.4f);
                });
         button("wm:add", false, L"Add pictures, a layer, another map or a label", [this] {
                    runMenu(hwnd(), {{L"Pictures to the map…", [this] { wmAddPicture(); }},
@@ -824,6 +836,43 @@ void StudioApp::drawWorldMaps(const Rect& r) {
                                       flashUndo(L"Removed the view.", [this, before] { wm_.maps = before; wmSave(); });
                                   }}});
             });
+    };
+    // The Measure tool's card: the distance between its two points and how long it takes to travel.
+    auto drawReadout = [&]() {
+        const Rect card{board.x + 16, board.bottom() - 96, board.w - 32, 40};
+        softShadow(card, 12, 0.8f);
+        gfx_.fillRounded(card, 12, pal_.surface.withAlpha(0.94f));
+        gfx_.strokeRounded(card, 12, pal_.rule);
+        addHit("wm:cardbg5", card, [] {});
+        const std::wstring scaleBtn = L"Scale…";
+        const float bw = gfx_.measureWidth(scaleBtn, Font::Small) + 24;
+        pill("wm:scale", card.right() - 12 - bw, card.y + 6, scaleBtn, false, [this] {
+            worldmaps::Map* mm = wmCurrent();
+            if (!mm) return;
+            const bool globe = mm->shape == "sphere";
+            std::wstring v = mm->size > 0 ? w(worldmaps::formatDistance(mm->size, mm->unit)) : std::wstring();
+            if (!cjui::askText(hwnd(), globe ? L"How big is this world?" : L"How big is this map?",
+                               globe ? L"How far is it all the way round? For example 24901 miles or 40000 km. Travel times need miles, kilometres or leagues; any other word works for distances."
+                                     : L"How far is it from the left edge to the right edge? For example 800 miles. Travel times need miles, kilometres or leagues; any other word works for distances.",
+                               v, L"Set the scale")) return;
+            double sz;
+            std::string un;
+            if (!worldmaps::parseScale(cjui::narrow(v), sz, un)) { flash(L"Start with a number, like 800 miles.", 5); return; }
+            mm->size = sz;
+            mm->unit = un;
+            wmSave();
+        });
+        std::wstring msg;
+        if (map->size <= 0) msg = L"Set how big this " + std::wstring(sphere ? L"world" : L"map") + L" is to measure distances.";
+        else if (!wm_.rA) msg = L"Click where to start.";
+        else if (!wm_.rB) msg = L"Click where to end.";
+        else {
+            const worldmaps::Rect bb2 = worldmaps::bounds(*map, wm_.view);
+            const double d = sphere ? worldmaps::globeDistance(*map, wm_.rax, wm_.ray, wm_.rbx, wm_.rby) : worldmaps::planeDistance(*map, bb2, wm_.rax, wm_.ray, wm_.rbx, wm_.rby);
+            msg = w(worldmaps::formatDistance(d, map->unit));
+            for (const auto& t : worldmaps::travelTimes(d, map->unit)) msg += L"   ·   " + w(t.how) + L": " + w(worldmaps::formatDays(t.days));
+        }
+        gfx_.text(msg, {card.x + 14, card.y, card.w - bw - 40, card.h}, Font::Small, pal_.ink, {Align::Left, false, true, true});
     };
     // What the selection can do: a card over the bottom of the page, or a hint when nothing is picked.
     auto drawSelection = [&]() {
@@ -928,6 +977,12 @@ void StudioApp::drawWorldMaps(const Rect& r) {
                     }
                     runMenu(hwnd(), items);
                 });
+            if (picked.size() == 1 && picked[0]->submap.empty())
+                x += pill("wm:drawing", x, y, L"Edit in Drawing", false, [this, pid = picked[0]->id] {
+                    commitFields();
+                    wmSave();   // so Drawing finds the map as it is now
+                    openInDrawing("--piece", scope(wb_.world, wb_.book) + "," + wm_.map + "," + pid);
+                });
             x += pill("wm:remove", x, y, L"Remove", false, [this] { wmRemoveSelection(); }, true);
         } else {
             std::wstring hint = wm_.tool == 2 ? L"Click the map where the label should point."
@@ -935,6 +990,7 @@ void StudioApp::drawWorldMaps(const Rect& r) {
                               : sphere ? (wm_.arrange ? L"Click a picture to select it; drag it over the globe; the wheel scales it. Drag the sea to turn the globe."
                                                       : L"Drag to turn the globe. The wheel zooms. Click a label to select it.")
                                        : L"Click a picture to select it; drag to move, drag the handles to resize. Drag in the empty space to select several. Hold Space to move about.";
+            if (wm_.tool == 3) { drawReadout(); return; }
             const float hw = std::min(board.w - 32, gfx_.measureWidth(hint, Font::Small) + 28);
             const Rect hc{board.x + 16, board.bottom() - 90, hw, 28};
             gfx_.fillRounded(hc, 14, pal_.surface.withAlpha(0.9f));
@@ -1008,6 +1064,16 @@ void StudioApp::drawWorldMaps(const Rect& r) {
             if (sx < board.x - 300 || sx > board.right() + 300 || sy < board.y - 300 || sy > board.bottom() + 300) continue;
             const Rect tr = wmDrawLabel(sx, sy, (float)l.dx, (float)l.dy, w(l.text), l.id == wm_.label, !l.entry.empty());
             wm_.labelHits.push_back({l.id, tr, sx, sy});
+        }
+        if (wm_.rA) {   // the Measure tool's line
+            const float ax = ox + (float)wm_.rax * wm_.scale, ay = oy + (float)wm_.ray * wm_.scale;
+            const float bx = ox + (float)wm_.rbx * wm_.scale, by = oy + (float)wm_.rby * wm_.scale;
+            if (wm_.rB) { gfx_.line(ax, ay, bx, by, pal_.paper, 5.0f); gfx_.line(ax, ay, bx, by, pal_.ribbon, 2.5f); }
+            for (int e = 0; e < (wm_.rB ? 2 : 1); ++e) {
+                const float px = e ? bx : ax, py = e ? by : ay;
+                gfx_.circle(px, py, 6, pal_.paper, true);
+                gfx_.circle(px, py, 4, pal_.ribbon, true);
+            }
         }
         if (wm_.marquee.w > 0 || wm_.marquee.h > 0) {
             gfx_.fill(wm_.marquee, pal_.ribbon.withAlpha(0.12f));
@@ -1088,7 +1154,7 @@ void StudioApp::drawWorldMaps(const Rect& r) {
     {
         const float zmax = sphere ? 6.0f : 16.0f;
         const float nx = board.right() - 10 - 44, ny = board.y + 10;
-        const Rect panel{nx - 4, ny - 4, 52, 312};
+        const Rect panel{nx - 4, ny - 4, 52, sphere ? 346.0f : 312.0f};
         if (wm_.full) addHit("wm:cardbg4", panel, [] {});
         else addHit("wm:cardbg4", panel, [] {});
         gfx_.fillRounded(panel, 12, pal_.surface.withAlpha(0.96f));
@@ -1100,7 +1166,7 @@ void StudioApp::drawWorldMaps(const Rect& r) {
         tooltip("wm:compass", sphere ? L"North is up here. Click to put the globe back in view" : L"Click to see the whole map");
         gfx_.circle(ccx, ccy, 19, pal_.sunken.withAlpha(0.6f * hoverAmount("wm:compass") + 0.2f), true);
         gfx_.circle(ccx, ccy, 19, pal_.rule, false, 1.0f);
-        const double na = (sphere ? map->north : 0.0) * 3.14159265358979 / 180.0;
+        const double na = (sphere ? map->north + wm_.roll : 0.0) * 3.14159265358979 / 180.0;
         const float tx = ccx + (float)std::sin(na) * 13, ty = ccy - (float)std::cos(na) * 13;
         gfx_.line(ccx - (float)std::sin(na) * 9, ccy + (float)std::cos(na) * 9, tx, ty, pal_.inkFaint, 2.0f);
         gfx_.line(ccx, ccy, tx, ty, pal_.ribbon, 2.5f);
@@ -1131,8 +1197,20 @@ void StudioApp::drawWorldMaps(const Rect& r) {
         zb("wm:zout", ny + 52 + 36 + th + 4, L"−", [this, sphere] { wmZoomBy(1 / 1.4f, sphere); }, L"Zoom out (−)");
         zb("wm:zfit", ny + 52 + 36 + th + 4 + 32, L"Fit", [this] { wmHome(); }, L"The whole map (R)");
         {   // spin and full screen
-            const float by1 = ny + 52 + 36 + th + 4 + 64, by2 = by1 + 32;
+            const float byr = ny + 52 + 36 + th + 4 + 64, by1 = sphere ? byr + 32 : byr, by2 = by1 + 32;
             const Rect sb{nx + 6, by1, 32, 28}, fb{nx + 6, by2, 32, 28};
+            if (sphere) {   // turn the globe on the screen, 15 degrees a click (Q and E)
+                for (int d = -1; d <= 1; d += 2) {
+                    const Rect rb{nx + 6 + (d > 0 ? 16.0f : 0.0f), byr, 16, 28};
+                    const std::string rid = d < 0 ? "wm:rollL" : "wm:rollR";
+                    addHit(rid, rb, [this, d] { wm_.tRoll += d * 15.0; wm_.fly = false; invalidate(); });
+                    tooltip(rid, d < 0 ? L"Turn the globe anticlockwise (Q)" : L"Turn the globe clockwise (E)");
+                    gfx_.fillRounded(rb, 8, pal_.sunken.withAlpha(hoverAmount(rid)));
+                    const float cx = rb.x + 8, cy = rb.y + 14;
+                    gfx_.arc(cx, cy, 5, d < 0 ? 3.6f : -0.5f, d < 0 ? 8.2f : 4.1f, pal_.ink, 1.8f);
+                    gfx_.line(cx + d * 4.5f, cy - 5.5f, cx + d * 4.5f + d * 2.5f, cy - 2.0f, pal_.ink, 1.8f);
+                }
+            }
             addHit("wm:spin", sb, [this] { wm_.spin = !wm_.spin; wm_.coast = false; invalidate(); });
             tooltip("wm:spin", wm_.spin ? L"Stop the globe turning on its own" : L"Let the globe turn slowly on its own");
             addHit("wm:full", fb, [this] { wm_.full = !wm_.full; invalidate(); });
@@ -1212,6 +1290,14 @@ bool StudioApp::wmMouseDown(float x, float y) {
             else flash(L"Click a place the map picture covers.", 5);
             return true;
         }
+        if (wm_.tool == 3 && !space) {   // the Measure tool: a click sets a point
+            if (on) {
+                if (!wm_.rA || wm_.rB) { wm_.rA = true; wm_.rB = false; wm_.rax = lon; wm_.ray = lat; }
+                else { wm_.rB = true; wm_.rbx = lon; wm_.rby = lat; }
+                invalidate();
+            }
+            return true;
+        }
         if (wm_.arrange && on && !hand) {
             if (const worldmaps::Piece* gp = globe::pieceAtLonLat(*map, wm_.view, lon, lat)) {   // a picture: drag it over the sphere
                 wmSelectOnly(gp->id);
@@ -1248,6 +1334,15 @@ bool StudioApp::wmMouseDown(float x, float y) {
         wm_.startCX = wm_.cx;
         wm_.startCY = wm_.cy;
         SetCapture(hwnd());
+        return true;
+    }
+    if (wm_.tool == 3) {   // the Measure tool: a click sets a point
+        const double mx = (x - ox) / sc, my = (y - oy) / sc;
+        if (!bb.empty() && mx >= bb.x && mx <= bb.x + bb.w && my >= bb.y && my <= bb.y + bb.h) {
+            if (!wm_.rA || wm_.rB) { wm_.rA = true; wm_.rB = false; wm_.rax = mx; wm_.ray = my; }
+            else { wm_.rB = true; wm_.rbx = mx; wm_.rby = my; }
+            invalidate();
+        }
         return true;
     }
     if (wm_.tool == 2) {   // a label: where the map is
@@ -1310,7 +1405,7 @@ bool StudioApp::wmMouseMove(float x, float y, bool leftDown) {
         if (ws_ == Workspace::Worldbuilding && wm_.open && map && wm_.board.contains(x, y) && hitAt(x, y).rfind("wm:", 0) != 0) {
             const bool hand = wm_.tool == 1 || keyDown(VK_SPACE);
             if (hand) wm_.cursor = 6;
-            else if (wm_.tool == 2) wm_.cursor = 7;
+            else if (wm_.tool == 2 || wm_.tool == 3) wm_.cursor = 7;
             else {
                 for (const auto& lh : wm_.labelHits) if (std::hypot(x - lh.sx, y - lh.sy) <= 9 || lh.text.contains(x, y)) wm_.cursor = 1;
                 if (!wm_.cursor && map->shape != "sphere") {
@@ -1523,7 +1618,7 @@ bool StudioApp::wmGlobePoint(float x, float y, double& lon, double& lat) {
     look.lon = wm_.lon;
     look.lat = wm_.lat;
     look.tilt = m->tilt;
-    look.north = m->north;
+    look.north = m->north + wm_.roll;
     const double cx = wm_.disc.x + wm_.disc.w / 2, cy = wm_.disc.y + wm_.disc.h / 2;
     return globe::lonLatAt(look, (x - cx) / wm_.scale, (cy - y) / wm_.scale, lon, lat);
 }
@@ -1670,11 +1765,11 @@ void StudioApp::wmDrawGlobe(const Rect& board, worldmaps::Map& map) {
     look.lon = wm_.lon;
     look.lat = wm_.lat;
     look.tilt = map.tilt;
-    look.north = map.north;
+    look.north = map.north + wm_.roll;
     std::uint8_t rgb[3];
     if (globe::parseColour(map.baseColour, rgb)) { look.base[0] = rgb[0]; look.base[1] = rgb[1]; look.base[2] = rgb[2]; }
     std::ostringstream rk;
-    rk << fullKey << '|' << std::lround(wm_.lon * 10) << '|' << std::lround(wm_.lat * 10) << '|' << px << '|' << std::lround(scale * 100) << '|' << map.baseColour << '|' << map.tilt << '|' << map.north;
+    rk << fullKey << '|' << std::lround(wm_.lon * 10) << '|' << std::lround(wm_.lat * 10) << '|' << px << '|' << std::lround(scale * 100) << '|' << map.baseColour << '|' << map.tilt << '|' << map.north << '|' << std::lround(wm_.roll * 10);
     const std::wstring key = L"wm:globe";
     const Rect dst{board.x + (board.w - side) / 2, board.y + (board.h - side) / 2, side, side};
     wm_.disc = dst;
@@ -1697,6 +1792,45 @@ void StudioApp::wmDrawGlobe(const Rect& board, worldmaps::Map& map) {
             const Rect tr = wmDrawLabel(sx, sy, (float)l.dx, (float)l.dy, w(l.text), l.id == wm_.label, !l.entry.empty());
             wm_.labelHits.push_back({l.id, tr, sx, sy});
         }
+    }
+    // The Measure tool: the shortest way between two places, round the globe.
+    if (wm_.rA) {
+        const double cx = dst.x + dst.w / 2, cy = dst.y + dst.h / 2, rad = wm_.scale;
+        auto scr = [&](double lon, double lat, float& sx, float& sy) {
+            double ux, uy;
+            if (!globe::project(look, lon, lat, ux, uy)) return false;
+            sx = (float)(cx + ux * rad);
+            sy = (float)(cy - uy * rad);
+            return true;
+        };
+        const double r = 3.14159265358979 / 180.0;
+        auto vec = [&](double lon, double lat, double v[3]) { v[0] = std::cos(lat * r) * std::cos(lon * r); v[1] = std::cos(lat * r) * std::sin(lon * r); v[2] = std::sin(lat * r); };
+        float fx, fy;
+        if (wm_.rB) {
+            double a[3], b[3];
+            vec(wm_.rax, wm_.ray, a);
+            vec(wm_.rbx, wm_.rby, b);
+            const double dotp = std::clamp(a[0] * b[0] + a[1] * b[1] + a[2] * b[2], -1.0, 1.0), om = std::acos(dotp);
+            std::vector<std::pair<float, float>> pts;
+            std::vector<char> ok;
+            for (int i = 0; i <= 64; ++i) {
+                const double t = i / 64.0;
+                double p[3];
+                for (int k = 0; k < 3; ++k) p[k] = om < 1e-6 ? a[k] : (std::sin((1 - t) * om) * a[k] + std::sin(t * om) * b[k]) / std::sin(om);
+                float sx = 0, sy = 0;
+                const bool vis = scr(std::atan2(p[1], p[0]) / r, std::asin(std::clamp(p[2], -1.0, 1.0)) / r, sx, sy);
+                pts.push_back({sx, sy});
+                ok.push_back(vis);
+            }
+            for (int pass = 0; pass < 2; ++pass)
+                for (size_t i = 1; i < pts.size(); ++i)
+                    if (ok[i] && ok[i - 1]) gfx_.line(pts[i - 1].first, pts[i - 1].second, pts[i].first, pts[i].second, pass == 0 ? pal_.paper : pal_.ribbon, pass == 0 ? 5.0f : 2.5f);
+        }
+        for (int e = 0; e < (wm_.rB ? 2 : 1); ++e)
+            if (scr(e ? wm_.rbx : wm_.rax, e ? wm_.rby : wm_.ray, fx, fy)) {
+                gfx_.circle(fx, fy, 6, pal_.paper, true);
+                gfx_.circle(fx, fy, 4, pal_.ribbon, true);
+            }
     }
     // A picture that isn't 2:1 isn't squeezed quietly: it keeps its shape unless told to stretch.
     if (!bb.empty() && map.coverage >= 359.999 && !globe::isEquirect(bb)) {

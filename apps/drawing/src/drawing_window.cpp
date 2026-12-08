@@ -1,3 +1,4 @@
+#include "studio/worldmaps.hpp"
 #include "drawing_window.hpp"
 
 #include "cjui/dialog.hpp"
@@ -173,7 +174,7 @@ void DrawingWindow::openFromCommand(const std::wstring& command) {
     int argc = 0;
     LPWSTR* argv = CommandLineToArgvW(command.c_str(), &argc);
     if (!argv) return;
-    std::string folder, artwork, map, page;
+    std::string folder, artwork, map, page, piece;
     std::wstring file;
     for (int i = 0; i < argc; ++i) {
         const std::wstring a = argv[i];
@@ -181,17 +182,19 @@ void DrawingWindow::openFromCommand(const std::wstring& command) {
         else if (a == L"--artwork" && i + 1 < argc) artwork = narrow(argv[++i]);
         else if (a == L"--map" && i + 1 < argc) map = narrow(argv[++i]);
         else if (a == L"--page" && i + 1 < argc) page = narrow(argv[++i]);
+        else if (a == L"--piece" && i + 1 < argc) piece = narrow(argv[++i]);
         else if (!a.empty() && a[0] != L'-') file = a;
     }
     LocalFree(argv);
     if (!page.empty()) {
         // From a page's palette in Writing Studio: link the page to the drawing that's open (or a fresh one) and show its palette.
         if (ensureLibrary(folder)) linkPage(page);
-    } else if ((!artwork.empty() || !map.empty() || !file.empty()) && !confirmDiscard()) return;
+    } else if ((!artwork.empty() || !map.empty() || !piece.empty() || !file.empty()) && !confirmDiscard()) return;
     if (!page.empty()) {
-    } else if (!artwork.empty() || !map.empty()) {
+    } else if (!artwork.empty() || !map.empty() || !piece.empty()) {
         if (!ensureLibrary(folder)) return;
-        if (!map.empty()) openMap(map);
+        if (!piece.empty()) openPiece(piece);
+        else if (!map.empty()) openMap(map);
         else openArtwork(artwork);
     } else if (!file.empty()) openPath(file);
     if (IsIconic(hwnd())) ShowWindow(hwnd(), SW_RESTORE);
@@ -1000,7 +1003,7 @@ void DrawingWindow::openPath(const std::wstring& path) {
         timelapse_ = std::move(t);
         if (d.title.empty()) d.title = narrow(std::filesystem::path(path).stem().wstring());
         setDocument(std::move(d), path);
-        if (!doc_.mapEntryId.empty() || !doc_.artworkId.empty()) ensureLibrary();
+        if (!doc_.mapEntryId.empty() || !doc_.artworkId.empty() || !doc_.pieceKey.empty()) ensureLibrary();
         if (!doc_.mapEntryId.empty()) loadPins();
         return;
     }
@@ -1088,11 +1091,12 @@ void DrawingWindow::exportMenu(float, float) {
     using cjui::MenuItem;
     enum { Png = 1, Gif, Studio, Size, Picture };
     const bool linked = !doc_.mapEntryId.empty();
+    const bool onMap = !doc_.pieceKey.empty();
     std::vector<MenuItem> items = {
         MenuItem::item(L"A PNG picture…", Png, L"Ctrl+E"),
         MenuItem::item(L"The timelapse as an animated GIF…", Gif, L"", timelapse_.frames.size() >= 2),
         MenuItem::sep(),
-        MenuItem::item(linked ? L"Save to the place's map in Writing Studio" : L"Save to Writing Studio's Artwork", Studio),
+        MenuItem::item(onMap ? L"Save to the map picture in Writing Studio" : linked ? L"Save to the place's map in Writing Studio" : L"Save to Writing Studio's Artwork", Studio),
         MenuItem::sep(),
         MenuItem::item(L"Bring in a picture as a layer…", Picture),
         MenuItem::item(L"Canvas size…", Size),
@@ -1242,6 +1246,40 @@ void DrawingWindow::openArtwork(const std::string& id) {
     setDocument(std::move(d), {});
 }
 
+void DrawingWindow::openPiece(const std::string& key) {
+    if (!lib_) return;
+    const size_t a = key.find(','), b = a == std::string::npos ? a : key.find(',', a + 1);
+    if (b == std::string::npos) { flash(L"That map picture couldn't be found.", 6); return; }
+    const std::string scope = key.substr(0, a), mapId = key.substr(a + 1, b - a - 1), pieceId = key.substr(b + 1);
+    std::string blob, name;
+    for (const auto& m : studio::worldmaps::load(*lib_, scope))
+        if (m.id == mapId)
+            for (const auto& p : m.pieces)
+                if (p.id == pieceId) { blob = p.blob; name = p.name.empty() ? m.name : p.name; }
+    if (blob.empty()) { flash(L"That picture isn't on the map any more.", 6); return; }
+    // Its drawing, with layers and timelapse, when it was edited here before; else the picture itself.
+    const std::string src = lib_->setting("drawing:piece:" + pieceId);
+    if (!src.empty()) {
+        draw::Document d;
+        draw::Timelapse t;
+        std::string err;
+        if (draw::loadFile(readAll(widen(lib_->blobPath(src))), d, &t, err)) {
+            d.pieceKey = key;
+            timelapse_ = std::move(t);
+            setDocument(std::move(d), {});
+            return;
+        }
+    }
+    int w = 0, h = 0;
+    std::vector<std::uint8_t> rgba;
+    if (!draw::decodeImage(readAll(widen(lib_->blobPath(blob))), w, h, rgba)) { flash(L"That picture couldn't be read.", 6); return; }
+    draw::Document d = draw::documentFromPicture(w, h, rgba, name);
+    d.pieceKey = key;
+    timelapse_ = {};
+    setDocument(std::move(d), {});
+    flash(L"A picture from the map. Export ▾ › Save to the map picture puts what you draw back on the map.", 8);
+}
+
 void DrawingWindow::openMap(const std::string& entryId) {
     if (!lib_) return;
     const studio::Entry* e = lib_->entry(entryId);
@@ -1286,7 +1324,27 @@ void DrawingWindow::saveToLibrary() {
     const std::string png = draw::flattenPng(doc_);
     const std::string source = lib_->storeBlob(draw::saveFile(doc_, &timelapse_));
     if (png.empty() || source.empty()) { flash(L"It couldn't be saved into the library: " + widen(lib_->lastError()), 8); return; }
-    if (!doc_.mapEntryId.empty()) {
+    if (!doc_.pieceKey.empty()) {   // a picture on a world map: the same place on the map, now this picture
+        const size_t a = doc_.pieceKey.find(','), b = a == std::string::npos ? a : doc_.pieceKey.find(',', a + 1);
+        if (b == std::string::npos) { flash(L"That map picture couldn't be found.", 6); return; }
+        const std::string scope = doc_.pieceKey.substr(0, a), mapId = doc_.pieceKey.substr(a + 1, b - a - 1), pieceId = doc_.pieceKey.substr(b + 1);
+        auto maps = studio::worldmaps::load(*lib_, scope);
+        bool found = false;
+        const std::string newBlob = lib_->storeBlob(png);
+        for (auto& m : maps)
+            if (m.id == mapId)
+                for (auto& p : m.pieces)
+                    if (p.id == pieceId && !newBlob.empty()) {
+                        // Its size on the map keeps its width; the height follows the new picture's shape.
+                        const double ratio = doc_.h > 0 && doc_.w > 0 ? (double)doc_.h / doc_.w : p.h / std::max(1.0, p.w);
+                        p.blob = newBlob;
+                        p.h = p.w * ratio;
+                        found = true;
+                    }
+        if (!found || !studio::worldmaps::save(*lib_, scope, maps)) { flash(L"The picture couldn't be put back on the map.", 8); return; }
+        lib_->setSetting("drawing:piece:" + pieceId, source);
+        flash(L"Saved. The map in Writing Studio shows the new picture.", 6);
+    } else if (!doc_.mapEntryId.empty()) {
         const studio::Entry* e = lib_->entry(doc_.mapEntryId);
         if (!e) { flash(L"That place isn't in the bible any more.", 6); return; }
         studio::Entry u = *e;

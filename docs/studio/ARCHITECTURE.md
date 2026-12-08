@@ -4,6 +4,14 @@ Status: **Milestones 1-4 and 6 built, Milestone 5 (typesetting) first version** 
 
 This records the research findings that shaped the design (full report: the research brief of 13 Nov 2026), the decisions taken, and what each later milestone builds on.
 
+## 0.178.0: measuring maps, rotate, Edit in Drawing (8 Dec 2026)
+
+- `worldmaps::Map::size/unit` (a globe's way round, a plane's width), `globeDistance` (great circle), `planeDistance`, `parseScale`, `travelTimes`, `formatDistance`, `formatDays`; the Markdown map part has a `Scale:` line. Tested in `testMapScale178`.
+- Maps tool 3 (key M): `wm_.rA/rB/rax/ray/rbx/rby` hold two points (lon/lat on a globe, map units on a plane). The globe line is a slerp sampled 64 times and projected with `globe::project`, hidden segments dropped. The readout card is `drawReadout` in `studio_maps.cpp`; `Scale…` uses `cjui::askText`.
+- Rotate: `look.north = map.north + wm_.roll`, eased by `wmStepCamera`.
+- Edit in Drawing: `NorthRayDrawing --piece scope,map,piece`; `draw::Doc::pieceKey` is persisted so Drawing saves back to `drawing:piece:<id>`.
+- Not run on Windows (compile-checked, native tests only).
+
 ## What we're competing with, and the gap
 
 | Product | Best at | Weak at | What we take |

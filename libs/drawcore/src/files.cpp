@@ -246,6 +246,7 @@ std::string saveFile(const Document& d, const Timelapse* t) {
     if (!d.title.empty()) doc["title"] = d.title;
     if (!d.artworkId.empty()) doc["artwork"] = d.artworkId;
     if (!d.mapEntryId.empty()) doc["mapEntry"] = d.mapEntryId;
+    if (!d.pieceKey.empty()) doc["pieceKey"] = d.pieceKey;
     if (!d.pageIds.empty()) doc["pages"] = d.pageIds;
     if (t && !t->frames.empty()) {
         doc["timelapse"] = (int)t->frames.size();
@@ -307,6 +308,7 @@ bool loadFile(const std::string& bytes, Document& out, Timelapse* t, std::string
     d.title = j.value("title", std::string());
     d.artworkId = j.value("artwork", std::string());
     d.mapEntryId = j.value("mapEntry", std::string());
+    d.pieceKey = j.value("pieceKey", std::string());
     if (j.contains("pages") && j["pages"].is_array())
         for (const auto& p : j["pages"])
             if (p.is_string() && !p.get<std::string>().empty() && d.pageIds.size() < 12) d.pageIds.push_back(p.get<std::string>());

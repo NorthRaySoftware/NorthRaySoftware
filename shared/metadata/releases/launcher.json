@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.267.0",
+      "date": "2026-12-08",
+      "notes": [
+        "Brings NorthRay Writing Studio 0.178.0: a Measure tool for map distances and travel times, a globe rotate control, and Edit in Drawing for map pictures."
+      ]
+    },
+    {
       "version": "0.266.0",
       "date": "2026-12-08",
       "notes": [
@@ -664,7 +671,7 @@
       "version": "0.172.0",
       "date": "2026-11-26",
       "notes": [
-        "Interface size in Settings \u203a Appearance (Ctrl and + or \u2212, Ctrl+0 for 100%), with menus and boxes following it. Brings Writing Studio 0.96.0, Browser 0.9.3, Files 0.9.3 and Capture 0.21.3 with the same."
+        "Interface size in Settings › Appearance (Ctrl and + or −, Ctrl+0 for 100%), with menus and boxes following it. Brings Writing Studio 0.96.0, Browser 0.9.3, Files 0.9.3 and Capture 0.21.3 with the same."
       ]
     },
     {
@@ -881,7 +888,7 @@
       "version": "0.141.0",
       "date": "2026-11-23",
       "notes": [
-        "Website at the foot of the side menu opens NorthRay Software's website in your browser, and Settings \u203a About has Visit the website too."
+        "Website at the foot of the side menu opens NorthRay Software's website in your browser, and Settings › About has Visit the website too."
       ]
     },
     {
@@ -1125,7 +1132,7 @@
         "NorthRay Launcher: downloads show their speed and about how long is left, and a download that stops part-way tries again by itself (up to three times).",
         "App cards have bigger art, a badge when an update is waiting, and say when each app was last updated. Drag the cards into the order you like.",
         "The tray icon shows a progress bar while an app installs, and pointing at it names the apps with updates ready.",
-        "Settings \u203a About shows the launcher's version and what changed in its latest releases."
+        "Settings › About shows the launcher's version and what changed in its latest releases."
       ]
     },
     {
@@ -1528,7 +1535,7 @@
       "date": "2026-11-14",
       "notes": [
         "Every NorthRay app: buttons in question boxes respond to clicks again when Windows' display scaling is above 100% (Writing Studio 0.34.2, Files 0.6.1, Browser 0.8.1).",
-        "Writing Studio 0.34.2: Review's \u201cChange to\u201d changes names next to curly quotes, possessives and dashes too."
+        "Writing Studio 0.34.2: Review's “Change to” changes names next to curly quotes, possessives and dashes too."
       ]
     },
     {
@@ -1600,7 +1607,7 @@
       "version": "0.35.1",
       "date": "2026-11-14",
       "notes": [
-        "Writing Studio 0.32.1: Race lists only the races you've made, with \u201cNew race\u2026\u201d.",
+        "Writing Studio 0.32.1: Race lists only the races you've made, with “New race…”.",
         "NorthRay Browser 0.7.1: the video pop-out shows just the video, with its bar only while the mouse is over it."
       ]
     },
@@ -1616,7 +1623,7 @@
       "version": "0.34.0",
       "date": "2026-11-14",
       "notes": [
-        "Writing Studio 0.31.0: the world bible tidies its copies and kinds, and creatures are browsed species \u203a kind \u203a named ones."
+        "Writing Studio 0.31.0: the world bible tidies its copies and kinds, and creatures are browsed species › kind › named ones."
       ]
     },
     {
@@ -1658,7 +1665,7 @@
       "version": "0.28.0",
       "date": "2026-11-14",
       "notes": [
-        "Messages and questions (\u201cDelete this?\u201d, \u201cSaved\u201d) now appear in a NorthRay dialog that matches the app, instead of the plain grey Windows box.",
+        "Messages and questions (“Delete this?”, “Saved”) now appear in a NorthRay dialog that matches the app, instead of the plain grey Windows box.",
         "Writing Studio 0.28.0: review copies for beta readers, Ctrl+Backspace word deletion, a Fit page width, and apostrophe words in the dictionary."
       ]
     },

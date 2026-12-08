@@ -1002,6 +1002,8 @@ bool startsWithKey(const std::string& line, const char* key, std::string& rest) 
 }
 }  // namespace
 
+static bool parseScaleText(const std::string& r, double& sz, std::string& un) { return worldmaps::parseScale(r, sz, un); }
+
 std::string mapsText(const Library& lib, const Id& world, const Id& book, const std::function<std::string(const std::string&)>& pictureFor) {
     const std::vector<worldmaps::Map> maps = worldmaps::load(lib, worldmaps::scopeOf(world, book));
     if (maps.empty()) return {};
@@ -1019,6 +1021,7 @@ std::string mapsText(const Library& lib, const Id& world, const Id& book, const 
         if (!m.baseTexture.empty()) if (const std::string f = pictureFor(m.baseTexture); !f.empty()) t += "Base texture: " + f + "\n";
         if (m.shape == "sphere") {
             t += "Globe size: " + num(m.globeSize * 100) + "\nNorth: " + num(m.north) + "\nTilt: " + num(m.tilt) + "\n";
+            if (m.size > 0) t += "Scale: " + num(m.size) + " " + oneLine(m.unit) + "\n";
             t += "Covers: " + num(m.coverage) + " | " + num(m.centreLon) + " | " + num(m.centreLat) + "\n";
             if (m.fit == "stretch") t += "Stretch: yes\n";
         }
@@ -1104,6 +1107,7 @@ MapsImport importMaps(Library& lib, const Id& world, const Id& book, const std::
                 if (f.size() > 1) m.centreLon = std::atof(f[1].c_str());
                 if (f.size() > 2) m.centreLat = std::atof(f[2].c_str());
             }
+            else if (startsWithKey(l, "Scale", r)) { double sz; std::string un; if (parseScaleText(r, sz, un)) { m.size = sz; m.unit = un; } }
             else if (startsWithKey(l, "Stretch", r)) m.fit = lowerWords(r) == "yes" ? "stretch" : "";
             else if (startsWithKey(l, "View", r)) { worldmaps::View v; v.id = worldmaps::newId(); v.name = r; m.views.push_back(v); }
         }

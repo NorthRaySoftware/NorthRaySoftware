@@ -58,6 +58,10 @@ struct Map {
     double coverage = 360, centreLon = 0, centreLat = 0;
     std::string fit;               // a picture that isn't 2:1: "" keeps its shape, "stretch" fills the globe
     bool wrap = false;             // a plane that wraps east to west
+    // Its scale (0.178), for measuring: how far it is round a globe (its circumference) or across a plane (its width), in
+    // `unit` ("miles", "kilometres", "leagues", or the world's own word). 0 = not set.
+    double size = 0;
+    std::string unit = "miles";
     Id realm;                      // the realm or plane entry it belongs to ("" = the world's own)
     std::vector<Piece> pieces;     // drawn in this order, the last on top
     std::vector<View> views;
@@ -94,5 +98,17 @@ void placeBeside(Map& map, Piece& piece, const std::string& view);
 void moveSnapped(Map& map, const std::string& pieceId, double x, double y, double snap);
 // A view's id after a view is removed: its pieces become "every view" is wrong, so they go with it.
 bool removeView(Map& map, const std::string& viewId);
+
+// Measuring (0.178). Distances are in the map's unit; 0 when its size isn't set.
+double globeDistance(const Map& map, double lon1, double lat1, double lon2, double lat2);   // along the great circle
+double planeDistance(const Map& map, const Rect& bounds, double x1, double y1, double x2, double y2);   // across a flat map
+// "24901 miles", "300 leagues": the number and the word after it. False when there is no number above zero.
+bool parseScale(const std::string& text, double& size, std::string& unit);
+// How long it takes: a day's travel in miles for each way, turned into the map's unit when that is miles, kilometres or
+// leagues (nothing otherwise, since a world's own unit has no known length).
+struct Travel { std::string how; double days = 0; };
+std::vector<Travel> travelTimes(double distance, const std::string& unit);
+std::string formatDistance(double distance, const std::string& unit);   // "1,240 miles"
+std::string formatDays(double days);                                    // "under a day", "3 days", "about 2 weeks"
 
 }  // namespace studio::worldmaps

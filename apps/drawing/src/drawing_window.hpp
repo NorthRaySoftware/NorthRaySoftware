@@ -133,6 +133,7 @@ private:
     void addPin(float docX, float docY);
     void openArtwork(const std::string& id);
     void openMap(const std::string& entryId);
+    void openPiece(const std::string& key);   // a picture on a world map in Writing Studio ("scope,map,piece")
     void chooseFromLibrary(bool maps);
     void saveToLibrary();
 
