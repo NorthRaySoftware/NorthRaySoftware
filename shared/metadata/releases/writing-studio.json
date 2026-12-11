@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.183.0",
+      "date": "2026-12-11",
+      "notes": [
+        "A world can be kept as a folder of plain text files: on the world's page, choose Keep a copy as text files. Each chapter and scene is a text file, with the plan, comments, bible pages and languages beside them, and changes made in the files or in the Studio reach each other a few seconds later."
+      ]
+    },
+    {
       "version": "0.182.0",
       "date": "2026-12-08",
       "notes": [

@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.272.0",
+      "date": "2026-12-11",
+      "notes": [
+        "Brings NorthRay Writing Studio 0.183.0: a world kept as a folder of plain text files, in step both ways."
+      ]
+    },
+    {
       "version": "0.271.0",
       "date": "2026-12-08",
       "notes": [

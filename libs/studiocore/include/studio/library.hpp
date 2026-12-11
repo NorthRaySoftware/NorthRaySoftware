@@ -721,6 +721,8 @@ public:
     long long changesMade() const;
 
     const std::string& lastError() const { return error_; }
+    // How many rows this connection has changed so far (0.183): a cheap way to tell that something has been saved.
+    std::int64_t changeCount() const;
 
 private:
     Library() = default;

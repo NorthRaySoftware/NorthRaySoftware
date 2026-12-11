@@ -255,7 +255,7 @@ std::map<std::string, Library::WorldFile> Library::worldFiles(const Id& w) const
         Stmt q(db_, "SELECT key, value FROM meta WHERE key LIKE 'setting:%'");
         while (q.row()) {
             const std::string key = q.text(0);
-            if (key.rfind("setting:sync:", 0) == 0) continue;
+            if (key.rfind("setting:sync:", 0) == 0 || key.rfind("setting:textfolder", 0) == 0) continue;   // 0.183: a folder on this PC
             if (std::none_of(ids.begin(), ids.end(), [&](const Id& id) { return !id.empty() && key.find(id) != std::string::npos; })) continue;
             put("settings/" + settingFileName(key.substr(8)) + ".json", json{{"key", key.substr(8)}, {"value", q.text(1)}});
         }

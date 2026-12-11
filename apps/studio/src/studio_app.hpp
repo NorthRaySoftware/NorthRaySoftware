@@ -485,6 +485,19 @@ private:
     void backupTick();                // every 30 minutes: a backup if anything changed
     void mirrorBackups();             // copy new backups to settings_.backupFolder
     void chooseBackupFolder();
+    // A world kept as a folder of text files (0.183): the folder is chosen on the world's page, and a few seconds after
+    // anything stops changing (here or in the files) the two are brought together.
+    void chooseTextFolder(const Id& world);
+    void stopTextFolder(const Id& world);
+    void textFolderTick();
+    void syncTextFolder(const Id& world, bool quiet);
+    struct TextFolderWatch {
+        std::int64_t count = -1;
+        int quiet = 0;
+        bool dirty = true;
+        std::string diskSig;
+    };
+    std::map<Id, TextFolderWatch> textFolders_;
     long long changesAtBackup_ = 0;
     std::int64_t nodeTotalWords(const Id& nodeId) const;
     std::wstring nodeLabel(const studio::ManuscriptNode& n) const;

@@ -334,6 +334,7 @@ bool Library::exec(const char* sql) {
     }
     return true;
 }
+std::int64_t Library::changeCount() const { return db_ ? sqlite3_total_changes(db_) : 0; }
 bool Library::begin() { return exec("BEGIN IMMEDIATE"); }
 bool Library::commit() {
     if (exec("COMMIT")) return true;

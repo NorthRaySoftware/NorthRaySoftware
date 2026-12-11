@@ -2256,6 +2256,21 @@ float StudioApp::pageWorld(const Rect& r) {
         });
         y += 44;
     }
+    {   // The world kept as a folder of text files (0.183): changes in either place reach the other.
+        const std::string folder = lib_->setting("textfolder-path:" + viewId_);
+        const Id wid = viewId_;
+        gfx_.text(L"Keep a copy as text files", {r.x, y, 250, 28}, Font::Small, pal_.inkMuted, {Align::Left, false, true, true});
+        if (folder.empty()) {
+            smallButton("world:textfolder", r.x + 260, y, L"Choose a folder\u2026", [this, wid] { chooseTextFolder(wid); });
+        } else {
+            const float pw = std::max(120.0f, std::min(r.w - 260 - 190, 420.0f));
+            gfx_.text(w(folder), {r.x + 260, y, pw, 28}, Font::Small, pal_.ink, {Align::Left, false, true, true});
+            float bw = 0;
+            smallButton("world:textfolder", r.x + 270 + pw, y, L"Change\u2026", [this, wid] { chooseTextFolder(wid); }, &bw);
+            smallButton("world:textfolderoff", r.x + 278 + pw + bw, y, L"Turn off", [this, wid] { stopTextFolder(wid); });
+        }
+        y += 44;
+    }
     {   // The world's own typing shortcuts (0.182): "type this = get that", one after another, in the writing editor.
         const std::string key = "typing:" + viewId_;
         using json = nlohmann::json;

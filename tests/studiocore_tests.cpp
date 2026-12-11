@@ -9676,6 +9676,145 @@ static void testQuotes165() {
     CHECK(quotes::save(*lib, mara, quotes::Set{}) && lib->setting("quotes:" + mara).empty());
 }
 
+
+// 0.183: a world as a folder of text files, kept in step both ways
+#include "studio/textfolder.hpp"
+static std::string tfRead(const fs::path& p) { std::ifstream f(p, std::ios::binary); std::ostringstream o; o << f.rdbuf(); return o.str(); }
+static void tfWrite(const fs::path& p, const std::string& t) { fs::create_directories(p.parent_path()); std::ofstream f(p, std::ios::binary | std::ios::trunc); f << t; }
+static std::string tfFind(const fs::path& dir, const std::string& prefix) {
+    for (auto& e : fs::directory_iterator(dir)) { const std::string n = e.path().filename().string(); if (n.rfind(prefix, 0) == 0) return n; }
+    return {};
+}
+static void testTextFolder183() {
+    namespace tf = studio::textfolder;
+    // text <-> document
+    {
+        const std::string md = "She *really* meant **it**, and ~~said~~ wrote [this](http://x.y/a).\n\n* * *\n\n> A quote in two lines\n\n- one\n- two\n\n## A heading\n\nPlain \\*stars\\* and a \\[bracket\\].";
+        const std::string d = tf::markdownToDoc(md);
+        CHECK(tf::docToMarkdown(d) == md);
+        CHECK(tf::docToMarkdown(tf::markdownToDoc("")) == "");
+    }
+    {   // paragraphs the file didn't change keep their node (and style); an edited one keeps its style; a new one is body
+        const std::string before = R"({"type":"doc","content":[{"type":"paragraph","attrs":{"style":"epigraph"},"content":[{"type":"text","text":"Old words"}]},{"type":"paragraph","attrs":{"style":"verse"},"content":[{"type":"text","text":"Second"}]},{"type":"paragraph","attrs":{"style":"body"},"content":[{"type":"text","text":"Third"}]}]})";
+        const std::string md = tf::docToMarkdown(before);
+        CHECK(md == "Old words\n\nSecond\n\nThird");
+        const std::string after = tf::markdownToDoc("Old words\n\nSecond, changed\n\nThird\n\nNew one", before);
+        auto j = nlohmann::json::parse(after);
+        CHECK(j["content"].size() == 4);
+        CHECK(j["content"][0]["attrs"]["style"] == "epigraph");
+        CHECK(j["content"][1]["attrs"]["style"] == "verse");
+        CHECK(j["content"][1]["content"][0]["text"] == "Second, changed");
+        CHECK(j["content"][3]["attrs"]["style"] == "body");
+    }
+    // the folder
+    const fs::path folder = fs::temp_directory_path() / ("studio-tf-" + newId().substr(0, 8));
+    fs::remove_all(folder);
+    auto lib = openOk(tempLibrary("textfolder"));
+    const Id w = lib->createWorld("Harbour");
+    const Id b = lib->createBook("The Lantern", w);
+    const Id c1 = lib->createNode(b, {}, NodeKind::Chapter, "First night");
+    const Id c2 = lib->createNode(b, {}, NodeKind::Chapter, "The cellar");
+    lib->saveNodeContent(c1, tf::markdownToDoc("The lamp was *lit*.\n\nNobody came."));
+    lib->saveNodeContent(c2, tf::markdownToDoc("Down the steps."));
+    const Id e = lib->createEntry(w, {}, "character", "Isla Merrow");
+    (void)e;
+    auto r1 = tf::sync(*lib, w, folder.string());
+    CHECK(r1.error.empty());
+    CHECK(r1.written >= 4);
+    const std::string f1 = tfFind(folder / "The Lantern", "001 ");
+    CHECK(f1 == "001 First night.md");
+    CHECK(fs::exists(folder / "README.md"));
+    CHECK(fs::exists(folder / "The Lantern" / "Plan.md"));
+    CHECK(fs::exists(folder / "Bible" / "Characters.md"));
+    const std::string text1 = tfRead(folder / "The Lantern" / f1);
+    CHECK(text1.find("title: First night") != std::string::npos);
+    CHECK(text1.find("id: " + c1) != std::string::npos);
+    CHECK(text1.find("The lamp was *lit*.") != std::string::npos);
+    // a second sync with nothing changed does nothing
+    auto r2 = tf::sync(*lib, w, folder.string());
+    CHECK(!r2.any());
+    // the Studio changes a chapter: the file follows
+    lib->saveNodeContent(c2, tf::markdownToDoc("Down the steps, into the dark."));
+    auto r3 = tf::sync(*lib, w, folder.string());
+    CHECK(r3.written == 1);
+    CHECK(tfRead(folder / "The Lantern" / "002 The cellar.md").find("into the dark.") != std::string::npos);
+    // the file changes outside: the Studio follows (text, title and status)
+    {
+        std::string t = tfRead(folder / "The Lantern" / f1);
+        const size_t at = t.find("Nobody came.");
+        t.replace(at, 12, "Nobody came. Then the knock.");
+        const size_t ti = t.find("title: First night");
+        t.replace(ti, 18, "title: First night out");
+        const size_t st = t.find("status: draft");
+        if (st != std::string::npos) t.replace(st, 13, "status: revised");
+        tfWrite(folder / "The Lantern" / f1, t);
+    }
+    auto r4 = tf::sync(*lib, w, folder.string());
+    CHECK(r4.read == 1);
+    CHECK(lib->node(c1)->title == "First night out");
+    CHECK(lib->node(c1)->status == NodeStatus::Revised);
+    CHECK(doc::plainText(lib->nodeContent(c1)).find("Then the knock.") != std::string::npos);
+    CHECK(!lib->nodeVersions(c1).empty());   // what it was is kept
+    // the title changed, but the file where it was written stays put until the next round moves it, untouched
+    auto r5 = tf::sync(*lib, w, folder.string());
+    CHECK(r5.written >= 0);
+    CHECK(!tf::sync(*lib, w, folder.string()).any());
+    // both sides change the same chapter: the Studio's is kept, the file's saved beside it
+    lib->saveNodeContent(c2, tf::markdownToDoc("Studio wrote this."));
+    {
+        std::string t = tfRead(folder / "The Lantern" / "002 The cellar.md");
+        t += "\nOutside wrote this.\n";
+        tfWrite(folder / "The Lantern" / "002 The cellar.md", t);
+    }
+    auto r6 = tf::sync(*lib, w, folder.string());
+    CHECK(r6.conflicts.size() == 1);
+    CHECK(doc::plainText(lib->nodeContent(c2)).find("Studio wrote this.") != std::string::npos);
+    CHECK(doc::plainText(lib->nodeContent(c2)).find("Outside") == std::string::npos);
+    CHECK(!tfFind(folder / "The Lantern", "002 The cellar (changed outside").empty());
+    // a new file in the book's folder becomes a chapter
+    tfWrite(folder / "The Lantern" / "A new idea.md", "---\ntitle: The tide\nstatus: outline\n---\n\nWater at the door.\n");
+    auto r7 = tf::sync(*lib, w, folder.string());
+    CHECK(r7.created == 1);
+    Id tide;
+    for (const auto* n : lib->manuscriptOf(b)) if (n->title == "The tide") tide = n->id;
+    CHECK(!tide.empty());
+    CHECK(doc::plainText(lib->nodeContent(tide)).find("Water at the door.") != std::string::npos);
+    CHECK(!fs::exists(folder / "The Lantern" / "A new idea.md"));
+    CHECK(!tfFind(folder / "The Lantern", "003 The tide").empty());
+    // a chapter trashed in the Studio loses its file; deleting a file outside doesn't delete the chapter
+    lib->trashNode(tide);
+    fs::remove(folder / "The Lantern" / "002 The cellar.md");
+    auto r8 = tf::sync(*lib, w, folder.string());
+    CHECK(r8.removed == 1);
+    CHECK(fs::exists(folder / "The Lantern" / "002 The cellar.md"));
+    CHECK(lib->node(c2) != nullptr);
+    // the bible: a page edited outside is read back
+    {
+        std::string t = tfRead(folder / "Bible" / "Characters.md");
+        CHECK(t.find("Isla Merrow") != std::string::npos);
+        const size_t at = t.find("Kind: character");
+        const size_t eol = t.find('\n', at);
+        t.insert(eol, "\n\n### Summary\n\nThe new keeper.");
+        tfWrite(folder / "Bible" / "Characters.md", t);
+    }
+    auto r9 = tf::sync(*lib, w, folder.string());
+    CHECK(r9.read >= 1);
+    {
+        const Entry* en = lib->findEntryNamed(w, {}, "Isla Merrow");
+        CHECK(en != nullptr);
+        if (en) CHECK(en->summary.find("new keeper") != std::string::npos);
+    }
+    // the folder's choice stays on this PC: it isn't in a world's synced files
+    lib->setSetting("textfolder-path:" + w, folder.string());
+    lib->setSetting("textfolder:" + w, "{}");
+    {
+        bool leaked = false;
+        for (const auto& [name, f] : lib->worldFiles(w)) if (name.find("textfolder") != std::string::npos) leaked = true;
+        CHECK(!leaked);
+    }
+    fs::remove_all(folder);
+}
+
 static void testReadAloud160() {
     namespace ra = studio::readaloud;
     const std::map<std::string, std::string> words = {{"sael", "blob1"}, {"doro", ""}};
@@ -10055,6 +10194,7 @@ int main() {
     testWorldZip157();
     testWordRecordings158();
     testReadAloud160();
+    testTextFolder183();
     testQuotes165();
     testQuotesMarkdown177();
     testWorldMaps166();

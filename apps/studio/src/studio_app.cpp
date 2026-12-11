@@ -1656,6 +1656,7 @@ void StudioApp::onTimer(UINT_PTR id) {
             invalidate();
         }
         refreshConlangs();  // NorthRay Conlang changed a language (0.114)
+        textFolderTick();   // worlds kept as text files (0.183)
         static int ticks = 0;
         if (++ticks % 15) return;   // the page itself as before, every 30 s
         // Where you are, kept every 30 s too (0.129), so a crash or a shutdown still reopens there.
