@@ -2061,6 +2061,19 @@ void StudioApp::drawWorldPage(const Rect& r) {
         }
 
         if (e->kind == "character" || e->kind == "creature") y = drawFamilySection(m, y, *e);
+        if (e->kind == "character" || e->kind == "creature") {
+            // Read aloud (0.184): the voice their lines of dialogue are read in, found by the dialogue tags.
+            gfx_.text(L"VOICE WHEN READ ALOUD", {m.x, y, m.w, 18}, Font::Label, pal_.inkFaint, {Align::Left, false});
+            y += 26;
+            const std::wstring v = readVoiceLabel("readvoice:entry:" + e->id);
+            gfx_.text(v, {m.x, y, std::min(m.w, 420.0f), 22}, Font::Body, pal_.ink, {Align::Left, false, true, true});
+            const float vx = m.x + std::min(gfx_.measureWidth(v, Font::Body), 420.0f) + 16;
+            linkText("wb:voice", vx, y + 2, L"Change\u2026", [this, id = e->id] { chooseReadVoice("readvoice:entry:" + id); });
+            y += 28;
+            y += gfx_.text(L"Their lines are found by dialogue tags (\u201Csaid " + w(studio::nameParts(e->name).empty() ? e->name : studio::nameParts(e->name)[0]) +
+                               L"\u201D). To say who speaks a line yourself, right-click it in Writing.",
+                           {m.x, y, std::min(m.w, 640.0f), 40}, Font::Small, pal_.inkFaint) + 22;
+        }
         if (e->kind == "place" || e->kind == "realm") y = drawPlaceSection(m, y, *e);
         if (e->kind == "place" || e->kind == "realm") y = drawMapSection(m, y, *e);
         y = drawPaletteSection(m, y, *e);   // (0.149)
@@ -3563,6 +3576,13 @@ void StudioApp::drawFamilyPanel(const Rect& r) {
     setHitClip(r);
     const Rect c{r.x + 20, r.y, r.w - 40, 0};
     float y = r.y + 18 - wb_.panelScroll;
+    if (const studio::FamilyNode* fn = lib_->familyNode(wb_.treeSelected)) {   // an unnamed card (0.184)
+        const studio::FamilyNode copy = *fn;
+        drawFamilyNodePanel(r, copy);
+        clearHitClip();
+        gfx_.popClip();
+        return;
+    }
     const Entry* e = lib_->entry(wb_.treeSelected);
     if (!e || e->deleted) e = lib_->entry(wb_.familyRoot);
     if (e) {
@@ -3584,10 +3604,12 @@ void StudioApp::drawFamilyPanel(const Rect& r) {
             y += 22;
             for (const Id& o : ids) {
                 const Entry* x = lib_->entry(o);
-                if (!x || x->deleted) continue;
-                const std::wstring nm = w(x->name);
+                if (x && x->deleted) continue;
+                const std::string name = lib_->familyName(o);   // an unnamed card has its words (0.184)
+                if (name.empty()) continue;
+                const std::wstring nm = w(name);
                 linkText("fam:pick:" + std::string(key) + ":" + o, c.x + 6, y, nm,
-                         [this, o] { wb_.treeSelected = o; setFocus({Focus::Entry, o, {}}); invalidate(); });
+                         [this, o] { wb_.treeSelected = o; if (lib_->entry(o)) setFocus({Focus::Entry, o, {}}); invalidate(); });
                 // What kind (twin sister, stepfather, adopted son), beside the name (0.46).
                 const auto& hows = role == 1 ? fam.partnerHow : fam.how;
                 if (role != 4)
@@ -3611,6 +3633,205 @@ void StudioApp::drawFamilyPanel(const Rect& r) {
     wb_.panelContent = y + wb_.panelScroll - r.y + 20;
     clearHitClip();
     gfx_.popClip();
+}
+
+// ------------------------------------------------------------- unnamed generations and people (0.184)
+
+std::vector<studio::FamilyNode> StudioApp::familyNodesHere() const {
+    return lib_->familyNodes(wb_.world, wb_.world.empty() ? wb_.book : Id{});
+}
+
+void StudioApp::saveFamilyNodes(const std::vector<studio::FamilyNode>& nodes, const std::wstring& undoNote) {
+    const auto before = familyNodesHere();
+    const Id world = wb_.world, book = wb_.world.empty() ? wb_.book : Id{};
+    if (!lib_->setFamilyNodes(world, book, nodes)) { flash(w("Couldn't save the tree: " + lib_->lastError()), 6); return; }
+    if (!undoNote.empty()) flashUndo(undoNote, [this, before, world, book] { lib_->setFamilyNodes(world, book, before); invalidate(); });
+    invalidate();
+}
+
+// "+ Unnamed…": generations not written about, or a person with no page, above or below the person picked.
+void StudioApp::addFamilyNodeMenu(const Id& who) {
+    const Entry* e = lib_->entry(who);
+    if (!e) return;
+    const std::wstring nm = w(e->name);
+    std::vector<cjui::MenuItem> menu{
+        cjui::MenuItem::item(L"Unnamed generations above " + nm + L" (ancestors)", 1),
+        cjui::MenuItem::item(L"Unnamed generations below " + nm + L" (descendants)", 2),
+        cjui::MenuItem::sep(),
+        cjui::MenuItem::item(L"An unnamed parent of " + nm, 3),
+        cjui::MenuItem::item(L"An unnamed child of " + nm, 4)};
+    POINT pt;
+    GetCursorPos(&pt);
+    const UINT ch = cjui::showMenu(hwnd(), menu, pt, pal_);
+    if (!ch) return;
+    addFamilyNode(who, ch == 1 || ch == 3, ch >= 3);
+}
+
+namespace {
+// What was typed for an unnamed card: "4" or "4 generations" is a count; anything else is its words, with a count if it
+// starts with one ("3 lost generations").
+void readNodeText(const std::wstring& typed, studio::FamilyNode& n) {
+    std::string t = cjui::narrow(typed);
+    while (!t.empty() && t.back() == ' ') t.pop_back();
+    while (!t.empty() && t.front() == ' ') t.erase(0, 1);
+    size_t i = 0;
+    while (i < t.size() && std::isdigit((unsigned char)t[i])) ++i;
+    n.count = i ? std::clamp(std::atoi(t.substr(0, i).c_str()), 0, 9999) : 0;
+    std::string rest = t.substr(i);
+    while (!rest.empty() && rest.front() == ' ') rest.erase(0, 1);
+    std::string low = rest;
+    for (auto& c : low) c = (char)std::tolower((unsigned char)c);
+    n.label = (i && (low.empty() || low == "generations" || low == "generation")) || n.kind == "person" && t.empty() ? std::string() : t;
+}
+}  // namespace
+
+void StudioApp::addFamilyNode(const Id& who, bool above, bool person) {
+    const Entry* e = lib_->entry(who);
+    if (!e) return;
+    studio::FamilyNode n;
+    n.id = "fn" + studio::worldmaps::newId() + studio::worldmaps::newId().substr(0, 4);
+    n.kind = person ? "person" : "generations";
+    std::wstring typed;
+    const std::wstring title = person ? (above ? L"An unnamed parent" : L"An unnamed child") : (above ? L"Unnamed generations above" : L"Unnamed generations below");
+    const std::wstring ask = person ? L"A few words for them, if you like (\u201CA daughter\u201D, \u201CTheir first husband\u201D). Leave it empty for \u201CUnnamed person\u201D."
+                                    : L"How many generations (\u201C4\u201D), or words for them (\u201CThe lost century\u201D). Leave it empty if you don't know.";
+    if (!cjui::askText(hwnd(), title, ask, typed, L"Add it")) return;
+    readNodeText(typed, n);
+    commitFields();
+    (above ? n.children : n.parents).push_back(who);
+    auto nodes = familyNodesHere();
+    nodes.push_back(n);
+    saveFamilyNodes(nodes, {});
+    wb_.treeSelected = n.id;
+    flash(person ? L"Added. Use \u201C+ Someone below\u201D to hang the rest of the family from it." : L"Added. Use \u201C+ Someone below\u201D or \u201C+ Someone above\u201D to join it to the rest of the family.", 7);
+}
+
+void StudioApp::editFamilyNode(const Id& nodeId) {
+    auto nodes = familyNodesHere();
+    for (auto& n : nodes) {
+        if (n.id != nodeId) continue;
+        std::wstring typed = w(n.label.empty() ? (n.count ? std::to_string(n.count) : std::string()) : n.label);
+        const int pick = cjui::askTextChoice(hwnd(), L"Unnamed card", n.kind == "person" ? L"A few words for this person (\u201CA daughter\u201D)." : L"How many generations, or words for them.",
+                                            typed, {L"Save", n.kind == "person" ? L"Make it generations" : L"Make it a person"});
+        if (pick < 0) return;
+        if (pick == 1) n.kind = n.kind == "person" ? "generations" : "person";
+        readNodeText(typed, n);
+        saveFamilyNodes(nodes, L"Changed the card.");
+        return;
+    }
+}
+
+// Joins someone to an unnamed card: a parent above it, or a child below it (someone in the bible, or a new character).
+void StudioApp::connectToFamilyNode(const Id& nodeId, bool above) {
+    auto nodes = familyNodesHere();
+    auto it = std::find_if(nodes.begin(), nodes.end(), [&](const studio::FamilyNode& n) { return n.id == nodeId; });
+    if (it == nodes.end()) return;
+    std::vector<const Entry*> people;
+    for (const Entry* o : lib_->entriesOf(wb_.world, wb_.book))
+        if ((o->kind == "character" || o->kind == "creature") && std::find(it->parents.begin(), it->parents.end(), o->id) == it->parents.end() &&
+            std::find(it->children.begin(), it->children.end(), o->id) == it->children.end())
+            people.push_back(o);
+    std::vector<cjui::MenuItem> menu{cjui::MenuItem::item(above ? L"New character above it\u2026" : L"New character below it\u2026", 1),
+                                     cjui::MenuItem::item(above ? L"More unnamed generations above it" : L"More unnamed generations below it", 2)};
+    if (!people.empty()) menu.push_back(cjui::MenuItem::sep());
+    for (size_t i = 0; i < people.size() && i < 300; ++i) menu.push_back(cjui::MenuItem::item(w(people[i]->name), (UINT)(10 + i)));
+    POINT pt;
+    GetCursorPos(&pt);
+    const UINT ch = cjui::showMenu(hwnd(), menu, pt, pal_);
+    if (!ch) return;
+    commitFields();
+    Id other;
+    if (ch == 2) {   // another unnamed card, chained
+        studio::FamilyNode more;
+        more.id = "fn" + studio::worldmaps::newId() + studio::worldmaps::newId().substr(0, 4);
+        (above ? more.children : more.parents).push_back(nodeId);
+        nodes.push_back(more);
+        saveFamilyNodes(nodes, {});
+        wb_.treeSelected = more.id;
+        editFamilyNode(more.id);
+        return;
+    }
+    if (ch == 1) {
+        other = lib_->createEntry(wb_.world, wb_.book, "character", "New character");
+        if (other.empty()) return;
+    } else {
+        other = people[ch - 10]->id;
+    }
+    (above ? it->parents : it->children).push_back(other);
+    saveFamilyNodes(nodes, {});
+    if (ch == 1) {
+        openEntry(other);
+        focusFieldSoon_ = FName;
+        flash(L"Name them; \u201CSee the family tree\u201D on their page goes back to the tree.", 6);
+    }
+}
+
+void StudioApp::removeFamilyNode(const Id& nodeId) {
+    auto nodes = familyNodesHere();
+    const size_t before = nodes.size();
+    nodes.erase(std::remove_if(nodes.begin(), nodes.end(), [&](const studio::FamilyNode& n) { return n.id == nodeId; }), nodes.end());
+    if (nodes.size() == before) return;
+    for (auto& n : nodes) {   // cards joined to it let go
+        n.parents.erase(std::remove(n.parents.begin(), n.parents.end(), nodeId), n.parents.end());
+        n.children.erase(std::remove(n.children.begin(), n.children.end(), nodeId), n.children.end());
+    }
+    if (wb_.treeSelected == nodeId) wb_.treeSelected = wb_.familyRoot;
+    saveFamilyNodes(nodes, L"Removed the unnamed card.");
+}
+
+void StudioApp::tidyFamilyTree() {
+    const auto before = lib_->treePlaces(wb_.familyRoot, wb_.treeBloodline);
+    if (before.empty()) return;
+    const Id root = wb_.familyRoot;
+    const bool bl = wb_.treeBloodline;
+    lib_->setTreePlaces(root, bl, {});
+    flashUndo(L"Every card is back in the tree's own order.", [this, root, bl, before] { lib_->setTreePlaces(root, bl, before); invalidate(); });
+    invalidate();
+}
+
+// The panel beside the tree when an unnamed card is picked.
+void StudioApp::drawFamilyNodePanel(const Rect& r, const studio::FamilyNode& n) {
+    const Rect c{r.x + 20, r.y, r.w - 40, 0};
+    float y = r.y + 18 - wb_.panelScroll;
+    panelHeading(c, y, L"IN THE TREE", true);
+    y += gfx_.text(w(studio::familyNodeText(n)), {c.x, y, c.w, 60}, Font::Heading, pal_.ink) + 8;
+    y += gfx_.text(n.kind == "person" ? L"Someone with no page of their own in the bible." : L"Generations not written about one by one, so a line can run on without a character for each.",
+                   {c.x, y, c.w, 80}, Font::Small, pal_.inkMuted) + 14;
+    const Id id = n.id;
+    linkText("famn:edit", c.x, y, L"Change what it says\u2026", [this, id] { editFamilyNode(id); });
+    y += 26;
+    linkText("famn:up", c.x, y, L"+ Someone above it", [this, id] { connectToFamilyNode(id, true); });
+    y += 26;
+    linkText("famn:down", c.x, y, L"+ Someone below it", [this, id] { connectToFamilyNode(id, false); });
+    y += 26;
+    linkText("famn:rem", c.x, y, L"Remove it from the tree", [this, id] { removeFamilyNode(id); });
+    y += 36;
+    auto group = [&](const wchar_t* title, const std::vector<Id>& ids, bool above) {
+        if (ids.empty()) return;
+        gfx_.text(title, {c.x, y, c.w, 18}, Font::Label, pal_.inkFaint, {Align::Left, false});
+        y += 22;
+        for (const Id& o : ids) {
+            const std::string nm = lib_->familyName(o);
+            if (nm.empty()) continue;
+            linkText("famn:pick:" + o, c.x + 6, y, w(nm), [this, o] { wb_.treeSelected = o; if (lib_->entry(o)) setFocus({Focus::Entry, o, {}}); invalidate(); });
+            const float nx = c.x + 6 + gfx_.measureWidth(w(nm), Font::Small) + 16;
+            linkText("famn:unlink:" + o, nx, y, L"Let go", [this, id, o, above] {
+                auto nodes = familyNodesHere();
+                for (auto& x : nodes)
+                    if (x.id == id) {
+                        auto& v = above ? x.parents : x.children;
+                        v.erase(std::remove(v.begin(), v.end(), o), v.end());
+                    }
+                saveFamilyNodes(nodes, L"Let go of them.");
+            });
+            y += 24;
+        }
+        y += 8;
+    };
+    group(L"ABOVE IT", n.parents, true);
+    group(L"BELOW IT", n.children, false);
+    y += gfx_.text(L"Drag any card to place it where you like; Tidy puts them all back.", {c.x, y, c.w, 60}, Font::Small, pal_.inkFaint) + 12;
+    wb_.panelContent = y + wb_.panelScroll - r.y + 20;
 }
 
 // "Save as a picture…" (0.45): the tree on screen, drawn for paper at twice its size, as a PNG.
@@ -3675,18 +3896,25 @@ const std::vector<KinKind>& kinKinds(int role) {
                                                {"step", L"Stepbrother or stepsister"}, {"adoptive", L"Adoptive brother or sister"},
                                                {"foster", L"Foster brother or sister"}};
     static const std::vector<KinKind> children{{"", L"Child"}, {"adoptive", L"Adopted child"}, {"step", L"Stepchild"}, {"foster", L"Foster child"}};
-    // Partners (0.57): together, married, engaged, or no longer together. Role 4, former partners, has the same kinds.
-    static const std::vector<KinKind> partners{{"", L"Partner"}, {"married", L"Married"}, {"engaged", L"Engaged"},
-                                               {"former", L"Former partner (no longer together)"}};
-    return role == 0 ? parents : role == 2 ? siblings : role == 1 || role == 4 ? partners : children;
+    // Partners (0.57; every kind 0.184): together in some way, or no longer. Role 4 (former partners) offers the ways it ended.
+    static const std::vector<KinKind> partners = [] {
+        std::vector<KinKind> k;
+        static std::vector<std::wstring> names;
+        names.reserve(32);
+        for (const auto& pk : studio::partnerKinds()) { names.push_back(widen(pk.menu)); k.push_back({pk.how, names.back().c_str()}); }
+        return k;
+    }();
+    static const std::vector<KinKind> formers = [] {
+        std::vector<KinKind> k;
+        for (const auto& x : partners) if (const auto* pk = studio::partnerKind(studio::partnerLabel(x.how)); pk && pk->former) k.push_back(x);
+        return k;
+    }();
+    return role == 0 ? parents : role == 2 ? siblings : role == 1 ? partners : role == 4 ? formers : children;
 }
 // The link from `who` that says `other` is their kin of this role and kind.
 struct KinLink { Id from, to; std::string label; };
 KinLink kinLink(const Id& who, const Id& other, int role, const std::string& how) {
-    if (role == 1 || role == 4) {
-        const std::string l = how == "married" ? "Married to" : how == "engaged" ? "Engaged to" : how == "former" ? "Former partner of" : "Partner of";
-        return {who, other, l};
-    }
+    if (role == 1 || role == 4) return {who, other, studio::partnerLabel(how)};
     if (role == 2) {
         const std::string l = how == "twin" ? "Twin of" : how == "triplet" ? "Triplet of" : how == "half" ? "Half-sibling of" : how == "step" ? "Step-sibling of"
                             : how == "adoptive" ? "Adoptive sibling of" : how == "foster" ? "Foster sibling of" : "Sibling of";
@@ -3708,11 +3936,7 @@ std::wstring StudioApp::kinWord(const Id& other, int role, const std::string& ho
                         : role == 2 ? (sex == 1 ? L"sister" : sex == 0 ? L"brother" : L"sibling")
                                     : (sex == 1 ? L"daughter" : sex == 0 ? L"son" : L"child");
     if (how.empty()) return L"";
-    if (role == 1) {   // partners: what a married or engaged one is (0.57)
-        if (how == "married") return sex == 1 ? L"wife" : sex == 0 ? L"husband" : L"married";
-        if (how == "engaged") return sex == 1 ? L"fianc\u00E9e" : sex == 0 ? L"fianc\u00E9" : L"engaged";
-        return L"";
-    }
+    if (role == 1 || role == 4) return how.empty() || how == "former" ? L"" : widen(studio::partnerWord(how, sex));   // 0.184: every kind
     if (how == "twin") return std::wstring(L"twin ") + base;
     if (how == "triplet") return std::wstring(L"triplet ") + base;
     if (how == "half") return std::wstring(L"half-") + base;
@@ -3729,7 +3953,7 @@ void StudioApp::addFamilyMember(const Id& who, int relation) {
     GetCursorPos(&pt);
     // Which kind of parent, partner, brother or sister, or child first (0.46; partners 0.57). A former partner is one.
     std::string how = relation == 4 ? "former" : "";
-    if (relation != 4) {
+    {   // former partners too: the way it ended (0.184)
         std::vector<cjui::MenuItem> kinds;
         const auto& ks = kinKinds(relation);
         for (size_t i = 0; i < ks.size(); ++i) kinds.push_back(cjui::MenuItem::item(ks[i].menu, (UINT)(1 + i)));
@@ -3747,9 +3971,7 @@ void StudioApp::addFamilyMember(const Id& who, int relation) {
         if (o->kind == kind && o->id != who && !already.count(o->id)) people.push_back(o);
     static const wchar_t* what[] = {L"parent", L"partner", L"brother or sister", L"child", L"former partner"};
     std::wstring role = what[relation];
-    if (how == "former") role = L"former partner";
-    else if (relation == 1 && how == "married") role = L"husband or wife";
-    else if (relation == 1 && how == "engaged") role = L"fianc\u00E9 or fianc\u00E9e";
+    if ((relation == 1 || relation == 4) && !how.empty()) role = widen(studio::partnerWord(how, 2));   // "ex-spouse", "late spouse" (0.184)
     else if (relation != 1 && relation != 4 && !how.empty())
         for (auto& kk : kinKinds(relation)) if (kk.how == how) { role = kk.menu; for (auto& c : role) c = (wchar_t)towlower(c); }
     std::vector<cjui::MenuItem> menu{cjui::MenuItem::item(std::wstring(kind == "creature" ? L"New creature as " : L"New character as ") + w(me->name) + L"'s " + role + L"…", 1)};
@@ -3785,6 +4007,8 @@ void StudioApp::familyChipMenu(const Id& who, const Id& other, int role) {
     const auto fam = lib_->familyOf(who);
     std::string cur = role == 4 ? "former" : "";
     if (role == 1) { if (auto it = fam.partnerHow.find(other); it != fam.partnerHow.end()) cur = it->second; }
+    if (role == 4) { if (auto it = fam.formerHow.find(other); it != fam.formerHow.end()) cur = it->second; }
+    if (role == 4) role = 1;   // a former partner can be any kind of partner again (0.184)
     else if (role != 4) { if (auto it = fam.how.find(other); it != fam.how.end()) cur = it->second; }
     std::vector<cjui::MenuItem> menu{cjui::MenuItem::item(L"Open " + w(o->name) + L"'s page", 1)};
     {
@@ -3805,7 +4029,7 @@ void StudioApp::familyChipMenu(const Id& who, const Id& other, int role) {
     for (const EntryLink& l : lib_->linksOf(who)) {
         const Id x = l.from == who ? l.to : l.from;
         if (x != other || !isFamilyRelation(l.label)) continue;
-        const bool partnerLink = l.label == "Partner of" || l.label == "Married to" || l.label == "Engaged to" || l.label == "Former partner of";
+        const bool partnerLink = studio::partnerKind(l.label) != nullptr;
         if (partnerLink != partnerRole) continue;
         lib_->removeLink(l.from, l.to, l.label);
     }
@@ -3902,9 +4126,9 @@ float StudioApp::drawFamilySection(const Rect& m, float y, const Entry& e) {
             if (!o) continue;
             // The name, and what they are when it isn't plain (twin sister, stepfather, adopted son).
             std::string how;
-            const auto& hows = row.rel == 1 ? fam.partnerHow : fam.how;
-            if (auto it = hows.find(pid); it != hows.end() && row.rel != 4) how = it->second;
-            const std::wstring nm = w(o->name), kw = row.rel == 4 ? L"" : kinWord(pid, row.rel, how);
+            const auto& hows = row.rel == 1 ? fam.partnerHow : row.rel == 4 ? fam.formerHow : fam.how;
+            if (auto it = hows.find(pid); it != hows.end()) how = it->second;
+            const std::wstring nm = w(o->name), kw = kinWord(pid, row.rel, how);
             const float nw = gfx_.measureWidth(nm, Font::Small), kww = kw.empty() ? 0 : gfx_.measureWidth(kw, Font::Small) + 12;
             const float lw2 = nw + kww + 26;
             if (lx + lw2 > m.right() && lx > m.x + 170) { lx = m.x + 170; y += 34; }
@@ -3938,7 +4162,6 @@ float StudioApp::drawFamilySection(const Rect& m, float y, const Entry& e) {
 void StudioApp::drawFamilyTree(const Rect& r) {
     const Entry* root = lib_->entry(wb_.familyRoot);
     if (!root || root->deleted) { wb_.familyRoot.clear(); invalidate(); return; }
-    if (wb_.treeSelected.empty() || !lib_->entry(wb_.treeSelected)) wb_.treeSelected = root->id;
     gfx_.pushClip(r);
     setHitClip(r);
     const float pad = r.w > 900 ? 40 : 28;
@@ -3946,9 +4169,12 @@ void StudioApp::drawFamilyTree(const Rect& r) {
     linkText("wb:famback", r.x + pad, y, L"‹ " + w(root->name), [this, id = root->id] { openEntry(id); });
     y += 34;
     const auto lay = lib_->familyLayout(root->id, 150, wb_.treeBloodline);
+    if (wb_.treeSelected.empty() || (!lib_->entry(wb_.treeSelected) && !lib_->familyNode(wb_.treeSelected))) wb_.treeSelected = root->id;
     const int gens = lay.maxGeneration - lay.minGeneration + 1;
     const std::wstring title = w(studio::familytree::title(*lib_, root->id, wb_.treeBloodline));
-    std::wstring sub = std::to_wstring(lay.people.size()) + (lay.people.size() == 1 ? L" person" : L" people") + L" across " +
+    size_t named = 0;   // unnamed generations and people aren't counted (0.184)
+    for (auto& p : lay.people) if (lib_->entry(p.id)) ++named;
+    std::wstring sub = std::to_wstring(named) + (named == 1 ? L" person" : L" people") + L" across " +
                        std::to_wstring(gens) + (gens == 1 ? L" generation." : L" generations.");
     if (lay.cut) sub += L" Only the closest 150 are shown.";
     sub += wb_.treeBloodline ? L" From its founder down, with those who married or partnered into it." : L" Their lines up, brothers and sisters, partners and descendants.";
@@ -3956,22 +4182,24 @@ void StudioApp::drawFamilyTree(const Rect& r) {
 
     // Tools (0.45): who's picked, with adding family to them, on a line that wraps; then the other kind of tree.
     const Entry* sel = lib_->entry(wb_.treeSelected);
+    const studio::FamilyNode* selNode = sel ? nullptr : lib_->familyNode(wb_.treeSelected);
+    const auto places = lib_->treePlaces(root->id, wb_.treeBloodline);
     {
         const float left = r.x + pad, rightEdge = r.right() - pad;
         float bx = left, bw = 0;
-        const std::wstring who = sel ? w(sel->name) : w(root->name);
-        const Id sid = sel ? sel->id : root->id;
+        const std::wstring who = sel ? w(sel->name) : selNode ? w(studio::familyNodeText(*selNode)) : w(root->name);
+        const Id sid = sel ? sel->id : selNode ? selNode->id : root->id;
         gfx_.text(L"PICKED", {bx, y - 6, 60, 28}, Font::Label, pal_.inkFaint, {Align::Left, false, false, true});
         bx += 58;
         {
             // The picked person as a chip that opens their page.
             const float nw = std::min(gfx_.measureWidth(who, Font::BodyStrong) + 30, 260.0f);
             const Rect chip{bx, y - 6, nw, 28};
-            addHit("wb:famopen", chip, [this, sid] { openEntry(sid); });
+            addHit("wb:famopen", chip, [this, sid] { if (studio::isFamilyNodeId(sid)) editFamilyNode(sid); else openEntry(sid); });
             const float hv = hoverAmount("wb:famopen");
             gfx_.fillRounded(chip, 14, pal_.ribbon.withAlpha(0.12f + 0.08f * hv));
             gfx_.text(who, {chip.x + 12, chip.y, chip.w - 24, chip.h}, Font::BodyStrong, pal_.ink, {Align::Left, false, true, true});
-            tooltip("wb:famopen", L"Open " + who + L"'s page");
+            tooltip("wb:famopen", studio::isFamilyNodeId(sid) ? L"Change what it says" : L"Open " + who + L"'s page");
             bx += nw + 12;
         }
         auto tool = [&](const std::string& id, const std::wstring& label, std::function<void()> fn) {
@@ -3980,10 +4208,18 @@ void StudioApp::drawFamilyTree(const Rect& r) {
             smallButton(id, bx, y - 6, label, std::move(fn), &bw);
             bx += bw + 6;
         };
-        tool("wb:famaddp", L"+ Parent", [this, sid] { addFamilyMember(sid, 0); });
-        tool("wb:famaddpt", L"+ Partner", [this, sid] { addFamilyMember(sid, 1); });
-        tool("wb:famaddc", L"+ Child", [this, sid] { addFamilyMember(sid, 3); });
-        tool("wb:famadds", L"+ Brother or sister", [this, sid] { addFamilyMember(sid, 2); });
+        if (selNode) {   // an unnamed card (0.184): who comes above and below it
+            tool("wb:famnup", L"+ Someone above", [this, sid] { connectToFamilyNode(sid, true); });
+            tool("wb:famndown", L"+ Someone below", [this, sid] { connectToFamilyNode(sid, false); });
+            tool("wb:famnedit", L"Change\u2026", [this, sid] { editFamilyNode(sid); });
+            tool("wb:famnrem", L"Remove", [this, sid] { removeFamilyNode(sid); });
+        } else {
+            tool("wb:famaddp", L"+ Parent", [this, sid] { addFamilyMember(sid, 0); });
+            tool("wb:famaddpt", L"+ Partner", [this, sid] { addFamilyMember(sid, 1); });
+            tool("wb:famaddc", L"+ Child", [this, sid] { addFamilyMember(sid, 3); });
+            tool("wb:famadds", L"+ Brother or sister", [this, sid] { addFamilyMember(sid, 2); });
+            tool("wb:famaddn", L"+ Unnamed\u2026", [this, sid] { addFamilyNodeMenu(sid); });
+        }
         y += 40;
         // The other view: the whole family this person comes from, or this person's own tree; and saving it.
         float lx = left;
@@ -4005,6 +4241,11 @@ void StudioApp::drawFamilyTree(const Rect& r) {
             }
         }
         linkText("wb:famsave", lx, y - 4, L"Save as a picture\u2026", [this] { saveFamilyTreePicture(); });
+        lx += gfx_.measureWidth(L"Save as a picture\u2026", Font::Small) + 30;
+        if (!places.empty()) {   // cards moved by hand go back to the tree's own layout (0.184)
+            linkText("wb:famtidy", lx, y - 4, L"Tidy", [this] { tidyFamilyTree(); });
+            tooltip("wb:famtidy", L"Put every card you've moved back in the tree's own order");
+        }
         y += 34;
     }
     // The board the tree sits on, to the foot of the page.
@@ -4018,30 +4259,48 @@ void StudioApp::drawFamilyTree(const Rect& r) {
     // Sizes: cards shrink to fit (down to two thirds) unless zoomed; zoom and moving across glide.
     const float baseW = 196, baseH = 80, baseGapX = 26, baseGapY = 64;
     const float avail = r.w - pad * 2;
-    const float natural = lay.width * (baseW + baseGapX) - baseGapX;
+    // Where each card goes (0.184): where it was put by hand, else the tree's own place; in card steps.
+    std::map<Id, std::pair<float, float>> cell;
+    float minCX = 0, maxCX = 0, minCY = 0;
+    for (auto& p : lay.people) {
+        const auto it = places.find(p.id);
+        const float cx = it != places.end() ? it->second.first : p.x, cy = it != places.end() ? it->second.second : (float)(p.generation - lay.minGeneration);
+        cell[p.id] = {cx, cy};
+        minCX = std::min(minCX, cx);
+        maxCX = std::max(maxCX, cx);
+        minCY = std::min(minCY, cy);
+    }
+    wb_.treeCells = cell;
+    const float cellsW = std::max(lay.width, maxCX - minCX + 1);
+    const float natural = cellsW * (baseW + baseGapX) - baseGapX;
     const float fitS = std::clamp(natural > 0 ? avail / natural : 1.0f, 0.66f, 1.0f);
     const float targetS = wb_.treeZoom > 0 ? wb_.treeZoom : fitS;
     const float s = anim("famtree:zoom", targetS, 14.0f);
     const float cardW = baseW * s, cardH = baseH * s, stepX = (baseW + baseGapX) * s, gapY = baseGapY * s;
-    const float treeW = lay.width * stepX - baseGapX * s;
+    const float treeW = cellsW * stepX - baseGapX * s;
     wb_.treeW = treeW;
     std::map<Id, Rect> at;
     float x0 = treeW <= avail ? r.x + pad + (avail - treeW) / 2 : r.x + pad;
     if (treeW > avail) {
         if (wb_.treeX < 0) {   // first look: the person in the middle
             for (auto& p : lay.people)
-                if (p.id == root->id) wb_.treeX = std::clamp(p.x * (baseW + baseGapX) * targetS + baseW * targetS / 2 - avail / 2, 0.0f, std::max(0.0f, lay.width * (baseW + baseGapX) * targetS - avail + 60));
+                if (p.id == root->id) wb_.treeX = std::clamp(p.x * (baseW + baseGapX) * targetS + baseW * targetS / 2 - avail / 2, 0.0f, std::max(0.0f, cellsW * (baseW + baseGapX) * targetS - avail + 60));
             setAnim("famtree:x", wb_.treeX);
         }
-        wb_.treeX = std::clamp(wb_.treeX, 0.0f, std::max(0.0f, lay.width * (baseW + baseGapX) * targetS - avail + 60));
+        wb_.treeX = std::clamp(wb_.treeX, 0.0f, std::max(0.0f, cellsW * (baseW + baseGapX) * targetS - avail + 60));
         x0 -= wb_.treePan ? wb_.treeX : anim("famtree:x", wb_.treeX, 16.0f);
         if (wb_.treePan) setAnim("famtree:x", wb_.treeX);
     } else {
         wb_.treeX = 0;
         setAnim("famtree:x", 0);
     }
-    for (auto& p : lay.people)
-        at[p.id] = {x0 + p.x * stepX, y + (p.generation - lay.minGeneration) * (cardH + gapY), cardW, cardH};
+    wb_.treeStepX = stepX;
+    wb_.treeRowH = cardH + gapY;
+    for (auto& p : lay.people) {
+        Rect cr{x0 + (cell[p.id].first - minCX) * stepX, y + (cell[p.id].second - minCY) * (cardH + gapY), cardW, cardH};
+        if (wb_.treeDragging && wb_.treeDragId == p.id) { cr.x += wb_.treeDragDX; cr.y += wb_.treeDragDY; }   // being moved
+        at[p.id] = cr;
+    }
     const cjui::Color lineC = pal_.inkFaint.withAlpha(0.8f);
     const cjui::Color litC = pal_.ribbon;
     const Id& lit = wb_.treeSelected;
@@ -4050,12 +4309,17 @@ void StudioApp::drawFamilyTree(const Rect& r) {
 
     // Partners: a line between them at mid-height (two for a marriage).
     std::set<std::pair<Id, Id>> married;
-    for (auto& [a, b] : lay.couples)
+    for (auto& [a, b] : lay.couples)   // married, a civil partnership or widowed (0.184)
         for (const EntryLink& l : lib_->linksOf(a))
-            if (l.label == "Married to" && (l.from == b || l.to == b)) married.insert({a, b});
+            if (l.from == b || l.to == b)
+                if (const studio::PartnerKind* pk = studio::partnerKind(l.label, l.from == a); pk && !pk->former && studio::marriageLike(pk->how)) married.insert({a, b});
     for (auto& [a, b] : lay.couples) {
         Rect ra = at[a], rb = at[b];
-        if (std::fabs(ra.y - rb.y) > 1) continue;
+        if (std::fabs(ra.y - rb.y) > 1) {   // moved apart by hand (0.184): a straight line between them
+            const bool on = a == lit || b == lit;
+            gfx_.line(ra.x + ra.w / 2, ra.y + ra.h / 2, rb.x + rb.w / 2, rb.y + rb.h / 2, on ? litC : lineC, on ? 2.2f : 1.4f);
+            continue;
+        }
         if (ra.x > rb.x) std::swap(ra, rb);
         const float cy = ra.y + ra.h / 2;
         const bool on = a == lit || b == lit;
@@ -4232,7 +4496,51 @@ void StudioApp::drawFamilyTree(const Rect& r) {
     float bottom = y;
     for (auto& p : lay.people) {
         const Entry* x = lib_->entry(p.id);
-        if (!x) continue;
+        if (!x) {
+            // Unnamed generations or an unnamed person (0.184): a dashed card with its words; click to pick, drag to move.
+            const studio::FamilyNode* n = lib_->familyNode(p.id);
+            if (!n) continue;
+            const Rect cr = at[p.id];
+            bottom = std::max(bottom, cr.bottom());
+            if (cr.right() < r.x || cr.x > r.right()) continue;
+            const std::string id = "wb:famcard:" + p.id;
+            addHit(id, cr, [this, pid = p.id] {
+                const DWORD now = GetTickCount();
+                const bool twice = wb_.treeLastClick == pid && now - wb_.treeLastClickAt < 450;
+                wb_.treeLastClick = pid;
+                wb_.treeLastClickAt = now;
+                commitFields();
+                wb_.treeSelected = pid;
+                if (twice) editFamilyNode(pid);
+                invalidate();
+            });
+            tooltip(id, L"Click to pick; double-click to change what it says; drag to move it.");
+            const float hv = hoverAmount(id);
+            const bool picked = p.id == lit;
+            gfx_.fillRounded(cr, 6, pal_.sunken.mix(pal_.surface, 0.5f + 0.3f * hv));
+            const cjui::Color edge = picked ? pal_.ribbon : pal_.rule.mix(pal_.inkFaint, 0.3f + 0.4f * hv);
+            const float ew = picked ? 2.2f : 1.2f;
+            auto dash = [&](float x1, float y1, float x2, float y2) {
+                const float len = std::hypot(x2 - x1, y2 - y1);
+                for (float d = 0; d < len; d += 9 * s) {
+                    const float e2 = std::min(len, d + 5 * s);
+                    gfx_.line(x1 + (x2 - x1) * d / len, y1 + (y2 - y1) * d / len, x1 + (x2 - x1) * e2 / len, y1 + (y2 - y1) * e2 / len, edge, ew);
+                }
+            };
+            dash(cr.x + 6, cr.y, cr.right() - 6, cr.y);
+            dash(cr.x + 6, cr.bottom(), cr.right() - 6, cr.bottom());
+            dash(cr.x, cr.y + 6, cr.x, cr.bottom() - 6);
+            dash(cr.right(), cr.y + 6, cr.right(), cr.bottom() - 6);
+            const Font nf = s < 0.8f ? Font::Small : Font::Body;
+            std::wstring t = w(studio::familyNodeText(*n));
+            gfx_.text(linesOf(gfx_, t, cr.w - 20, nf, 2), {cr.x + 10, cr.y, cr.w - 20, cr.h - (n->count > 0 && !n->label.empty() ? 14 * s : 0)}, nf,
+                      pal_.inkMuted, {Align::Center, true, false, true});
+            if (n->kind != "person" && !n->label.empty() && n->count > 0)
+                gfx_.text(std::to_wstring(n->count) + (n->count == 1 ? L" generation" : L" generations"), {cr.x, cr.bottom() - 22 * s, cr.w, 18},
+                          Font::Small, pal_.inkFaint, {Align::Center, false, true});
+            if (focused(id)) focusRing(cr);
+            continue;
+        }
         const Rect cr = at[p.id];
         bottom = std::max(bottom, cr.bottom());
         if (cr.right() < r.x || cr.x > r.right()) continue;
@@ -4328,7 +4636,7 @@ void StudioApp::drawFamilyTree(const Rect& r) {
         key(1, L"married");
         key(2, L"parents, not partners");
         key(3, L"adopted, step or foster");
-        gfx_.text(L"Click to pick \u00B7 double-click: their tree \u00B7 drag to move", {kx + 10, ky, r.right() - pad - kx - 10, 20}, Font::Small,
+        gfx_.text(L"Click to pick \u00B7 double-click: their tree \u00B7 drag a card to place it \u00B7 drag the background to move about", {kx + 10, ky, r.right() - pad - kx - 10, 20}, Font::Small,
                   pal_.inkFaint, {Align::Right, false, true, true});
         const float zy = board.y + 10, zx = board.right() - 10 - 3 * 34;
         const Rect zr{zx - 4, zy - 4, 3 * 34 + 8, 36};
@@ -4454,6 +4762,14 @@ float StudioApp::drawMapSection(const Rect& m, float y, const Entry& e) {
     wb_.anchors.push_back({L"Map", y - m.y});
     gfx_.text(L"MAP" + (e.pins.empty() ? std::wstring() : L"  ·  " + std::to_wstring(e.pins.size()) + (e.pins.size() == 1 ? L" pin" : L" pins")),
               {m.x, y, cw, 18}, Font::Label, pal_.inkFaint, {Align::Left, false});
+    // On the world's maps (0.184): a jump to its label on the Maps page, beside the heading.
+    if (const auto spots = studio::worldmaps::spotsOf(studio::worldmaps::load(*lib_, studio::worldmaps::scopeOf(wb_.world, wb_.world.empty() ? wb_.book : Id{})), e.id);
+        !spots.empty()) {
+        const std::wstring t = spots.size() == 1 ? L"On the map \u203A" : L"On the map (" + std::to_wstring(spots.size()) + L") \u203A";
+        const float hx = m.x + gfx_.measureWidth(L"MAP" + (e.pins.empty() ? std::wstring() : L"  ·  " + std::to_wstring(e.pins.size()) + (e.pins.size() == 1 ? L" pin" : L" pins")), Font::Label) + 18;
+        linkText("wb:onmap", hx, y - 2, t, [this, id = e.id] { showOnWorldMap(id); });
+        tooltip("wb:onmap", L"Show where it is on the world's Maps page");
+    }
     if (e.mapBlob.empty()) {
         const std::wstring t = L"+ Choose a map…";
         linkText("wb:mapchoose", m.right() - gfx_.measureWidth(t, Font::Small), y - 2, t, [this, id = e.id] { chooseMapPicture(id); });

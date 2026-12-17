@@ -404,6 +404,7 @@ private:
     Id addNameToBible(const Id& bookId, const std::string& name);
     void drawNewNames(const Rect& c, float& y);   // Writing's panel: names in this chapter not in the bible yet
     std::string pendingHeaderNode_;   // "Choose header picture…" chosen in the text's right-click menu (0.92)
+    struct ContextPara { int block = -1; bool quoted = false; std::string speaker; } contextPara_;   // 0.184: the paragraph right-clicked
     std::string contextWord_, pendingBibleName_;  // the word right-clicked in the text; the one to add
     std::vector<studio::review::NameIssue> liveNames_;
     std::string liveNamesKey_;
@@ -458,6 +459,9 @@ private:
     std::mutex readNoteLock_;
     std::wstring readNote_;   // said once the thread is done (drained by onTimer)
     void stopReadAloud();
+    // 0.184: words of the book's languages read aloud left out (no recording, no sounds), as spelt; underlined in the text.
+    std::vector<std::string> readSkipped_;
+    void showReadSkipped();
     std::atomic<bool> readingAloud_{false};
     std::atomic<bool> stopReading_{false};
     void playAllWordRecordings(const std::string& langId);
@@ -649,6 +653,16 @@ private:
     void familyChipMenu(const Id& who, const Id& other, int role);
     std::wstring kinWord(const Id& other, int role, const std::string& how);
     void addFamilyMember(const Id& who, int relation);   // 0 parent, 1 partner, 2 sibling, 3 child, 4 former partner
+    // 0.184: unnamed generations and people in a tree, and cards placed by hand.
+    void addFamilyNodeMenu(const Id& who);                // above or below someone, generations or a person
+    void addFamilyNode(const Id& who, bool above, bool person);
+    void editFamilyNode(const Id& nodeId);                // its words: a number of generations, or a name for them
+    void connectToFamilyNode(const Id& nodeId, bool above);
+    void removeFamilyNode(const Id& nodeId);
+    void tidyFamilyTree();
+    std::vector<studio::FamilyNode> familyNodesHere() const;
+    void saveFamilyNodes(const std::vector<studio::FamilyNode>& nodes, const std::wstring& undoNote);
+    void drawFamilyNodePanel(const Rect& r, const studio::FamilyNode& n);
     void openFamilyTree(const Id& root, bool bloodline = false);   // a person's tree, or a family from its founder
     void saveFamilyTreePicture();
     void zoomFamilyTree(float factor);                              // about the middle of the page; 0 = fit
@@ -800,6 +814,7 @@ private:
     struct WorldMapsUi {
         bool open = false;
         std::string map, view, piece, cacheKey;   // the map shown, its view, the picture selected
+        std::string flyTo;                        // a label to fly to once the page has drawn (0.184, "On the map")
         std::vector<studio::worldmaps::Map> maps;
         double cx = 0, cy = 0;                    // the map's point at the board's centre, in map units
         unsigned long long lastMove = 0;          // tick of the last turn or zoom: the globe is drawn lighter until it stops
@@ -860,6 +875,7 @@ private:
     void wmEditLabel(const std::string& id);
     void wmFlyToLabel(const std::string& id);
     void openWorldMaps();
+    void showOnWorldMap(const Id& entry);   // 0.184: a place's labels on the world's maps
     void drawWorldMaps(const cjui::Rect& r);
     void wmReload();
     void wmSave();
@@ -1521,6 +1537,12 @@ private:
         float treeX = 0, treeW = 0;   // the tree scrolled across (Shift and the wheel), and its width
         float treeZoom = 0;           // Ctrl + wheel (0.35); 0 = fit the page
         bool treePan = false;         // dragging the tree about by its background
+        // Free arranging (0.184): a card held down, and moved once the pointer goes a few pixels.
+        Id treeDragId;
+        bool treeDragging = false;
+        float treeDragX0 = 0, treeDragY0 = 0, treeDragDX = 0, treeDragDY = 0;
+        float treeStepX = 1, treeRowH = 1;                 // a card step across and a row down, on screen
+        std::map<Id, std::pair<float, float>> treeCells;   // where each card was drawn, in steps (as places are kept)
         bool treeBloodline = false;   // the tree is a family from its founder (else one person's tree) (0.38.3)
         Id treeSelected;              // the person picked on the tree (shown in the panel, lines lit)
         Id treeLastClick;             // for double-clicks: re-centre the tree on someone

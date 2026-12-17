@@ -171,6 +171,28 @@ void StudioApp::ensureEditor() {
                 pendingBreakPov_ = b;   // after the menu has closed
                 SetTimer(hwnd(), kBreakPovTimer, 10, nullptr);
             }});
+        // Who says a line of dialogue (0.184), for read aloud: the people in this chapter, the narrator, or worked out.
+        if (lib_ && contextPara_.quoted && contextPara_.block >= 0 && currentNode_.size()) {
+            const int blk = contextPara_.block;
+            const std::string cur = contextPara_.speaker;
+            auto set = [this, blk](const std::string& who) {
+                if (editor_.ready()) editor_.send(json{{"type", "setSpeaker"}, {"block", blk}, {"speaker", who}}.dump());
+            };
+            const std::wstring head = L"Who says this line\x1F";
+            auto tick = [&](bool on) { return on ? std::wstring(L"\u2713 ") : std::wstring(); };
+            items.push_back({head + tick(cur.empty()) + L"Work it out from the text", [set] { set(""); }});
+            items.push_back({head + tick(cur == "-") + L"The narrator", [set] { set("-"); }});
+            std::vector<Id> people;
+            if (const ManuscriptNode* cn = lib_->node(currentNode_)) {
+                const auto app = lib_->appearancesIn(cn->bookId);
+                if (auto it = app.find(cn->id); it != app.end())
+                    for (const Id& id : it->second)
+                        if (const Entry* e = lib_->entry(id); e && !e->deleted && (e->kind == "character" || e->kind == "creature") && people.size() < 14) people.push_back(id);
+            }
+            if (!cur.empty() && cur != "-" && std::find(people.begin(), people.end(), cur) == people.end() && lib_->entry(cur)) people.insert(people.begin(), cur);
+            for (const Id& id : people)
+                if (const Entry* e = lib_->entry(id)) items.push_back({head + tick(cur == id) + w(e->name), [set, id] { set(id); }});
+        }
         // The chapter's header picture (0.92), whatever is under the pointer.
         if (lib_)
             if (const ManuscriptNode* cn = lib_->node(currentNode_); cn && cn->kind != NodeKind::Scene)
@@ -218,6 +240,7 @@ void StudioApp::sendLoad() {
     if (!n) return;
     if (!editor_.ready()) { loadPending_ = true; return; }
     loadPending_ = false;
+    readSkipped_.clear();   // a chapter loaded afresh: the editor drops its underlines too (0.184)
     const Book* b = lib_->book(n->bookId);
     const char* placeholder = n->kind == NodeKind::Scene ? "Start writing this scene."
                             : n->kind == NodeKind::Part ? "A part can open with a page of its own, such as an epigraph. Leave it empty if it doesn't."
@@ -341,6 +364,9 @@ void StudioApp::editorMessage(const std::string& text) {
         styleFileImport();
     } else if (type == "contextWord") {
         contextWord_ = m.value("text", "");
+        return;
+    } else if (type == "contextPara") {    // a right-click: the paragraph under it (0.184)
+        contextPara_ = {m.value("block", -1), m.value("quoted", false), m.value("speaker", std::string())};
         return;
     } else if (type == "contextBreak") {   // a right-click, on a scene break or not (0.108)
         contextBreak_ = breakFrom(m);
@@ -1688,6 +1714,8 @@ std::vector<StudioApp::ToolItem> StudioApp::chapterTools() {
         saveSettings();
     }).in("versions", tb::Check, Icon::Clock));
     t.push_back(ToolItem::item(readingAloud_ ? L"Stop reading" : L"Read aloud", [this] { readAloud(); }, readingAloud_).in("readaloud", tb::Check, Icon::Speech));
+    if (!readSkipped_.empty())   // 0.184: the language words it left out, listed
+        t.push_back(ToolItem::item(L"Left out (" + std::to_wstring(readSkipped_.size()) + L")", [this] { showReadSkipped(); }).in("readskipped", tb::Check, Icon::Speech));
     t.push_back(ToolItem::item(L"Plan it on the corkboard", [this, bid = n->bookId, id = n->id] { openPlanning(bid); pl_.view = 0; selectCard(id); }).in("corkboard", tb::Organise, Icon::Cards));
     if (n->kind != NodeKind::Part)
         t.push_back(ToolItem::item(L"Open its page in Planning", [this, bid = n->bookId, id = n->id] { openPlanning(bid); pl_.view = 0; openPlanPage(id); }).in("planpage", tb::Organise, Icon::Planning));

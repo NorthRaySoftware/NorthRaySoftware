@@ -327,4 +327,17 @@ std::string formatDays(double days) {
     std::snprintf(b, sizeof b, "about %.0f months", std::round(days / 30.4)); return b;
 }
 
+std::vector<Spot> spotsOf(const std::vector<Map>& maps, const Id& entry) {
+    std::vector<Spot> out;
+    if (entry.empty()) return out;
+    for (const Map& m : maps)
+        for (const Label& l : m.labels) {
+            if (l.entry != entry) continue;
+            Spot s{m.id, m.name, l.id, l.view, {}};
+            for (const View& v : m.views) if (v.id == l.view) s.viewName = v.name;
+            out.push_back(std::move(s));
+        }
+    return out;
+}
+
 }  // namespace studio::worldmaps

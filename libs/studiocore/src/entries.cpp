@@ -74,6 +74,10 @@ const std::vector<Relation>& relations() {
         {"Step-parent of", "Stepchild of"}, {"Stepchild of", "Step-parent of"},
         {"Foster parent of", "Foster child of"}, {"Foster child of", "Foster parent of"},
         {"Partner of", "Partner of"},  {"Married to", "Married to"},    {"Engaged to", "Engaged to"},  {"Former partner of", "Former partner of"},
+        // 0.184: more kinds of partner, and ways a partnership ended.
+        {"Dating", "Dating"},          {"Lover of", "Lover of"},        {"Promised to", "Promised to"}, {"In a civil partnership with", "In a civil partnership with"},
+        {"Mate of", "Mate of"},        {"Surviving spouse of", "Late spouse of"}, {"Late spouse of", "Surviving spouse of"},
+        {"Separated from", "Separated from"}, {"Divorced from", "Divorced from"}, {"Formerly engaged to", "Formerly engaged to"},
         {"Triplet of", "Triplet of"},    {"Loves", "Loved by"},          {"Loved by", "Loves"},
         {"Friend of", "Friend of"},    {"Ally of", "Ally of"},          {"Rival of", "Rival of"},      {"Enemy of", "Enemy of"},
         {"Mentor of", "Student of"},   {"Student of", "Mentor of"},     {"Serves", "Served by"},       {"Served by", "Serves"},
@@ -125,7 +129,10 @@ const std::vector<RelationChoice>& relationsFor(const std::string& kind) {
         {"Adoptive sibling of", "character"}, {"Foster sibling of", "character"},
         {"Adoptive parent of", "character"}, {"Adopted child of", "character"}, {"Step-parent of", "character"},
         {"Stepchild of", "character"}, {"Foster parent of", "character"}, {"Foster child of", "character"},
-        {"Partner of", "character"}, {"Married to", "character"}, {"Engaged to", "character"}, {"Former partner of", "character"},
+        {"Partner of", "character"}, {"Married to", "character"}, {"Engaged to", "character"}, {"Former partner of", "character"}, {"Mate of", "character"},
+        {"Dating", "character"}, {"Lover of", "character"}, {"Promised to", "character"}, {"In a civil partnership with", "character"},
+        {"Surviving spouse of", "character"}, {"Late spouse of", "character"}, {"Separated from", "character"}, {"Divorced from", "character"},
+        {"Formerly engaged to", "character"},
         {"Loves", "character"}, {"Friend of", "character"},
         {"Ally of", "character group"}, {"Rival of", "character group"}, {"Enemy of", "character group"},
         {"Mentor of", "character"}, {"Student of", "character"}, {"Serves", "character group"},
@@ -149,7 +156,7 @@ const std::vector<RelationChoice>& relationsFor(const std::string& kind) {
         {"Hunts", "creature character"}, {"Hunted by", "character group creature"}, {"Guards", "place thing character"},
         {"Serves", "character group"}, {"Made by", "character group"}, {"Kind of", "creature"}, {"Has kind", "creature"},
         {"Parent of", "creature"}, {"Child of", "creature"}, {"Sibling of", "creature"}, {"Twin of", "creature"},
-        {"Triplet of", "creature"}, {"Half-sibling of", "creature"}, {"Partner of", "creature"}, {"Former partner of", "creature"},
+        {"Triplet of", "creature"}, {"Half-sibling of", "creature"}, {"Partner of", "creature"}, {"Mate of", "creature"}, {"Former partner of", "creature"},
         {"Mentor of", "creature character"}, {"Used by", "character group"}, {"Origin of", "lore thing"}, {"Enemy of", "creature character group"},
         {"Ally of", "creature character group"}, {"Comes from", "place lore"}, {"Took part in", "event"}, {"Related to", ""}};
     static const std::vector<RelationChoice> place{
@@ -197,7 +204,59 @@ const std::vector<RelationChoice>& relationsFor(const std::string& kind) {
     return character;
 }
 
+const std::vector<PartnerKind>& partnerKinds() {
+    static const std::vector<PartnerKind> k{
+        {"Partner of", "", false, "Partner"},
+        {"Dating", "dating", false, "Dating"},
+        {"Lover of", "lover", false, "Lover"},
+        {"Engaged to", "engaged", false, "Engaged"},
+        {"Promised to", "promised", false, "Promised (an arranged match)"},
+        {"Married to", "married", false, "Married"},
+        {"In a civil partnership with", "civil", false, "Civil partner"},
+        {"Mate of", "mate", false, "Mate"},
+        {"Surviving spouse of", "late", false, "Late husband or wife (died)"},
+        {"Late spouse of", "widowed", false, "Widow or widower (outlived them)"},
+        {"Former partner of", "former", true, "Former partner (no longer together)"},
+        {"Separated from", "separated", true, "Separated"},
+        {"Divorced from", "divorced", true, "Divorced"},
+        {"Formerly engaged to", "broken", true, "Engagement broken off"},
+    };
+    return k;
+}
+
+const PartnerKind* partnerKind(const std::string& label, bool fromTo) {
+    const std::string l = fromTo ? label : reverseRelation(label);
+    for (const PartnerKind& k : partnerKinds()) if (l == k.label) return &k;
+    return nullptr;
+}
+
+std::string partnerLabel(const std::string& how) {
+    for (const PartnerKind& k : partnerKinds()) if (how == k.how) return k.label;
+    return "Partner of";
+}
+
+std::string partnerWord(const std::string& how, int sex) {
+    auto by = [&](const char* f, const char* m, const char* n) { return std::string(sex == 1 ? f : sex == 0 ? m : n); };
+    if (how == "married") return by("wife", "husband", "spouse");
+    if (how == "civil") return "civil partner";
+    if (how == "engaged") return by("fianc\xC3\xA9" "e", "fianc\xC3\xA9", "betrothed");
+    if (how == "promised") return "promised partner";
+    if (how == "dating") return "dating partner";
+    if (how == "lover") return "lover";
+    if (how == "mate") return "mate";
+    if (how == "late") return by("late wife", "late husband", "late spouse");
+    if (how == "widowed") return by("widow", "widower", "widowed spouse");
+    if (how == "former") return "former partner";
+    if (how == "separated") return "separated spouse";
+    if (how == "divorced") return by("ex-wife", "ex-husband", "ex-spouse");
+    if (how == "broken") return by("ex-fianc\xC3\xA9" "e", "ex-fianc\xC3\xA9", "ex-betrothed");
+    return "partner";
+}
+
+bool marriageLike(const std::string& how) { return how == "married" || how == "civil" || how == "late" || how == "widowed"; }
+
 bool isFamilyRelation(const std::string& l) {
+    if (partnerKind(l)) return true;
     static const std::set<std::string> family{"Parent of", "Child of", "Partner of", "Married to", "Engaged to", "Former partner of",
                                               "Sibling of", "Twin of", "Triplet of", "Half-sibling of", "Step-sibling of",
                                               "Adoptive sibling of", "Foster sibling of", "Adoptive parent of", "Adopted child of",

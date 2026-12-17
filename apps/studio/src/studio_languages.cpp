@@ -934,7 +934,11 @@ void StudioApp::nextWordWithoutRecording(const std::string& langId) {
 
 namespace {
 // One stretch to speak: Windows' voice reads `text`, or a recording of a word of one of the book's languages plays.
-struct Reading { bool voice = true; std::wstring text, file, ipa, voiceName; };
+struct Reading {
+    bool voice = true;
+    std::wstring text, file, ipa, voiceName;
+    int block = -1, from16 = 0, to16 = 0;   // the sentence it's part of, for the moving highlight (0.184)
+};
 
 }  // namespace
 
@@ -1133,18 +1137,50 @@ void StudioApp::readAloud() {
             if (!heard.count(key)) { heard[key] = std::string(); noSound[key] = key; }   // nothing to say it with: left out
         }
     }
-    std::vector<Reading> parts;
-    for (const auto& p : studio::readaloud::split(narrow(text), heard)) {
-        if (p.voice) parts.push_back(Reading{true, w(p.text), {}, {}, {}});
-        else if (!p.recording.empty() && p.recording[0] == '~') {
-            const std::string k = p.recording.substr(1);
-            parts.push_back(Reading{true, w(k), {}, phones[k], voiceOf[k]});
-        } else parts.push_back(Reading{false, {}, files[p.recording], {}, {}});
+    // 0.184: the chapter by sentences, each quoted line in its speaker's voice (set on their bible page), with the sentence
+    // being read lit in the text.
+    std::vector<studio::readaloud::Person> people;
+    std::map<std::string, std::wstring> personVoice;
+    if (const Book* b = lib_->book(n->bookId)) {
+        for (const Entry* e : b->worldId.empty() ? lib_->entriesOf({}, b->id) : lib_->entriesOf(b->worldId)) {
+            if (e->kind != "character" && e->kind != "creature") continue;
+            studio::readaloud::Person p{e->id, studio::searchNames(*e), studio::readaloud::pronounFromDetails(e->details)};
+            people.push_back(std::move(p));
+            const std::string v = lib_->setting("readvoice:entry:" + e->id);
+            if (!v.empty()) personVoice[e->id] = w(v);
+        }
     }
-    // The words left out, for the note (each once).
+    const auto blocks = studio::readaloud::blocks(lib_->nodeContent(currentNode_));
+    std::vector<Reading> parts;
+    for (const auto& st : studio::readaloud::stretches(blocks, people)) {
+        const auto pv = st.quoted && !st.speaker.empty() ? personVoice.find(st.speaker) : personVoice.end();
+        const std::wstring sv = pv == personVoice.end() ? std::wstring() : pv->second;
+        for (const auto& p : studio::readaloud::split(st.text, heard)) {
+            Reading r;
+            r.block = st.block;
+            r.from16 = st.from16;
+            r.to16 = st.to16;
+            if (p.voice) { r.text = w(p.text); r.voiceName = sv; }
+            else if (!p.recording.empty() && p.recording[0] == '~') {
+                const std::string k = p.recording.substr(1);
+                r.text = w(k);
+                r.ipa = phones[k];
+                r.voiceName = voiceOf[k].empty() ? sv : voiceOf[k];
+            } else { r.voice = false; r.file = files[p.recording]; }
+            parts.push_back(std::move(r));
+        }
+    }
+    // The words left out, each once, listed and underlined in the text (0.184).
     std::vector<std::string> skipped;
     for (const auto& p : studio::readaloud::split(narrow(text), noSound))
         if (!p.voice && std::find(skipped.begin(), skipped.end(), p.recording) == skipped.end()) skipped.push_back(p.recording);
+    readSkipped_.clear();
+    for (const std::string& k : skipped) {   // as the language spells it
+        std::string shown = k;
+        for (auto& l : langs) for (auto& x : l.words) if (studio::readaloud::key(x.word) == k) { shown = x.word; break; }
+        readSkipped_.push_back(shown);
+    }
+    if (editor_.ready()) editor_.send(json{{"type", "readSkipped"}, {"words", readSkipped_}}.dump());
     if (parts.empty()) { flash(L"There's nothing to read in this chapter yet.", 5); return; }
     {   // can this PC speak? Said now, not from the thread.
         std::wstring err;
@@ -1155,15 +1191,30 @@ void StudioApp::readAloud() {
     readingAloud_ = true;
     HWND h = hwnd();
     const std::wstring baseVoice = w(lib_->setting("readvoice"));
-    std::thread([this, parts, h, baseVoice] {
+    const Id node = currentNode_;
+    // The sentence being read, lit in the editor (on the window's thread); block -1 takes the light away.
+    auto light = [this, h, node](int block, int from16, int to16) {
+        auto* fn = new std::function<void()>([this, node, block, from16, to16] {
+            if (currentNode_ != node || !editor_.ready()) return;
+            editor_.send(json{{"type", "readHighlight"}, {"block", block}, {"from", from16}, {"to", to16}}.dump());
+        });
+        if (!h || !PostMessageW(h, WM_APP_CALL, 0, reinterpret_cast<LPARAM>(fn))) delete fn;
+    };
+    std::thread([this, parts, h, baseVoice, light] {
         const bool com = SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED));
         std::wstring err, note;
         Voice voice;
         const bool haveVoice = com && voice.open(err);
         if (!haveVoice) note = err.empty() ? L"Read aloud couldn't start the speech voice." : err;
         std::wstring current = L"?";
+        int litBlock = -1, litFrom = -1;
         for (const Reading& p : parts) {
             if (stopReading_) break;
+            if (p.block != litBlock || p.from16 != litFrom) {
+                litBlock = p.block;
+                litFrom = p.from16;
+                light(p.block, p.from16, p.to16);
+            }
             if (p.voice) {
                 if (!haveVoice) continue;
                 const std::wstring want = p.voiceName.empty() ? baseVoice : p.voiceName;
@@ -1187,6 +1238,7 @@ void StudioApp::readAloud() {
             }
         }
         if (com) CoUninitialize();
+        light(-1, 0, 0);
         if (!note.empty()) { std::lock_guard<std::mutex> lk(readNoteLock_); readNote_ = note; }
         readingAloud_ = false;
         if (h) InvalidateRect(h, nullptr, FALSE);
@@ -1194,9 +1246,9 @@ void StudioApp::readAloud() {
     if (skipped.empty()) flash(L"Reading this chapter aloud. Use Stop reading to end it.", 5);
     else {
         std::wstring list;
-        for (size_t i = 0; i < skipped.size() && i < 4; ++i) list += (i ? L", " : L"") + w(skipped[i]);
-        if (skipped.size() > 4) list += L"…";
-        flash(L"Reading aloud. Left out, with no recording or sounds to say them: " + list + L".", 9);
+        for (size_t i = 0; i < readSkipped_.size() && i < 4; ++i) list += (i ? L", " : L"") + w(readSkipped_[i]);
+        if (readSkipped_.size() > 4) list += L"…";
+        flash(L"Reading aloud. Left out, with no recording or sounds to say them (underlined in the text): " + list + L".", 9);
     }
     invalidate();
 }
@@ -1238,7 +1290,39 @@ void StudioApp::chooseReadVoice(const std::string& key) {
             }).detach();
         }});
     if (names.empty()) { flash(L"No other voices are installed in Windows. More can be added in Windows' Settings, under Time & language, Speech.", 8); }
-    openPicker(key == "readvoice" ? L"Read-aloud voice" : L"Voice for this language", std::move(items));
+    openPicker(key == "readvoice" ? L"Read-aloud voice" : key.rfind("readvoice:entry:", 0) == 0 ? L"Voice for their lines" : L"Voice for this language", std::move(items));
+}
+
+// The words read aloud left out of this chapter (0.184): each opens its language's page on it, to give it a recording or
+// sounds.
+void StudioApp::showReadSkipped() {
+    if (readSkipped_.empty()) { flash(L"Read aloud didn't leave any words out of this chapter.", 5); return; }
+    const ManuscriptNode* n = lib_->node(currentNode_);
+    const Book* b = n ? lib_->book(n->bookId) : nullptr;
+    if (!b) return;
+    std::vector<PickItem> items;
+    for (const std::string& word : readSkipped_) {
+        std::wstring where;
+        Id world = b->worldId, book = b->worldId.empty() ? b->id : Id{};
+        std::string langId;
+        for (int pass = 0; pass < 2 && langId.empty(); ++pass) {
+            const Id wid = pass == 0 ? b->worldId : Id{}, bid = pass == 0 ? Id{} : b->id;
+            if (pass == 0 && wid.empty()) continue;
+            for (auto& l : conlangs(wid, bid))
+                for (auto& x : l.words)
+                    if (studio::readaloud::key(x.word) == studio::readaloud::key(word)) { langId = l.id; where = w(l.name); world = wid; book = bid; break; }
+        }
+        items.push_back({w(word), where.empty() ? L"No recording or sounds" : where + L" \u00B7 no recording or sounds", false,
+                         [this, world, book, langId, word] {
+                             closePicker();
+                             openWorldbuilding(world, world.empty() ? book : Id{});
+                             wb_.language = langId;
+                             openLanguages();
+                             if (!langId.empty()) { setFocus({Focus::Language, langId, "w:" + word}); scrollToWord_ = word; }
+                             invalidate();
+                         }});
+    }
+    openPicker(L"Words read aloud left out", std::move(items));
 }
 
 void StudioApp::stopReadAloud() {

@@ -527,6 +527,14 @@ article { max-width: var(--page-width, 44rem); margin: 36px auto 120px; backgrou
 .nc-open { color: var(--kk); }
 .nc-open:hover { border-color: var(--kk); }
 
+/* Read aloud (0.184): the sentence being read, softly lit in the accent colour, gliding from one to the next; and the
+   words of the book's languages it leaves out, underlined with a dotted line. */
+.reading { background: color-mix(in srgb, var(--accent) 18%, transparent); border-radius: 3px; box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent);
+  transition: background-color .25s ease; }
+.read-skipped { text-decoration-line: underline; text-decoration-style: dotted; text-decoration-thickness: 2px; text-underline-offset: 4px;
+  text-decoration-color: color-mix(in srgb, var(--accent) 80%, #888); }
+@media (prefers-reduced-motion: reduce) { .reading { transition: none; } }
+
 /* Found by "Show it": a marker-pen highlight; the first one pulses once. */
 .found { background: color-mix(in srgb, #F5C542 45%, transparent); border-radius: 3px; box-shadow: 0 0 0 2px color-mix(in srgb, #F5C542 45%, transparent); }
 :root[data-theme="dark"] .found { background: color-mix(in srgb, #F5C542 32%, transparent); box-shadow: 0 0 0 2px color-mix(in srgb, #F5C542 32%, transparent); }

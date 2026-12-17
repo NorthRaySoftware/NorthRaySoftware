@@ -1129,10 +1129,10 @@ std::vector<std::pair<std::string, std::vector<const Entry*>>> familyLines(const
             if (r == 1) {
                 const auto ph = f.partnerHow.find(i);
                 const std::string kind = ph == f.partnerHow.end() ? std::string() : ph->second;
-                word = kind == "married" ? (sx == 1 ? "wife" : sx == 0 ? "husband" : "spouse")
-                     : kind == "engaged" ? (sx == 1 ? "fianc\xC3\xA9" "e" : sx == 0 ? "fianc\xC3\xA9" : "betrothed") : "partner";
+                word = partnerWord(kind, sx);
             } else if (r == 4) {
-                word = "former partner";
+                const auto fh = f.formerHow.find(i);
+                word = partnerWord(fh == f.formerHow.end() ? std::string("former") : fh->second, sx);
             } else {
                 word = kinWord(*o, r, howOf(i));
                 if (word.empty()) word = r == 0 ? (sx == 1 ? "mother" : sx == 0 ? "father" : "parent")

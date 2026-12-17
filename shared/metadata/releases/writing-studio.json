@@ -1,6 +1,17 @@
 {
   "releases": [
     {
+      "version": "0.184.0",
+      "date": "2026-12-17",
+      "notes": [
+        "Read aloud gives each character their own voice: set it on their bible page under Voice when read aloud. Lines in quotation marks go to the speaker named in the dialogue tag, or the character in the narration around them; right-click a line and choose Who says this line to set it yourself.",
+        "The sentence being read aloud is lit up and kept in view. Conlang words that read aloud has to leave out are underlined in the text and listed under Left out, which opens each one on the Languages page.",
+        "A place or realm with a label on one of the world's maps has On the map, which opens that map and glides to it.",
+        "More kinds of partner: dating, lover, promised, civil partner, mate, late husband or wife, and widow or widower; and for exes, separated, divorced and engagement broken off as well as former partner. Pasted pages understand words like ex-wife, widow of and civil partner.",
+        "Family trees: drag cards anywhere and the tree remembers where (Tidy puts them back), and add unnamed generations or unnamed people without making a character for each."
+      ]
+    },
+    {
       "version": "0.183.0",
       "date": "2026-12-11",
       "notes": [

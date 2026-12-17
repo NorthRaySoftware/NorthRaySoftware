@@ -75,6 +75,25 @@ void StudioApp::openWorldMaps() {
     invalidate();
 }
 
+// "On the map" (0.184): the Maps page on the place's label, flown to and picked; a choice when it's on several.
+void StudioApp::showOnWorldMap(const Id& entry) {
+    const auto spots = worldmaps::spotsOf(worldmaps::load(*lib_, scope(wb_.world, wb_.book)), entry);
+    if (spots.empty()) { flash(L"It isn't on the world's maps yet. On the Maps page, add a label and tie it to this page.", 7); return; }
+    auto go = [this](const worldmaps::Spot& s) {
+        openWorldMaps();
+        wm_.map = s.map;
+        wm_.view = s.view;
+        wm_.flyTo = s.label;
+        invalidate();
+    };
+    if (spots.size() == 1) { go(spots[0]); return; }
+    std::vector<PickItem> items;
+    for (const auto& s : spots)
+        items.push_back({w(s.mapName.empty() ? std::string("Untitled map") : s.mapName), s.viewName.empty() ? std::wstring() : L"In the " + w(s.viewName) + L" view",
+                         false, [this, go, s] { closePicker(); go(s); }});
+    openPicker(L"On the map", std::move(items));
+}
+
 // Adds a picture to the current map (as artwork), beside the others, in the view shown.
 void StudioApp::wmAddPicture(bool asLayer) {
     worldmaps::Map* m = wmCurrent();
@@ -955,6 +974,11 @@ void StudioApp::drawWorldMaps(const Rect& r) {
             wm_.cy = bb.h * wm_.scale <= board.h ? bb.y + bb.h / 2 : std::clamp(wm_.cy, bb.y + board.h / 2 / wm_.scale, bb.y + bb.h - board.h / 2 / wm_.scale);
             while (wm_.cx < bb.x) wm_.cx += bb.w;
             while (wm_.cx >= bb.x + bb.w) wm_.cx -= bb.w;
+        }
+        if (!wm_.flyTo.empty()) {   // "On the map" from a place's page (0.184): once the map has its size
+            const std::string to = wm_.flyTo;
+            wm_.flyTo.clear();
+            wmFlyToLabel(to);
         }
         const float ox = board.x + board.w / 2 - (float)wm_.cx * wm_.scale, oy = board.y + board.h / 2 - (float)wm_.cy * wm_.scale;
         wmItems = worldmaps::drawList(wm_.maps, *map, wm_.view, wm_.zoom);

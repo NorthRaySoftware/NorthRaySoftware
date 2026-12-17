@@ -274,7 +274,17 @@ Picture render(const Library& lib, const Id& root, const std::string& fontsFolde
     const double cardW = 196 * S, cardH = 80 * S, gapX = 26 * S, gapY = 70 * S, margin = 36 * S;
     const double headH = o.heading ? 70 * S : 0, keyH = o.key ? 40 * S : 0;
     const int gens = lay.maxGeneration - lay.minGeneration + 1;
-    const double treeW = lay.width * (cardW + gapX) - gapX, treeH = gens * cardH + (gens - 1) * gapY;
+    // Cards moved by hand (0.184) go where they were put; the picture's size follows.
+    const auto places = lib.treePlaces(root, o.bloodline);
+    std::map<Id, std::pair<double, double>> cell;
+    double minCX = 1e9, maxCX = -1e9, minCY = 1e9, maxCY = -1e9;
+    for (auto& p : lay.people) {
+        const auto it = places.find(p.id);
+        const double cx = it != places.end() ? it->second.first : p.x, cy = it != places.end() ? it->second.second : p.generation - lay.minGeneration;
+        cell[p.id] = {cx, cy};
+        minCX = std::min(minCX, cx); maxCX = std::max(maxCX, cx); minCY = std::min(minCY, cy); maxCY = std::max(maxCY, cy);
+    }
+    const double treeW = (maxCX - minCX + 1) * (cardW + gapX) - gapX, treeH = (maxCY - minCY + 1) * (cardH + gapY) - gapY;
     const int W = (int)std::ceil(std::max(treeW, (o.key ? 700 : 420) * S) + margin * 2);
     const int H = (int)std::ceil(treeH + margin * 2 + headH + keyH);
     if ((double)W * H > 60e6) { out.error = "The tree is too big to draw as one picture."; return out; }
@@ -286,13 +296,15 @@ Picture render(const Library& lib, const Id& root, const std::string& fontsFolde
     // The heading.
     if (o.heading) {
         tx.draw(bold, title(lib, root, o.bloodline), (float)(22 * S), margin, margin + 22 * S, ink);
-        const std::string sub = std::to_string(lay.people.size()) + (lay.people.size() == 1 ? " person" : " people") + " across " +
+        size_t named = 0;   // unnamed generations and people aren't counted (0.184)
+        for (auto& p : lay.people) if (lib.entry(p.id)) ++named;
+        const std::string sub = std::to_string(named) + (named == 1 ? " person" : " people") + " across " +
                                 std::to_string(gens) + (gens == 1 ? " generation" : " generations");
         tx.draw(regular, sub, (float)(12.5 * S), margin, margin + 44 * S, muted);
     }
     const double x0 = margin + (std::max(treeW, (o.key ? 700 : 420) * S) - treeW) / 2, y0 = margin + headH;
     std::map<Id, std::array<double, 4>> at;   // x, y, w, h
-    for (auto& p : lay.people) at[p.id] = {x0 + p.x * (cardW + gapX), y0 + (p.generation - lay.minGeneration) * (cardH + gapY), cardW, cardH};
+    for (auto& p : lay.people) at[p.id] = {x0 + (cell[p.id].first - minCX) * (cardW + gapX), y0 + (cell[p.id].second - minCY) * (cardH + gapY), cardW, cardH};
     auto right = [&](const Id& id) { return at[id][0] + at[id][2]; };
 
     // Partners: side by side, a line between (two for a marriage).
@@ -300,11 +312,15 @@ Picture render(const Library& lib, const Id& root, const std::string& fontsFolde
     for (auto& [a, b] : lay.couples) {
         couples.insert({std::min(a, b), std::max(a, b)});
         auto ra = at[a], rb = at[b];
-        if (std::fabs(ra[1] - rb[1]) > 1) continue;
+        if (std::fabs(ra[1] - rb[1]) > 1) {   // moved apart by hand: a straight line between them
+            cv.line(ra[0] + ra[2] / 2, ra[1] + ra[3] / 2, rb[0] + rb[2] / 2, rb[1] + rb[3] / 2, lineC, 1.5 * S);
+            continue;
+        }
         if (ra[0] > rb[0]) std::swap(ra, rb);
         const double cy = ra[1] + ra[3] / 2;
         bool married = false;
-        for (const EntryLink& l : lib.linksOf(a)) if (l.label == "Married to" && (l.from == b || l.to == b)) married = true;
+        for (const EntryLink& l : lib.linksOf(a))   // married, a civil partnership or widowed: a double line (0.184)
+            if (l.from == b || l.to == b) if (const PartnerKind* pk = partnerKind(l.label, l.from == a); pk && !pk->former && marriageLike(pk->how)) married = true;
         if (married) {
             cv.line(ra[0] + ra[2], cy - 2.2 * S, rb[0], cy - 2.2 * S, lineC, 1.5 * S);
             cv.line(ra[0] + ra[2], cy + 2.2 * S, rb[0], cy + 2.2 * S, lineC, 1.5 * S);
@@ -429,7 +445,28 @@ Picture render(const Library& lib, const Id& root, const std::string& fontsFolde
     // The people.
     for (auto& p : lay.people) {
         const Entry* x = lib.entry(p.id);
-        if (!x) continue;
+        if (!x) {
+            // Unnamed generations or an unnamed person (0.184): a dashed card with its words.
+            const FamilyNode* n = lib.familyNode(p.id);
+            if (!n) continue;
+            const auto r = at[p.id];
+            cv.round(r[0], r[1], r[0] + r[2], r[1] + r[3], 8 * S, hex(0xF6F7FA));
+            const double x1 = r[0], y1 = r[1], x2 = r[0] + r[2], y2 = r[1] + r[3];
+            cv.dashed(x1 + 8 * S, y1, x2 - 8 * S, y1, rule, 1.4 * S, 5 * S);
+            cv.dashed(x1 + 8 * S, y2, x2 - 8 * S, y2, rule, 1.4 * S, 5 * S);
+            cv.dashed(x1, y1 + 8 * S, x1, y2 - 8 * S, rule, 1.4 * S, 5 * S);
+            cv.dashed(x2, y1 + 8 * S, x2, y2 - 8 * S, rule, 1.4 * S, 5 * S);
+            const float nsz = (float)(14 * S), ssz = (float)(11.5 * S);
+            const std::string t = familyNodeText(*n);
+            const auto lines = tx.wrap(italic, t, nsz, (float)(r[2] - 24 * S), 2);
+            double ny = r[1] + (lines.size() > 1 ? 32 : 40) * S;
+            for (auto& l : lines) { tx.draw(italic, l, nsz, r[0] + r[2] / 2 - tx.width(italic, l, nsz) / 2, ny, muted); ny += 17 * S; }
+            if (n->kind != "person" && !n->label.empty() && n->count > 0) {
+                const std::string c = std::to_string(n->count) + (n->count == 1 ? " generation" : " generations");
+                tx.draw(regular, c, ssz, r[0] + r[2] / 2 - tx.width(regular, c, ssz) / 2, r[1] + r[3] - 12 * S, faint);
+            }
+            continue;
+        }
         const auto r = at[p.id];
         const std::string g = detail(*x, {"gender", "sex", "gender/sex", "gender or sex"});
         const RGB gc = genderColour(g);

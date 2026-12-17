@@ -4578,8 +4578,10 @@ static void testFamilyAndWordings() {
     CHECK(lib->customRelations(world, {}).empty());
     CHECK(reverseRelation("Used by") == "Used" && reverseRelation("Engaged to") == "Engaged to" && isFamilyRelation("Former partner of"));
     // Words the importer knows.
-    CHECK(pa::relationFor("character", "ex-wife") == "Former partner of" && pa::relationFor("character", "divorced from") == "Former partner of");
-    CHECK(pa::relationFor("character", "fiancé") == "Engaged to" && pa::relationFor("character", "late husband") == "Married to");
+    // 0.184: an ex-wife is divorced, a late husband is a late spouse (the page is the survivor's).
+    CHECK(pa::relationFor("character", "ex-wife") == "Divorced from" && pa::relationFor("character", "divorced from") == "Divorced from");
+    CHECK(pa::relationFor("character", "fiancé") == "Engaged to" && pa::relationFor("character", "late husband") == "Surviving spouse of");
+    CHECK(pa::relationFor("character", "ex-girlfriend") == "Former partner of");
     CHECK(pa::relationFor("character", "triplet sister") == "Triplet of" && pa::relationFor("creature", "twins") == "Twin of");
     // A "Used by" the world made itself before is no longer listed as its own.
     lib->setCustomRelations(world, {}, {{"Used by", "Uses"}, {"Admires", "Admired by"}});
@@ -9867,6 +9869,185 @@ static void testReadAloud160() {
     }
 }
 
+// 0.184: sentences, who says them, and where they sit for the highlight.
+static void testOnTheMap184() {
+    namespace wm = studio::worldmaps;
+    wm::Map a, b;
+    a.id = "m1"; a.name = "Coast"; a.views = {{"v1", "Political"}};
+    a.labels = {{"l1", "Harbour", 10, 10, 60, -50, "v1", "place1", true}, {"l2", "Hill", 5, 5, 60, -50, "", "", true}};
+    b.id = "m2"; b.name = "Town";
+    b.labels = {{"l3", "Harbour", 1, 1, 60, -50, "", "place1", true}};
+    const auto s = wm::spotsOf({a, b}, "place1");
+    CHECK(s.size() == 2 && s[0].map == "m1" && s[0].label == "l1" && s[0].viewName == "Political" && s[1].mapName == "Town" && s[1].view.empty());
+    CHECK(wm::spotsOf({a, b}, "").empty() && wm::spotsOf({a, b}, "none").empty());
+}
+
+// 0.184: more kinds of partner, and ways a partnership ended.
+static void testPartnerKinds184() {
+    using namespace studio;
+    namespace pa = studio::paste;
+    CHECK(partnerKind("Divorced from") && partnerKind("Divorced from")->former && !partnerKind("Dating")->former);
+    CHECK(partnerKind("Surviving spouse of")->how == std::string("late") && partnerKind("Surviving spouse of", false)->how == std::string("widowed"));
+    CHECK(partnerLabel("civil") == "In a civil partnership with" && partnerLabel("") == "Partner of" && partnerLabel("late") == "Surviving spouse of");
+    CHECK(marriageLike("civil") && marriageLike("widowed") && !marriageLike("engaged") && !marriageLike("divorced"));
+    CHECK(isFamilyRelation("Separated from") && isFamilyRelation("Mate of") && reverseRelation("Late spouse of") == "Surviving spouse of");
+    // Every kind's word reads back as that kind.
+    for (const auto& k : partnerKinds())
+        for (int sex : {0, 1, 2}) {
+            const std::string w = partnerWord(k.how, sex);
+            if (std::string(k.how) == "former" || std::string(k.how).empty()) continue;
+            CHECK(pa::relationFor("character", w) == k.label);
+        }
+    CHECK(pa::relationFor("character", "widow") == "Late spouse of" && pa::relationFor("creature", "mate") == "Mate of");
+    // In a family: current kinds are partners with their kind; ended ones former, with theirs.
+    const std::string dir = tempLibrary("partners184");
+    auto lib = openOk(dir);
+    const Id world = lib->createWorld("W");
+    const Id a = lib->createEntry(world, {}, "character", "Ana"), b = lib->createEntry(world, {}, "character", "Ben"),
+             c = lib->createEntry(world, {}, "character", "Cy"), d = lib->createEntry(world, {}, "character", "Dee"),
+             e = lib->createEntry(world, {}, "character", "Eli");
+    lib->addLink(a, b, "Divorced from");
+    lib->addLink(a, c, "In a civil partnership with");
+    lib->addLink(d, a, "Surviving spouse of");   // Dee lived on: Ana is Dee's late spouse, Dee is Ana's widow or widower
+    lib->addLink(a, e, "Dating");
+    const auto f = lib->familyOf(a);
+    CHECK(f.formerPartners.size() == 1 && f.formerHow.at(b) == "divorced");
+    CHECK(f.partners.size() == 3 && f.partnerHow.at(c) == "civil" && f.partnerHow.at(e) == "dating" && f.partnerHow.at(d) == "widowed");
+    CHECK(lib->familyOf(d).partnerHow.at(a) == "late");
+    lib.reset();
+    fs::remove_all(dir);
+}
+
+// 0.184: unnamed generations and people in a family tree, and cards placed by hand.
+static void testFamilyNodes184() {
+    using namespace studio;
+    const std::string dir = tempLibrary("famnodes184");
+    auto lib = openOk(dir);
+    const Id world = lib->createWorld("W");
+    const Id founder = lib->createEntry(world, {}, "character", "Founder"), heir = lib->createEntry(world, {}, "character", "Heir"),
+             heirSister = lib->createEntry(world, {}, "character", "Sister");
+    lib->addLink(heir, heirSister, "Sibling of");
+    FamilyNode gens;
+    gens.id = "fn0001";
+    gens.count = 5;
+    gens.parents = {founder};
+    gens.children = {heir};
+    FamilyNode daughter;
+    daughter.id = "fn0002";
+    daughter.kind = "person";
+    daughter.label = "A daughter";
+    daughter.parents = {founder};
+    CHECK(lib->setFamilyNodes(world, {}, {gens, daughter}));
+    CHECK(lib->familyNodes(world, {}).size() == 2 && lib->familyNodes(world, {})[0] == gens);
+    CHECK(familyNodeText(gens) == "5 generations" && familyNodeText(daughter) == "A daughter" && familyNodeText(FamilyNode{}) == "Unnamed generations");
+    const auto f = lib->familyOf(founder);
+    CHECK(f.children.size() == 2 && f.children[0] == "fn0001" && f.children[1] == "fn0002");   // by name: "5 generations" < "A daughter"
+    CHECK(lib->familyOf(heir).parents.size() == 1 && lib->familyOf(heir).parents[0] == "fn0001");
+    CHECK(lib->familyName("fn0002") == "A daughter" && lib->familyName(founder) == "Founder");
+    // The founder's whole family runs through the generations to the heir and his sister.
+    const auto lay = lib->familyLayout(founder, 150, true);
+    std::map<Id, int> gen;
+    for (auto& p : lay.people) gen[p.id] = p.generation;
+    CHECK(lay.people.size() == 5 && gen[founder] == 0 && gen["fn0001"] == 1 && gen[heir] == 2 && gen[heirSister] == 2 && gen["fn0002"] == 1);
+    // The heir's own tree goes up through it to the founder.
+    const auto own = lib->familyLayout(heir, 150, false);
+    bool hasFounder = false;
+    for (auto& p : own.people) if (p.id == founder) hasFounder = p.generation == -2;
+    CHECK(hasFounder);
+    // The picture draws the node as a card of its own.
+    {
+        namespace ft = studio::familytree;
+        ft::Options o;
+        o.bloodline = true;
+        const auto pic = ft::render(*lib, founder, appFolder("fonts"), o);
+        CHECK(pic.ok && pic.people == 5);
+        if (const char* out = std::getenv("STUDIO_TREE_PNG")) std::ofstream(std::string(out) + "-nodes.png", std::ios::binary) << pic.png;
+        lib->setTreePlaces(founder, true, {{heirSister, {6.0f, 4.0f}}});
+        const auto moved = ft::render(*lib, founder, appFolder("fonts"), o);
+        CHECK(moved.ok && moved.width > pic.width && moved.height > pic.height);   // the picture grows to hold the moved card
+        if (const char* out = std::getenv("STUDIO_TREE_PNG")) std::ofstream(std::string(out) + "-moved.png", std::ios::binary) << moved.png;
+        lib->setTreePlaces(founder, true, {});
+    }
+    // Places by hand, per tree.
+    CHECK(lib->treePlaces(founder, true).empty());
+    CHECK(lib->setTreePlaces(founder, true, {{heir, {3.5f, 2.0f}}}));
+    const auto pl = lib->treePlaces(founder, true);
+    CHECK(pl.size() == 1 && pl.at(heir).first == 3.5f && lib->treePlaces(founder, false).empty());
+    // Nodes gone: the family is as before.
+    CHECK(lib->setFamilyNodes(world, {}, {}));
+    CHECK(lib->familyOf(founder).children.empty() && lib->familyNodes(world, {}).empty());
+    lib.reset();
+    fs::remove_all(dir);
+}
+
+static void testReadAloud184() {
+    namespace ra = studio::readaloud;
+    const std::vector<ra::Person> people = {{"ada", {"Ada Holt", "Ada", "Holt"}, "she"}, {"tom", {"Tomas", "Tom"}, "he"}};
+    // Blocks from a document, with a speaker set by hand.
+    const auto bl = ra::blocks(R"({"type":"doc","content":[{"type":"heading","attrs":{"level":1},"content":[{"type":"text","text":"One"}]},)"
+                               R"({"type":"paragraph","attrs":{"style":"body","speaker":"tom"},"content":[{"type":"text","text":"\"Hi.\""}]}]})");
+    CHECK(bl.size() == 2 && bl[0].heading && bl[0].text == "One" && bl[1].speaker == "tom");
+    // A sanitised document keeps the speaker.
+    CHECK(studio::doc::sanitise(R"({"type":"doc","content":[{"type":"paragraph","attrs":{"style":"body","speaker":"tom"}}]})").find("\"speaker\":\"tom\"") != std::string::npos);
+    auto run = [&](std::vector<std::string> paras) {
+        std::vector<ra::Block> b;
+        for (auto& p : paras) b.push_back({p, "", false});
+        return ra::stretches(b, people);
+    };
+    // "said Ada" after the quote; the quote and the tag are separate stretches of one sentence.
+    {
+        const auto s = run({"\"Come in,\" said Ada. The door creaked."});
+        CHECK(s.size() == 3);
+        if (s.size() == 3) {
+            CHECK(s[0].quoted && s[0].speaker == "ada" && s[0].text == "\"Come in,\"");
+            CHECK(!s[1].quoted && s[1].speaker.empty() && s[1].text == " said Ada.");
+            CHECK(s[0].from16 == s[1].from16 && s[0].to16 == s[1].to16 && s[0].from16 == 0);
+            CHECK(!s[2].quoted && s[2].text == "The door creaked." && s[2].from16 == 21);
+        }
+    }
+    // "Tom asked" before it; a full name; "she said" for the last woman named; an action beat.
+    CHECK(run({"Tom asked, \"Why?\""})[1].speaker == "tom");
+    CHECK(run({"\xE2\x80\x9CNo,\xE2\x80\x9D Ada Holt replied."})[0].speaker == "ada");
+    {
+        const auto s = run({"Ada looked at Tom.", "\"Enough,\" she whispered."});
+        CHECK(s.size() >= 2 && s[1].quoted && s[1].speaker == "ada");
+    }
+    CHECK(run({"Tom shrugged. \"Fine.\""})[1].speaker == "tom");
+    // An exchange of untagged lines: they take turns.
+    {
+        const auto s = run({"\"Ready?\" asked Tom.", "\"Yes,\" said Ada.", "\"Then go.\"", "\"Now?\""});
+        std::vector<std::string> who;
+        for (auto& x : s) if (x.quoted) who.push_back(x.speaker);
+        CHECK(who.size() == 4 && who[2] == "tom" && who[3] == "ada");
+    }
+    // Set by hand wins; "-" is the narrator.
+    {
+        std::vector<ra::Block> b{{"\"Stop,\" said Ada.", "tom", false}, {"\"Go,\" said Ada.", "-", false}};
+        const auto s = ra::stretches(b, people);
+        CHECK(s.size() == 4 && s[0].speaker == "tom" && s[2].speaker.empty());
+    }
+    // Sentences: abbreviations and initials don't end one; "!" before a small letter after a quote doesn't either.
+    {
+        const auto s = run({"Mr. Holt met J. Smith. Then he left."});
+        CHECK(s.size() == 2 && s[0].text == "Mr. Holt met J. Smith." && s[1].text == "Then he left.");
+        const auto q = run({"\"Wait!\" she cried. He waited."});
+        CHECK(q.size() == 3 && q[2].text == "He waited.");
+    }
+    // British single quotes, with an apostrophe inside.
+    {
+        const auto s = run({"\xE2\x80\x98It\xE2\x80\x99s late,\xE2\x80\x99 said Tom."});
+        CHECK(s.size() == 2 && s[0].quoted && s[0].speaker == "tom" && s[0].text == "\xE2\x80\x98It\xE2\x80\x99s late,\xE2\x80\x99");
+    }
+    CHECK(ra::pronounFromDetails("Age: 30\nGender: Female") == "she" && ra::pronounFromDetails("Sex: male") == "he");
+    CHECK(ra::pronounFromDetails("Gender: Male\nPronouns: they/them") == "they" && ra::pronounFromDetails("Age: 3").empty());
+    // UTF-16 places: an emoji counts two.
+    CHECK(ra::utf16Length("a\xF0\x9F\x98\x80" "b") == 4);
+    {
+        const auto s = run({"\xC3\xA9t\xC3\xA9. Next one."});
+        CHECK(s.size() == 2 && s[1].from16 == 5);
+    }
+}
+
 static void testWordRecordings158() {
     namespace cl = studio::conlang;
     // In the settings, in a .nrlang file (with the sound), and kept when a file without it replaces the word.
@@ -10194,6 +10375,10 @@ int main() {
     testWorldZip157();
     testWordRecordings158();
     testReadAloud160();
+    testReadAloud184();
+    testFamilyNodes184();
+    testPartnerKinds184();
+    testOnTheMap184();
     testTextFolder183();
     testQuotes165();
     testQuotesMarkdown177();

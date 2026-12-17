@@ -204,6 +204,11 @@ json cleanBlock(const json& n, std::vector<std::string>* problems, int depth, bo
         std::string style = attrs.value("style", "body");
         if (!knownStyle(style)) style = "body";
         json p = {{"type", "paragraph"}, {"attrs", {{"style", style}}}};
+        // Who says the dialogue in it, set by hand for read aloud (0.184): a bible entry's id, or "-" for the narrator.
+        if (attrs.contains("speaker") && attrs["speaker"].is_string()) {
+            const std::string sp = attrs["speaker"].get<std::string>();
+            if (!sp.empty() && sp.size() <= 64) p["attrs"]["speaker"] = sp;
+        }
         json c = inlineContent(n, problems);
         if (!c.empty()) p["content"] = c;
         return p;

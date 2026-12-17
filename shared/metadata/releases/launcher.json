@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.273.0",
+      "date": "2026-12-17",
+      "notes": [
+        "Brings NorthRay Writing Studio 0.184.0: a read-aloud voice for each character, the sentence lit up as it's read, skipped Conlang words underlined and listed, On the map from place pages, more partner and ex-partner kinds, and family trees you can arrange with unnamed generations."
+      ]
+    },
+    {
       "version": "0.272.0",
       "date": "2026-12-11",
       "notes": [

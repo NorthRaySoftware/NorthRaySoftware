@@ -111,4 +111,9 @@ std::vector<Travel> travelTimes(double distance, const std::string& unit);
 std::string formatDistance(double distance, const std::string& unit);   // "1,240 miles"
 std::string formatDays(double days);                                    // "under a day", "3 days", "about 2 weeks"
 
+// "On the map" (0.184): every label tied to `entry` on the world's maps, maps in their order. A label shown in one view
+// only gives that view.
+struct Spot { std::string map, mapName, label, view, viewName; };
+std::vector<Spot> spotsOf(const std::vector<Map>& maps, const Id& entry);
+
 }  // namespace studio::worldmaps

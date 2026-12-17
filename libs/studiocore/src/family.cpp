@@ -2,6 +2,8 @@
 // children are, and everyone they're joined to laid out by generation for drawing.
 #include "studio/library.hpp"
 
+#include <nlohmann/json.hpp>
+
 #include <algorithm>
 #include <cmath>
 #include <deque>
@@ -29,7 +31,7 @@ bool childLink(const std::string& l, std::string& how) {
     else return false;
     return true;
 }
-bool isPartnerLink(const std::string& l) { return l == "Partner of" || l == "Married to" || l == "Engaged to"; }
+bool isPartnerLink(const std::string& l) { const PartnerKind* k = partnerKind(l); return k && !k->former; }
 bool siblingLink(const std::string& l, std::string& how) {
     if (l == "Sibling of") how = "";
     else if (l == "Twin of") how = "twin";
@@ -52,14 +54,148 @@ std::string surnameOf(const std::string& name) {
 
 }  // namespace
 
+// ---------------------------------------------------------------- family nodes (0.184)
+
+bool isFamilyNodeId(const Id& id) { return id.size() > 2 && id[0] == 'f' && id[1] == 'n'; }
+
+std::string familyNodeText(const FamilyNode& n) {
+    if (!n.label.empty()) return n.label;
+    if (n.kind == "person") return "Unnamed person";
+    if (n.count == 1) return "1 generation";
+    if (n.count > 1) return std::to_string(n.count) + " generations";
+    return "Unnamed generations";
+}
+
+namespace {
+std::string famKey(const Id& worldId, const Id& bookId) { return "familynodes:" + (worldId.empty() ? "book:" + bookId : worldId); }
+std::vector<FamilyNode> parseNodes(const std::string& text) {
+    std::vector<FamilyNode> out;
+    const nlohmann::json j = nlohmann::json::parse(text, nullptr, false);
+    if (!j.is_array()) return out;
+    auto ids = [](const nlohmann::json& a) {
+        std::vector<Id> v;
+        if (a.is_array()) for (auto& x : a) if (x.is_string() && !x.get<std::string>().empty()) v.push_back(x.get<std::string>());
+        return v;
+    };
+    for (const auto& x : j) {
+        if (!x.is_object() || !x.contains("id") || !x["id"].is_string()) continue;
+        FamilyNode n;
+        n.id = x["id"].get<std::string>();
+        if (!isFamilyNodeId(n.id)) continue;
+        n.kind = x.value("kind", std::string("generations")) == "person" ? "person" : "generations";
+        n.label = x.value("label", std::string());
+        n.count = std::clamp(x.value("count", 0), 0, 9999);
+        n.note = x.value("note", std::string());
+        if (x.contains("parents")) n.parents = ids(x["parents"]);
+        if (x.contains("children")) n.children = ids(x["children"]);
+        out.push_back(std::move(n));
+    }
+    return out;
+}
+}  // namespace
+
+std::string Library::famScopeOf(const Id& entryId) const {
+    const Entry* e = entry(entryId);
+    if (!e) return {};
+    return e->worldId.empty() ? "book:" + e->bookId : e->worldId;
+}
+
+const std::vector<FamilyNode>& Library::famNodesIn(const std::string& scope) const {
+    if (famNodesAt_ != changesMade()) { famNodes_.clear(); famNodesAt_ = changesMade(); }
+    auto it = famNodes_.find(scope);
+    if (it == famNodes_.end()) it = famNodes_.emplace(scope, parseNodes(setting("familynodes:" + scope))).first;
+    return it->second;
+}
+
+std::vector<FamilyNode> Library::familyNodes(const Id& worldId, const Id& bookId) const {
+    return famNodesIn(worldId.empty() ? "book:" + bookId : worldId);
+}
+
+bool Library::setFamilyNodes(const Id& worldId, const Id& bookId, const std::vector<FamilyNode>& nodes) {
+    nlohmann::json a = nlohmann::json::array();
+    for (const FamilyNode& n : nodes) {
+        nlohmann::json x{{"id", n.id}, {"kind", n.kind}, {"parents", n.parents}, {"children", n.children}};
+        if (!n.label.empty()) x["label"] = n.label;
+        if (n.count) x["count"] = n.count;
+        if (!n.note.empty()) x["note"] = n.note;
+        a.push_back(std::move(x));
+    }
+    famNodesAt_ = -1;
+    return setSetting(famKey(worldId, bookId), nodes.empty() ? std::string() : a.dump());
+}
+
+const FamilyNode* Library::familyNode(const Id& id) const {
+    if (!isFamilyNodeId(id)) return nullptr;
+    if (famNodesAt_ != changesMade()) { famNodes_.clear(); famNodesAt_ = changesMade(); }
+    for (auto& [scope, nodes] : famNodes_)
+        for (const FamilyNode& n : nodes) if (n.id == id) return &n;
+    return nullptr;
+}
+
+std::string Library::familyName(const Id& id) const {
+    if (const Entry* e = entry(id)) return e->name;
+    if (const FamilyNode* n = familyNode(id)) return familyNodeText(*n);
+    return {};
+}
+
+std::vector<EntryLink> Library::nodeLinksOf(const Id& id) const {
+    std::vector<EntryLink> out;
+    const std::vector<FamilyNode>* nodes = nullptr;
+    if (isFamilyNodeId(id)) {
+        if (famNodesAt_ != changesMade()) { famNodes_.clear(); famNodesAt_ = changesMade(); }
+        for (auto& [scope, ns] : famNodes_)
+            for (const FamilyNode& n : ns) if (n.id == id) nodes = &ns;
+    } else {
+        const std::string scope = famScopeOf(id);
+        if (scope.empty()) return out;
+        nodes = &famNodesIn(scope);
+    }
+    if (!nodes) return out;
+    for (const FamilyNode& n : *nodes) {
+        for (const Id& p : n.parents) if (p == id || n.id == id) out.push_back({p, n.id, "Parent of"});
+        for (const Id& c : n.children) if (c == id || n.id == id) out.push_back({n.id, c, "Parent of"});
+    }
+    return out;
+}
+
+namespace {
+std::string placesKey(const Library& lib, const Id& root, bool bloodline) {
+    const Entry* e = lib.entry(root);
+    const std::string scope = !e ? std::string() : e->worldId.empty() ? "book:" + e->bookId : e->worldId;
+    return "famplaces:" + scope + ":" + root + (bloodline ? ":family" : ":own");
+}
+}  // namespace
+
+std::map<Id, std::pair<float, float>> Library::treePlaces(const Id& root, bool bloodline) const {
+    std::map<Id, std::pair<float, float>> out;
+    const nlohmann::json j = nlohmann::json::parse(setting(placesKey(*this, root, bloodline)), nullptr, false);
+    if (!j.is_object()) return out;
+    for (auto& [k, v] : j.items())
+        if (v.is_array() && v.size() == 2 && v[0].is_number() && v[1].is_number()) out[k] = {v[0].get<float>(), v[1].get<float>()};
+    return out;
+}
+
+bool Library::setTreePlaces(const Id& root, bool bloodline, const std::map<Id, std::pair<float, float>>& places) {
+    nlohmann::json j = nlohmann::json::object();
+    for (auto& [k, v] : places) j[k] = {std::round(v.first * 100) / 100, std::round(v.second * 100) / 100};
+    return setSetting(placesKey(*this, root, bloodline), places.empty() ? std::string() : j.dump());
+}
+
 Library::Family Library::familyOf(const Id& id) const { return familyOf(id, true); }
 
 Library::Family Library::familyOf(const Id& id, bool sharedParents) const {
     Family f;
     std::set<Id> parents, partners, siblings, children, former;
     std::map<Id, std::string> linkedSibling;   // siblings by their own link, with its kind
-    auto live = [&](const Id& x) { const Entry* e = entry(x); return e && !e->deleted && x != id; };
-    for (const EntryLink& l : linksOf(id)) {
+    auto live = [&](const Id& x) {
+        if (x == id) return false;
+        if (isFamilyNodeId(x)) return familyNode(x) != nullptr;
+        const Entry* e = entry(x);
+        return e && !e->deleted;
+    };
+    std::vector<EntryLink> links = isFamilyNodeId(id) ? std::vector<EntryLink>{} : linksOf(id);
+    for (EntryLink& l : nodeLinksOf(id)) links.push_back(std::move(l));   // unnamed generations and people (0.184)
+    for (const EntryLink& l : links) {
         const bool out = l.from == id;
         const Id other = out ? l.to : l.from;
         if (!live(other)) continue;
@@ -70,12 +206,18 @@ Library::Family Library::familyOf(const Id& id, bool sharedParents) const {
         } else if ((out && parentLink(l.label, how)) || (!out && childLink(l.label, how))) {
             children.insert(other);
             if (!f.how.count(other) || how.empty()) f.how[other] = how;
-        } else if (isPartnerLink(l.label)) {
+        } else if (const PartnerKind* pk = partnerKind(l.label, out); pk && !pk->former) {
             partners.insert(other);
-            const std::string h = l.label == "Married to" ? "married" : l.label == "Engaged to" ? "engaged" : "";
+            // The strongest tie wins: married (or alike) over engaged over any other kind over a plain partner.
+            const std::string h = pk->how;
+            auto rank = [](const std::string& x) { return marriageLike(x) ? 3 : (x == "engaged" || x == "promised") ? 2 : x.empty() ? 0 : 1; };
             auto& cur = f.partnerHow[other];
-            if (cur != "married") cur = h.empty() ? cur : h;   // married over engaged over a plain partner
-        } else if (l.label == "Former partner of") former.insert(other);
+            if (rank(h) > rank(cur)) cur = h;
+        } else if (pk && pk->former) {
+            former.insert(other);
+            auto& cur = f.formerHow[other];
+            if (cur.empty() || cur == "former") cur = pk->how;   // the more exact kind wins
+        }
         else if (siblingLink(l.label, how)) {
             siblings.insert(other);
             if (!linkedSibling.count(other) || !how.empty()) linkedSibling[other] = how;   // the more exact kind wins
@@ -127,7 +269,7 @@ Library::Family Library::familyOf(const Id& id, bool sharedParents) const {
     for (auto& [o, how] : linkedSibling) f.how[o] = how;
     auto sorted = [&](const std::set<Id>& s) {
         std::vector<Id> v(s.begin(), s.end());
-        std::sort(v.begin(), v.end(), [&](const Id& a, const Id& b) { return entry(a)->name < entry(b)->name; });
+        std::sort(v.begin(), v.end(), [&](const Id& a, const Id& b) { return familyName(a) < familyName(b); });
         return v;
     };
     f.parents = sorted(parents);
@@ -361,10 +503,12 @@ Library::FamilyLayout Library::familyLayout(const Id& root, int limit, bool bloo
             for (const EntryLink& l : linksOf(id)) {
                 const Id other = l.from == id ? l.to : l.from;
                 if (!gen.count(other) || inLaws.count(other)) continue;
-                if (l.label == "Married to") married = true;
-                else if (l.label == "Partner of") partner = true;
-                else if (l.label == "Engaged to") engaged = true;
-                else if (l.label == "Former partner of") former = true;
+                const PartnerKind* pk = partnerKind(l.label, l.from == id);
+                if (!pk) continue;
+                if (pk->former) former = true;
+                else if (marriageLike(pk->how)) married = true;
+                else if (std::string(pk->how) == "engaged" || std::string(pk->how) == "promised") engaged = true;
+                else partner = true;
             }
             p.joined = married ? "married" : engaged ? "engaged" : partner ? "partner" : former ? "former" : "parent";
         }

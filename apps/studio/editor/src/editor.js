@@ -79,9 +79,10 @@ export const schema = new Schema({
     doc: { content: "block+" },
     paragraph: {
       group: "block", content: "inline*",
-      attrs: { style: { default: "body" } },
-      parseDOM: [{ tag: "p", getAttrs: (d) => ({ style: STYLE_IDS.includes(d.dataset.style) ? d.dataset.style : "body" }) }],
-      toDOM: (n) => ["p", { "data-style": n.attrs.style, class: "s-" + n.attrs.style }, 0],
+      // speaker (0.184): who says the dialogue in it, set by hand for read aloud (a bible entry's id, "-" the narrator).
+      attrs: { style: { default: "body" }, speaker: { default: "" } },
+      parseDOM: [{ tag: "p", getAttrs: (d) => ({ style: STYLE_IDS.includes(d.dataset.style) ? d.dataset.style : "body", speaker: (d.dataset.speaker || "").slice(0, 64) }) }],
+      toDOM: (n) => ["p", n.attrs.speaker ? { "data-style": n.attrs.style, class: "s-" + n.attrs.style, "data-speaker": n.attrs.speaker } : { "data-style": n.attrs.style, class: "s-" + n.attrs.style }, 0],
     },
     heading: {
       group: "block", content: "inline*", defining: true,
@@ -1892,6 +1893,91 @@ const foundLook = new Plugin({
   props: { decorations(state) { return this.getState(state); } },
 });
 
+// Read aloud (0.184): the sentence being read, lit and kept in view; and the words of the book's languages it leaves out
+// (no recording, no sounds), underlined. The light goes when reading stops; the underlines at the next edit or chapter.
+const readLook = new Plugin({
+  state: {
+    init: () => ({ lit: DecorationSet.empty, skipped: DecorationSet.empty }),
+    apply(tr, st) {
+      const m = tr.getMeta("read");
+      let next = st;
+      if (m && m.lit) next = { ...next, lit: m.lit };
+      if (m && m.skipped) next = { ...next, skipped: m.skipped };
+      if (tr.docChanged) next = { lit: next.lit.map(tr.mapping, tr.doc), skipped: DecorationSet.empty };
+      return next;
+    },
+  },
+  props: {
+    decorations(state) {
+      const st = this.getState(state);
+      return st.skipped === DecorationSet.empty ? st.lit : st.lit.add(state.doc, st.skipped.find());
+    },
+  },
+});
+
+// The nth paragraph or heading (as the host counts them), with its position.
+function nthTextblock(doc, n) {
+  let i = 0, found = null;
+  doc.descendants((node, pos) => {
+    if (found) return false;
+    if (node.isTextblock) { if (i++ === n) found = { node, pos }; return false; }
+    return true;
+  });
+  return found;
+}
+// A place in a textblock's text (UTF-16, hard breaks one each) as a document position.
+function textblockPos(tb, offset) {
+  let at = 0, pos = tb.pos + 1, out = null;
+  tb.node.forEach((c, off) => {
+    if (out !== null) return;
+    const len = c.isText ? c.text.length : c.nodeSize;
+    if (offset <= at + len) out = tb.pos + 1 + off + Math.max(0, Math.min(len, offset - at));
+    at += len;
+  });
+  return out === null ? tb.pos + 1 + tb.node.content.size : out;
+}
+function readHighlight(msg) {
+  if (!view) return;
+  const doc = view.state.doc;
+  let set = DecorationSet.empty, from = 0;
+  const tb = msg.block >= 0 ? nthTextblock(doc, msg.block | 0) : null;
+  if (tb) {
+    from = textblockPos(tb, msg.from | 0);
+    const to = textblockPos(tb, msg.to | 0);
+    if (to > from) set = DecorationSet.create(doc, [Decoration.inline(from, to, { class: "reading" })]);
+  }
+  view.dispatch(view.state.tr.setMeta("read", { lit: set }).setMeta("addToHistory", false));
+  if (!tb) return;
+  requestAnimationFrame(() => {   // keep the sentence in the middle third of the window
+    const at = view.coordsAtPos(from), sc = document.getElementById("scroller");
+    if (!sc || !at) return;
+    const box = sc.getBoundingClientRect(), y = at.top - box.top;
+    if (y < sc.clientHeight * 0.2 || y > sc.clientHeight * 0.7) sc.scrollTo({ top: sc.scrollTop + y - sc.clientHeight * 0.35, behavior: "smooth" });
+  });
+}
+function readSkipped(words) {
+  if (!view) return;
+  const terms = [...new Set((Array.isArray(words) ? words : []).map((x) => String(x).trim()).filter(Boolean))].sort((a, b) => b.length - a.length);
+  let set = DecorationSet.empty;
+  if (terms.length) {
+    const esc = terms.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/['’ʼ]/g, "['’ʼ]"));
+    const re = new RegExp("(?<![\\p{L}\\p{N}])(?:" + esc.join("|") + ")(?![\\p{L}\\p{N}])", "giu");
+    const decos = [];
+    for (const b of textBlocks(view.state.doc))
+      for (const m of b.text.matchAll(re))
+        decos.push(Decoration.inline(b.pos + m.index, b.pos + m.index + m[0].length, { class: "read-skipped", title: "Read aloud leaves this out: it has no recording or sounds in its language" }));
+    set = DecorationSet.create(view.state.doc, decos);
+  }
+  view.dispatch(view.state.tr.setMeta("read", { skipped: set }).setMeta("addToHistory", false));
+}
+// Who says a paragraph's lines (0.184), set from the host's right-click menu: "" works it out again.
+function setSpeaker(msg) {
+  if (!view || readOnly) return;
+  const tb = nthTextblock(view.state.doc, msg.block | 0);
+  if (!tb || tb.node.type !== schema.nodes.paragraph) return;
+  view.dispatch(view.state.tr.setNodeMarkup(tb.pos, null, { ...tb.node.attrs, speaker: String(msg.speaker || "").slice(0, 64) }));
+}
+
 function findWords(words) {
   if (!view || !Array.isArray(words) || !words.length) return;
   const terms = [...new Set(words.map((x) => String(x).trim()).filter((x) => x.length >= 2))].sort((a, b) => b.length - a.length);
@@ -2181,7 +2267,7 @@ const codes = new Plugin({
 function makeState(docJSON, id) {
   let doc = parseDoc(docJSON);
   if (!doc) doc = schema.node("doc", null, [schema.node("paragraph")]);
-  const plugins = [codes, innerKeys, symbolTyping, rules, keymap(keys), keymap(baseKeymap), history({ depth: 200 }), dropCursor({ color: "var(--accent)" }), gapCursor(), watcher, breakIds, placeholder, commentLook, focusLook, hereLook, lookups, foundLook, comicLook];
+  const plugins = [codes, innerKeys, symbolTyping, rules, keymap(keys), keymap(baseKeymap), history({ depth: 200 }), dropCursor({ color: "var(--accent)" }), gapCursor(), watcher, breakIds, placeholder, commentLook, focusLook, hereLook, lookups, foundLook, readLook, comicLook];
   // Earlier versions kept from before: start from the oldest and step forward to the text as it is now.
   const older = (id ? store.get(UNDO_PREFIX + id, []) : []).map(parseDoc).filter(Boolean).filter((d) => !d.eq(doc));
   if (!older.length) return EditorState.create({ doc, plugins });
@@ -2427,6 +2513,9 @@ function receive(msg) {
   }
   else if (msg.type === "selectComment") selectComment(msg.id);
   else if (msg.type === "find") findWords(msg.words);
+  else if (msg.type === "readHighlight") readHighlight(msg);   // 0.184
+  else if (msg.type === "readSkipped") readSkipped(msg.words);
+  else if (msg.type === "setSpeaker") setSpeaker(msg);
   else if (msg.type === "styleImported") styleImported(msg.data);
   else if (msg.type === "notice") notice(String(msg.text || ""));
   else if (msg.type === "view") {
@@ -2600,6 +2689,25 @@ document.addEventListener("mousedown", (e) => {
   let text = "";
   const sel = view.state.selection;
   const hit = view.posAtCoords({ left: e.clientX, top: e.clientY });
+  // The paragraph under the pointer (0.184): its place, whether it has dialogue, and who it's set to.
+  {
+    let info = { block: -1, quoted: false, speaker: "" };
+    if (hit) {
+      const $p = view.state.doc.resolve(hit.pos);
+      if ($p.parent.isTextblock) {
+        const start = $p.before($p.depth);
+        let i = 0, idx = -1;
+        view.state.doc.descendants((n, pos) => {
+          if (idx >= 0) return false;
+          if (n.isTextblock) { if (pos === start) idx = i; i++; return false; }
+          return true;
+        });
+        const t = $p.parent.textContent;
+        info = { block: idx, quoted: $p.parent.type === schema.nodes.paragraph && /["“”«]|(^|[\s—–(])‘/.test(t), speaker: $p.parent.attrs.speaker || "" };
+      }
+    }
+    send({ type: "contextPara", ...info });
+  }
   if (!sel.empty && hit && hit.pos >= sel.from && hit.pos <= sel.to) {
     text = view.state.doc.textBetween(sel.from, sel.to, " ", " ");
   } else if (hit) {

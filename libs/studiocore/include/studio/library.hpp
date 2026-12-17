@@ -346,6 +346,40 @@ std::string readLinkWords(const ReadLink& r, const std::string& otherName);
 // Whether a relationship is one of the family's: parents, children, partners (married, engaged, former), brothers and
 // sisters of every kind (0.57). These show under Family rather than among an entry's other relationships.
 bool isFamilyRelation(const std::string& label);
+// The kinds of partner (0.184). `how` is what the link's other entry is to the one it's read from ("Surviving spouse of"
+// reads from the one who lived on, so the other is "late"); `former` ones are no longer together and never drawn as a
+// couple. `menu` is how a menu offers it, said of the person being added.
+struct PartnerKind { const char* label; const char* how; bool former; const char* menu; };
+const std::vector<PartnerKind>& partnerKinds();
+// The kind a partner link is, read from its `from` side, or from its `to` side when `fromTo` is false (nullptr when the
+// label isn't a partner link).
+const PartnerKind* partnerKind(const std::string& label, bool fromTo = true);
+// The link that says `other` is a partner of this kind (`how`), read from the person it's added to: "Married to",
+// "Surviving spouse of" for a late spouse.
+std::string partnerLabel(const std::string& how);
+// What a partner of this kind is called (0.184): "wife", "late husband", "ex-spouse", "civil partner". `sex` 1 female, 0 male,
+// 2 not known. Each word reads back as its own kind when a bible page is pasted or imported.
+std::string partnerWord(const std::string& how, int sex);
+// Married, in a civil partnership, or widowed: drawn with the double line of a marriage.
+bool marriageLike(const std::string& how);
+
+// A place in a family tree that isn't a bible entry (0.184): generations not written about one by one ("Four
+// generations"), or a person with no page of their own ("A daughter"). Kept with the world (setting
+// "familynodes:<scope>", the scope as for world maps); ids start "fn". It's joined to entries and to other nodes as
+// their parent or child, so a line can run from a founder through unnamed generations to a descendant. Trees draw it as
+// a card of its own; the bible's pages and lists leave it out.
+struct FamilyNode {
+    Id id;
+    std::string kind = "generations";   // or "person"
+    std::string label;                  // "" = said from the kind and count
+    int count = 0;                      // the generations it stands for (0 = not said)
+    std::string note;
+    std::vector<Id> parents, children;  // entries or nodes
+    bool operator==(const FamilyNode&) const = default;
+};
+bool isFamilyNodeId(const Id& id);
+// Its label, or "3 generations", "Unnamed generations", "Unnamed person".
+std::string familyNodeText(const FamilyNode& n);
 
 // Where an entry's name (or another name it goes by) appears in the manuscripts.
 struct Mention {
@@ -618,9 +652,10 @@ public:
     // 0.57: "Triplet of" makes "triplet" siblings (a triplet's triplets are the person's too). `partners` are the
     // current ones ("Partner of", "Married to", "Engaged to"), with `partnerHow` "married", "engaged" or "";
     // `formerPartners` ("Former partner of") are kept apart: never drawn as a couple.
+    // 0.184: `partnerHow` and `formerHow` are a PartnerKind's how ("married", "dating", "late", "divorced"...).
     struct Family {
         std::vector<Id> parents, partners, siblings, children, formerPartners;
-        std::map<Id, std::string> how, partnerHow;
+        std::map<Id, std::string> how, partnerHow, formerHow;
     };
     Family familyOf(const Id& entryId) const;
     Family familyOf(const Id& entryId, bool sharedParents) const;   // false: only its own links
@@ -655,6 +690,17 @@ public:
     // `name`: "The Smith family", told apart when two share a surname ("The Smith family (Ralph's)").
     struct FamilyGroup { Id root; std::string surname; int people = 0; std::string name; };
     std::vector<FamilyGroup> families(const Id& worldId, const Id& bookId = {}) const;
+    // Family nodes (0.184) of a world (or a book with none).
+    std::vector<FamilyNode> familyNodes(const Id& worldId, const Id& bookId) const;
+    bool setFamilyNodes(const Id& worldId, const Id& bookId, const std::vector<FamilyNode>& nodes);
+    // A node from the worlds whose families have been looked at (nullptr if not found).
+    const FamilyNode* familyNode(const Id& id) const;
+    // An entry's name, or a node's text.
+    std::string familyName(const Id& id) const;
+    // Free arranging (0.184): where cards of one tree were moved by hand, in card steps (x across, y down the rows) from
+    // the tree's top left. A tree's places are kept per person it's drawn from and per kind (theirs, or the family's).
+    std::map<Id, std::pair<float, float>> treePlaces(const Id& root, bool bloodline) const;
+    bool setTreePlaces(const Id& root, bool bloodline, const std::map<Id, std::pair<float, float>>& places);
     bool addLink(const Id& from, const Id& to, const std::string& label);
     bool removeLink(const Id& from, const Id& to, const std::string& label);
     // Searches the manuscripts of the entry's world (or its book) for its names.
@@ -773,6 +819,12 @@ private:
     mutable std::unordered_map<Id, std::vector<std::size_t>> linksAt_;
     mutable bool linksAtValid_ = false;
     void indexEntries() const;
+    // Family nodes by scope, read when a family there is first looked at, and again after any change (0.184).
+    mutable std::map<std::string, std::vector<FamilyNode>> famNodes_;
+    mutable long long famNodesAt_ = -1;
+    const std::vector<FamilyNode>& famNodesIn(const std::string& scope) const;
+    std::string famScopeOf(const Id& entryId) const;
+    std::vector<EntryLink> nodeLinksOf(const Id& id) const;   // the parent links nodes make, as entries' links
     void linksChanged() { linksAtValid_ = false; }
     bool loadEntries();
     bool saveEntry(const Entry& e);

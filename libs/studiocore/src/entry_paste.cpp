@@ -111,7 +111,8 @@ bool isPersonRelation(const std::string& label) {
     static const std::set<std::string> people{"Child of", "Parent of", "Sibling of", "Twin of", "Triplet of", "Half-sibling of", "Step-sibling of",
                                               "Adoptive sibling of", "Foster sibling of", "Adopted child of", "Adoptive parent of", "Stepchild of",
                                               "Step-parent of", "Foster child of", "Foster parent of", "Partner of", "Engaged to", "Married to",
-                                              "Former partner of", "Friend of", "Enemy of", "Rival of", "Ally of", "Student of", "Mentor of",
+                                              "Former partner of", "Dating", "Lover of", "Promised to", "In a civil partnership with", "Mate of",
+                                              "Surviving spouse of", "Late spouse of", "Separated from", "Divorced from", "Formerly engaged to", "Friend of", "Enemy of", "Rival of", "Ally of", "Student of", "Mentor of",
                                               "Family", "Loves"};
     return people.count(studio::paste::relationFor("character", label)) > 0;
 }
@@ -486,7 +487,7 @@ std::string blankPage(const std::string& kind, const std::vector<std::string>& s
     for (auto& b : bookTitles) t += b + ": \n";
     // Each kind of family has its own line (0.46); leave any blank.
     if (kind == "character")
-        t += "\nFamily\nParents: \nAdoptive parents: \nStep-parents: \nFoster parents: \nPartner: \nSpouse: \nFianc\xC3\xA9: \nFormer partners: \n"
+        t += "\nFamily\nParents: \nAdoptive parents: \nStep-parents: \nFoster parents: \nPartner: \nSpouse: \nFianc\xC3\xA9: \nLate spouse: \nFormer partners: \nEx-spouses: \n"
              "Siblings: \nTwin: \nTriplets: \nHalf-siblings: \nStep-siblings: \nAdoptive siblings: \nFoster siblings: \nChildren: \n"
              "Adopted children: \nStepchildren: \nFoster children: \n";
     else if (kind == "creature")
@@ -513,6 +514,30 @@ std::string relationFor(const std::string& kind, const std::string& labelIn) {
     std::string k = key(labelIn);
     // A partner who no longer is ("ex-wife", "former partner", "divorced from") is a former partner (0.57); a late one
     // stays a partner.
+    // 0.184: the more exact kinds first: a divorce, a separation, a broken engagement, a late spouse, a widow.
+    {
+        auto offeredLabel = [&](const char* l) -> std::string {
+            for (auto& c : relationsFor(kind)) if (std::string(c.label) == l) return c.label;
+            return {};
+        };
+        static const std::vector<std::pair<std::vector<const char*>, const char*>> exact{
+            {{"ex-wife", "ex-husband", "ex-spouse", "ex-wives", "ex-husbands", "ex-spouses", "ex wife", "ex husband", "ex spouse",
+              "divorced from", "divorced", "former wife", "former husband", "former spouse"}, "Divorced from"},
+            {{"separated from", "separated", "separated spouse", "separated spouses", "estranged wife", "estranged husband", "estranged spouse"}, "Separated from"},
+            {{"ex-fiance", "ex-fiancee", "ex-fiancé", "ex-fiancée", "former fiance", "former fiancee", "former fiancé", "former fiancée",
+              "formerly engaged to", "broken engagement", "jilted", "ex-betrothed"}, "Formerly engaged to"},
+            {{"late wife", "late husband", "late spouse", "late wives", "late husbands", "widow of", "widower of", "widowed by",
+              "surviving spouse of"}, "Surviving spouse of"},
+            {{"late spouse of", "widow", "widower", "widows", "widowers", "widowed spouse", "widowed spouses"}, "Late spouse of"},
+            {{"civil partner", "civil partners", "civil partnership", "in a civil partnership with"}, "In a civil partnership with"},
+            {{"dating", "dating partner", "dating partners", "seeing", "courting"}, "Dating"},
+            {{"lover", "lovers", "lover of", "affair", "affair with", "mistress", "paramour"}, "Lover of"},
+            {{"promised to", "promised", "promised partner", "promised partners", "betrothed by arrangement", "arranged match", "intended by arrangement"}, "Promised to"},
+            {{"mate", "mates", "mate of", "life mate", "lifemate", "fated mate"}, "Mate of"}};
+        for (auto& [words, label] : exact)
+            if (std::find(words.begin(), words.end(), k) != words.end())
+                if (std::string l = offeredLabel(label); !l.empty()) return l;
+    }
     {
         static const std::vector<const char*> partnerWords{"partner", "partners", "wife", "wives", "husband", "husbands", "spouse",
                                                            "girlfriend", "boyfriend", "lover", "fiance", "fiancee", "fiancé", "fiancée"};

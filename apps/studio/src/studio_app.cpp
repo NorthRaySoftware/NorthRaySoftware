@@ -1828,6 +1828,12 @@ bool StudioApp::onMouseDown(float x, float y) {
     if (wmMouseDown(x, y)) return true;   // world maps (0.166)
     if (mapMouseDown(x, y)) return true;   // the map viewer: move the map, drag pins (0.48)
     const std::string id = hitAt(x, y);
+    // A card on the family tree (0.184): held, and moved once the pointer goes a few pixels (else it's a click).
+    if (ws_ == Workspace::Worldbuilding && !wb_.familyRoot.empty() && id.rfind("wb:famcard:", 0) == 0) {
+        wb_.treeDragId = id.substr(11);
+        wb_.treeDragging = false;
+        wb_.treeDragX0 = x, wb_.treeDragY0 = y, wb_.treeDragDX = 0, wb_.treeDragDY = 0;
+    }
     // The family tree's background: drag to move the tree about (0.35).
     if (ws_ == Workspace::Worldbuilding && !wb_.familyRoot.empty() && pageRect_.contains(x, y) && id.empty()) {
         wb_.treePan = true;
@@ -1870,6 +1876,15 @@ bool StudioApp::onMouseDown(float x, float y) {
 void StudioApp::onMouseMove(float x, float y, bool leftDown) {
     if (wmMouseMove(x, y, leftDown)) return;
     if (mapMouseMove(x, y, leftDown)) return;
+    if (!wb_.treeDragId.empty()) {
+        if (!leftDown) { wb_.treeDragId.clear(); wb_.treeDragging = false; invalidate(); }
+        else {
+            wb_.treeDragDX = x - wb_.treeDragX0;
+            wb_.treeDragDY = y - wb_.treeDragY0;
+            if (!wb_.treeDragging && std::hypot(wb_.treeDragDX, wb_.treeDragDY) > 5) wb_.treeDragging = true;
+            if (wb_.treeDragging) { invalidate(); return; }
+        }
+    }
     if (wb_.treePan) {
         if (!leftDown) { wb_.treePan = false; ReleaseCapture(); return; }
         wb_.treeX = std::clamp(wb_.panTreeX - (x - wb_.panX), 0.0f, std::max(0.0f, wb_.treeW - pageRect_.w + 60));
@@ -1928,6 +1943,25 @@ const StudioApp::Drop* StudioApp::dropAt(float x, float y) const {
 bool StudioApp::onMouseUp(float x, float y) {
     if (wmMouseUp(x, y)) return true;
     if (mapMouseUp(x, y)) return true;
+    if (!wb_.treeDragId.empty()) {   // a card put down where it was dragged to, in quarter steps (0.184)
+        const Id id = wb_.treeDragId;
+        const bool moved = wb_.treeDragging;
+        wb_.treeDragId.clear();
+        wb_.treeDragging = false;
+        if (moved && wb_.treeCells.count(id) && lib_) {
+            auto places = lib_->treePlaces(wb_.familyRoot, wb_.treeBloodline);
+            const auto before = places;
+            const auto [cx, cy] = wb_.treeCells[id];
+            auto q = [](float v) { return std::round(v * 4) / 4; };
+            places[id] = {q(cx + (x - wb_.treeDragX0) / std::max(1.0f, wb_.treeStepX)), q(cy + (y - wb_.treeDragY0) / std::max(1.0f, wb_.treeRowH))};
+            const Id root = wb_.familyRoot;
+            const bool bl = wb_.treeBloodline;
+            lib_->setTreePlaces(root, bl, places);
+            if (before.empty()) flashUndo(L"Moved. Tidy puts every card back in the tree's own order.", [this, root, bl, before] { lib_->setTreePlaces(root, bl, before); invalidate(); });
+            invalidate();
+            return true;
+        }
+    }
     if (wb_.treePan) {
         wb_.treePan = false;
         ReleaseCapture();
