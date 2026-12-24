@@ -48,6 +48,8 @@ View::View(const Library& lib, const Options& options) : lib_(lib), options_(opt
     const Id asOf = !options_.asOf.empty() ? options_.asOf : options_.readersGuide ? options_.upTo : Id{};
     if (!asOf.empty())
         for (size_t i = 0; i < books_.size(); ++i) if (books_[i] == asOf) upToIndex_ = (int)i;
+    if (!asOf.empty())
+        if (const cal::StorySpan span = cal::storySpan(lib, asOf); span.on && span.any) { hasCutoff_ = true; cutoff_ = span.last; }
     const asof::Shelf shelf = asOf.empty() ? asof::Shelf{} : asof::shelfOf(lib, options.worldId, options.bookId);   // 0.147: by series
     for (const Entry* e : lib.entriesOf(options.worldId, options.worldId.empty() ? options.bookId : Id{})) {
         if (!revealedInTime(e->revealedIn("entry"))) continue;
@@ -66,6 +68,17 @@ bool View::revealedInTime(const Id& book) const {
 }
 
 bool View::shows(const Entry& e, const std::string& key) const { return revealedInTime(e.revealedIn(key)); }
+
+std::string View::detailValue(const Entry& e, const std::string& label, const std::string& value) const {
+    if (!hasCutoff_ || !cal::isAgePauseLabel(label)) return value;
+    const cal::Calendar c = options_.worldId.empty() ? cal::calendarOfBook(lib_, options_.bookId) : cal::calendarOfWorld(lib_, options_.worldId);
+    cal::AgePause p;
+    if (c.empty() || !cal::parseAgePause(c, value, p)) return value;
+    (void)e;
+    if (!p.fromBirth && p.from > cutoff_) return {};   // it comes later: no spoiler
+    if (p.open || p.to <= cutoff_ + 1) return value;
+    return (p.fromBirth ? std::string("From birth") : p.fromText) + " onwards" + (p.why.empty() ? std::string() : " | " + p.why);
+}
 
 bool View::shows(const Id& entryId) const {
     return std::any_of(entries_.begin(), entries_.end(), [&](const Entry* e) { return e->id == entryId; });
@@ -1329,8 +1342,10 @@ struct Site {
         }
         aside += "<div class=\"box\"><h3>" + esc(e.name) + "</h3>";
         std::string rows;
-        for (auto& [label, value] : detailLines(e.details)) {
+        for (auto& [label, value0] : detailLines(e.details)) {
             if (!label.empty() && !view.shows(e, "detail:" + label)) continue;
+            const std::string value = view.detailValue(e, label, value0);
+            if (value.empty()) continue;
             rows += label.empty() ? "<tr><td colspan=\"2\">" + linked(value, shown, e.id) + "</td></tr>"
                                   : "<tr><td>" + esc(label) + "</td><td>" + linked(value, shown, e.id) + "</td></tr>";
         }
@@ -1844,8 +1859,10 @@ typeset::Source printableSource(const Library& lib, const Options& options, cons
                 if (!e->summary.empty()) para(e->summary);
                 versionsOf("summary");
             }
-            for (auto& [label, value] : detailLines(e->details)) {
+            for (auto& [label, value0] : detailLines(e->details)) {
                 if (!label.empty() && !view.shows(*e, "detail:" + label)) continue;
+                const std::string value = view.detailValue(*e, label, value0);
+                if (value.empty()) continue;
                 d.paragraph("first");
                 if (!label.empty()) d.text(label + ": ", doc::Builder::Strong);
                 d.text(value);

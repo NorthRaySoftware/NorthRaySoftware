@@ -4553,9 +4553,13 @@ void StudioApp::drawFamilyTree(const Rect& r) {
             dash(cr.right(), cr.y + 6, cr.right(), cr.bottom() - 6);
             const Font nf = s < 0.8f ? Font::Small : Font::Body;
             std::wstring t = w(studio::familyNodeText(*n));
-            accessible(id, (n->kind == "person" ? L"Unnamed person: " : L"Unnamed generations: ") + t +
-                               (n->kind != "person" && n->count > 0 ? L", " + std::to_wstring(n->count) + (n->count == 1 ? L" generation" : L" generations") : L""),
-                       cjui::AccRole::ListItem, picked ? 1 : 0);
+            {
+                // Its words, and the count when the words don't already give it (0.188: "3 generations" was said twice).
+                const std::wstring cnt = n->kind != "person" && n->count > 0 ? std::to_wstring(n->count) + (n->count == 1 ? L" generation" : L" generations") : L"";
+                accessible(id, (n->kind == "person" ? L"Unnamed person: " : L"Unnamed generations: ") + t +
+                                   (!cnt.empty() && t.find(cnt) == std::wstring::npos ? L", " + cnt : L""),
+                           cjui::AccRole::ListItem, picked ? 1 : 0);
+            }
             gfx_.text(linesOf(gfx_, t, cr.w - 20, nf, 2), {cr.x + 10, cr.y, cr.w - 20, cr.h - (n->count > 0 && !n->label.empty() ? 14 * s : 0)}, nf,
                       pal_.inkMuted, {Align::Center, true, false, true});
             if (n->kind != "person" && !n->label.empty() && n->count > 0)

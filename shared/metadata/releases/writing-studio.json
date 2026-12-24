@@ -1,6 +1,16 @@
 {
   "releases": [
     {
+      "version": "0.188.0",
+      "date": "2026-12-24",
+      "notes": [
+        "Time spent not ageing: a character's page can have one or more Not ageing lines, such as \"Not ageing: 5 Kelpmonth 1027 FL to 5 Kelpmonth 1327 FL | enchanted sleep\". The start can be \"birth\", the end can be left off for someone still not ageing, and either end can be a year alone (the age is then \"about\").",
+        "Ages worked out from the calendar are now the age lived, with the years since birth beside it: \"20 (born 320 years ago)\", or \"18, not ageing: enchanted sleep (born 300 years ago)\" while it lasts. Birthdays inside the gap don't count. The bible page, Checks, the reader's guide, the PDF and the website all use it, and so does \"lived N years\" for someone who has died.",
+        "No spoilers: a reader's guide (or a bible shown as of a book) leaves out a Not ageing line that starts after its book, and one still going on at the end of the book shows without its end.",
+        "A new character page offers a Not ageing line beside Born, Ageless and Appears. Fixed: a screen reader heard an unnamed-generations card's count twice."
+      ]
+    },
+    {
       "version": "0.187.0",
       "date": "2026-12-24",
       "notes": [

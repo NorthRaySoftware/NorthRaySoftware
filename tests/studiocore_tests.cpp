@@ -858,6 +858,67 @@ static void testAges() {
         const auto la = bible::agesOfEntry(*lib, view, entry("Ylva", "Born: 1 Frostmoon 1 SA\nAppears: 30"));
         CHECK(la.size() == 1 && la[0].second == "Looks 30");
     }
+    // Time spent not ageing (0.188): the age lived, with the years since birth beside it.
+    {
+        const Birth b = birthOf(c, entry("Mara", "Born: 5 Bloomtide 1009 TA\nNot ageing: 5 Bloomtide 1013 TA to 5 Bloomtide 1023 TA | enchanted sleep"));
+        CHECK(b.pauses.size() == 1 && b.pauses[0].why == "enchanted sleep" && !b.pauses[0].open);
+        const auto ages = agesThroughBooks(*lib, c, b, books);
+        CHECK(ages.size() == 2);
+        if (ages.size() == 2) {
+            CHECK(ages[0].age == 13 && ages[0].sinceBirth == 23 && ages[0].paused && !ages[0].frozen && ages[0].turns && ages[0].turnsTo == 14);
+            CHECK(ageText(c, ages[0]) == "13 (born 23 years ago), turns 14 during this book (5 Bloomtide, in \xE2\x80\x9CThe Wall\xE2\x80\x9D)");
+            CHECK(ageText(c, ages[1]) == "15 (born 25 years ago)");
+        }
+        Birth typed = b;
+        typed.typedAge = "14";
+        CHECK(ageDisagreement(c, typed, ages).empty());   // checked against the age lived
+        typed.typedAge = "24";
+        CHECK(!ageDisagreement(c, typed, ages).empty());
+    }
+    // Still not ageing (no end): the age stays where it stopped, and no birthday is turned.
+    {
+        const Birth b = birthOf(c, entry("Oren", "Born: 5 Bloomtide 1009 TA\nNot ageing: 6 Bloomtide 1030 TA | stasis"));
+        const auto ages = agesThroughBooks(*lib, c, b, books);
+        CHECK(ages.size() == 2 && ages[0].age == 21 && ages[0].frozen && !ages[0].turns && ages[1].age == 21);
+        if (!ages.empty()) CHECK(ageText(c, ages[0]) == "21, not ageing: stasis (born 23 years ago)");
+    }
+    // A gap of days, not whole years, after book one: the birthday moves on by the gap. Book one doesn't know of it.
+    {
+        const Entry e = entry("Lisle", "Born: 5 Bloomtide 1009 TA\nNot ageing: 1 Frostmoon 1034 TA to 1 Harvest 1034 TA | the long winter");
+        const auto ages = agesThroughBooks(*lib, c, birthOf(c, e), books);
+        CHECK(ages.size() == 2 && ages[0].age == 23 && !ages[0].paused && ages[0].turns);
+        if (ages.size() == 2) CHECK(ages[1].age == 24 && ages[1].sinceBirth == 25 && ageText(c, ages[1]) == "24 (born 25 years ago)");
+        // A reader's guide to book one leaves the line out; one to book two keeps it.
+        bible::Options o1{w, {}, false, {}};
+        o1.readersGuide = true;
+        o1.upTo = one;
+        bible::View v1(*lib, o1);
+        CHECK(v1.detailValue(e, "Not ageing", "1 Frostmoon 1034 TA to 1 Harvest 1034 TA | the long winter").empty());
+        CHECK(v1.detailValue(e, "Not ageing", "1 Bloomtide 1033 TA to 1 Harvest 1034 TA | the long winter") == "1 Bloomtide 1033 TA onwards | the long winter");
+        CHECK(v1.detailValue(e, "Eyes", "grey") == "grey");
+        bible::Options o2 = o1;
+        o2.upTo = two;
+        bible::View v2(*lib, o2);
+        CHECK(v2.detailValue(e, "Not ageing", "1 Frostmoon 1034 TA to 1 Harvest 1034 TA | the long winter") == "1 Frostmoon 1034 TA to 1 Harvest 1034 TA | the long winter");
+        bible::Options all{w, {}, false, {}};
+        bible::View va(*lib, all);
+        CHECK(!va.detailValue(e, "Not ageing", "1 Frostmoon 1034 TA to 1 Harvest 1034 TA").empty());
+    }
+    // Years alone: about. Several gaps add up. From birth, and lines that don't read.
+    {
+        const auto ya = agesThroughBooks(*lib, c, birthOf(c, entry("Pell", "Born: 5 Bloomtide 1009 TA\nNot ageing: 1013 TA to 1023 TA")), books);
+        CHECK(ya.size() == 2 && ya[0].about && ya[0].age == 13 && ageText(c, ya[0]) == "about 13 (born about 23 years ago)");
+        const auto two2 = agesThroughBooks(*lib, c, birthOf(c, entry("Quill", "Born: 5 Bloomtide 1009 TA\nNot ageing: 5 Bloomtide 1012 TA to 5 Bloomtide 1014 TA\n"
+                                                                     "Not aging: 5 Bloomtide 1020 TA until 5 Bloomtide 1023 TA")), books);
+        CHECK(two2.size() == 2 && two2[0].age == 18);
+        AgePause p;
+        CHECK(parseAgePause(c, "from birth | cursed", p) && p.fromBirth && p.open && p.why == "cursed");
+        CHECK(parseAgePause(c, "5 Bloomtide 1013 TA onwards", p) && !p.fromBirth && p.open);
+        CHECK(!parseAgePause(c, "5 Bloomtide 1023 TA to 5 Bloomtide 1013 TA", p));
+        CHECK(!parseAgePause(c, "a long while", p));
+        const auto fb = agesThroughBooks(*lib, c, birthOf(c, entry("Wisp", "Born: 5 Bloomtide 1009 TA\nNot ageing: birth to 5 Bloomtide 1019 TA")), books);
+        CHECK(fb.size() == 2 && fb[0].age == 13 && fb[0].sinceBirth == 23);
+    }
     // The bible's pages: every book, or a reader's guide up to its book.
     {
         const Entry* tom = lib->findEntryNamed(w, {}, "Tom");

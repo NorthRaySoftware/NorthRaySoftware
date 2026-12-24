@@ -35,11 +35,95 @@ std::optional<std::int64_t> yearOf(const Calendar& c, const std::string& v) {
     if (auto d = parseDate(c, "1 " + monthLabel(c, 0) + " " + t)) return d->year;
     return std::nullopt;
 }
+// A day from a date or a year alone ("1027 FL": its first day).
+std::optional<std::pair<Date, bool>> dateOrYear(const Calendar& c, const std::string& v) {
+    if (auto dt = parseDateTime(c, v)) return std::make_pair(dt->date, false);
+    if (auto y = yearOf(c, v)) return std::make_pair(Date{*y, 0, 1}, true);
+    return std::nullopt;
+}
 }  // namespace
+
+bool isAgePauseLabel(const std::string& label) {
+    const std::string l = lowered(trimmed(label));
+    return l == "not ageing" || l == "not aging" || l == "stopped ageing" || l == "stopped aging" || l == "no ageing" || l == "no aging" ||
+           l == "ageing paused" || l == "aging paused" || l == "time not ageing" || l == "time not aging";
+}
+
+bool parseAgePause(const Calendar& c, const std::string& value, AgePause& out) {
+    out = AgePause{};
+    out.text = trimmed(value);
+    std::string dates = out.text;
+    if (const size_t bar = dates.find('|'); bar != std::string::npos) {
+        out.why = trimmed(dates.substr(bar + 1));
+        dates = trimmed(dates.substr(0, bar));
+    }
+    // "A to B", "A – B", "A until B"; the end may be missing ("A to", "A onwards", "from A").
+    std::string a = dates, b;
+    const std::string low = lowered(dates);
+    for (const char* sep : {" to ", " until ", " till ", " \xE2\x80\x93 ", " \xE2\x80\x94 ", " - "}) {
+        if (const size_t at = low.find(sep); at != std::string::npos) {
+            a = trimmed(dates.substr(0, at));
+            b = trimmed(dates.substr(at + std::string(sep).size()));
+            break;
+        }
+    }
+    for (const char* tail : {" to", " onwards", " onward", " on"})
+        if (const std::string la = lowered(a); la.size() > std::string(tail).size() && la.compare(la.size() - std::string(tail).size(), std::string::npos, tail) == 0)
+            a = trimmed(a.substr(0, a.size() - std::string(tail).size()));
+    if (lowered(a).rfind("from ", 0) == 0 || lowered(a).rfind("since ", 0) == 0) a = trimmed(a.substr(a.find(' ') + 1));
+    out.fromText = a;
+    out.toText = b;
+    const std::string la = lowered(a), lb = lowered(b);
+    if (la == "birth" || la == "born" || la == "their birth") out.fromBirth = true;
+    else if (auto d = dateOrYear(c, a)) {
+        out.fromDate = d->first;
+        out.about = d->second;
+        out.from = toDay(c, out.fromDate);
+    } else return false;
+    if (b.empty() || lb == "now" || lb == "still" || lb == "today" || lb == "?" || lb == "\xE2\x80\xA6" || lb == "...") out.open = true;
+    else if (auto d = dateOrYear(c, b)) {
+        out.toDate = d->first;
+        out.about = out.about || d->second;
+        out.to = toDay(c, out.toDate);
+        if (!out.fromBirth && out.to <= out.from) return false;
+    } else return false;
+    return true;
+}
+
+Date livedBirth(const Calendar& c, const Birth& b, std::int64_t day, const AgePause** current) {
+    if (current) *current = nullptr;
+    Date eff = b.date;
+    if (!b.known || c.empty() || b.pauses.empty()) return eff;
+    const std::int64_t bornDay = toDay(c, b.date);
+    std::vector<const AgePause*> order;
+    for (const AgePause& p : b.pauses) order.push_back(&p);
+    std::stable_sort(order.begin(), order.end(), [&](const AgePause* x, const AgePause* y) {
+        return (x->fromBirth ? bornDay : x->from) < (y->fromBirth ? bornDay : y->from);
+    });
+    std::int64_t done = bornDay;   // gaps that overlap count once
+    for (const AgePause* p : order) {
+        std::int64_t s = std::max(p->fromBirth ? bornDay : p->from, done);
+        if (s >= day) continue;
+        std::int64_t e = p->open ? day : p->to;
+        const bool clipped = e > day;
+        if (clipped || p->open) {
+            e = std::min(e, day);
+            if (current) *current = p;
+        }
+        if (e <= s) continue;
+        const bool wholeYears = !clipped && !p->open && !p->fromBirth && s == p->from && p->fromDate.month == p->toDate.month &&
+                                p->fromDate.day == p->toDate.day;
+        if (wholeYears) eff.year += p->toDate.year - p->fromDate.year;   // the birthday stays on its day
+        else eff = fromDay(c, toDay(c, eff) + (e - s));
+        done = e;
+    }
+    return eff;
+}
 
 Birth birthOf(const Calendar& c, const Entry& e) {
     Birth b;
     std::string bornText, birthdayText;
+    std::vector<std::string> pauseTexts;
     std::istringstream in(e.details);
     for (std::string line; std::getline(in, line);) {
         const size_t colon = line.find(':');
@@ -53,6 +137,8 @@ Birth birthOf(const Calendar& c, const Entry& e) {
         } else if (label == "died" || label == "death" || label == "date of death" || label == "death date" || label == "killed") {
             if (!b.died)
                 if (auto dt = parseDateTime(c, value)) b.died = dt->date;
+        } else if (isAgePauseLabel(label)) {
+            pauseTexts.push_back(value);
         } else if (label == "ageless") {
             b.ageless = yes(value);
         } else if (label == "appears" || label == "apparent age" || label == "looks" || label == "appears to be") {
@@ -63,11 +149,20 @@ Birth birthOf(const Calendar& c, const Entry& e) {
         }
     }
     if (c.empty() || bornText.empty()) return b;
+    auto withPauses = [&](Birth& x) -> Birth& {
+        for (const std::string& t : pauseTexts) {
+            AgePause p;
+            if (!parseAgePause(c, t, p)) continue;
+            if (p.fromBirth) p.from = toDay(c, x.date);
+            x.pauses.push_back(p);
+        }
+        return x;
+    };
     if (auto dt = parseDateTime(c, bornText)) {
         b.known = true;
         b.date = dt->date;
         b.from = "Born: " + bornText;
-        return b;
+        return withPauses(b);
     }
     if (auto y = yearOf(c, bornText)) {
         // A year, with the day and month from a Birthday line when there is one.
@@ -76,12 +171,13 @@ Birth birthOf(const Calendar& c, const Entry& e) {
                 b.known = true;
                 b.date = *d;
                 b.from = "Born: " + bornText + ", Birthday: " + birthdayText;
-                return b;
+                return withPauses(b);
             }
         b.known = true;
         b.about = true;
         b.date = {*y, 0, 1};
         b.from = "Born: " + bornText;
+        withPauses(b);
     }
     return b;
 }
@@ -141,21 +237,35 @@ std::vector<BookAge> agesThroughBooks(const Library& lib, const Calendar& c, con
         a.chosenAsOf = chosen;
         a.about = b.about;
         const Date at = fromDay(c, *asOf);
-        a.age = b.about ? (int)(at.year - b.date.year) : ageAt(c, b.date, at);
-        if (!b.about) {
+        const AgePause* cur = nullptr;
+        const Date lived = livedBirth(c, b, *asOf, &cur);
+        const bool about = b.about || std::any_of(b.pauses.begin(), b.pauses.end(), [&](const AgePause& p) { return p.about && (p.fromBirth ? bornDay : p.from) < *asOf; });
+        a.about = about;
+        a.age = b.about ? (int)(at.year - lived.year) : ageAt(c, lived, at);   // a year-only gap makes it "about", not a year count
+        a.sinceBirth = b.about ? (int)(at.year - b.date.year) : ageAt(c, b.date, at);
+        a.paused = a.sinceBirth != a.age;
+        a.frozen = cur != nullptr;
+        if (cur) a.frozenWhy = cur->why;
+        // A gap starting or ending inside the book moves its birthday: no "turns" then.
+        bool gapInBook = false;
+        for (const AgePause& p : b.pauses) {
+            const std::int64_t s = p.fromBirth ? bornDay : p.from;
+            if ((s > *asOf && s <= last) || (!p.open && p.to > *asOf && p.to <= last)) gapInBook = true;
+        }
+        if (!about && !a.frozen && !gapInBook) {
             // The next birthday after the "as of" day: inside the book's dates?
-            Date next{at.year, b.date.month, b.date.day};
+            Date next{at.year, lived.month, lived.day};
             auto clampDay = [&](Date d) {
                 if (d.month >= (int)c.months.size()) d.month = (int)c.months.size() - 1;
                 d.day = std::min(d.day, std::max(1, monthLength(c, d.year, d.month)));
                 return d;
             };
             next = clampDay(next);
-            if (toDay(c, next) <= *asOf) next = clampDay({at.year + 1, b.date.month, b.date.day});
+            if (toDay(c, next) <= *asOf) next = clampDay({at.year + 1, lived.month, lived.day});
             const std::int64_t nd = toDay(c, next);
             if (nd <= last && (!b.died || nd <= toDay(c, *b.died))) {
                 a.turns = true;
-                a.turnsTo = (int)(next.year - b.date.year);
+                a.turnsTo = (int)(next.year - lived.year);
                 a.birthday = next;
                 // The first chapter by date on or after it (a scene names its chapter).
                 const ManuscriptNode* best = nullptr;
@@ -178,6 +288,8 @@ std::vector<BookAge> agesThroughBooks(const Library& lib, const Calendar& c, con
 
 std::string ageText(const Calendar& c, const BookAge& a) {
     std::string t = (a.about ? "about " : "") + std::to_string(a.age);
+    if (a.frozen) t += a.frozenWhy.empty() ? ", not ageing" : ", not ageing: " + a.frozenWhy;
+    if (a.paused) t += " (born " + std::string(a.about ? "about " : "") + std::to_string(a.sinceBirth) + (a.sinceBirth == 1 ? " year ago)" : " years ago)");
     if (a.turns) {
         t += ", turns " + std::to_string(a.turnsTo) + " during this book (" + std::to_string(a.birthday.day) + " " + monthLabel(c, a.birthday.month);
         if (!a.chapterTitle.empty()) t += ", in \xE2\x80\x9C" + a.chapterTitle + "\xE2\x80\x9D";

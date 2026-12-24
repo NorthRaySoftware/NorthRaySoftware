@@ -1364,7 +1364,9 @@ float StudioApp::drawEntryDates(const Entry& e, float x, float y, float wd) {
         }
     }
     if (born && died) {
-        const int a = cal::ageAt(c, born->date, died->date);
+        // The years lived: time spent not ageing taken away (0.188).
+        const cal::Birth lb = cal::birthOf(c, e);
+        const int a = cal::ageAt(c, lb.known && !lb.pauses.empty() ? cal::livedBirth(c, lb, died->day) : born->date, died->date);
         line += (line.empty() ? L"" : L"   ·   ") + std::wstring(L"lived ") + std::to_wstring(a) + (a == 1 ? L" year" : L" years");
     }
     if (!line.empty()) dy += gfx_.text(line, {x, dy, wd, 40}, Font::Small, pal_.inkMuted) + 4;

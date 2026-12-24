@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.277.0",
+      "date": "2026-12-24",
+      "notes": [
+        "Brings NorthRay Writing Studio 0.188.0: time spent not ageing (an enchanted sleep, stasis or a long voyage) is taken out of a character's worked-out age, shown as \"20 (born 320 years ago)\", without spoilers in reader's guides."
+      ]
+    },
+    {
       "version": "0.276.0",
       "date": "2026-12-24",
       "notes": [

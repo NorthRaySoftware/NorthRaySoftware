@@ -84,6 +84,9 @@ public:
     View& operator=(const View&) = delete;
     const std::vector<const Entry*>& entries() const { return entries_; }   // by name
     bool shows(const Entry& e, const std::string& key) const;              // a fact ("detail:Age", "section:...", "summary")
+    // A detail's value as this view shows it (0.188): "" to leave it out. A "Not ageing" line that starts after the book a
+    // reader's guide (or an "as of" view) stops at is left out, and one still going on then loses its end.
+    std::string detailValue(const Entry& e, const std::string& label, const std::string& value) const;
     bool shows(const Id& entryId) const;
     const Options& options() const { return options_; }
     std::string title() const;                                             // "Alvora"
@@ -93,6 +96,8 @@ private:
     Options options_;
     std::vector<Id> books_;
     int upToIndex_ = -1;
+    bool hasCutoff_ = false;
+    std::int64_t cutoff_ = 0;   // the as-of book's last calendar day (0.188)
     std::vector<const Entry*> entries_;
     std::deque<Entry> owned_;   // the pages as of a book (0.136)
     bool revealedInTime(const Id& book) const;

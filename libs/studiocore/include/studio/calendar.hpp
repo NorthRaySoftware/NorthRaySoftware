@@ -281,6 +281,21 @@ std::vector<AgeInBook> agesInBooks(const Library& lib, const Calendar& c, const 
 // the age is then "about"), or "Birthday: 5 Bloomtide" with a "Born:" year. "Died:" as for dated facts. "Ageless: yes"
 // (or an Age of "ageless") marks someone who doesn't age; "Appears: 30" (or "Apparent age:") gives the age they look,
 // shown in place of the worked-out one.
+//
+// Time spent not ageing (0.188): "Not ageing: 5 Kelpmonth 1027 FL to 5 Kelpmonth 1327 FL | enchanted sleep", as many
+// lines as needed. The start may be "birth" ("from birth"), the end left off (or "now") for someone still not ageing,
+// and either may be a year alone. The age worked out is the age lived: the time in the gaps is taken away, so birthdays
+// inside a gap don't count, and after one the birthday moves on by the gap (not at all when the gap is whole years).
+struct AgePause {
+    bool fromBirth = false;   // "from birth"
+    bool open = false;        // no end yet
+    bool about = false;       // a year alone at either end
+    std::int64_t from = 0, to = 0;   // calendar days; `to` is the first day of ageing again
+    Date fromDate, toDate;
+    std::string why;          // after the "|"
+    std::string text;         // the line as written, after its label
+    std::string fromText, toText;   // its two ends as written
+};
 struct Birth {
     bool known = false;      // a date (or a year) to count from
     bool about = false;      // a year alone
@@ -290,7 +305,15 @@ struct Birth {
     std::string appears;     // "30"
     std::string typedAge;    // the page's own Age line, as written
     std::string from;        // the line(s) it was read from ("Born: 5 Bloomtide 2009 TA")
+    std::vector<AgePause> pauses;   // "Not ageing:" lines (0.188), in the order written
 };
+// Whether a detail label is a "Not ageing" line (0.188): "Not ageing", "Not aging", "Stopped ageing" and the like.
+bool isAgePauseLabel(const std::string& label);
+// Reads a "Not ageing" value; false when its start can't be read as a date, a year or "birth".
+bool parseAgePause(const Calendar& c, const std::string& value, AgePause& out);
+// The birth date that gives the age lived on `day`: the real birth moved on by the time spent not ageing before then
+// (a gap still going on counts up to `day`, so the age stays where it stopped). `current`: the gap `day` is inside.
+Date livedBirth(const Calendar& c, const Birth& b, std::int64_t day, const AgePause** current = nullptr);
 Birth birthOf(const Calendar& c, const Entry& e);
 // How old they are in one book: as of its "as of" day (the book's choice, else its first dated chapter in reading
 // order), and whether a birthday falls inside the book's dates (up to its last dated chapter or scene), with the
@@ -300,7 +323,11 @@ struct BookAge {
     std::string title;
     std::int64_t asOf = 0, last = 0;
     bool chosenAsOf = false;   // the writer's own "as of" date
-    int age = 0;
+    int age = 0;               // the age lived (0.188: time not ageing taken away)
+    int sinceBirth = 0;        // the years since they were born, when that differs from `age`
+    bool paused = false;       // time not ageing before the "as of" day changed the age
+    bool frozen = false;       // not ageing on the "as of" day
+    std::string frozenWhy;     // its reason
     bool about = false;
     bool turns = false;        // a birthday inside the book
     int turnsTo = 0;
@@ -310,7 +337,8 @@ struct BookAge {
 };
 // Books in `books` order with calendar dates in which they're alive at the "as of" day (born by then, not yet dead).
 std::vector<BookAge> agesThroughBooks(const Library& lib, const Calendar& c, const Birth& b, const std::vector<Id>& books);
-// "24, turns 25 during this book (5 Bloomtide, in “The Wall”)", "about 24", "25".
+// "24, turns 25 during this book (5 Bloomtide, in “The Wall”)", "about 24", "25"; with time not ageing (0.188)
+// "20 (born 320 years ago)" or "18, not ageing: enchanted sleep (born 30 years ago)".
 std::string ageText(const Calendar& c, const BookAge& a);
 // A book's "as of" day for ages: the writer's date (setting "ages-as-of:<book>", in the calendar's words), else the
 // first chapter or scene in reading order with a calendar date. nullopt when the book has no calendar dates.
