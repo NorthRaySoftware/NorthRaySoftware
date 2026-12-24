@@ -120,7 +120,7 @@ void CaptureWindow::runHotkey(const hk::Binding& b) {
             return;
         case hk::Action::ToggleMute: {
             for (auto& s : scenes_.sources())
-                if (hasSound(s.kind) && s.name == b.target) {
+                if (hasSound(s) && s.name == b.target) {
                     const bool muted = !audioMuted(s);
                     setAudioSetting(s.id, "muted", muted);
                     flash(widen(s.name) + (muted ? L" muted." : L" unmuted."), 2);
@@ -271,7 +271,7 @@ void CaptureWindow::addHotkey() {
         if (scenes.size() < 200) scenes.push_back(MenuItem::item(widen(sc.name), add(hk::Action::Scene, sc.name)));
     for (auto& s : scenes_.sources()) {
         if (shows.size() < 100) shows.push_back(MenuItem::item(widen(s.name), add(hk::Action::ToggleSource, s.name)));
-        if (hasSound(s.kind) && mutes.size() < 100) mutes.push_back(MenuItem::item(widen(s.name), add(hk::Action::ToggleMute, s.name)));
+        if (hasSound(s) && mutes.size() < 100) mutes.push_back(MenuItem::item(widen(s.name), add(hk::Action::ToggleMute, s.name)));
         if (s.kind == SourceKind::Soundboard)
             for (auto& snd : soundboardSounds(s))
                 if (sounds.size() < 100) sounds.push_back(MenuItem::item(widen(snd.name), add(hk::Action::PlaySound, snd.name)));

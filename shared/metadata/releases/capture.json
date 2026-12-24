@@ -1,6 +1,16 @@
 {
   "releases": [
     {
+      "version": "0.31.0",
+      "date": "2026-12-24",
+      "notes": [
+        "Web pages as sources: + › Web page… adds a page by its address (or an HTML file on your PC) for alerts, chat, widgets and countdowns. It's drawn off screen at its own size with a see-through background, so only what the page draws shows. Right-click it › Web page to refresh it, change its address, size, frame rate or zoom, add your own style (CSS), load it again each time its scene goes live, or pause it while no shown scene has it. Pages need the Microsoft Edge WebView2 runtime (part of Windows 11) and Windows 10 version 1903 or later.",
+        "A page's sound plays on your speakers like any program's, can be muted, or (on Windows 11) can have its own channel in the mixer with its own volume, mute and tracks.",
+        "Send to Capture: NorthRay Browser (or anything else) can hand Capture a page to add, with NorthRayCapture.exe --add-web <address> [--name <name>] [--size <width>x<height>]. Capture asks before adding it to the current scene.",
+        "Web pages imported from OBS now come across as working pages, with their size, style, frame rate and sound settings."
+      ]
+    },
+    {
       "version": "0.30.0",
       "date": "2026-12-24",
       "notes": [

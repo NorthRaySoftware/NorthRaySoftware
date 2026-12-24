@@ -2,6 +2,7 @@
 #include "capture_window.hpp"
 
 #include "log.hpp"
+#include "ncap/web.hpp"
 
 #include "cjui/dialog.hpp"
 
@@ -78,10 +79,11 @@ bool CaptureWindow::audioMuted(const Source& s) const {
 std::uint32_t CaptureWindow::audioBuses(const Source& s) const {
     const json j = settingsOf(s);
     if (j.contains("buses") && j["buses"].is_number_unsigned()) return j["buses"].get<std::uint32_t>() & 0xFFu;
-    const routing::Kind k = s.kind == SourceKind::InputAudio || s.kind == SourceKind::Media ? routing::Kind::Input
+    const routing::Kind k = s.kind == SourceKind::InputAudio || soundFromPicture(s.kind) ? routing::Kind::Input
                           : s.kind == SourceKind::DesktopAudio ? routing::Kind::Desktop : routing::Kind::Application;
     // A music or video file is also heard in your headphones (the monitor): it's a file, so playing it back can't
-    // feed back into anything being captured.
+    // feed back into anything being captured. (A web page in the mixer is already playing on the speakers itself:
+    // Windows can't silence it there and still let Capture hear it, so it isn't monitored a second time.)
     return routing::defaultBuses(k) | (s.kind == SourceKind::Media ? (std::uint32_t)routing::Monitor : 0u);
 }
 
@@ -91,8 +93,9 @@ routing::AudioSource CaptureWindow::routingOf(const Source& s) const {
     routing::AudioSource r;
     r.id = s.id;
     r.name = s.name;
-    r.kind = s.kind == SourceKind::InputAudio || s.kind == SourceKind::Media ? routing::Kind::Input : s.kind == SourceKind::DesktopAudio ? routing::Kind::Desktop : routing::Kind::Application;
+    r.kind = s.kind == SourceKind::InputAudio || soundFromPicture(s.kind) ? routing::Kind::Input : s.kind == SourceKind::DesktopAudio ? routing::Kind::Desktop : routing::Kind::Application;
     r.device = get("device");
+    if (s.kind == SourceKind::Browser) r.device = "The page " + web::nameFor(get("url"));   // its own browser's sound (0.31)
     if (s.kind == SourceKind::Media) {   // a file's sound: named by its files (its own, never a device's)
         std::vector<std::string> files;
         if (j.contains("files") && j["files"].is_array())
@@ -116,7 +119,7 @@ routing::AudioSource CaptureWindow::routingOf(const Source& s) const {
 void CaptureWindow::analyseRouting() {
     std::vector<routing::AudioSource> list;
     for (auto& s : scenes_.sources())
-        if (hasSound(s.kind)) list.push_back(routingOf(s));
+        if (hasSound(s)) list.push_back(routingOf(s));
     warnings_.clear();
     carried_.clear();
     if (list.empty()) return;
@@ -144,7 +147,7 @@ void CaptureWindow::applyMonitor() {
     // Played only when something is sent to the monitor.
     bool any = false;
     for (auto& s : scenes_.sources())
-        if (hasSound(s.kind) && (audioBuses(s) & routing::Monitor) && !audioMuted(s)) any = true;
+        if (hasSound(s) && (audioBuses(s) & routing::Monitor) && !audioMuted(s)) any = true;
     mixer_.setMonitorDevice(any ? settings_.monitorDevice : L"off");
     mixer_.setSecondOutput(settings_.secondDevice, settings_.secondBus);
 }
@@ -205,7 +208,7 @@ void CaptureWindow::saveMixClip(int bus) {
 void CaptureWindow::syncAudio() {
     for (auto it = audio_.begin(); it != audio_.end();) {
         const Source* s = scenes_.source(it->first);
-        if (!s || !hasSound(s->kind)) it = audio_.erase(it);   // stops its thread
+        if (!s || !hasSound(*s)) it = audio_.erase(it);   // stops its thread
         else ++it;
     }
     for (auto it = boards_.begin(); it != boards_.end();) {
@@ -223,9 +226,9 @@ void CaptureWindow::syncAudio() {
         if (d.contains("amount") && d["amount"].is_number()) m.duck.amountDb = std::clamp(d["amount"].get<float>(), -40.0f, 0.0f);
     };
     for (const Source& s : scenes_.sources()) {
-        if (!hasSound(s.kind)) continue;
+        if (!hasSound(s)) continue;
         AudioLive& a = audio_[s.id];
-        if (s.kind == SourceKind::Media) {   // the file's own sound, from its picture source
+        if (soundFromPicture(s.kind)) {   // the file's (or the page's) own sound, from its picture source
             auto it = live_.find(s.id);
             std::shared_ptr<audio::Ring> feed = it != live_.end() && it->second.capture ? it->second.capture->sound() : nullptr;
             audio::MixSource m{s.id, nullptr, audioGain(s), mixMuted(s), audioBuses(s)};
@@ -449,8 +452,8 @@ void CaptureWindow::audioItemMenu(const Id& source, POINT screen) {
     const std::string cur = j.contains("device") && j["device"].is_string() ? j["device"].get<std::string>()
                             : j.contains("exe") && j["exe"].is_string() ? j["exe"].get<std::string>() : std::string();
     std::vector<MenuItem> from;
-    if (s->kind == SourceKind::Media) {
-        // A file's sound: where it comes from is the file (its menu in Sources).
+    if (soundFromPicture(s->kind)) {
+        // A file's or a page's sound: where it comes from is the file or page (its menu in Sources).
     } else if (s->kind == SourceKind::ApplicationAudio) {
         apps = audio::listAudioApps();
         for (size_t i = 0; i < apps.size() && i < 90; ++i)
@@ -495,7 +498,7 @@ void CaptureWindow::audioItemMenu(const Id& source, POINT screen) {
         std::vector<MenuItem> dm = {MenuItem::item(L"Off", CmdDuckOff, {}, true, duckUnder.empty())};
         for (int pass = 0; pass < 2; ++pass)   // microphones and inputs first
             for (const Source& o : scenes_.sources())
-                if (o.id != source && hasSound(o.kind) && ((o.kind == SourceKind::InputAudio) == (pass == 0)) && triggers.size() < 60) {
+                if (o.id != source && hasSound(o) && ((o.kind == SourceKind::InputAudio) == (pass == 0)) && triggers.size() < 60) {
                     dm.push_back(MenuItem::item(L"While " + widen(o.name) + L" has sound", CmdDuck0 + (UINT)triggers.size(),
                                                 o.kind == SourceKind::InputAudio ? L"microphone or input" : L"", true, o.id == duckUnder));
                     triggers.push_back(&o);
@@ -611,7 +614,7 @@ void CaptureWindow::drawMixer(const Rect& b) {
     audioRows_.clear();
     std::vector<const Source*> list;
     for (auto& s : scenes_.sources())
-        if (hasSound(s.kind)) list.push_back(&s);
+        if (hasSound(s)) list.push_back(&s);
     if (list.empty()) {
         note(b, L"No sound sources yet",
              L"Use + above to add your microphone, desktop audio (everything you hear), or one program’s sound on its own "
@@ -681,7 +684,7 @@ void CaptureWindow::drawMixer(const Rect& b) {
         gfx_.text(audio::dbText(audio::gainToDb(gain)), {row.x, row.y + 2, row.w - 8, 20}, Font::Small, pal_.inkMuted, {Align::Right, false, false, true});
         bool problem = a.capture && a.capture->problem();
         std::wstring st = a.capture ? a.capture->status() : L"";
-        if (s->kind == SourceKind::Media) {   // the file's playing position
+        if (soundFromPicture(s->kind)) {   // the file's playing position, or the page's state
             st = sourceStatus(s->id, &problem);
         }
         if (captureKey(*s).rfind("#synctone", 0) == 0) st = L"Test tone: a beep at the start of each second, with the sync test pattern";
@@ -772,14 +775,14 @@ float CaptureWindow::drawRoutes(float x, float y0, float w) {
     float y = y0;
     std::vector<const Source*> list;
     for (auto& s : scenes_.sources())
-        if (hasSound(s.kind)) list.push_back(&s);
+        if (hasSound(s)) list.push_back(&s);
     if (list.empty()) {
         return gfx_.text(L"No sound sources yet. Add them from + in the Audio mixer.", {x, y, w, 40}, Font::Small, pal_.inkMuted) + 4;
     }
     for (const Source* s : list) {
         routing::AudioSource r = routingOf(*s);
         if (r.device == "#synctone") r.device = "the sync test tone";
-        else if (s->kind == SourceKind::Media) {}   // already the file
+        else if (soundFromPicture(s->kind)) {}   // already the file or page
         else if (!r.device.empty()) {   // the device's name, not its id
             const std::wstring n = audio::deviceName(widen(r.device));
             r.device = n.empty() ? std::string("a device that isn't connected") : narrow(n);

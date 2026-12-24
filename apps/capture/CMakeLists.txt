@@ -6,7 +6,7 @@ string(STRIP "${NCAP_VERSION}" NCAP_VERSION)
 string(REPLACE "." "," NCAP_VERSION_COMMAS "${NCAP_VERSION}.0")
 
 # The portable core: scenes, routing and leak checks, log redaction, layouts. Tested everywhere.
-add_library(capturecore STATIC core/src/scenes.cpp core/src/placement.cpp core/src/audio.cpp core/src/media.cpp core/src/mkv.cpp core/src/rtmp.cpp core/src/oauth.cpp core/src/transition.cpp core/src/sourceutil.cpp core/src/border.cpp core/src/design.cpp core/src/themes.cpp core/src/chat.cpp core/src/mp4.cpp core/src/profiles.cpp core/src/wizard.cpp core/src/soundboard.cpp core/src/keying.cpp core/src/gif.cpp core/src/checklist.cpp core/src/automation.cpp core/src/hotkeys.cpp core/src/aurora_sky.cpp core/src/scene_templates.cpp core/src/visualiser.cpp ${CMAKE_SOURCE_DIR}/libs/third_party/qrcodegen/qrcodegen.cpp core/src/dsp.cpp core/src/plugins.cpp core/src/routing.cpp core/src/diag.cpp core/src/live.cpp core/src/pointer.cpp core/src/music_collection.cpp core/src/backup.cpp core/src/obs_import.cpp core/src/grade.cpp core/src/replay.cpp core/src/ink.cpp)
+add_library(capturecore STATIC core/src/scenes.cpp core/src/placement.cpp core/src/audio.cpp core/src/media.cpp core/src/mkv.cpp core/src/rtmp.cpp core/src/oauth.cpp core/src/transition.cpp core/src/sourceutil.cpp core/src/border.cpp core/src/design.cpp core/src/themes.cpp core/src/chat.cpp core/src/mp4.cpp core/src/profiles.cpp core/src/wizard.cpp core/src/soundboard.cpp core/src/keying.cpp core/src/gif.cpp core/src/checklist.cpp core/src/automation.cpp core/src/hotkeys.cpp core/src/aurora_sky.cpp core/src/scene_templates.cpp core/src/visualiser.cpp ${CMAKE_SOURCE_DIR}/libs/third_party/qrcodegen/qrcodegen.cpp core/src/dsp.cpp core/src/plugins.cpp core/src/routing.cpp core/src/diag.cpp core/src/live.cpp core/src/pointer.cpp core/src/music_collection.cpp core/src/backup.cpp core/src/obs_import.cpp core/src/grade.cpp core/src/replay.cpp core/src/ink.cpp core/src/web.cpp)
 target_include_directories(capturecore PUBLIC core/include PRIVATE ${CMAKE_SOURCE_DIR}/libs/third_party)
 target_link_libraries(capturecore PUBLIC miniz)
 if(MSVC)
@@ -82,6 +82,7 @@ add_executable(NorthRayCapture WIN32
   src/output/recorder.cpp
   src/output/replay_buffer.cpp
   src/video/ink_source.cpp
+  src/video/web_source.cpp
   src/audio/devices.cpp
   src/audio/capture.cpp
   src/audio/mixer.cpp
@@ -97,7 +98,8 @@ add_executable(NorthRayCapture WIN32
   src/log.cpp
   ${CMAKE_CURRENT_BINARY_DIR}/generated/app.rc
 )
-target_include_directories(NorthRayCapture PRIVATE src ${CMAKE_CURRENT_BINARY_DIR}/generated ${CMAKE_SOURCE_DIR}/libs/third_party)
+target_include_directories(NorthRayCapture PRIVATE src ${CMAKE_CURRENT_BINARY_DIR}/generated ${CMAKE_SOURCE_DIR}/libs/third_party
+                           ${CMAKE_SOURCE_DIR}/libs/third_party/webview2-sdk)   # web page sources (0.31)
 target_link_libraries(NorthRayCapture PRIVATE capturecore glyphcore cjui cjcore ole32 shell32 comctl32 uuid mfplat mfuuid psapi advapi32 dxgi d3d11 dwmapi mf mfreadwrite winmm mmdevapi version mfreadwrite ws2_32 secur32 crypt32 d2d1 dwrite windowscodecs propsys wintrust winhttp)
 if(MSVC)
   target_compile_options(NorthRayCapture PRIVATE /W4 /utf-8)
@@ -121,12 +123,14 @@ else()
 endif()
 
 add_custom_command(TARGET NorthRayCapture POST_BUILD
-  COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/licenses $<TARGET_FILE_DIR:NorthRayCapture>/licenses)
+  COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/licenses $<TARGET_FILE_DIR:NorthRayCapture>/licenses
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_SOURCE_DIR}/libs/third_party/webview2-sdk/WebView2Loader.dll $<TARGET_FILE_DIR:NorthRayCapture>)
 
 # Package it (verified on install, like the other apps).
 add_custom_command(TARGET NorthRayCapture POST_BUILD
   COMMAND ${CMAKE_COMMAND} -DID=capture -DVERSION=${NCAP_VERSION} -DEXE=$<TARGET_FILE:NorthRayCapture>
           -DOUT=${CMAKE_BINARY_DIR}/launcher/packages/capture
+          "-DEXTRA_FILES=${CMAKE_SOURCE_DIR}/libs/third_party/webview2-sdk/WebView2Loader.dll"
           "-DEXTRA_DIRS=${CMAKE_CURRENT_SOURCE_DIR}/licenses"
           -P ${CMAKE_SOURCE_DIR}/cmake/make-package.cmake
   COMMENT "Packaging NorthRay Capture")

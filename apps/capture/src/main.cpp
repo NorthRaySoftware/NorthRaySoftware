@@ -18,6 +18,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -50,16 +51,22 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     // NorthRay Launcher's Jump back in (0.58): --collection <name> --scene <name>.
     std::string wantCollection, wantScene;
     bool afterRestore = false;
+    std::string webRequest;
     {
         int argc = 0;
         LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
         for (int i = 1; argv && i < argc; ++i)
             if (std::wstring(argv[i]) == L"--after-restore") afterRestore = true;
+        std::vector<std::string> args;
+        for (int i = 1; argv && i < argc; ++i) args.push_back(narrow(argv[i]));
         for (int i = 1; argv && i + 1 < argc; ++i) {
             const std::wstring a = argv[i];
             if (a == L"--collection") wantCollection = narrow(argv[++i]);
             else if (a == L"--scene") wantScene = narrow(argv[++i]);
         }
+        // NorthRay Browser's Send to Capture (0.31): --add-web <url> [--name <text>] [--size <w>x<h>].
+        ncap::web::Request r;
+        if (ncap::web::requestFromArgs(args, r)) webRequest = ncap::web::requestToJson(r);
         if (argv) LocalFree(argv);
     }
     HANDLE single = CreateMutexW(nullptr, TRUE, L"Local\\NorthRayCapture.Running");
@@ -76,6 +83,11 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
             if (!wantCollection.empty() || !wantScene.empty()) {
                 const std::string text = nlohmann::json{{"collection", wantCollection}, {"scene", wantScene}}.dump();
                 COPYDATASTRUCT cd{ncap::CaptureWindow::kOpenOnMessage, (DWORD)text.size(), (PVOID)text.data()};
+                DWORD_PTR result = 0;
+                SendMessageTimeoutW(w, WM_COPYDATA, 0, (LPARAM)&cd, SMTO_ABORTIFHUNG, 5000, &result);
+            }
+            if (!webRequest.empty()) {
+                COPYDATASTRUCT cd{ncap::CaptureWindow::kAddWebMessage, (DWORD)webRequest.size(), (PVOID)webRequest.data()};
                 DWORD_PTR result = 0;
                 SendMessageTimeoutW(w, WM_COPYDATA, 0, (LPARAM)&cd, SMTO_ABORTIFHUNG, 5000, &result);
             }
@@ -132,6 +144,10 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
         } else {
             if (!wantScene.empty()) window.openOn({}, wantScene);
             if (!restoreNote.empty()) window.notice(restoreNote, 12);
+            if (!webRequest.empty()) {   // the same path a running Capture takes, so it's asked about the same way
+                COPYDATASTRUCT cd{ncap::CaptureWindow::kAddWebMessage, (DWORD)webRequest.size(), (PVOID)webRequest.data()};
+                SendMessageW(window.hwnd(), WM_COPYDATA, 0, (LPARAM)&cd);
+            }
             MSG msg;
             while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
                 if (window.preTranslate(msg)) continue;

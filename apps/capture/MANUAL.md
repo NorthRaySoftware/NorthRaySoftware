@@ -54,6 +54,18 @@ The full list is in `shared/metadata/apps/capture.json` (features) and the relea
 - Scenes inside scenes, and groups.
 - A sync test source.
 
+**Web pages** (+ › Web page…)
+- A page by its address, or an HTML file on your PC (typed as a path or a file:/// address), for alerts, chat, widgets, countdowns. Only http, https and files are opened; anything else (javascript:, data: and the like) is refused.
+- Drawn off screen at its own size (the canvas's size to start; Web page › Its own size…), with a see-through background: only what the page draws shows. A style (CSS) is added to every page that makes its background see-through and hides its scroll bars; **Its own style (CSS)…** replaces it, and **Reset to the see-through style** brings it back.
+- Right-click › **Web page**: Refresh the page; Change the address…; Frame rate (15, 30 or 60 a second); Zoom (50% to 200%); Load again when its scene goes live (for alerts and countdowns); Pause while no shown scene has it.
+- **Sound**: plays on your speakers like any program (so Desktop audio hears it); Muted; or, on Windows 11, **its own channel in the mixer** (its volume, mute, tracks and filters, like a file's). In its own channel it still plays on the speakers too, so leave it out of Desktop audio, or it's heard twice.
+- The page can't open new windows, show alert boxes or a right-click menu. If it stops responding, it's loaded again.
+- Pages from one site share their cookies and sign-ins (`web\<site>` in Capture's folder); pages from different sites don't.
+- **Send to Capture**: `NorthRayCapture.exe --add-web <address> [--name <name>] [--size <width>x<height>]` (from NorthRay Browser once it has the button, or anything else). Capture starts if it isn't running, and asks before adding the page to the current scene.
+- Needs the Microsoft Edge WebView2 runtime (part of Windows 11; Windows 10 gets it from Microsoft) and Windows 10 version 1903 or later. Without them, the source says what's missing.
+- Not yet run on Windows: Wine has neither WebView2 nor Windows Graphics Capture. Checked: the settings, the address checks and Send to Capture (unit tests), the menus, the question and the source being added at the size asked for (in Wine).
+- Not yet: clicking into or typing on a page (to sign in to a chat, for example). Until then, a page that needs a sign-in can't be signed in to from Capture.
+
 **Preview and editing**
 - Drag, resize, crop (Alt), snapping, rotate, mirror, nudge.
 - Exact position, size, rotation and opacity.
@@ -72,7 +84,7 @@ The full list is in `shared/metadata/apps/capture.json` (features) and the relea
 - Profiles and scene collections.
 - **Import scenes from OBS Studio** (Scenes menu): choose an OBS scene collection (.json; the dialog opens in OBS's scenes folder). It becomes a new collection named "… (from OBS)" with OBS's canvas size (from its profile); the others aren't touched.
   - Scenes in OBS's order, groups (as a scene in a Groups folder), nested scenes, and each item's position, size, crop, rotation, flips and bounds.
-  - Displays, windows (game captures become window captures), cameras, images, slideshows, media files, text, colours; web pages are kept for when Capture can show them.
+  - Displays, windows (game captures become window captures), cameras, images, slideshows, media files, text, colours, and web pages with their size, style, frame rate and sound settings.
   - Sound sources with their volume, mute and tracks; filters Capture has (gain, noise gate and suppression, compressor, limiter, expander, colour and chroma key, colour correction, crop).
   - When it finishes, a list of what didn't come across and why. Stream keys stay in OBS.
   - An item whose size isn't known yet (a window not open, a camera not plugged in) is placed when it first appears.
@@ -197,7 +209,7 @@ The full list is in `shared/metadata/apps/capture.json` (features) and the relea
 **Anything needing real devices or Windows 11 features**, which Wine can't provide:
 - Process-loopback audio.
 - Cameras.
-- WGC.
+- WGC, and so web page sources (Wine has no WebView2 either).
 - Hardware encoders.
 - Hotkeys under real games.
 
@@ -212,7 +224,6 @@ The full list is in `shared/metadata/apps/capture.json` (features) and the relea
 
 ### Planned (from the director's answers; not in the release notes yet)
 
-- Web pages as sources (WebView2 browser sources), including Send to Capture from NorthRay Browser.
 - Vertical canvases per destination.
 - Camera background blur or removal without a green screen.
 - A dedicated Stream Deck plug-in.
@@ -292,6 +303,7 @@ The full list is in `shared/metadata/apps/capture.json` (features) and the relea
 | `layouts\<name>.json` | Saved workspace layouts |
 | `logs\capture-YYYY-MM-DD.log` | Daily logs |
 | `oauth-clients.json` | Optional override; empty by default |
+| `web\<site>\` | Each site's browser data for web page sources (cookies, sign-ins) |
 
 Elsewhere:
 
@@ -309,6 +321,8 @@ Elsewhere:
 - Twitch chat (read-only, over Twitch's chat WebSocket `wss://irc-ws.chat.twitch.tv`, no sign-in).
 - Writing Studio's `summary.json`.
 - The Launcher's command line.
+- `--add-web <address> [--name <name>] [--size <w>x<h>]` on Capture's command line: Send to Capture. A running Capture gets it as a WM_COPYDATA message (`kAddWebMessage`) and asks before adding.
+- The Microsoft Edge WebView2 runtime, for web page sources (WebView2Loader.dll ships beside Capture).
 
 ## 5. Development
 

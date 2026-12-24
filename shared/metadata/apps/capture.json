@@ -67,7 +67,8 @@
     "Back up scenes, settings, designs and your brand kit to one file, and restore it on another PC (stream keys stay in Windows Credential Manager)",
     "A replay buffer: the last 15 seconds to 5 minutes kept in memory, saved as a file with one click or a hotkey",
     "Draw on the stream over the preview: pen, highlighter, arrows and boxes in six colours, which stay or fade",
-    "Not yet: web pages as sources, vertical canvases per destination (each in a later version)"
+    "Web pages as sources (alerts, chat, widgets) with see-through backgrounds, their own size, style and sound, and Send to Capture from other apps (new, not yet tried on Windows)",
+    "Not yet: vertical canvases per destination (a later version)"
   ],
   "category": "Streaming and recording",
   "status": "in-development",

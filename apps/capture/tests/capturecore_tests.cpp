@@ -36,6 +36,7 @@
 #include "ncap/grade.hpp"
 #include "ncap/ink.hpp"
 #include "ncap/replay.hpp"
+#include "ncap/web.hpp"
 
 #include <cmath>
 #include "ncap/scenes.hpp"
@@ -4155,7 +4156,9 @@ static const char* kObsCollection = R"OBS({
         {"id": "color_source_v3", "name": "Background", "uuid": "col2", "settings": {"color": 4280295456, "width": 1920, "height": 1080}},
         {"id": "color_source_v3", "name": "Frame", "uuid": "col1", "settings": {"color": 2164195328, "width": 400, "height": 300}},
         {"id": "text_gdiplus_v3", "name": "Title", "uuid": "t1", "settings": {"text": "Talking about books", "font": {"face": "Georgia", "size": 72, "flags": 1}, "color": 4278255615, "outline": true, "outline_size": 3, "outline_color": 4278190080}},
-        {"id": "browser_source", "name": "Chat widget", "uuid": "b1", "settings": {"url": "https://example.com/chat", "width": 380, "height": 600}},
+        {"id": "browser_source", "name": "Chat widget", "uuid": "b1", "settings": {"url": "https://example.com/chat", "width": 380, "height": 600, "reroute_audio": true, "fps_custom": true, "fps": 60}},
+        {"id": "browser_source", "name": "Local clock", "uuid": "b2", "settings": {"is_local_file": true, "local_file": "C:/Overlays/my clock.html", "css": "body{}"}},
+        {"id": "browser_source", "name": "Odd page", "uuid": "b3", "settings": {"url": "javascript:alert(1)"}},
         {"id": "slideshow", "name": "Break slides", "uuid": "sl1", "settings": {"files": [{"value": "C:/Users/Sam/Pictures/Breaks/one.png"}, {"value": "C:/Users/Sam/Pictures/Breaks/two.png"}], "slide_time": 5000}},
         {"id": "ffmpeg_source", "name": "Break music", "uuid": "m1", "settings": {"local_file": "C:/Users/Sam/Music/break.mp3", "looping": true, "is_local_file": true}, "volume": 0.5, "mixers": 3},
         {"id": "some_plugin_source", "name": "Mystery", "uuid": "x1", "settings": {}},
@@ -4311,6 +4314,10 @@ static void testObsImport() {
     CHECK(bg && bg->kind == SourceKind::Colour && settings(bg)["colour"] == "#202020");
     const Source* web = sourceNamed("Chat widget");
     CHECK(web && web->kind == SourceKind::Browser && settings(web)["url"] == "https://example.com/chat");
+    CHECK(web && settings(web)["sound"] == "mixer" && settings(web)["fps"] == 60 && settings(web)["width"] == 380 &&
+          settings(web)["css"] == ::ncap::web::kDefaultCss);   // OBS's empty style: the see-through one
+    if (const Source* clock = sourceNamed("Local clock"))
+        CHECK(settings(clock)["url"] == "file:///C:/Overlays/my%20clock.html" && settings(clock)["css"] == "body{}");
     CHECK(c.source(chatting->items[3].source)->kind == SourceKind::Scene);
     CHECK(nearly(chatting->items[3].transform.width, 640, 1) && nearly(chatting->items[3].transform.x, 1280));
     // BRB: the slideshow's folder, the music with its volume and tracks.
@@ -4338,7 +4345,8 @@ static void testObsImport() {
         for (auto& n : res.notes) if (n.find(words) != std::string::npos) return true;
         return false;
     };
-    CHECK(noted("Mystery") && noted("Some VST") && noted("Web page sources") && noted("transitions") && noted("Game captures"));
+    CHECK(noted("Mystery") && noted("Some VST") && noted("transitions") && noted("Game captures"));
+    CHECK(!sourceNamed("Odd page") || noted("Odd page"));
     // It survives a save and load.
     SceneCollection again;
     CHECK(again.fromJson(c.toJson()) && again.scenes().size() == c.scenes().size());
@@ -4539,6 +4547,95 @@ static void testReplay() {
 
 // ---------------------------------------------------------------- drawing on the stream (0.30)
 
+static void testWeb() {
+    using namespace ncap;
+    // Addresses
+    CHECK(web::normaliseUrl("example.com/alerts") == "https://example.com/alerts");
+    CHECK(web::normaliseUrl("  https://Example.com/a?b=1  ") == "https://Example.com/a?b=1");
+    CHECK(web::normaliseUrl("HTTP://example.com") == "http://example.com");
+    CHECK(web::normaliseUrl("localhost:8080/overlay") == "http://localhost:8080/overlay");
+    CHECK(web::normaliseUrl("http://127.0.0.1:5000/") == "http://127.0.0.1:5000/");
+    CHECK(web::normaliseUrl("example.com:8443/x") == "https://example.com:8443/x");
+    CHECK(web::normaliseUrl("C:\\Overlays\\my clock.html") == "file:///C:/Overlays/my%20clock.html");
+    CHECK(web::normaliseUrl("file:///C:/a.html") == "file:///C:/a.html");
+    CHECK(web::normaliseUrl("\"C:\\a.html\"") == "file:///C:/a.html");
+    CHECK(web::normaliseUrl("javascript:alert(1)").empty());
+    CHECK(web::normaliseUrl("JavaScript:alert(1)").empty());
+    CHECK(web::normaliseUrl("data:text/html,<b>x</b>").empty());
+    CHECK(web::normaliseUrl("ftp://example.com").empty());
+    CHECK(web::normaliseUrl("ms-settings:privacy").empty());
+    CHECK(web::normaliseUrl("about:blank").empty());
+    CHECK(web::normaliseUrl("").empty());
+    CHECK(web::normaliseUrl("two words").empty());
+    CHECK(web::normaliseUrl("alerts").empty());          // a word, not a site
+    CHECK(web::normaliseUrl("https://").empty());
+    CHECK(web::normaliseUrl("https://exa mple.com").empty());
+    CHECK(web::normaliseUrl("https://bad_host!.com").empty());
+    CHECK(web::isLocalFile("file:///C:/a.html") && !web::isLocalFile("https://a.com"));
+    // Names and profile folders
+    CHECK(web::nameFor("https://www.example.com/alerts?id=3") == "example.com");
+    CHECK(web::nameFor("http://localhost:8080/x") == "localhost");
+    CHECK(web::nameFor("https://user@chat.example.org:443/") == "chat.example.org");
+    CHECK(web::nameFor("file:///C:/Overlays/my%20clock.html") == "my clock.html");
+    CHECK(web::profileKey("https://a.example.com/x") == web::profileKey("https://a.example.com/y"));
+    CHECK(web::profileKey("https://a.example.com/") != web::profileKey("https://b.example.com/"));
+    CHECK(web::profileKey("https://www.example.com/") == web::profileKey("https://example.com/"));
+    CHECK(web::profileKey("file:///C:/a.html") == "files" && web::profileKey("https://a.com").size() == 16);
+    // Settings round trip and defaults
+    {
+        web::Page p = web::parse("not json");
+        CHECK(p.width == 1920 && p.height == 1080 && p.fps == 30 && p.sound == web::Sound::Speakers && p.css == web::kDefaultCss);
+        p.url = "https://example.com";
+        p.width = 400;
+        p.height = 300;
+        p.fps = 60;
+        p.css = "body{color:red}";
+        p.sound = web::Sound::Mixer;
+        p.reloadWhenShown = true;
+        p.zoom = 1.5;
+        const web::Page q = web::parse(web::toJson(p));
+        CHECK(q.url == p.url && q.width == 400 && q.height == 300 && q.fps == 60 && q.css == p.css && q.sound == web::Sound::Mixer &&
+              q.reloadWhenShown && !q.pauseWhenHidden && q.zoom == 1.5);
+        const web::Page r = web::parse(R"({"width":1,"height":99999,"fps":500,"zoom":10,"sound":"loud"})");
+        CHECK(r.width == web::kMinSide && r.height == web::kMaxSide && r.fps == 60 && r.zoom == 4.0 && r.sound == web::Sound::Speakers);
+        CHECK(web::describe(q) == "400 \u00D7 300 \u00B7 60 fps \u00B7 sound in the mixer");
+    }
+    CHECK(web::soundFromKey(web::soundKey(web::Sound::Muted)) == web::Sound::Muted);
+    // The CSS script quotes the text safely
+    {
+        const std::string js = web::cssScript("a{content:\"x\"}\n</style><script>alert(1)</script>\xE2\x80\xA8");
+        CHECK(js.find("\\\"x\\\"") != std::string::npos);
+        CHECK(js.find("\\n") != std::string::npos);
+        CHECK(js.find('\n') == std::string::npos);
+        CHECK(js.find("\\u2028") != std::string::npos);
+        CHECK(js.find("northray-capture-css") != std::string::npos);
+    }
+    // Sizes
+    {
+        int w = 0, h = 0;
+        CHECK(web::parseSize("1280x720", w, h) && w == 1280 && h == 720);
+        CHECK(web::parseSize("800 \u00D7 600", w, h) && w == 800 && h == 600);
+        CHECK(!web::parseSize("10x10", w, h) && w == 800);
+        CHECK(!web::parseSize("x720", w, h) && !web::parseSize("12a4x5", w, h) && !web::parseSize("99999x5000", w, h));
+    }
+    // Send to Capture
+    {
+        web::Request r;
+        CHECK(!web::requestFromArgs({"--collection", "Main"}, r));
+        CHECK(web::requestFromArgs({"--add-web", "example.com/chat", "--size", "400x800"}, r));
+        CHECK(r.url == "https://example.com/chat" && r.name == "example.com" && r.width == 400 && r.height == 800);
+        CHECK(web::requestFromArgs({"--name", "  Chat  ", "--add-web", "https://example.com/"}, r) && r.name == "Chat" && r.width == 1920);
+        CHECK(web::requestFromArgs({"--add-web", "javascript:alert(1)"}, r) && r.url.empty() && r.name.empty());
+        web::Request back;
+        r = {};
+        CHECK(web::requestFromArgs({"--add-web", "example.com", "--name", "Alerts", "--size", "1280x720"}, r));
+        CHECK(web::requestFromJson(web::requestToJson(r), back) && back.url == r.url && back.name == "Alerts" && back.width == 1280 && back.height == 720);
+        CHECK(!web::requestFromJson(R"({"collection":"x"})", back));
+        CHECK(web::requestFromJson(R"({"addWeb":"data:text/html,x","width":5})", back) && back.url.empty() && back.width == web::kMinSide);
+        CHECK(web::requestFromJson(R"({"addWeb":"example.com","name":")" + std::string(200, 'n') + R"("})", back) && back.name.size() == 80);
+    }
+}
+
 static void testInk() {
     using namespace ncap;
     CHECK(ink::toolFromKey("arrow") == ink::Tool::Arrow && ink::toolFromKey("nonsense") == ink::Tool::Pen);
@@ -4669,6 +4766,7 @@ int main() {
     testGrade();
     testReplay();
     testInk();
+    testWeb();
     std::printf("\n%d passed, %d failed\n", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

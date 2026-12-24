@@ -52,6 +52,15 @@ std::optional<SourceKind> kindFromKey(const std::string& key) {
 
 bool hasSound(SourceKind k) { return isAudioOnly(k) || k == SourceKind::Media; }
 
+bool hasSound(const Source& s) {
+    if (hasSound(s.kind)) return true;
+    if (s.kind != SourceKind::Browser) return false;
+    const nlohmann::json j = nlohmann::json::parse(s.settings, nullptr, false);
+    return j.is_object() && j.contains("sound") && j["sound"] == "mixer";
+}
+
+bool soundFromPicture(SourceKind k) { return k == SourceKind::Media || k == SourceKind::Browser; }
+
 bool isAudioOnly(SourceKind k) {
     return k == SourceKind::InputAudio || k == SourceKind::DesktopAudio || k == SourceKind::ApplicationAudio || k == SourceKind::Soundboard;
 }

@@ -6,6 +6,9 @@
 #include "log.hpp"
 
 #include "video/design_render.hpp"
+#include "video/web_source.hpp"
+#include "audio/devices.hpp"
+#include "cjui/dialog.hpp"
 
 #include "ncap/aurora_sky.hpp"
 #include "ncap/sourceutil.hpp"
@@ -37,6 +40,9 @@ enum : UINT {
     CmdMediaPause, CmdMediaPlay, CmdMediaRestart, CmdMediaNext, CmdMediaLoop, CmdMediaShuffle, CmdMediaFiles, CmdDesignEdit, CmdMediaFromStart,
     // Music by genre (0.27): ticks for the genres that play, every one, and a genre as its own source.
     CmdGenre0 = 6030, CmdGenreAll = 6062, CmdGenreOwn0 = 6064,
+    // Web pages (0.31).
+    CmdWebReload = 6710, CmdWebAddress, CmdWebCss, CmdWebCssReset, CmdWebReloadShown, CmdWebPause, CmdWebSound0 = 6720, CmdWebFps0 = 6725,
+    CmdWebZoom0 = 6730,
     CmdFont0 = 6100, CmdSize0 = 6200, CmdColour0 = 6300, CmdAlign0 = 6400, CmdOutline0 = 6500, CmdOutlineColour0 = 6600, CmdSeconds0 = 6700,
     // Any item (itemExtraCommand).
     CmdSkySpeed0 = 6750, CmdSkyBright0 = 6760, CmdSkyStars = 6770, CmdSkyBrand, CmdSkyC1, CmdSkyC2, CmdSkyNight, CmdSkyPulse = 6780, CmdSkyWave, CmdSkyStyle0 = 6785,
@@ -57,6 +63,8 @@ const int kOutlines[] = {0, 2, 4, 8};
 const wchar_t* kOutlineNames[] = {L"None", L"Thin", L"Medium", L"Thick"};
 const int kSeconds[] = {3, 5, 10, 20, 60};
 const int kOpacities[] = {100, 90, 75, 50, 25, 10};
+const int kWebFps[] = {15, 30, 60};
+const int kWebZooms[] = {50, 75, 100, 125, 150, 200};
 constexpr std::size_t kMaxGenres = 32;
 
 su::GenreMap genreMap(const json& s) {
@@ -560,6 +568,49 @@ void CaptureWindow::addRegion() {
 
 // ---------------------------------------------------------------- a made source's own settings
 
+// ---------------------------------------------------------------- web pages (0.31)
+
+void CaptureWindow::addWebPage() {
+    askText(L"Add a web page: its address, or an HTML file on this PC", L"", [this](const std::wstring& v) {
+        web::Request r;
+        r.url = web::normaliseUrl(narrow(v));
+        if (r.url.empty()) {
+            flash(L"That isn't an address Capture can open: try example.com/overlay, or a file like C:\\Overlays\\clock.html.", 7);
+            return;
+        }
+        r.name = web::nameFor(r.url);
+        r.width = scenes_.canvasWidth;
+        r.height = scenes_.canvasHeight;
+        addWebFromRequest(r);
+    });
+}
+
+void CaptureWindow::addWebFromRequest(const web::Request& r) {
+    if (r.url.empty()) return;
+    web::Page p;
+    p.url = r.url;
+    p.width = r.width;
+    p.height = r.height;
+    addCapture(SourceKind::Browser, r.name.empty() ? web::nameFor(r.url) : r.name, web::toJson(p));
+    if (video::webRuntimeVersion().empty())
+        flash(L"Web pages need the Microsoft Edge WebView2 runtime, which isn't on this PC. It comes with Windows 11, or from Microsoft's website.", 10);
+}
+
+// NorthRay Browser's Send to Capture (or anyone's --add-web): asked first, since it adds to what's on air.
+void CaptureWindow::receiveWebRequest(const web::Request& r) {
+    if (r.url.empty()) {
+        flash(L"Another program asked to add a web page, but its address isn't one Capture opens.", 7);
+        return;
+    }
+    const Scene* sc = scenes_.scene(scenes_.current());
+    const std::wstring where = sc ? widen(sc->name) : L"this scene";
+    if (cjui::messageBox(hwnd(), L"Add “" + widen(r.name) + L"” to " + where + L" as a web page?\n\n" + widen(r.url), L"Send to Capture",
+                         MB_OKCANCEL | MB_ICONQUESTION) != IDOK)
+        return;
+    addWebFromRequest(r);
+    log::info("Web page sent to Capture: " + web::nameFor(r.url));
+}
+
 void CaptureWindow::changeSourceSetting(const Id& source, const char* key, const json& value) {
     const Source* src = scenes_.source(source);
     if (!src) return;
@@ -627,6 +678,32 @@ void CaptureWindow::madeMenuItems(const Source& src, std::vector<MenuItem>& menu
             break;
         }
         case SourceKind::Region: menu.push_back(MenuItem::item(L"Pick the region again…", CmdRegionAgain)); break;
+        case SourceKind::Browser: {   // a web page (0.31)
+            const web::Page p = web::parse(src.settings);
+            std::vector<MenuItem> sound, fps, zoom;
+            for (int i = 0; i < 3; ++i) {
+                const auto k = (web::Sound)i;
+                sound.push_back(MenuItem::item(widen(web::soundLabel(k)), CmdWebSound0 + (UINT)i, k == web::Sound::Mixer ? L"Windows 11" : L"", true, p.sound == k));
+            }
+            for (int i = 0; i < 3; ++i) fps.push_back(MenuItem::item(std::to_wstring(kWebFps[i]) + L" a second", CmdWebFps0 + (UINT)i, {}, true, p.fps == kWebFps[i]));
+            for (int i = 0; i < 6; ++i)
+                zoom.push_back(MenuItem::item(std::to_wstring(kWebZooms[i]) + L"%", CmdWebZoom0 + (UINT)i, {}, true, std::lround(p.zoom * 100) == kWebZooms[i]));
+            std::vector<MenuItem> page = {
+                MenuItem::item(L"Refresh the page", CmdWebReload),
+                MenuItem::item(L"Change the address…", CmdWebAddress, widen(web::nameFor(p.url))),
+                MenuItem::item(L"Its own size…", CmdBoxSize, std::to_wstring(p.width) + L"×" + std::to_wstring(p.height)),
+                MenuItem::sub(L"Sound", sound),
+                MenuItem::sub(L"Frame rate", fps),
+                MenuItem::sub(L"Zoom", zoom),
+                MenuItem::sep(),
+                MenuItem::item(L"Its own style (CSS)…", CmdWebCss, p.css == web::kDefaultCss ? L"see-through" : L"changed"),
+                MenuItem::item(L"Reset to the see-through style", CmdWebCssReset, {}, p.css != web::kDefaultCss),
+                MenuItem::item(L"Load again when its scene goes live", CmdWebReloadShown, L"alerts, countdowns", true, p.reloadWhenShown),
+                MenuItem::item(L"Pause while no shown scene has it", CmdWebPause, L"saves power", true, p.pauseWhenHidden),
+            };
+            menu.push_back(MenuItem::sub(L"Web page", page));
+            break;
+        }
         case SourceKind::Media: {
             std::size_t files = 0;
             if (s.is_object() && s.contains("files") && s["files"].is_array()) files = s["files"].size();
@@ -838,6 +915,34 @@ bool CaptureWindow::madeCommand(UINT cmd, const Id& source) {
         std::wstring folder;
         if (pick(hwnd(), true, L"Choose a folder of images", folder)) changeSourceSetting(source, "folder", narrow(folder));
     } else if (cmd == CmdSlideShuffle) changeSourceSetting(source, "shuffle", !flag(s, "shuffle", false));
+    else if (cmd == CmdWebReload) {
+        auto it = live_.find(source);
+        if (it != live_.end() && it->second.capture) it->second.capture->command("reload");
+    } else if (cmd == CmdWebAddress) {
+        askText(L"The page's address (or an HTML file on this PC)", widen(str(s, "url", "")), [this, source](const std::wstring& v) {
+            const std::string url = web::normaliseUrl(narrow(v));
+            if (url.empty()) {
+                flash(L"That isn't an address Capture can open: try example.com/overlay, or a file like C:\\Overlays\\clock.html.", 7);
+                return;
+            }
+            changeSourceSetting(source, "url", url);
+        });
+    } else if (cmd >= CmdWebSound0 && cmd < CmdWebSound0 + 3) {
+        const auto k = (web::Sound)(cmd - CmdWebSound0);
+        changeSourceSetting(source, "sound", web::soundKey(k));
+        if (k == web::Sound::Mixer) {
+            if (!audio::applicationAudioSupported()) flash(L"A page's own mixer channel needs Windows 11; on this PC it stays silent in the mixer and plays on the speakers.", 8);
+            else flash(L"The page now has its own channel in the mixer. It still plays on your speakers too, so leave it out of Desktop audio or you'll hear it twice.", 9);
+        }
+    } else if (cmd >= CmdWebFps0 && cmd < CmdWebFps0 + 3) changeSourceSetting(source, "fps", kWebFps[cmd - CmdWebFps0]);
+    else if (cmd >= CmdWebZoom0 && cmd < CmdWebZoom0 + 6) changeSourceSetting(source, "zoom", kWebZooms[cmd - CmdWebZoom0] / 100.0);
+    else if (cmd == CmdWebCss) {
+        askText(L"Style added to the page (CSS)", widen(str(s, "css", web::kDefaultCss)), [this, source](const std::wstring& v) {
+            changeSourceSetting(source, "css", narrow(v));
+        });
+    } else if (cmd == CmdWebCssReset) changeSourceSetting(source, "css", web::kDefaultCss);
+    else if (cmd == CmdWebReloadShown) changeSourceSetting(source, "reloadWhenShown", !flag(s, "reloadWhenShown", false));
+    else if (cmd == CmdWebPause) changeSourceSetting(source, "pauseWhenHidden", !flag(s, "pauseWhenHidden", false));
     else if (cmd == CmdRegionAgain) {
         RECT r{};
         json n;

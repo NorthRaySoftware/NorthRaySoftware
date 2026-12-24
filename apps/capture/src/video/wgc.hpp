@@ -23,6 +23,12 @@ struct DECLSPEC_UUID("79c3f95b-31f7-4ec2-a464-632ef5d30760") IGraphicsCaptureIte
     virtual HRESULT STDMETHODCALLTYPE remove_Closed(EventToken token) = 0;
 };
 
+// GraphicsCaptureItem.CreateFromVisual (Windows 10 1903): a composition visual of Capture's own as the
+// item, used for web page sources (0.31). The visual is passed as its IInspectable.
+struct DECLSPEC_UUID("a87ebea5-457c-5788-ab47-0cf1d3637e74") IGraphicsCaptureItemStatics : public IInspectable {
+    virtual HRESULT STDMETHODCALLTYPE CreateFromVisual(IInspectable* visual, IGraphicsCaptureItem** result) = 0;
+};
+
 struct DECLSPEC_UUID("3628e81b-3cac-4c60-b7f4-23ce0e0c3356") IGraphicsCaptureItemInterop : public IUnknown {
     virtual HRESULT STDMETHODCALLTYPE CreateForWindow(HWND window, REFIID iid, void** result) = 0;
     virtual HRESULT STDMETHODCALLTYPE CreateForMonitor(HMONITOR monitor, REFIID iid, void** result) = 0;
@@ -79,12 +85,16 @@ bool supported();
 HRESULT wrapDevice(ID3D11Device* device, IInspectable** out);
 HRESULT itemForWindow(HWND window, IGraphicsCaptureItem** out);
 HRESULT itemForMonitor(HMONITOR monitor, IGraphicsCaptureItem** out);
+HRESULT itemForVisual(IInspectable* visual, IGraphicsCaptureItem** out);
+// RoActivateInstance for a Windows Runtime class ("Windows.UI.Composition.Compositor"), through combase at run time.
+HRESULT activate(const wchar_t* className, IInspectable** out);
 HRESULT createFramePool(IInspectable* device, SizeInt32 size, IDirect3D11CaptureFramePool** out);
 
 }  // namespace ncap::wgc
 
 // MinGW's __uuidof needs these for the declared interfaces.
 __CRT_UUID_DECL(ncap::wgc::IGraphicsCaptureItem, 0x79c3f95b, 0x31f7, 0x4ec2, 0xa4, 0x64, 0x63, 0x2e, 0xf5, 0xd3, 0x07, 0x60)
+__CRT_UUID_DECL(ncap::wgc::IGraphicsCaptureItemStatics, 0xa87ebea5, 0x457c, 0x5788, 0xab, 0x47, 0x0c, 0xf1, 0xd3, 0x63, 0x7e, 0x74)
 __CRT_UUID_DECL(ncap::wgc::IGraphicsCaptureItemInterop, 0x3628e81b, 0x3cac, 0x4c60, 0xb7, 0xf4, 0x23, 0xce, 0x0e, 0x0c, 0x33, 0x56)
 __CRT_UUID_DECL(ncap::wgc::IGraphicsCaptureSession, 0x814e42a9, 0xf70f, 0x4ad7, 0x93, 0x9b, 0xfd, 0xdc, 0xc6, 0xeb, 0x88, 0x0d)
 __CRT_UUID_DECL(ncap::wgc::IGraphicsCaptureSession2, 0x2c39ae40, 0x7d2e, 0x5044, 0x80, 0x4e, 0x8b, 0x67, 0x99, 0xd4, 0xcf, 0x9e)

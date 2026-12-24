@@ -1,6 +1,7 @@
 // NorthRay Capture's window: sources, the live preview, and moving and resizing items on it.
 #include "capture_window.hpp"
 #include "video/design_render.hpp"
+#include "video/web_source.hpp"
 
 #include "log.hpp"
 
@@ -38,7 +39,7 @@ bool keyDown(int vk) { return (GetKeyState(vk) & 0x8000) != 0; }
 bool isCapture(SourceKind k) {
     return k == SourceKind::Display || k == SourceKind::Window || k == SourceKind::Camera || k == SourceKind::Colour || k == SourceKind::Image ||
            k == SourceKind::Text || k == SourceKind::Slideshow || k == SourceKind::Region || k == SourceKind::Media || k == SourceKind::Design ||
-           k == SourceKind::AuroraSky || k == SourceKind::AuroraPulse;
+           k == SourceKind::AuroraSky || k == SourceKind::AuroraPulse || k == SourceKind::Browser;
 }
 
 std::string shortTitle(std::string t) {
@@ -94,6 +95,12 @@ void CaptureWindow::syncSources() {
                 return j.dump();
             };
             const bool captureChanged = withoutGrade(it->second.settings) != withoutGrade(s.settings);
+            // A web page moved to another site starts again with that site's own browser data (0.31).
+            if (s.kind == SourceKind::Browser && web::profileKey(web::parse(it->second.settings).url) != web::profileKey(web::parse(s.settings).url)) {
+                it->second.settings = s.settings;
+                it->second.capture = video::createVideoSource(s.kind, s.settings);
+                continue;
+            }
             it->second.settings = s.settings;
             if (captureChanged && it->second.capture) it->second.capture->setSettings(s.settings);
         }
@@ -284,6 +291,7 @@ void CaptureWindow::addSourceMenu(POINT screen) {
         MenuItem::sub(L"Window", win),
         MenuItem::sub(L"Camera or capture card", cam),
         MenuItem::item(L"Part of the screen\u2026", 9, L"drag a rectangle"),
+        MenuItem::item(L"Web page\u2026", 20, L"alerts, chat, a widget"),
         MenuItem::heading(L"Designs and pictures"),
         MenuItem::item(L"Overlay design\u2026", 12, L"Starting Soon, lower third, frame\u2026"),
         MenuItem::item(L"Text\u2026", 6),
@@ -338,6 +346,7 @@ void CaptureWindow::addSourceMenu(POINT screen) {
         case 17: addAuroraPulse(); return;
         case 18: addAuroraPulse(true); return;
         case 19: freeMusic(); return;
+        case 20: addWebPage(); return;
         default: break;
     }
     if (cmd == 10) {

@@ -61,6 +61,12 @@ struct Source {
     std::string settings;   // the kind's own settings, as JSON (which monitor, which file...)
 };
 
+// A channel in the mixer: sound sources, media files, and web pages whose sound is set to have its own
+// channel (0.31; the others play on the speakers or are muted).
+bool hasSound(const Source& s);
+// Its sound comes from its picture source (a file's or a web page's), not a device or program.
+bool soundFromPicture(SourceKind k);
+
 struct SceneItem {
     Id id;
     Id source;

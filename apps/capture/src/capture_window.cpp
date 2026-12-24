@@ -44,6 +44,7 @@ constexpr UINT_PTR kSaveTimer = 2;
 constexpr UINT_PTR kMeterTimer = 3;   // capture_audio.cpp starts it
 constexpr UINT_PTR kWhatsNewTimer = 41;   // once, just after start-up
 constexpr UINT WM_APP_ENCODERS = WM_APP + 60;
+constexpr UINT WM_APP_ADDWEB = WM_APP + 66;   // a Send to Capture request, asked about once the sender has its answer
 
 enum : UINT {
     CmdRename = 100, CmdDuplicate, CmdUp, CmdDown, CmdDelete, CmdNewScene, CmdExportScene, CmdImportScene, CmdNewFolder, CmdNoFolder,
@@ -349,7 +350,7 @@ void CaptureWindow::sceneMenu(const Id& id, POINT screen) {
     std::vector<Id> sounds;
     std::vector<MenuItem> muteItems;
     for (auto& s : scenes_.sources())
-        if (hasSound(s.kind) && sounds.size() < 200) {
+        if (hasSound(s) && sounds.size() < 200) {
             const bool on = sc && std::find(sc->mutes.begin(), sc->mutes.end(), s.id) != sc->mutes.end();
             muteItems.push_back(MenuItem::item(widen(s.name), CmdSceneMute0 + (UINT)sounds.size(), {}, true, on));
             sounds.push_back(s.id);
@@ -892,6 +893,17 @@ LRESULT CaptureWindow::onMessage(UINT msg, WPARAM wp, LPARAM lp, bool& handled) 
             handled = true;
             return TRUE;
         }
+        if (cd && cd->dwData == kAddWebMessage && cd->cbData > 0 && cd->cbData < 65536) {
+            // Asked after this message returns, so the sender isn't kept waiting on the question.
+            web::Request r;
+            log::info("Send to Capture: a request to add a web page");
+            if (web::requestFromJson(std::string(static_cast<const char*>(cd->lpData), cd->cbData), r)) {
+                auto* copy = new web::Request(r);
+                PostMessageW(hwnd(), WM_APP_ADDWEB, 0, (LPARAM)copy);
+            }
+            handled = true;
+            return TRUE;
+        }
         return 0;
     }
     if (musicMessage(msg, wp)) {
@@ -900,6 +912,12 @@ LRESULT CaptureWindow::onMessage(UINT msg, WPARAM wp, LPARAM lp, bool& handled) 
     }
     if (msg == WM_HOTKEY) {
         handled = hotkeyMessage(wp);
+        return 0;
+    }
+    if (msg == WM_APP_ADDWEB) {
+        std::unique_ptr<web::Request> r(reinterpret_cast<web::Request*>(lp));
+        if (r) receiveWebRequest(*r);
+        handled = true;
         return 0;
     }
     if (msg == WM_APP_ENCODERS) {

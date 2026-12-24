@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.280.0",
+      "date": "2026-12-24",
+      "notes": [
+        "Brings NorthRay Capture 0.31.0: web pages as sources (alerts, chat, widgets) with see-through backgrounds and their own sound, and the receiving end of Send to Capture."
+      ]
+    },
+    {
       "version": "0.279.0",
       "date": "2026-12-24",
       "notes": [

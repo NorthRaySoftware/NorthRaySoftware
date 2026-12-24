@@ -144,7 +144,25 @@ void Capture::run() {
             s = json::parse(settings_, nullptr, false);
         }
         HRESULT hr = S_OK;
-        if (kind_ == SourceKind::ApplicationAudio) {
+        if (kind_ == SourceKind::ApplicationAudio && s.is_object() && s.contains("pid") && s["pid"].is_number_unsigned()) {
+            // A web page source's own browser (0.31): that process tree, by its id, while it runs.
+            const DWORD pid = s["pid"].get<DWORD>();
+            if (!applicationAudioSupported()) {
+                setStatus(L"The page's own sound channel needs Windows 11", true);
+                hr = S_FALSE;
+            } else if (pid) {
+                hr = readFrom({}, true, pid);
+                if (hr == S_OK) continue;
+                if (FAILED(hr)) {
+                    wchar_t code[16];
+                    swprintf(code, 16, L"%08lX", (unsigned long)hr);
+                    setStatus(std::wstring(L"Couldn't capture the page's sound. Error ") + code, true);
+                }
+            } else {
+                setStatus(L"Waiting for the page to load");
+                hr = S_FALSE;
+            }
+        } else if (kind_ == SourceKind::ApplicationAudio) {
             const std::wstring exe = widen(str(s, "exe"));
             const std::wstring name = describeExe(exe);
             if (!applicationAudioSupported()) {

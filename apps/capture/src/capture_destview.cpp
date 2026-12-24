@@ -112,7 +112,7 @@ void CaptureWindow::drawDestView(const Rect& area) {
         drawMeter({sx, py + 46, half, 8}, busLeft_[bus], busRight_[bus], false);
         std::vector<std::string> on;
         for (auto& s : scenes_.sources())
-            if (hasSound(s.kind) && (audioBuses(s) & audio::busBit(bus)) && !audioMuted(s)) on.push_back(s.name);
+            if (hasSound(s) && (audioBuses(s) & audio::busBit(bus)) && !audioMuted(s)) on.push_back(s.name);
         std::wstring who = on.empty() ? L"Nothing is sent to this mix" : L"";
         for (std::size_t k = 0; k < on.size() && k < 4; ++k) who += (k ? L", " : L"") + widen(on[k]);
         if (on.size() > 4) who += L", +" + std::to_wstring(on.size() - 4);

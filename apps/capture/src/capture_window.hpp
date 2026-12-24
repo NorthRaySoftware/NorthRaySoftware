@@ -20,6 +20,7 @@
 #include "ncap/scenes.hpp"
 #include "ncap/backup.hpp"
 #include "ncap/obs_import.hpp"
+#include "ncap/web.hpp"
 
 #include "audio/capture.hpp"
 #include "audio/devices.hpp"
@@ -66,6 +67,7 @@ public:
     // streaming it stays on its scene and says so.
     void openOn(const std::string& collection, const std::string& scene);
     static constexpr ULONG_PTR kOpenOnMessage = 0x4E524353;   // "NRCS"
+    static constexpr ULONG_PTR kAddWebMessage = 0x4E525757;   // "NRWW": Send to Capture (0.31), a web::Request as JSON
     bool preTranslate(MSG& msg);
     // A message along the bottom (start-up uses it to say a restore finished).
     void notice(const std::wstring& text, int seconds = 8) { flash(text, seconds); }
@@ -167,6 +169,10 @@ private:
     bool madeCommand(UINT cmd, const Id& source);
     void itemExtraItems(const SceneItem& item, std::vector<cjui::MenuItem>& menu);
     bool itemExtraCommand(UINT cmd, const Id& item);
+    // Web pages (0.31, capture_made.cpp): add one by address, or from a Send to Capture request.
+    void addWebPage();
+    void addWebFromRequest(const web::Request& r);
+    void receiveWebRequest(const web::Request& r);
     void changeSourceSetting(const Id& source, const char* key, const nlohmann::json& value);
     void removeItem(const Id& item);
     void renameSource(const Id& source);

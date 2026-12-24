@@ -115,7 +115,7 @@ void CaptureWindow::drawSetupTest(const Rect& area) {
     const double now = nowSeconds();
     bool anySound = false;
     for (const Source& src : scenes_.sources()) {
-        if (!hasSound(src.kind)) continue;
+        if (!hasSound(src)) continue;
         auto a = audio_.find(src.id);
         if (a == audio_.end()) continue;
         {   // Capture's own test tone isn't something to check.

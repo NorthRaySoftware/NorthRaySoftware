@@ -4,6 +4,7 @@
 #include "ncap/keying.hpp"
 #include "ncap/routing.hpp"
 #include "ncap/grade.hpp"
+#include "ncap/web.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -467,14 +468,24 @@ struct Importer {
             const int w = std::clamp(integer(s, "width", into.canvasWidth), 1, 16384), h = std::clamp(integer(s, "height", into.canvasHeight), 1, 16384);
             out = {{"colour", colourFromObs(c)}, {"width", w}, {"height", h}};
             knownW = (float)w, knownH = (float)h;
-        } else if (kind == "browser_source") {
+        } else if (kind == "browser_source") {   // a web page source of Capture's own (0.31)
             k = SourceKind::Browser;
-            const int w = std::clamp(integer(s, "width", 800), 1, 8192), h = std::clamp(integer(s, "height", 600), 1, 8192);
-            std::string url = str(s, "url");
-            if (flag(s, "is_local_file", false)) url = "file:///" + str(s, "local_file");
-            out = {{"url", url}, {"width", w}, {"height", h}, {"css", str(s, "css")}};
-            knownW = (float)w, knownH = (float)h;
-            note("Web page sources came across, but Capture can't show web pages until a later version. They're kept in your scenes, ready.");
+            web::Page p;
+            p.width = std::clamp(integer(s, "width", 800), web::kMinSide, web::kMaxSide);
+            p.height = std::clamp(integer(s, "height", 600), web::kMinSide, web::kMaxSide);
+            const std::string typed = flag(s, "is_local_file", false) ? str(s, "local_file") : str(s, "url");
+            p.url = web::normaliseUrl(typed);
+            if (!str(s, "css").empty()) p.css = str(s, "css");
+            if (flag(s, "fps_custom", false)) p.fps = std::clamp(integer(s, "fps", 30), 10, 60);
+            if (flag(s, "reroute_audio", false)) p.sound = web::Sound::Mixer;
+            p.reloadWhenShown = flag(s, "restart_when_active", false);
+            p.pauseWhenHidden = flag(s, "shutdown", false);
+            out = nlohmann::json::parse(web::toJson(p));
+            knownW = (float)p.width, knownH = (float)p.height;
+            if (p.url.empty() && !typed.empty())
+                note("The web page \"" + name + "\" has an address Capture won't open (" + typed.substr(0, 60) + "); give it another from its menu.");
+            if (str(s, "url").find("obsproject") != std::string::npos || !str(s, "js").empty())
+                note("The web page \"" + name + "\" may rely on OBS's own page features, which Capture doesn't offer.");
         } else if (kind == "wasapi_input_capture") {
             k = SourceKind::InputAudio;
             out = {{"device", str(s, "device_id", "default")}};
