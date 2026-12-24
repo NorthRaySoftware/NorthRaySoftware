@@ -210,6 +210,7 @@ float CaptureWindow::drawRecordingSettings(float x, float y0, float colW) {
             const Rect chip{cx, y - 2, 34, 32};
             const bool on = (settings_.recordTracks & (1u << (t - 1))) != 0;
             const std::string id = "rec:track" + std::to_string(t);
+            accessible(id, L"Audio track " + std::to_wstring(t) + L" in the file", cjui::AccRole::CheckBox, on ? 1 : 0);
             addHit(id, chip, [this, t, busy] {
                 if (busy) return;
                 const unsigned next = settings_.recordTracks ^ (1u << (t - 1));
@@ -253,6 +254,7 @@ float CaptureWindow::drawRecordingSettings(float x, float y0, float colW) {
     {
         const float h = row(L"MP4 copy", L"When a recording ends, an MP4 beside it for editors and uploading (copied, not re-encoded: no loss, and quick). "
                                          L"The MKV is kept: it survives crashes. Markers become chapters.", 60);
+        accessible("rec:mp4", L"MP4 copy", cjui::AccRole::CheckBox, settings_.recordMp4 ? 1 : 0);
         toggle("rec:mp4", x + colW - 52, y + 4, settings_.recordMp4, [this] {
             settings_.recordMp4 = !settings_.recordMp4;
             settings_.save(settingsPath_);

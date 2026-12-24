@@ -87,8 +87,15 @@ void CaptureWindow::syncSources() {
             l.settings = s.settings;
             live_[s.id] = l;
         } else if (it->second.settings != s.settings) {
+            // Colour correction (0.29) is drawn by the compositor: changing it never restarts the capture.
+            auto withoutGrade = [](const std::string& text) {
+                nlohmann::json j = nlohmann::json::parse(text, nullptr, false);
+                if (j.is_object()) j.erase("grade");
+                return j.dump();
+            };
+            const bool captureChanged = withoutGrade(it->second.settings) != withoutGrade(s.settings);
             it->second.settings = s.settings;
-            if (it->second.capture) it->second.capture->setSettings(s.settings);
+            if (captureChanged && it->second.capture) it->second.capture->setSettings(s.settings);
         }
     }
     syncAudio();   // media files' sound joins the mixer once their source exists
@@ -148,6 +155,10 @@ video::Items CaptureWindow::buildItems(const Id& sceneId, int depth) const {
         d.pointer = i.pointer;
         d.visible = i.visible;
         const Source* src = scenes_.source(i.source);
+        if (src && src->settings.find("\"grade\"") != std::string::npos) {
+            const nlohmann::json sj = nlohmann::json::parse(src->settings, nullptr, false);
+            if (sj.is_object() && sj.contains("grade")) d.grade = grade::fromJson(sj["grade"].dump());
+        }
         if (src && src->kind == SourceKind::Scene) {
             const Id n = SceneCollection::nestedScene(*src);
             if (!n.empty() && depth < 4) {
@@ -412,11 +423,13 @@ void CaptureWindow::renameSource(const Id& source) {
 void CaptureWindow::setTransform(const Id& item, const Transform& t, bool save) {
     scenes_.setTransform(scenes_.current(), item, t);
     pendingFit_.erase(item);   // placed by hand
+    if (std::erase_if(obsPending_, [&](const obs::Pending& p) { return p.item == item; }) && save) savePendingPlacements(scenesPath_, obsPending_);
     if (save) scenesChanged();
     else invalidate();
 }
 
 void CaptureWindow::checkPendingFits() {
+    placeImportedItems();
     for (auto it = pendingFit_.begin(); it != pendingFit_.end();) {
         const SceneItem* i = scenes_.item(scenes_.current(), *it);
         if (!i) {

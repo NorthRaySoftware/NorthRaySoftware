@@ -249,7 +249,14 @@ void CaptureWindow::collectionMenu(POINT pt) {
     items.push_back(MenuItem::item(L"Copy this collection…", 2));
     items.push_back(MenuItem::item(L"Rename this collection…", 3));
     items.push_back(MenuItem::item(L"Delete this collection…", 4, {}, names.size() > 1));
+    items.push_back(MenuItem::sep());
+    items.push_back(MenuItem::item(L"Import scenes from OBS Studio…", 5, L"into a new collection"));
+    items.push_back(MenuItem::item(L"Back up everything to one file…", 6, L"scenes, designs, settings"));
+    items.push_back(MenuItem::item(L"Restore from a backup…", 7));
     const UINT cmd = cjui::showMenu(hwnd(), items, pt, pal_);
+    if (cmd == 5) { importFromObs(); return; }
+    if (cmd == 6) { backUpToFile(); return; }
+    if (cmd == 7) { restoreFromFile(); return; }
     if (cmd >= 100 && cmd < 100 + names.size()) {
         if (_stricmp(names[cmd - 100].c_str(), settings_.sceneCollection.c_str()) != 0) switchCollection(names[cmd - 100], false);
         return;

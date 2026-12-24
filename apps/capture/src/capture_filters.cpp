@@ -244,6 +244,7 @@ void CaptureWindow::drawFilters(const Rect& area) {
         // Its name, switch, place and Remove.
         gfx_.text(std::to_wstring(i + 1) + L".  " + title, {x + 16, y + 10, colW - 330, 24}, Font::BodyStrong,
                   f.enabled ? pal_.ink : pal_.inkFaint, {Align::Left, false, true, true});
+        accessible(fid + "on", title + L" on", cjui::AccRole::CheckBox, f.enabled ? 1 : 0);
         toggle(fid + "on", x + colW - 300, y + 10, f.enabled, [chain, i, save]() mutable {
             chain[i].enabled = !chain[i].enabled;
             save(chain);
@@ -285,6 +286,7 @@ void CaptureWindow::drawFilters(const Rect& area) {
             });
             const Rect vr{x + colW - 150, py, 134, 28};
             const std::string vid = fid + p.key + ":v";
+            accessible(vid, widen(p.label) + L", type a value", cjui::AccRole::Button);
             addHit(vid, vr, [this, chain, i, key = std::string(p.key), p, save]() mutable {
                 wchar_t now[32];
                 swprintf(now, 32, L"%g", chain[i].get(key));

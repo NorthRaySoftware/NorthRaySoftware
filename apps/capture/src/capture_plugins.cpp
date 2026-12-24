@@ -50,6 +50,7 @@ float CaptureWindow::drawPluginSettings(float x, float y0, float colW) {
         const std::wstring name = e.loaded && !e.info.name.empty() ? widen(e.info.name) + L"  ·  " + widen(e.file) : widen(e.file);
         gfx_.text(name, {x, y, colW - 70, 22}, Font::BodyStrong, pal_.ink, {Align::Left, false, true, true});
         const std::string file = e.file, sha = e.sha256;
+        accessible("plg:on:" + e.file, L"Use " + name, cjui::AccRole::CheckBox, e.enabled ? 1 : 0);
         toggle("plg:on:" + e.file, x + colW - 44, y, e.enabled, [this, &host, file, sha, e] {
             if (e.enabled) {
                 host.disable(file);

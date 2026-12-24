@@ -13,6 +13,7 @@
 #include "ncap/placement.hpp"
 #include "ncap/pointer.hpp"
 #include "ncap/transition.hpp"
+#include "ncap/grade.hpp"
 
 #include <dxgi1_2.h>
 
@@ -38,6 +39,7 @@ struct DrawItem {
     bool visible = true;
     border::Style border;
     keying::Key key;
+    grade::Grade grade;       // colour correction (0.29), from the source's settings
     pointer::Style pointer;   // the pointer and clicks highlighted on a screen capture
     // A scene shown inside this one: its id and items (composed at canvas size, then placed like a source).
     Id nested;

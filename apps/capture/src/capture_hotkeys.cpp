@@ -334,6 +334,7 @@ float CaptureWindow::drawHotkeySettings(float x, float y0, float colW) {
     button("hk:add", {x, y + 2, 200, 32}, L"Add a hotkey…", [this] { addHotkey(); });
     y += 44;
     // The media keys (0.28).
+    accessible("hk:media", L"Media keys control Capture's music", cjui::AccRole::CheckBox, settings_.mediaKeys ? 1 : 0);
     toggle("hk:media", x, y + 1, settings_.mediaKeys, [this] {
         settings_.mediaKeys = !settings_.mediaKeys;
         settings_.save(settingsPath_);

@@ -40,6 +40,7 @@ enum : UINT {
     CmdFont0 = 6100, CmdSize0 = 6200, CmdColour0 = 6300, CmdAlign0 = 6400, CmdOutline0 = 6500, CmdOutlineColour0 = 6600, CmdSeconds0 = 6700,
     // Any item (itemExtraCommand).
     CmdSkySpeed0 = 6750, CmdSkyBright0 = 6760, CmdSkyStars = 6770, CmdSkyBrand, CmdSkyC1, CmdSkyC2, CmdSkyNight, CmdSkyPulse = 6780, CmdSkyWave, CmdSkyStyle0 = 6785,
+    CmdColourCorrect = 6990,   // (0.29) after the green screen's and pointer's commands
     CmdOpacity0 = 6800, CmdOpacityOther = 6850, CmdPlacement, CmdRotation, CmdDuplicate, CmdUngroup, CmdBorder,
     CmdGroupWith0 = 7000, CmdAddToGroup0 = 7500, CmdFollow0 = 8000, CmdUnfollow = 8400,
 };
@@ -910,6 +911,11 @@ void CaptureWindow::itemExtraItems(const SceneItem& item, std::vector<MenuItem>&
     menu.push_back(MenuItem::sub(L"Opacity", op));
     menu.push_back(MenuItem::item(L"Border…", CmdBorder, item.border.on ? L"on" : L"rounded corners, a ring, a glow"));
     menu.push_back(MenuItem::sub(L"Green screen", keyMenuItems(item)));
+    if (const Source* gs = scenes_.source(item.source); gs && canGrade(*gs)) {
+        const nlohmann::json gj = nlohmann::json::parse(gs->settings, nullptr, false);
+        const bool on = gj.is_object() && gj.contains("grade") && gj["grade"].is_object() && gj["grade"].value("on", false);
+        menu.push_back(MenuItem::item(L"Colour correction…", CmdColourCorrect, on ? L"on" : L"brightness, warmth, looks"));
+    }
     if (const Source* src = scenes_.source(item.source);
         src && (src->kind == SourceKind::Display || src->kind == SourceKind::Window || src->kind == SourceKind::Region))
         menu.push_back(MenuItem::sub(L"Highlight the pointer", pointerMenuItems(item)));
@@ -971,6 +977,10 @@ bool CaptureWindow::itemExtraCommand(UINT cmd, const Id& itemId) {
     if (pointerCommand(cmd, itemId)) return true;
     if (cmd == CmdBorder) {
         openBorder(itemId);
+        return true;
+    }
+    if (cmd == CmdColourCorrect) {
+        openGrade(itemId);
         return true;
     }
     if (cmd >= CmdOpacity0 && cmd < CmdOpacity0 + 6) {

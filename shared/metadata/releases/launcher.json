@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.278.0",
+      "date": "2026-12-24",
+      "notes": [
+        "Brings NorthRay Capture 0.29.0: back up everything to one file and restore it on another PC, import scenes from OBS Studio, and colour correction for cameras and pictures. Screen readers can find Capture's controls by name."
+      ]
+    },
+    {
       "version": "0.277.0",
       "date": "2026-12-24",
       "notes": [

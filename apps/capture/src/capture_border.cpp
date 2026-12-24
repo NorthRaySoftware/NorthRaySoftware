@@ -71,6 +71,7 @@ bool writePng(const std::wstring& path, const std::vector<std::uint8_t>& rgba, i
 
 void CaptureWindow::openBorder(const Id& item) {
     if (!scenes_.item(scenes_.current(), item)) return;
+    gradeFor_.clear();
     borderFor_ = item;
     selected_ = item;
     resetScroll();
@@ -135,6 +136,7 @@ void CaptureWindow::drawBorderEditor(const Rect& area) {
     const float x0 = area.x + pad, W = area.w - pad * 2;
     // Title row.
     gfx_.text(L"Border: " + (src ? widen(src->name) : std::wstring(L"item")), {x0, y, W - 470, 30}, Font::Title, pal_.ink, {Align::Left, false, true, true});
+    accessible("brd:on", L"Border", cjui::AccRole::CheckBox, b.on ? 1 : 0);
     toggle("brd:on", x0 + W - 460, y + 4, b.on, [b, set]() mutable {
         b.on = !b.on;
         set(b);
@@ -249,6 +251,7 @@ void CaptureWindow::drawBorderEditor(const Rect& area) {
     sliderRow(lx, ly, "round", L"Roundness", b.roundness, 0, 100, L"%", true, [](border::Style& s, float v) { s.roundness = v; });
     colourRow(lx, ly, "c1", b.gradient ? L"From colour" : L"Colour", b.colour, true, [](border::Style& s, const Rgba& c) { s.colour = c; });
     gfx_.text(L"Gradient", {lx, ly, 130, 26}, Font::Body, pal_.ink, {Align::Left, false, true});
+    accessible("brd:grad", L"Gradient", cjui::AccRole::CheckBox, b.gradient ? 1 : 0);
     toggle("brd:grad", lx + 136, ly + 2, b.gradient, [b, set]() mutable {
         b.gradient = !b.gradient;
         set(b);

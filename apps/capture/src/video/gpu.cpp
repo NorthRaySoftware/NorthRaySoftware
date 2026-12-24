@@ -50,7 +50,7 @@ float4 ps(V i) : SV_Target {
 // uv.zw the pixel's place in the item (0..w, 0..h).
 const char kFrameShader[] = R"(
 cbuffer C : register(b0) { float4 pos[4]; float4 uv[4]; float4 colour; float4 flags; };
-cbuffer F : register(b1) { float4 size; float4 c1; float4 c2; float4 glowCol; float4 g; float4 o; float4 k1; float4 k2; };
+cbuffer F : register(b1) { float4 size; float4 c1; float4 c2; float4 glowCol; float4 g; float4 o; float4 k1; float4 k2; float4 m0; float4 m1; float4 m2; float4 gm; };
 Texture2D tex : register(t0);
 SamplerState smp : register(s0);
 struct V { float4 p : SV_Position; float4 t : TEXCOORD0; };
@@ -86,6 +86,13 @@ float4 keyed(float4 s) {
     c = lerp(c, y.xxx, nearK * k2.x);
     return float4(c, s.a * a);
 }
+// Colour correction (core/grade's sums): gamma, then a 3x4 colour matrix, clamped.
+float4 graded(float4 s) {
+    if (gm.y < 0.5) return s;
+    float3 c = pow(max(s.rgb, 0), gm.x);
+    float4 c4 = float4(c, 1);
+    return float4(saturate(float3(dot(m0, c4), dot(m1, c4), dot(m2, c4))), s.a);
+}
 float4 ps(V i) : SV_Target {
     float2 L = i.t.zw, sz = size.xy;
     float r = size.z, w = size.w;
@@ -103,6 +110,7 @@ float4 ps(V i) : SV_Target {
     float4 s = tex.Sample(smp, i.t.xy);
     if (o.w > 0.5) s.a = 1;
     s = keyed(s);
+    s = graded(s);
     s.a *= inside;
     float ra = 0;
     float4 rc = c1;
@@ -318,7 +326,7 @@ void Gpu::drawTexture(ID3D11ShaderResourceView* srv, const Pt corners[4], const 
 }
 
 void Gpu::drawFramed(ID3D11ShaderResourceView* srv, const Pt corners[4], const Pt uv[4], float opacity, bool opaque, const border::Style& bIn,
-                     float w, float h, const keying::Key& key) {
+                     float w, float h, const keying::Key& key, const grade::Grade& grade) {
     if (!srv) return;
     // No border but a key: the same shader with no ring, no corners and no glow.
     border::Style b = bIn;
@@ -326,7 +334,8 @@ void Gpu::drawFramed(ID3D11ShaderResourceView* srv, const Pt corners[4], const P
         b = border::Style{};
         b.width = 0, b.roundness = 0, b.glow = 0;
     }
-    if (!framePs_ || (!bIn.on && !key.on) || w <= 0 || h <= 0) {
+    const bool graded = !grade.neutral();
+    if (!framePs_ || (!bIn.on && !key.on && !graded) || w <= 0 || h <= 0) {
         drawTexture(srv, corners, uv, opacity, opaque);
         return;
     }
@@ -345,6 +354,11 @@ void Gpu::drawFramed(ID3D11ShaderResourceView* srv, const Pt corners[4], const P
         const keying::Params kp = keying::params(key);
         f.k1[0] = kp.cb, f.k1[1] = kp.cr, f.k1[2] = kp.sim, f.k1[3] = kp.smooth;
         f.k2[0] = kp.spill, f.k2[1] = 1;
+    }
+    if (graded) {
+        const grade::Params gp = grade::params(grade);
+        for (int j = 0; j < 4; ++j) f.m0[j] = gp.m[0][j], f.m1[j] = gp.m[1][j], f.m2[j] = gp.m[2][j];
+        f.gm[0] = gp.gammaExp, f.gm[1] = 1;
     }
     // A point of the item's own rectangle, in the target: corners[0] + across + down.
     auto at = [&](float u, float v) {

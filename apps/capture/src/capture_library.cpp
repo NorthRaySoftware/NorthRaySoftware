@@ -375,6 +375,7 @@ void CaptureWindow::drawLibrary(const Rect& area) {
     float sy = area.y + 20;
     auto sideRow = [&](const std::string& hid, const std::wstring& label, bool on, float indent, std::function<void()> act) {
         const Rect r{area.x + 10, sy, side - 20, 30};
+        accessible(hid, label, cjui::AccRole::ListItem, on ? 1 : 0);
         addHit(hid, r, std::move(act));
         if (on) gfx_.fillRounded(r, 6, pal_.ribbon.withAlpha(0.18f));
         else gfx_.fillRounded(r, 6, pal_.ink.withAlpha(0.05f * hoverAmount(hid)));
@@ -477,6 +478,7 @@ void CaptureWindow::drawLibrary(const Rect& area) {
         const Rect card{cx, cy, cw, chh};
         const std::string hid = "lib:item:" + it.id;
         const std::string id = it.id;
+        accessible(hid, L"Use " + widen(it.name), cjui::AccRole::Button);
         addHit(hid, card, [this, id] { libraryUse(id); });
         libRows_.push_back({it.id, card});
         const float hv = hoverAmount(hid);

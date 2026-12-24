@@ -292,6 +292,8 @@ Icon iconFor(const std::wstring& label) {
     for (wchar_t ch : label) t += (wchar_t)std::towlower(ch);
     auto has = [&](const wchar_t* k) { return t.find(k) != std::wstring::npos; };
     auto starts = [&](const wchar_t* k) { return t.rfind(k, 0) == 0; };
+    // "Back up..." is a backup, not a way back (suite 0.278).
+    if (starts(L"back up") || has(L"backup")) return Icon::Archive;
     if (starts(L"‹") || starts(L"back")) return Icon::Back;
     if (has(L"website")) return Icon::Link;
     // "New world" and "New book" side by side mustn't be two of the same plus: name what's new (0.88).
@@ -310,7 +312,6 @@ Icon iconFor(const std::wstring& label) {
     if (starts(L"search") || starts(L"find")) return Icon::Search;
     if (starts(L"copy") || starts(L"duplicate")) return Icon::Copy;
     if (has(L"picture") || has(L"cover") || has(L"image")) return Icon::Picture;
-    if (starts(L"back up") || has(L"backup")) return Icon::Archive;
     if (has(L"comment")) return Icon::Comment;
     if (has(L"font")) return Icon::Font;
     if (has(L"map") || has(L"pin")) return Icon::Map;

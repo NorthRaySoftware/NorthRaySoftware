@@ -219,6 +219,7 @@ void CaptureWindow::loadScenes() {
     undo_.clear();   // a different collection: its own history
     redo_.clear();
     undoBase_ = undoForm(scenes_.toJson());
+    loadPendingPlacements();
 }
 
 // The collection as undo keeps it: without "current", so switching scenes isn't something to undo.
@@ -621,6 +622,7 @@ bool CaptureWindow::onKeyDown(WPARAM vk, bool ctrl, bool shift) {
     if (vk == VK_ESCAPE && !keyPickItem_.empty() && !keyPickWaiting_) { keyPickItem_.clear(); flash(L"Stopped picking.", 2); return true; }
     if (vk == VK_ESCAPE && settingsOpen_) { openSettings(false); return true; }
     if (vk == VK_ESCAPE && !borderFor_.empty()) { borderFor_.clear(); invalidate(); return true; }
+    if (vk == VK_ESCAPE && !gradeFor_.empty()) { gradeFor_.clear(); invalidate(); return true; }
     if (ctrl && vk == VK_OEM_COMMA) { openSettings(!settingsOpen_); return true; }
     if (settingsOpen_) return designerKey(vk, ctrl, shift);
     if (ctrl && (vk == 'Z' || vk == 'Y')) { undoScenes(vk == 'Y' || shift); return true; }
@@ -1079,6 +1081,10 @@ void CaptureWindow::drawFrame(float W, float H) {
         const int dockRows = layout_.arrange(area.w, 1000, kSplit, minPanelW).rows;
         if (dockRows > 1 && layout_.previewVisible)
             dockH = std::max(dockH, std::min(minRowH * (float)dockRows + kSplit * (float)(dockRows - 1), std::floor(area.h * 0.7f)));
+        // The colour editor needs its sliders and looks in view (there's no scrolling): the dock grows for it, up to
+        // 70% of the space, and goes back when it closes.
+        if (!gradeFor_.empty() && layout_.previewVisible)
+            dockH = std::max(dockH, std::min(area.w > 820 ? 400.0f : 520.0f, std::floor(area.h * 0.7f)));
         if (layout_.previewVisible) {
             previewRect_ = {area.x, area.y, area.w, area.h - dockH - kSplit};
             hSplit_ = {area.x, previewRect_.bottom(), area.w, kSplit};
@@ -1089,8 +1095,11 @@ void CaptureWindow::drawFrame(float W, float H) {
         dockRect_ = {area.x, area.bottom() - dockH, area.w, dockH};
         if (!borderFor_.empty() && scenes_.item(scenes_.current(), borderFor_)) {
             drawBorderEditor(dockRect_);   // the Camera Border maker, in place of the panels
+        } else if (!gradeFor_.empty() && scenes_.item(scenes_.current(), gradeFor_)) {
+            drawGradeEditor(dockRect_);    // colour correction (0.29), the same way
         } else {
         borderFor_.clear();
+        gradeFor_.clear();
         // The panels, left to right, with a divider between each; in rows when the dock is narrow (no dividers then:
         // the rows share the width evenly by the panels' widths, and dragging a header still reorders them).
         const auto arr = layout_.arrange(dockRect_.w, dockRect_.h, kSplit, minPanelW);
@@ -1167,6 +1176,7 @@ void CaptureWindow::drawTopBar(const Rect& r) {
         const float tw = std::min(196.0f, gfx_.measureWidth(label, Font::Small));
         const float w = tw + 34;
         const Rect b{x, r.y + 13, w, 28};
+        accessible(id, label, cjui::AccRole::Button);
         addHit(id, b, [menu] {
             POINT pt;
             GetCursorPos(&pt);
@@ -1191,6 +1201,7 @@ void CaptureWindow::drawTopBar(const Rect& r) {
         const float w = gfx_.measureWidth(label, Font::Body) + 26;
         bx -= w;
         const Rect b{bx, r.y + 11, w, 32};
+        accessible(id, label, cjui::AccRole::Button);
         addHit(id, b, std::move(act));
         const float hv = hoverAmount(id);
         if (on || hv > 0.01f) gfx_.fillRounded(b, 8, nr::kNightInk.withAlpha(on ? 0.14f : 0.08f * hv));
@@ -1290,6 +1301,7 @@ void CaptureWindow::drawPreviewArea(const Rect& r) {
     gfx_.text(info, infoR, Font::Small, advice.empty() ? cjui::hexColor("#8A94AA") : cjui::hexColor("#E8C547"), {Align::Left, false, true, true});
     if (!advice.empty()) {
         addHit("pv:keepup", infoR, nullptr, false);
+        accessible("pv:keepup", info, cjui::AccRole::Text);
         tooltip("pv:keepup", advice);
     }
     gfx_.text(L"PREVIEW", {r.x + 14, r.bottom() - 28, r.w - 28, 20}, Font::Label, cjui::hexColor("#5A6680"), {Align::Right, false, false, true});
@@ -1339,6 +1351,7 @@ void CaptureWindow::drawPanel(int panel, const Rect& r) {
     // Header buttons (drawn after the body, outside its clip).
     auto plus = [&](const std::string& id, std::function<void()> act, bool enabled = true) {
         const Rect b{r.right() - 40, r.y + 5, 30, 28};
+        accessible(id, id == "scenes:add" ? L"Add a scene" : id == "sources:add" ? L"Add a source" : id == "mixer:add" ? L"Add a sound source" : L"Add");
         if (enabled) addHit(id, b, std::move(act));
         const float hv = enabled ? hoverAmount(id) : 0;
         if (hv > 0.01f) gfx_.fillRounded(b, 6, pal_.ink.withAlpha(0.07f * hv));
@@ -1383,6 +1396,7 @@ void CaptureWindow::drawScenes(const Rect& b) {
         if (row.y > b.bottom()) break;
         sceneRows_.push_back({s.id, row});
         const std::string id = "scene:" + s.id;
+        accessible(id, L"Scene " + widen(s.name), cjui::AccRole::ListItem, s.id == scenes_.current() ? 1 : 0);
         addHit(id, row, nullptr, false);
         const bool on = s.id == scenes_.current();
         const float hv = hoverAmount(id);
@@ -1431,6 +1445,7 @@ void CaptureWindow::drawSources(const Rect& b) {
         if (row.y > b.bottom()) break;
         sourceRows_.push_back({it->id, row});
         const std::string id = "src:" + it->id;
+        accessible(id, widen(src->name), cjui::AccRole::ListItem, it->id == selected_ ? 1 : 0);
         addHit(id, row, nullptr, false);
         const bool on = it->id == selected_;
         const float hv = hoverAmount(id);
@@ -1475,10 +1490,12 @@ void CaptureWindow::drawSources(const Rect& b) {
         const Id item = it->id;
         const float ey = row.y + (row.h - 26) / 2;
         const Rect eye{row.right() - 60, ey, 26, 26}, lock{row.right() - 31, ey, 26, 26};
+        accessible(id + ":eye", (it->visible ? L"Hide " : L"Show ") + widen(src->name), cjui::AccRole::Button);
         addHit(id + ":eye", eye, [this, item, vis = it->visible] {
             scenes_.setItemVisible(scenes_.current(), item, !vis);
             scenesChanged();
         });
+        accessible(id + ":lock", (it->locked ? L"Unlock " : L"Lock ") + widen(src->name), cjui::AccRole::Button);
         addHit(id + ":lock", lock, [this, item, locked = it->locked] {
             scenes_.setItemLocked(scenes_.current(), item, !locked);
             scenesChanged();
@@ -1510,6 +1527,7 @@ void CaptureWindow::drawControls(const Rect& b) {
         const bool rec = recorder_.active();
         const Rect r{b.x + 12, y, w, compact_ ? 40.0f : 50.0f};   // the two big buttons (0.10.31: taller, larger words)
         const Color red = cjui::hexColor("#E0566A");
+        accessible("ctl:record", rec ? L"Stop recording" : L"Start recording", cjui::AccRole::Button);
         addHit("ctl:record", r, [this, rec] {
             if (rec) stopRecording();
             else startRecording();
@@ -1729,6 +1747,7 @@ void CaptureWindow::drawSettings(const Rect& area) {
                             L"Keeps the interface, preview and meters to a minimum so more of the computer goes to the game and the encoder. "
                             L"It never lowers the quality of what you stream or record.",
                             60);
+        accessible("set:low", L"Low-resource mode", cjui::AccRole::CheckBox, settings_.lowResource ? 1 : 0);
         toggle("set:low", x + colW - 44, y, settings_.lowResource, [this] {
             settings_.lowResource = !settings_.lowResource;
             settings_.save(settingsPath_);
@@ -1799,6 +1818,7 @@ void CaptureWindow::drawSettings(const Rect& area) {
         y += std::max(h, 34.0f) + 14;
         const float h2 = row(L"I monitor with headphones",
                              L"Turn off if the monitor plays through speakers: Capture then warns when a microphone could pick it up as an echo.", 60);
+        accessible("set:phones", L"I monitor with headphones", cjui::AccRole::CheckBox, settings_.monitorHeadphones ? 1 : 0);
         toggle("set:phones", x + colW - 44, y, settings_.monitorHeadphones, [this] {
             settings_.monitorHeadphones = !settings_.monitorHeadphones;
             settings_.save(settingsPath_);

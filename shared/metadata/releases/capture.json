@@ -1,6 +1,17 @@
 {
   "releases": [
     {
+      "version": "0.29.0",
+      "date": "2026-12-24",
+      "notes": [
+        "Back up everything to one file (Scenes › Back up everything to one file…): your scene collections, profiles, settings, designs, themes, brand kit and details go into a single .zip, with your library too if you like. Restore from a backup… on another PC puts it all back after a restart; what it replaces is kept in a \"Before restore\" folder. Stream keys aren't in the file: they stay in Windows Credential Manager, so paste them again on a new PC.",
+        "Import scenes from OBS Studio (Scenes › Import scenes from OBS Studio…): choose an OBS scene collection and it comes across as a new collection, with OBS's canvas size, its scenes, groups and nested scenes, sources placed where they were, sound sources with their volume, mute and tracks, and the filters Capture has (noise suppression, gate, compressor, limiter, gain, colour and chroma key, colour correction, crop). Anything without an equal is listed when the import finishes. Your other collections aren't touched.",
+        "Colour correction for cameras and pictures: right-click an item › Colour correction… for brightness, contrast, saturation, warmth, tint and mid-tones, quick fixes for common problems (a dim room, too blue, too orange, washed out) and looks (warm, cool, vivid, soft, film, black and white, sepia, night) with a strength. Shown live in the preview, done on the graphics card, and it belongs to the source, so it's the same in every scene.",
+        "Screen readers can find Capture's own controls by name: the scenes and sources lists, show and lock, the mixer's faders, mute and where each sound goes, recording and streaming, Studio mode, the Library, themes, the scene gallery and the switches in Settings.",
+        "Backup menu items now show an archive icon instead of a back arrow, and a chosen chip's label is no longer cut short (in every NorthRay app)."
+      ]
+    },
+    {
       "version": "0.28.2",
       "date": "2026-11-30",
       "notes": [

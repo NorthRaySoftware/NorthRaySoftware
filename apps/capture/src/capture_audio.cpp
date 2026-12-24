@@ -706,6 +706,7 @@ void CaptureWindow::drawMixer(const Rect& b) {
         // Mute, then the fader.
         const Rect mute{row.x + 4, row.y + 52, 26, 22};
         const Id sid = s->id;
+        accessible(id + ":mute", (muted ? L"Unmute " : L"Mute ") + widen(s->name), cjui::AccRole::Button);
         addHit(id + ":mute", mute, [this, sid, muted] {
             setAudioSetting(sid, "muted", !muted);
             analyseRouting();
@@ -727,6 +728,7 @@ void CaptureWindow::drawMixer(const Rect& b) {
             gfx_.line(mx + 13, my, mx + 12, my + 3, ic, 1.2f);
         }
         if (focused(id + ":mute")) focusRing(mute);
+        accessible(id + ":vol", L"Volume, " + widen(s->name) + L", " + audio::dbText(audio::gainToDb(gain)), cjui::AccRole::Slider);
         slider(id + ":vol", {row.x + 40, row.y + 53, row.w - 50, 20}, audio::gainToFader(gain), [this, sid](float v) {
             const float g = audio::faderToGain(v);
             setAudioSetting(sid, "volume", std::round(g * 10000) / 10000);
@@ -741,6 +743,7 @@ void CaptureWindow::drawMixer(const Rect& b) {
             const Rect chip{cx, cy, cw, 18};
             const bool on = (buses & audio::busBit(bi)) != 0;
             const std::string cid = id + ":bus" + std::to_string(bi);
+            accessible(cid, (bi == 0 ? std::wstring(L"Send to the stream") : bi == 7 ? std::wstring(L"Send to the monitor") : L"Send to track " + std::to_wstring(bi)) + L", " + widen(s->name), cjui::AccRole::CheckBox, on ? 1 : 0);
             addHit(cid, chip, [this, sid, buses, bi] {
                 setAudioSetting(sid, "buses", buses ^ audio::busBit(bi));
                 analyseRouting();

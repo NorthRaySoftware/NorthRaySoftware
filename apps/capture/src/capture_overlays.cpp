@@ -258,6 +258,7 @@ float CaptureWindow::drawOverlaySettings(float x, float y, float colW) {
                    L"stream.",
                    {x, y, colW, 80}, Font::Small, pal_.inkMuted) + 10;
     auto row = [&](const std::string& id, const wchar_t* label, bool on, std::function<void()> act) {
+        accessible(id, label, cjui::AccRole::CheckBox, on ? 1 : 0);
         toggle(id, x, y + 1, on, act);
         gfx_.text(label, {x + 60, y, colW - 60, 22}, Font::Body, pal_.ink, {Align::Left, false, true});
         y += 32;

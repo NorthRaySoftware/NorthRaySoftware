@@ -59,11 +59,28 @@ The full list is in `shared/metadata/apps/capture.json` (features) and the relea
 - Exact position, size, rotation and opacity.
 - Undo.
 - Studio Mode (Preview and Program).
+- **Colour correction** for cameras, capture cards, pictures and videos: right-click an item › **Colour correction…** opens an editor in place of the panels.
+  - Brightness, contrast, saturation, warmth, tint and mid-tones, with an on switch and Reset.
+  - Quick fixes: a dim room, too bright, too blue (cold light), too orange (warm bulbs), washed out, natural, warm and cosy, film, black and white.
+  - Looks (warm, cool, vivid, soft, film, black and white, sepia, night) with a strength.
+  - Shown live; done on the graphics card after any green-screen key. It belongs to the source, so it's the same in every scene. Clicking another item in the preview switches the editor to it.
+  - Checked in Wine on a colour source (the picture changes, settings survive a restart); not yet tried with a real camera.
 - Transitions: cut, fade, slide, swipe, luma wipe, stinger, custom shader, aurora sweep.
 
 **Scenes**
 - Folders, export and import, Ctrl+1 to Ctrl+9.
 - Profiles and scene collections.
+- **Import scenes from OBS Studio** (Scenes menu): choose an OBS scene collection (.json; the dialog opens in OBS's scenes folder). It becomes a new collection named "… (from OBS)" with OBS's canvas size (from its profile); the others aren't touched.
+  - Scenes in OBS's order, groups (as a scene in a Groups folder), nested scenes, and each item's position, size, crop, rotation, flips and bounds.
+  - Displays, windows (game captures become window captures), cameras, images, slideshows, media files, text, colours; web pages are kept for when Capture can show them.
+  - Sound sources with their volume, mute and tracks; filters Capture has (gain, noise gate and suppression, compressor, limiter, expander, colour and chroma key, colour correction, crop).
+  - When it finishes, a list of what didn't come across and why. Stream keys stay in OBS.
+  - An item whose size isn't known yet (a window not open, a camera not plugged in) is placed when it first appears.
+  - Unit-tested on an OBS collection and checked in Wine; not yet tried with real OBS files from a Windows PC.
+- **Back up everything to one file** (Scenes menu): a .zip in Documents with the scene collections, profiles, settings, designs, themes, the brand kit and your details, and optionally the library (it asks, with its size). Stream keys aren't in it.
+  - **Restore from a backup…** checks the file, then restarts Capture to put it in place. What it replaces goes to a "Before restore" folder beside the settings; if anything fails, it's put back. Paths from the old PC's NorthRay folder are moved to this one.
+  - Programs (.exe, .dll, scripts) are never taken from a backup. Plug-ins aren't in it.
+  - Unit-tested, and backed up, restored and restarted in Wine.
 - Scene layouts: **+ on the Scenes panel** opens the gallery of 80 layouts (0.27), 40 with chat and 40 without, 5–7 of each for gaming, just chatting, art, writing, music and radio, talk shows and watch-alongs, and breaks (Starting soon, Be right back, Ending).
   - Each layout is pictured in your theme: its designs drawn small with sample details where yours aren't set, your screen and camera as stand-ins.
   - Filter by the kind of stream and by with or without chat, or search. Click a layout for a big preview with what's in it, then **Add this scene**; or double-click it. **An empty scene…** is at the top.
@@ -175,7 +192,7 @@ The full list is in `shared/metadata/apps/capture.json` (features) and the relea
 - Hardware encoders.
 - Hotkeys under real games.
 
-**Performance** on the target machine against OBS under the same scene. Planned for Milestone 12 in the architecture document; not done.
+**Performance against OBS** (Milestone 12): dropped on 17 Dec 2026; the director finds Capture's performance fine.
 
 ### Parked or decided against
 
@@ -190,9 +207,6 @@ The full list is in `shared/metadata/apps/capture.json` (features) and the relea
 - Vertical canvases per destination.
 - A replay buffer.
 - Camera background blur or removal without a green screen.
-- Camera colour correction.
-- Import scenes from OBS.
-- Back up all settings, scenes and designs to one file.
 - Draw on the stream live.
 - A dedicated Stream Deck plug-in.
 - Auto-framing.
@@ -201,7 +215,7 @@ The full list is in `shared/metadata/apps/capture.json` (features) and the relea
 ### Known limitations
 
 - Windows 10 build 20348+ or Windows 11 is needed for per-program audio.
-- No screen-reader support for drawn controls (cjui has no UI Automation).
+- Screen readers (0.29): Capture's own controls have names (through cjui's UI Automation), but this has only been checked with a diagnostic dump in Wine, not with Narrator or NVDA. The preview's items, the designer's canvas and right-click menus beyond their words aren't described yet.
 - Chat is Twitch-only and read-only.
 
 ## 3. Interface and user experience
@@ -216,7 +230,7 @@ The full list is in `shared/metadata/apps/capture.json` (features) and the relea
   - Undo.
   - A grouped + menu (Video, Sound, Designs, Backgrounds).
 - **Workflows:** first-run wizard; build scenes from templates; route audio; test with clips; go live (with checklist); record; review the stream report.
-- **Accessibility:** keyboard access, focus rings, contrast per the suite palette; no UI Automation.
+- **Accessibility:** keyboard access, focus rings, contrast per the suite palette; screen readers find the controls by name (UI Automation from cjui, 0.29).
 
 ## 4. Technical documentation
 

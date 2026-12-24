@@ -175,6 +175,7 @@ void CaptureWindow::drawThemes(const Rect& area) {
         if (cy > left.bottom()) break;
         const Rect card{cx, cy, cw, ph + 52};
         const std::string hid = "th:card:" + t.id;
+        accessible(hid, widen(t.name), cjui::AccRole::ListItem, t.id == settings_.streamTheme ? 1 : 0);
         addHit(hid, card, [this, id = t.id] {
             themeSel_ = id;
             if (id != settings_.streamTheme) setStreamTheme(id);
@@ -219,6 +220,7 @@ void CaptureWindow::drawThemes(const Rect& area) {
     py += 32;
     for (auto& st : dz::themeStyles())
         if (cur.style == st.key) py += gfx_.text(widen(st.about) + L".", {px, py, pw, 60}, Font::Small, pal_.inkMuted) + 14;
+    accessible("th:world", L"The book's world colour", cjui::AccRole::CheckBox, worldAccentFor(cur.id) ? 1 : 0);
     toggle("th:world", px, py + 1, worldAccentFor(cur.id), [this, id = cur.id] {
         settings_.themeWorldAccent[id] = !worldAccentFor(id);
         settings_.save(settingsPath_);
@@ -287,6 +289,7 @@ void CaptureWindow::drawThemes(const Rect& area) {
         const su::Rgba c = cur.*(sl.m);
         const Rect r{px, py, pw, rowH - 2};
         const std::string hid = std::string("th:c:") + sl.key;
+        accessible(hid, std::wstring(sl.name) + L" colour", cjui::AccRole::Button);
         addHit(hid, r, [this, cur, sl] {
             askText(std::wstring(sl.name) + L": a colour as #RRGGBB", widen(su::colourText(cur.*(sl.m))), [this, id = cur.id, m = sl.m](const std::wstring& v) {
                 su::Rgba nc;

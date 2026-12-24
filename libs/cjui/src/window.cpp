@@ -776,7 +776,9 @@ float AppWindow::chips(const std::string& id, float x, float y, float w, const s
     for (size_t i = 0; i < options.size(); ++i) {
         const std::wstring& t = options[i];
         const bool dot = dots && i < dots->size();
-        const float cw = std::min(w, gfx_.measureWidth(t, Font::Small) + 22 + (dot ? 14 : 0));
+        // Measured in the bold face too: the chosen chip draws its label bold, which mustn't be cut short.
+        const float tw = std::max(gfx_.measureWidth(t, Font::Small), gfx_.measureWidth(t, Font::SmallStrong));
+        const float cw = std::min(w, tw + 22 + (dot ? 14 : 0));
         if (cx > x && cx + cw > x + w) { cx = x; cy += h + gap; }
         const Rect c{cx, cy, cw, h};
         const std::string sid = row[i];

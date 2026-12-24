@@ -434,6 +434,7 @@ float CaptureWindow::drawDesignTheme(const Rect& r, float y) {
     const dz::Theme t = dz::themeById(ownThemes_, designDoc_.theme.empty() ? designDoc_.writing.look : designDoc_.theme);
     gfx_.text(L"Theme", {r.x, y, r.w, 20}, Font::Small, pal_.inkMuted, {Align::Left, false});
     y += 22;
+    accessible("dz:th:follow", L"Follows the stream's theme", cjui::AccRole::CheckBox, designDoc_.followTheme ? 1 : 0);
     toggle("dz:th:follow", r.x, y + 1, designDoc_.followTheme, [this] {
         designDoc_.followTheme = !designDoc_.followTheme;
         if (designDoc_.followTheme) {   // into the stream's theme now
@@ -1273,6 +1274,7 @@ void CaptureWindow::drawDesigner(const Rect& area) {
             });
             const auto selNow = designSelection();
             const bool sel = std::find(selNow.begin(), selNow.end(), e.id) != selNow.end();
+            accessible(id, L"Layer " + widen(e.name), cjui::AccRole::ListItem, sel ? 1 : 0);
             if (!e.group.empty()) {   // a group's members: a bar in the group's own colour
                 std::uint32_t h = 2166136261u;
                 for (unsigned char ch : e.group) h = (h ^ ch) * 16777619u;
@@ -1306,10 +1308,12 @@ void CaptureWindow::drawDesigner(const Rect& area) {
             gfx_.text(widen(e.name), {row.x + 30, row.y, row.w - 90, 30}, sel ? Font::BodyStrong : Font::Body, e.visible ? pal_.ink : pal_.inkFaint,
                       {Align::Left, false, true, true});
             const Rect eye{row.right() - 52, row.y + 3, 24, 24}, lock{row.right() - 26, row.y + 3, 24, 24};
+            accessible(id + ":eye", (e.visible ? L"Hide " : L"Show ") + widen(e.name), cjui::AccRole::Button);
             addHit(id + ":eye", eye, [this, eid] {
                 if (dz::Element* x = designDoc_.find(eid)) x->visible = !x->visible;
                 designChanged();
             });
+            accessible(id + ":lock", (e.locked ? L"Unlock " : L"Lock ") + widen(e.name), cjui::AccRole::Button);
             addHit(id + ":lock", lock, [this, eid] {
                 if (dz::Element* x = designDoc_.find(eid)) x->locked = !x->locked;
                 designChanged();
@@ -1587,6 +1591,7 @@ void CaptureWindow::drawDesignerPropertiesBody(const Rect& r) {
             const std::string k = part.key;
             const bool on = std::find(designDoc_.writing.parts.begin(), designDoc_.writing.parts.end(), k) != designDoc_.writing.parts.end();
             gfx_.text(widen(part.name), {r.x, y, r.w - 60, 26}, Font::Body, pal_.ink, {Align::Left, false, true, true});
+            accessible("dz:wc:" + k, widen(part.name), cjui::AccRole::CheckBox, on ? 1 : 0);
             toggle("dz:wc:" + k, r.right() - 44, y + 2, on, [this, k, on] {
                 auto& ps = designDoc_.writing.parts;
                 if (on) ps.erase(std::remove(ps.begin(), ps.end(), k), ps.end());
@@ -1902,6 +1907,7 @@ void CaptureWindow::drawDesignerPropertiesBody(const Rect& r) {
     // Glow (0.15): light round the shape, its outline or its letters.
     {
         label(L"Glow");
+        accessible("dz:p:glow", L"Glow", cjui::AccRole::CheckBox, e->glow.on ? 1 : 0);
         toggle("dz:p:glow", r.x + 112, y + 2, e->glow.on, [edit] {
             edit([](dz::Element& z) {
                 z.glow.on = !z.glow.on;
@@ -1934,6 +1940,7 @@ void CaptureWindow::drawDesignerPropertiesBody(const Rect& r) {
     // Shadow.
     {
         label(L"Shadow");
+        accessible("dz:p:shadow", L"Shadow", cjui::AccRole::CheckBox, e->shadow.on ? 1 : 0);
         toggle("dz:p:shadow", r.x + 112, y + 2, e->shadow.on, [edit] { edit([](dz::Element& z) { z.shadow.on = !z.shadow.on; }); });
         if (e->shadow.on)
             button("dz:p:shcol", {r.x + 170, y - 2, r.w - 170, 30}, colourName(e->shadow.colour, e->shadow.brand), [this, eid, edit, colourMenu] {
@@ -2040,6 +2047,7 @@ void CaptureWindow::drawDesignerPropertiesBody(const Rect& r) {
             });
             y += 36;
             label(L"Last 10 s");
+            accessible("dz:p:tpulse", L"Pulse in the last 10 seconds", cjui::AccRole::CheckBox, e->timerPulse ? 1 : 0);
             toggle("dz:p:tpulse", r.x + 112, y + 2, e->timerPulse, [edit] { edit([](dz::Element& z) { z.timerPulse = !z.timerPulse; }); });
             gfx_.text(L"pulse", {r.x + 170, y, 100, 26}, Font::Small, pal_.inkMuted, {Align::Left, false, true});
             y += 36;
@@ -2055,6 +2063,7 @@ void CaptureWindow::drawDesignerPropertiesBody(const Rect& r) {
             y += gfx_.text(note, {r.x, y, r.w, 60}, Font::Small, pal_.inkMuted) + 8;
             if (e->timerMode != "next") {
                 label(L"Last 10 s");
+                accessible("dz:p:tpulse2", L"Pulse in the last 10 seconds", cjui::AccRole::CheckBox, e->timerPulse ? 1 : 0);
                 toggle("dz:p:tpulse2", r.x + 112, y + 2, e->timerPulse, [edit] { edit([](dz::Element& z) { z.timerPulse = !z.timerPulse; }); });
                 gfx_.text(L"pulse", {r.x + 170, y, 100, 26}, Font::Small, pal_.inkMuted, {Align::Left, false, true});
                 y += 36;
@@ -2062,6 +2071,7 @@ void CaptureWindow::drawDesignerPropertiesBody(const Rect& r) {
         }
         if (e->timerMode == "clock") {
             label(L"Date");
+            accessible("dz:p:tdate", L"Show the date", cjui::AccRole::CheckBox, e->timerDate ? 1 : 0);
             toggle("dz:p:tdate", r.x + 112, y + 2, e->timerDate, [edit] { edit([](dz::Element& z) { z.timerDate = !z.timerDate; }); });
             y += 36;
         }
@@ -2126,6 +2136,7 @@ void CaptureWindow::drawDesignerPropertiesBody(const Rect& r) {
         sliderRow("chf", L"Fade after", (float)e->chatFade, 0, 300, L" s", [](dz::Element& x, float v) { x.chatFade = (int)std::lround(v); });
         if (e->chatFade == 0) y += gfx_.text(L"Fade after 0 s: messages stay until newer ones push them out.", {r.x, y - 4, r.w, 18}, Font::Small, pal_.inkFaint) + 6;
         label(L"Cards");
+        accessible("dz:p:chb", L"Messages as cards", cjui::AccRole::CheckBox, e->chatBubbles ? 1 : 0);
         toggle("dz:p:chb", r.x + 112, y + 2, e->chatBubbles, [edit] { edit([](dz::Element& z) { z.chatBubbles = !z.chatBubbles; }); });
         if (e->chatBubbles)
             button("dz:p:chbc", {r.x + 170, y - 2, r.w - 170, 30}, colourName(e->chatBubble, e->chatBubbleBrand), [this, eid, edit, colourMenu] {
@@ -2386,6 +2397,7 @@ void CaptureWindow::drawWritingPanel(const Rect& b) {
         const std::string k = wp.key;
         const bool on = std::find(hp.begin(), hp.end(), k) == hp.end();
         gfx_.text(widen(wp.name), {b.x + pad, y, b.w - 2 * pad - 50, 26}, Font::Body, on ? pal_.ink : pal_.inkMuted, {Align::Left, false, true, true});
+        accessible("wp:" + k, widen(wp.name), cjui::AccRole::CheckBox, on ? 1 : 0);
         toggle("wp:" + k, b.right() - pad - 40, y + 2, on, [this, k] { toggleWritingPart(k); });
         y += 30;
     }

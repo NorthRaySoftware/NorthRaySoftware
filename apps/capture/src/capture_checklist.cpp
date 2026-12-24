@@ -130,6 +130,7 @@ void CaptureWindow::drawChecklist(const Rect& area) {
         ticked += on;
         const Rect row{x, y, colW - 44, 34};
         const std::string id = "chk:item:" + std::to_string(i);
+        accessible(id, widen(settings_.checklistItems[i]), cjui::AccRole::CheckBox, on ? 1 : 0);
         addHit(id, row, [this, i] {
             if (i < checkTicks_.size()) checkTicks_[i] = !checkTicks_[i];
             invalidate();

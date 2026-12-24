@@ -18,6 +18,8 @@
 #include "ncap/placement.hpp"
 #include "ncap/routing.hpp"
 #include "ncap/scenes.hpp"
+#include "ncap/backup.hpp"
+#include "ncap/obs_import.hpp"
 
 #include "audio/capture.hpp"
 #include "audio/devices.hpp"
@@ -63,6 +65,8 @@ public:
     void openOn(const std::string& collection, const std::string& scene);
     static constexpr ULONG_PTR kOpenOnMessage = 0x4E524353;   // "NRCS"
     bool preTranslate(MSG& msg);
+    // A message along the bottom (start-up uses it to say a restore finished).
+    void notice(const std::wstring& text, int seconds = 8) { flash(text, seconds); }
 
 protected:
     void drawFrame(float W, float H) override;
@@ -323,6 +327,16 @@ private:
     void profileMenu(POINT pt);
     void switchCollection(const std::string& name, bool copyCurrent);
     void collectionMenu(POINT pt);
+    // Everything in one file, and scenes from OBS Studio (capture_backup.cpp, 0.29).
+    backup::Places backupPlaces() const;
+    void backUpToFile();
+    void restoreFromFile();
+    bool restartingForRestore_ = false;
+    void importFromObs();
+    std::vector<obs::Pending> obsPending_;   // imported items placed exactly once their sources' sizes are known
+    void savePendingPlacements(const std::wstring& collectionFile, const std::vector<obs::Pending>& pending);
+    void loadPendingPlacements();
+    void placeImportedItems();
     // The setup wizard (capture_wizard.cpp).
     void openWizard();
     void openChecklist();
@@ -563,6 +577,10 @@ private:
     std::vector<float> dGuidesX_, dGuidesY_;
     std::vector<std::pair<std::string, std::string>> profile_;   // {name}, {twitch}... for designs
     Id borderFor_;                            // the item whose border is being made
+    Id gradeFor_;                             // the item whose source's colour is being corrected (0.29)
+    bool canGrade(const Source& s) const;
+    void openGrade(const Id& item);
+    void drawGradeEditor(const cjui::Rect& area);
     Id selected_, hoverItem_;                 // items in the current scene
     enum class Focus { Scenes, Sources, Preview } focus_ = Focus::Scenes;
     enum class PreviewDrag { None, Move, Resize, Crop } pdrag_ = PreviewDrag::None;

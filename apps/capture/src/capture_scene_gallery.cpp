@@ -256,6 +256,7 @@ void CaptureWindow::drawSceneGallery(const Rect& area) {
             const float cw = gfx_.measureWidth(label, Font::Small) + 26;
             if (fx + cw > x + w) fx = x, y += 36;
             const Rect c{fx, y, cw, 28};
+            accessible(id, label, cjui::AccRole::CheckBox, on ? 1 : 0);
             addHit(id, c, act);
             gfx_.fillRounded(c, 14, on ? pal_.ribbon.withAlpha(0.22f) : pal_.ink.withAlpha(0.05f + 0.05f * hoverAmount(id)));
             gfx_.strokeRounded(c, 14, on ? pal_.ribbon : pal_.rule, 1);
@@ -315,6 +316,7 @@ void CaptureWindow::drawSceneGallery(const Rect& area) {
         const Rect card{cx, cy, cw, ph + 52};
         const bool visible = cy + card.h >= left.y && cy <= left.bottom();
         const std::string hid = std::string("gal:card:") + t->id;
+        accessible(hid, widen(t->name), cjui::AccRole::ListItem);
         addHit(hid, card, [this, t] {
             // A second click on the one picked within half a second adds it.
             const ULONGLONG now = GetTickCount64();

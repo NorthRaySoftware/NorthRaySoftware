@@ -161,6 +161,7 @@ float CaptureWindow::drawAutomationSettings(float x, float y0, float colW) {
         const float h = sceneThere ? 0.0f
                                    : gfx_.text(L"There's no scene called " + widen(r.scene) + L" in this scene collection.", {x, y + 22, colW - 150, 20},
                                                Font::Small, pal_.live, {Align::Left, false, true});
+        accessible("auto:on:" + std::to_string(i), L"Rule on: " + widen(au::describe(r)), cjui::AccRole::CheckBox, r.on ? 1 : 0);
         toggle("auto:on:" + std::to_string(i), x + colW - 140, y + 1, r.on, [this, i] {
             if (i >= settings_.automationRules.size()) return;
             settings_.automationRules[i].on = !settings_.automationRules[i].on;
@@ -210,6 +211,7 @@ float CaptureWindow::drawWritingSettings(float x, float y0, float colW) {
                    L"with {placeholders}: the Writing templates use them. Nothing is sent back to Writing Studio.",
                    {x, y, colW, 80}, Font::Small, pal_.inkMuted) + 12;
     auto row = [&](const std::string& id, const std::wstring& title, const std::wstring& note, bool on, std::function<void()> flip) {
+        accessible(id, title, cjui::AccRole::CheckBox, on ? 1 : 0);
         toggle(id, x, y + 1, on, std::move(flip));
         gfx_.text(title, {x + 60, y, colW - 60, 22}, Font::Body, pal_.ink, {Align::Left, false, true});
         y += 24;

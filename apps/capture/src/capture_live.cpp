@@ -283,6 +283,7 @@ float CaptureWindow::drawLiveSettings(float x, float y0, float colW) {
     auto row = [&](const std::string& id, const std::wstring& title, const std::wstring& note, bool on, std::function<void()> flip) {
         gfx_.text(title, {x, y, colW - 80, 22}, Font::BodyStrong, pal_.ink, {Align::Left, false, true});
         const float h = 24 + gfx_.text(note, {x, y + 24, colW - 80, 80}, Font::Small, pal_.inkMuted);
+        accessible(id, title, cjui::AccRole::CheckBox, on ? 1 : 0);
         toggle(id, x + colW - 52, y + 4, on, std::move(flip));
         y += std::max(h, 34.0f) + 12;
     };

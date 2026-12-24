@@ -273,6 +273,7 @@ float CaptureWindow::drawStudioControls(float x, float y, float w, float bottom)
     // Studio mode on/off, with the transition in use beside it.
     if (y + 34 <= bottom) {
         const Rect r{x, y, w, 34};
+        accessible("ctl:studio", L"Studio mode", cjui::AccRole::CheckBox, studio ? 1 : 0);
         addHit("ctl:studio", r, [this, studio] { setStudioMode(!studio); });
         const float hv = hoverAmount("ctl:studio");
         gfx_.fillRounded(r, 8, studio ? pal_.ribbon.withAlpha(0.18f + 0.08f * hv) : pal_.ink.withAlpha((pal_.dark ? 0.07f : 0.05f) + 0.05f * hv));
@@ -286,6 +287,7 @@ float CaptureWindow::drawStudioControls(float x, float y, float w, float bottom)
         const Rect r{x, y, w, 40};
         const bool same = scenes_.current() == programScene_;
         const bool busy = engine_.stats().transitioning;
+        accessible("ctl:take", L"Put the preview live", cjui::AccRole::Button);
         addHit("ctl:take", r, [this] { takeToProgram(); });
         const float hv = hoverAmount("ctl:take");
         gfx_.fillRounded(r, 8, same ? pal_.ink.withAlpha(0.04f) : red.withAlpha(0.20f + 0.12f * hv));
@@ -300,6 +302,7 @@ float CaptureWindow::drawStudioControls(float x, float y, float w, float bottom)
     // Which transition.
     if (y + 28 <= bottom) {
         const Rect r{x, y, w, 28};
+        accessible("ctl:trans", L"Transition", cjui::AccRole::Button);
         addHit("ctl:trans", r, [this] {
             POINT pt;
             GetCursorPos(&pt);

@@ -14,6 +14,7 @@
     "Optional audio-effect plugins (a documented C interface with an example): off until you switch each one on after seeing its SHA-256 and signature, and switched off again if the file changes",
     "Each stream destination can carry its own sound (the stream mix or any recording track), and a second output plays any mix on another device, for a two-PC setup",
     "A camera border maker: rounded corners or a circle, a plain or gradient ring and a glow or shadow on any source, edited live, and saved as a PNG overlay if you want",
+    "Colour correction for cameras and pictures: brightness, contrast, saturation, warmth, tint and mid-tones, quick fixes for a dim room or the wrong light, and looks with a strength, shown live and done on the graphics card",
     "An overlay designer: text, shapes and pictures with gradients, outlines, shadows and entrance animations, snapping guides and layers, ready-made Starting Soon, Be Right Back, Ending, lower third, facecam frame and panel templates, and PNG export",
     "Themes, one switch for the whole stream: NorthRay aurora, Bookish, Dark fantasy, Sci-fi, Cosy, Minimal, Radio and Steampunk, each with its own designs and its own animated skies, plus themes of your own made from any of them",
     "Timers in designs (countdowns to a time or for a length, stopwatch, time live, clock) that can switch scenes at zero, QR codes from your links, and built-in icons",
@@ -62,6 +63,8 @@
     "A sync test source (a white flash and a beep at each second) for checking picture and sound line up in a recording",
     "Streaming to Twitch, YouTube, Kick or a custom RTMP/RTMPS server, with the stream key kept in Windows Credential Manager, the server's certificate checked, and automatic reconnection (new, not yet tried with a real platform)",
     "Multistreaming: up to six destinations at once without a restreaming service; destinations at the same bitrate share one encode; each has its own buffer, reconnection and status, and starts or stops on its own (new, not yet tried with a real platform)",
+    "Import scenes from OBS Studio: scenes, groups, sources where they were, sound settings and the filters Capture has, with a list of anything that didn't come across",
+    "Back up scenes, settings, designs and your brand kit to one file, and restore it on another PC (stream keys stay in Windows Credential Manager)",
     "Not yet: web pages as sources, vertical canvases per destination (each in a later version)"
   ],
   "category": "Streaming and recording",

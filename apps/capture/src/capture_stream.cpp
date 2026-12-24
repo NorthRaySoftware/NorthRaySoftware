@@ -269,6 +269,7 @@ float CaptureWindow::drawStreamControls(float x, float y, float w, float bottom)
     const Color purple = cjui::hexColor("#7A5CFF");
     {
         const Rect r{x, y, w, compact_ ? 40.0f : 50.0f};
+        accessible("ctl:stream", on ? L"Stop streaming" : L"Start streaming", cjui::AccRole::Button);
         addHit("ctl:stream", r, [this, on] {
             if (on) stopStreaming();
             else if (settings_.preLiveChecklist) openChecklist();
@@ -324,6 +325,7 @@ float CaptureWindow::drawStreamControls(float x, float y, float w, float bottom)
         const output::DestinationStatus st = known ? streamer_.status(d.id) : output::DestinationStatus{};
         const Rect r{x + 8, y, w - 8, 28};
         const std::string hid = "ctl:dest:" + d.id;
+        accessible(hid, (running ? L"Stop streaming to " : L"Start streaming to ") + destName(settings_, i), cjui::AccRole::Button);
         addHit(hid, r, [this, id = d.id, running] {
             if (running) stopDestination(id);
             else {
@@ -374,6 +376,7 @@ float CaptureWindow::drawStreamControls(float x, float y, float w, float bottom)
     }
     if (destLinkAfter && y + 24 <= bottom) {   // what each one gets (0.12)
         const Rect l{x + 8, y, w - 8, 22};
+        accessible("ctl:destview", L"What each destination gets", cjui::AccRole::Button);
         addHit("ctl:destview", l, [this] { openDestView(); });
         const float hv = hoverAmount("ctl:destview");
         gfx_.text(L"What each destination gets \u203A", l, Font::Small, pal_.inkMuted.mix(pal_.ink, hv), {Align::Left, false, true, true});
@@ -405,6 +408,7 @@ float CaptureWindow::drawDestinationSettings(int index, float x, float y0, float
     {
         gfx_.text(destName(settings_, (std::size_t)index), {x, y, colW - 340, 26}, Font::Heading, pal_.ink, {Align::Left, false, true, true});
         gfx_.text(L"Starts with the others", {x + colW - 330, y, 150, 26}, Font::Small, pal_.inkMuted, {Align::Right, false, true});
+        accessible("str:on:" + id, L"Starts with the others: " + destName(settings_, (std::size_t)index), cjui::AccRole::CheckBox, d.enabled ? 1 : 0);
         toggle("str:on:" + id, x + colW - 170, y + 1, d.enabled, [this, find, id] {
             if (auto* e = find(id)) {
                 e->enabled = !e->enabled;
@@ -625,6 +629,7 @@ float CaptureWindow::drawStreamingSettings(float x, float y0, float colW) {
         const float h = 24 + gfx_.text(L"Start streaming first shows what Capture can check (destinations, keys, your mic, the scene) and your "
                                        L"own list to tick. It never stops you going live.",
                                        {x, y + 24, colW - 80, 80}, Font::Small, pal_.inkMuted);
+        accessible("str:checklist", L"Pre-live checklist", cjui::AccRole::CheckBox, settings_.preLiveChecklist ? 1 : 0);
         toggle("str:checklist", x + colW - 52, y + 4, settings_.preLiveChecklist, [this] {
             settings_.preLiveChecklist = !settings_.preLiveChecklist;
             settings_.save(settingsPath_);

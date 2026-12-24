@@ -31,6 +31,9 @@
 #include "ncap/music_collection.hpp"
 #include "ncap/visualiser.hpp"
 #include "ncap/routing.hpp"
+#include "ncap/backup.hpp"
+#include "ncap/obs_import.hpp"
+#include "ncap/grade.hpp"
 
 #include <cmath>
 #include "ncap/scenes.hpp"
@@ -38,6 +41,9 @@
 #include <nlohmann/json.hpp>
 
 #include <array>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -3953,6 +3959,497 @@ static void testSkyStyles() {
     }
 }
 
+// ---------------------------------------------------------------- 0.29: backup to one file
+static std::string slurp(const std::filesystem::path& p) {
+    std::ifstream in(p.c_str(), std::ios::binary);
+    std::stringstream ss;
+    ss << in.rdbuf();
+    return ss.str();
+}
+static void spit(const std::filesystem::path& p, const std::string& text) {
+    std::filesystem::create_directories(p.parent_path());
+    std::ofstream out(p.c_str(), std::ios::binary | std::ios::trunc);
+    out << text;
+}
+
+static void testBackup() {
+    std::printf("backup\n");
+    namespace fs = std::filesystem;
+    using namespace ncap::backup;
+    // Names a backup may hold, and ones it never may.
+    CHECK(allowedEntry("Capture/settings.json"));
+    CHECK(allowedEntry("Capture/scenes/Gaming.json"));
+    CHECK(allowedEntry("Shared/brand.json"));
+    CHECK(allowedEntry("Shared/profile.json"));
+    CHECK(allowedEntry("Shared/Brand/fonts/Inter.ttf"));
+    CHECK(allowedEntry("Library/files/pictures/cover.png"));
+    CHECK(!allowedEntry("Capture/../evil.json"));
+    CHECK(!allowedEntry("../Capture/settings.json"));
+    CHECK(!allowedEntry("/etc/passwd"));
+    CHECK(!allowedEntry("C:/Windows/x.json"));
+    CHECK(!allowedEntry("Capture\\settings.json"));
+    CHECK(!allowedEntry("Capture/plugins/tremolo.dll"));
+    CHECK(!allowedEntry("Capture/plugins/notes.json"));
+    CHECK(!allowedEntry("Capture/logs/capture-2026-12-24.log"));
+    CHECK(!allowedEntry("Library/files/run.exe"));
+    CHECK(!allowedEntry("Library/files/run.BAT"));
+    CHECK(!allowedEntry("Shared/other.json"));
+    CHECK(!allowedEntry("Capture/.hidden"));
+    CHECK(!allowedEntry("Something/else.txt"));
+    CHECK(!allowedEntry("Capture/Restore"));
+
+    // Paths moved to another PC's folder, only where the whole folder matches.
+    std::string t = R"({"file":"C:\\Users\\Sam\\AppData\\Local\\NorthRay\\Library\\files\\a.png","other":"C:\\Users\\Sam\\AppData\\Local\\NorthRayOld\\x"})";
+    CHECK(relocatePaths(t, "C:\\Users\\Sam\\AppData\\Local\\NorthRay", "D:\\Profiles\\Alex\\AppData\\Local\\NorthRay\\") == 1);
+    CHECK(t.find(R"(D:\\Profiles\\Alex\\AppData\\Local\\NorthRay\\Library\\files\\a.png)") != std::string::npos);
+    CHECK(t.find(R"(NorthRayOld)") != std::string::npos);
+    std::string u = R"({"a":"c:\\users\\sam\\appdata\\local\\northray\\Brand\\logo.png"})";
+    CHECK(relocatePaths(u, "C:\\Users\\Sam\\AppData\\Local\\NorthRay", "E:\\N") == 1);
+    CHECK(u == R"({"a":"E:\\N\\Brand\\logo.png"})");
+    std::string same = "{}";
+    CHECK(relocatePaths(same, "", "x") == 0);
+
+    // A whole round trip between two "PCs".
+    const fs::path root = fs::temp_directory_path() / "ncap-backup-test";
+    fs::remove_all(root);
+    Places a{root / "pcA" / "NorthRay" / "Capture", root / "pcA" / "NorthRay"};
+    Places b{root / "pcB" / "NorthRay" / "Capture", root / "pcB" / "NorthRay"};
+    std::string aFolder;
+    { const auto s = a.northray.u8string(); aFolder.assign(s.begin(), s.end()); }
+    std::string escaped;
+    for (char c : aFolder) escaped += c == '\\' ? std::string("\\\\") : std::string(1, c);
+    spit(a.capture / "settings.json", R"({"version":1,"sceneCollection":"Gaming"})");
+    spit(a.capture / "scenes" / "Gaming.json", "{\"sources\":[{\"file\":\"" + escaped + "/Library/files/cover.png\"}]}");
+    spit(a.capture / "profiles" / "Art.json", R"({"bitrate":6000})");
+    spit(a.capture / "notes.txt", "Say hello");
+    spit(a.capture / "logs" / "capture-2026-12-24.log", "log line");
+    spit(a.capture / "plugins" / "tremolo.dll", "MZ");
+    spit(a.northray / "brand.json", R"({"colours":["#112233"]})");
+    spit(a.northray / "profile.json", R"({"twitch":"example"})");
+    spit(a.northray / "Brand" / "logo.png", std::string("\x89PNG\r\n", 6));
+    spit(a.northray / "Library" / "library.json", R"({"items":[]})");
+    spit(a.northray / "Library" / "files" / "cover.png", std::string(5000, 'p'));
+
+    const auto without = collect(a, false);
+    bool hasLog = false, hasPlugin = false, hasLibrary = false, hasScene = false;
+    for (const auto& e : without) {
+        hasLog |= e.name.find("logs/") != std::string::npos;
+        hasPlugin |= e.name.find(".dll") != std::string::npos;
+        hasLibrary |= e.name.rfind("Library/", 0) == 0;
+        hasScene |= e.name == "Capture/scenes/Gaming.json";
+    }
+    CHECK(!hasLog && !hasPlugin && !hasLibrary && hasScene);
+    CHECK(without.size() == 7);
+    CHECK(collect(a, true).size() == 9);
+    CHECK(librarySize(a) == 5000 + 12);
+
+    Options o;
+    o.library = true;
+    o.appVersion = "0.29.0";
+    o.made = "2026-12-24 12:00";
+    Manifest m;
+    std::string err;
+    const fs::path zip = root / "NorthRay Capture backup.zip";
+    CHECK(make(a, zip, o, err, &m));
+    CHECK(m.files == 9 && m.library && m.fromFolder == aFolder);
+    CHECK(fs::exists(zip) && !fs::exists(zip.string() + ".part"));
+
+    // PC B already has its own settings and a collection the backup doesn't hold.
+    spit(b.capture / "settings.json", R"({"version":1,"sceneCollection":"Old"})");
+    spit(b.capture / "scenes" / "Old.json", R"({"old":true})");
+    spit(b.capture / "logs" / "keep.log", "B's log");
+    Manifest got;
+    CHECK(unpack(zip, b, got, err));
+    CHECK(got.appVersion == "0.29.0" && got.library && got.files == 9);
+    CHECK(pending(b));
+    // Nothing is replaced until the next start.
+    CHECK(slurp(b.capture / "settings.json").find("Old") != std::string::npos);
+    fs::path kept;
+    CHECK(applyPending(b, err, &kept, "2026-12-24 1200"));
+    CHECK(!pending(b));
+    CHECK(slurp(b.capture / "settings.json").find("Gaming") != std::string::npos);
+    CHECK(fs::exists(b.capture / "profiles" / "Art.json"));
+    CHECK(slurp(b.capture / "notes.txt") == "Say hello");
+    CHECK(slurp(b.northray / "profile.json").find("example") != std::string::npos);
+    CHECK(fs::exists(b.northray / "Brand" / "logo.png"));
+    CHECK(fs::file_size(b.northray / "Library" / "files" / "cover.png") == 5000);
+    CHECK(!fs::exists(b.capture / "plugins"));
+    CHECK(slurp(b.capture / "logs" / "keep.log") == "B's log");   // logs are B's own, untouched
+    // The scene's file path now points into B's NorthRay folder.
+    std::string bFolder;
+    { const auto s = b.northray.u8string(); bFolder.assign(s.begin(), s.end()); }
+    std::string bEscaped;
+    for (char c : bFolder) bEscaped += c == '\\' ? std::string("\\\\") : std::string(1, c);
+    CHECK(slurp(b.capture / "scenes" / "Gaming.json").find(bEscaped + "/Library/files/cover.png") != std::string::npos);
+    // What was replaced is kept.
+    CHECK(kept.filename().string() == "Before restore 2026-12-24 1200");
+    CHECK(slurp(kept / "Capture" / "settings.json").find("Old") != std::string::npos);
+    CHECK(fs::exists(kept / "Capture" / "scenes" / "Old.json"));
+
+    // Not a backup, a damaged one, and one from a newer version.
+    spit(root / "nope.zip", "not a zip");
+    CHECK(!unpack(root / "nope.zip", b, got, err) && err.find("isn't a NorthRay Capture backup") != std::string::npos);
+    CHECK(!pending(b));
+    {
+        Places c{root / "pcC" / "NorthRay" / "Capture", root / "pcC" / "NorthRay"};
+        spit(c.capture / "scenes" / "Bad.json", "{ this isn't json");
+        CHECK(make(c, root / "bad.zip", o, err));
+        CHECK(!unpack(root / "bad.zip", b, got, err) && err.find("Bad.json") != std::string::npos);
+        CHECK(!pending(b));
+    }
+    // An empty Capture folder still makes a backup that restores to nothing in particular.
+    {
+        Places e{root / "pcE" / "NorthRay" / "Capture", root / "pcE" / "NorthRay"};
+        fs::create_directories(e.capture);
+        CHECK(make(e, root / "empty.zip", o, err, &m) && m.files == 0);
+    }
+    fs::remove_all(root);
+}
+
+// ---------------------------------------------------------------- 0.29: scenes from OBS
+static const char* kObsCollection = R"OBS({
+    "AuxAudioDevice1": {"id": "wasapi_input_capture", "versioned_id": "wasapi_input_capture", "name": "Mic/Aux", "uuid": "a1", "settings": {"device_id": "default"}, "mixers": 255, "volume": 0.8, "muted": false,
+        "filters": [{"id": "noise_suppress_filter_v2", "name": "Noise Suppression", "enabled": true, "settings": {"suppress_level": -25}},
+                    {"id": "compressor_filter", "name": "Compressor", "enabled": true, "settings": {"ratio": 4.0, "threshold": -20.0, "output_gain": 3.0}},
+                    {"id": "vst_filter", "name": "Some VST", "enabled": true, "settings": {}}]},
+    "DesktopAudioDevice1": {"id": "wasapi_output_capture", "name": "Desktop Audio", "uuid": "a2", "settings": {"device_id": "default"}, "mixers": 1, "volume": 1.0, "muted": true},
+    "current_program_scene": "Just chatting",
+    "current_scene": "Just chatting",
+    "name": "Main streams",
+    "scene_order": [{"name": "Gaming"}, {"name": "Just chatting"}, {"name": "BRB"}],
+    "transitions": [{"id": "fade_transition", "name": "Fade"}],
+    "groups": [
+        {"id": "group", "name": "Facecam group", "uuid": "g1", "settings": {"items": [
+            {"name": "Webcam", "source_uuid": "c1", "visible": true, "pos": {"x": 10.0, "y": 20.0}, "scale": {"x": 0.5, "y": 0.5}, "rot": 0.0, "align": 5, "bounds_type": 0, "bounds": {"x": 0, "y": 0}},
+            {"name": "Frame", "source_uuid": "col1", "visible": true, "pos": {"x": 0.0, "y": 0.0}, "scale": {"x": 1.0, "y": 1.0}, "rot": 0.0, "align": 5, "bounds_type": 0, "bounds": {"x": 0, "y": 0}}
+        ]}}
+    ],
+    "sources": [
+        {"id": "scene", "name": "Gaming", "uuid": "s1", "settings": {"items": [
+            {"name": "Game", "source_uuid": "w1", "visible": true, "locked": true, "pos": {"x": 0.0, "y": 0.0}, "scale": {"x": 1.0, "y": 1.0}, "rot": 0.0, "align": 5,
+             "bounds_type": 2, "bounds_align": 0, "bounds": {"x": 1920.0, "y": 1080.0}, "crop_left": 0, "crop_top": 0, "crop_right": 0, "crop_bottom": 0},
+            {"name": "Facecam group", "source_uuid": "g1", "visible": true, "pos": {"x": 1500.0, "y": 700.0}, "scale": {"x": 1.0, "y": 1.0}, "rot": 0.0, "align": 5, "bounds_type": 0, "bounds": {"x": 0, "y": 0}},
+            {"name": "Logo", "source_uuid": "i1", "visible": false, "pos": {"x": 1880.0, "y": 40.0}, "scale": {"x": 0.25, "y": 0.25}, "rot": 0.0, "align": 6, "bounds_type": 0, "bounds": {"x": 0, "y": 0}},
+            {"name": "Mic/Aux", "source_uuid": "a1", "visible": true, "pos": {"x": 0, "y": 0}, "scale": {"x": 1, "y": 1}, "align": 5}
+        ]}},
+        {"id": "scene", "name": "Just chatting", "uuid": "s2", "settings": {"items": [
+            {"name": "Background", "source_uuid": "col2", "visible": true, "pos": {"x": 0.0, "y": 0.0}, "scale": {"x": 1.0, "y": 1.0}, "rot": 0.0, "align": 5, "bounds_type": 0, "bounds": {"x": 0, "y": 0}},
+            {"name": "Webcam", "source_uuid": "c1", "visible": true, "pos": {"x": 960.0, "y": 540.0}, "scale": {"x": 1.0, "y": 1.0}, "rot": 90.0, "align": 0,
+             "bounds_type": 0, "bounds": {"x": 0, "y": 0}, "crop_left": 100, "crop_right": 100},
+            {"name": "Title", "source_uuid": "t1", "visible": true, "pos": {"x": 100.0, "y": 900.0}, "scale": {"x": 1.0, "y": 1.0}, "rot": 0.0, "align": 5, "bounds_type": 0, "bounds": {"x": 0, "y": 0}},
+            {"name": "Gaming", "source_uuid": "s1", "visible": true, "pos": {"x": 1280.0, "y": 0.0}, "scale": {"x": 0.3333, "y": 0.3333}, "rot": 0.0, "align": 5, "bounds_type": 0, "bounds": {"x": 0, "y": 0}},
+            {"name": "Chat widget", "source_uuid": "b1", "visible": true, "pos": {"x": 1520.0, "y": 300.0}, "scale": {"x": 1.0, "y": 1.0}, "rot": 0.0, "align": 5, "bounds_type": 0, "bounds": {"x": 0, "y": 0}},
+            {"name": "Mystery", "source_uuid": "x1", "visible": true, "pos": {"x": 0, "y": 0}, "scale": {"x": 1, "y": 1}, "align": 5}
+        ]}},
+        {"id": "scene", "name": "BRB", "uuid": "s3", "settings": {"items": [
+            {"name": "Break slides", "source_uuid": "sl1", "visible": true, "pos": {"x": 0, "y": 0}, "scale": {"x": 1, "y": 1}, "align": 5},
+            {"name": "Break music", "source_uuid": "m1", "visible": true, "pos": {"x": 0, "y": 0}, "scale": {"x": 1, "y": 1}, "align": 5}
+        ]}},
+        {"id": "game_capture", "name": "Game", "uuid": "w1", "settings": {"capture_mode": "window", "window": "My Game#3A Remastered:UnityWndClass:mygame.exe"}},
+        {"id": "dshow_input", "name": "Webcam", "uuid": "c1", "settings": {"video_device_id": "HD Webcam:\\\\?\\usb#vid_1234&pid_5678#0001#{65e8773d-8f56-11d0-a3b9-00a0c9223196}\\global", "res_type": 1, "resolution": "1280x720"},
+         "filters": [{"id": "color_filter_v2", "name": "Color Correction", "enabled": true, "settings": {"brightness": 0.1, "contrast": 0.2, "saturation": 0.3, "gamma": -0.5}},
+                     {"id": "chroma_key_filter_v2", "name": "Chroma Key", "enabled": true, "settings": {"key_color_type": "green", "similarity": 420, "smoothness": 60}}]},
+        {"id": "image_source", "name": "Logo", "uuid": "i1", "settings": {"file": "C:/Users/Sam/Pictures/logo.png"}},
+        {"id": "color_source_v3", "name": "Background", "uuid": "col2", "settings": {"color": 4280295456, "width": 1920, "height": 1080}},
+        {"id": "color_source_v3", "name": "Frame", "uuid": "col1", "settings": {"color": 2164195328, "width": 400, "height": 300}},
+        {"id": "text_gdiplus_v3", "name": "Title", "uuid": "t1", "settings": {"text": "Talking about books", "font": {"face": "Georgia", "size": 72, "flags": 1}, "color": 4278255615, "outline": true, "outline_size": 3, "outline_color": 4278190080}},
+        {"id": "browser_source", "name": "Chat widget", "uuid": "b1", "settings": {"url": "https://example.com/chat", "width": 380, "height": 600}},
+        {"id": "slideshow", "name": "Break slides", "uuid": "sl1", "settings": {"files": [{"value": "C:/Users/Sam/Pictures/Breaks/one.png"}, {"value": "C:/Users/Sam/Pictures/Breaks/two.png"}], "slide_time": 5000}},
+        {"id": "ffmpeg_source", "name": "Break music", "uuid": "m1", "settings": {"local_file": "C:/Users/Sam/Music/break.mp3", "looping": true, "is_local_file": true}, "volume": 0.5, "mixers": 3},
+        {"id": "some_plugin_source", "name": "Mystery", "uuid": "x1", "settings": {}},
+        {"id": "wasapi_process_output_capture", "name": "Discord", "uuid": "p1", "settings": {"window": "Discord:Chrome_WidgetWin_1:Discord.exe"}, "volume": 0.6}
+    ]
+}
+)OBS";
+
+static bool nearly(float a, float b, float tol = 0.6f) { return std::fabs(a - b) <= tol; }
+
+static void testObsPlacement() {
+    std::printf("obs placement\n");
+    using namespace ncap::obs;
+    // Plain: top-left alignment, scale 0.5 of a 1280x720 camera.
+    Placement p;
+    p.posX = 100, p.posY = 50, p.scaleX = 0.5f, p.scaleY = 0.5f;
+    Transform t = place(p, 1280, 720);
+    CHECK(nearly(t.x, 100) && nearly(t.y, 50) && nearly(t.width, 640) && nearly(t.height, 360) && t.rotation == 0);
+    // Aligned by its top-right corner (align = right | top).
+    p.align = 2 | 4;
+    t = place(p, 1280, 720);
+    CHECK(nearly(t.x, 100 - 640) && nearly(t.y, 50));
+    // Centred (align 0), turned 90 degrees about its centre: the centre stays put.
+    p.align = 0;
+    p.rotation = 90;
+    t = place(p, 1280, 720);
+    CHECK(nearly(t.x + t.width / 2, 100) && nearly(t.y + t.height / 2, 50) && nearly(t.rotation, 90));
+    // Top-left alignment turned 90: OBS turns about the corner, so the centre moves.
+    p.align = 5;
+    t = place(p, 1280, 720);
+    // The box (640x360) from the corner, turned 90 clockwise: its centre at corner + (-180, 320).
+    CHECK(nearly(t.x + t.width / 2, 100 - 180) && nearly(t.y + t.height / 2, 50 + 320));
+    // Bounds: scale to inner bounds, a 4:3 source in a 16:9 box, centred inside it.
+    Placement b;
+    b.boundsType = 2;
+    b.boundsX = 1920, b.boundsY = 1080;
+    b.boundsAlign = 0;
+    t = place(b, 1024, 768);
+    CHECK(nearly(t.height, 1080) && nearly(t.width, 1440) && nearly(t.x, 240) && nearly(t.y, 0));
+    // Stretch needs no size at all.
+    b.boundsType = 1;
+    CHECK(!needsSourceSize(b));
+    t = place(b, 1024, 768);
+    CHECK(nearly(t.width, 1920) && nearly(t.height, 1080) && nearly(t.x, 0));
+    // Scale outer: fills the box (cut off is OBS's own business).
+    b.boundsType = 3;
+    t = place(b, 1024, 768);
+    CHECK(nearly(t.width, 1920) && nearly(t.height, 1440) && nearly(t.y, -180));
+    // Crop: the size is the cropped picture's.
+    Placement c;
+    c.cropLeft = 100, c.cropRight = 100;
+    t = place(c, 1280, 720);
+    CHECK(nearly(t.width, 1080) && t.cropLeft == 100 && t.cropRight == 100);
+    // A negative scale mirrors it.
+    Placement f;
+    f.posX = 500;
+    f.scaleX = -1;
+    t = place(f, 200, 100);
+    CHECK(t.flipH && !t.flipV && nearly(t.width, 200) && nearly(t.x, 300));
+    // A smaller Capture canvas scales everything.
+    Placement s;
+    s.posX = 1920, s.posY = 1080, s.align = 2 | 8, s.canvasScaleX = s.canvasScaleY = 1280.0f / 1920.0f;
+    t = place(s, 1920, 1080);
+    CHECK(nearly(t.x, 0) && nearly(t.y, 0) && nearly(t.width, 1280) && nearly(t.height, 720));
+
+    const WindowRef w = parseWindow("My Game#3A Remastered:UnityWndClass:mygame.exe");
+    CHECK(w.title == "My Game: Remastered" && w.windowClass == "UnityWndClass" && w.exe == "mygame.exe");
+    CHECK(parseWindow("Only a title").title == "Only a title");
+    CHECK(colourFromObs(0xFF0000FFu) == "#FF0000");
+    CHECK(colourFromObs(0x8000FF00u) == "#00FF0080");
+    int cw = 0, ch = 0;
+    CHECK(canvasFromProfile("[General]\nName=Untitled\n\n[Video]\r\nBaseCX=2560\r\nBaseCY=1440\r\nOutputCX=1920\n", cw, ch) && cw == 2560 && ch == 1440);
+    CHECK(!canvasFromProfile("[Output]\nBaseCX=1\n", cw, ch));
+}
+
+static void testObsImport() {
+    std::printf("obs import\n");
+    using namespace ncap::obs;
+    SceneCollection c;
+    const size_t scenesBefore = c.scenes().size();
+    Resolver r;
+    r.monitor = [](int, const std::string&, float& w, float& h) { w = 1920, h = 1080; return std::string("\\\\.\\DISPLAY1"); };
+    r.camera = [](const std::string& name, const std::string&) { return name == "HD Webcam" ? std::string("cam-link-1") : std::string(); };
+    r.pictureSize = [](const std::string& file, float& w, float& h) {
+        if (file.find("logo.png") == std::string::npos) return false;
+        w = 400, h = 400;
+        return true;
+    };
+    Options o;
+    Result res;
+    std::string err;
+    CHECK(importCollection(kObsCollection, c, r, o, res, err));
+    CHECK(res.collectionName == "Main streams");
+    CHECK(res.scenes.size() == 3);
+    // The three scenes, in OBS's order, plus the group's own scene.
+    CHECK(c.scenes().size() == scenesBefore + 4);
+    const Scene* gaming = c.scene(res.scenes[0]);
+    const Scene* chatting = c.scene(res.scenes[1]);
+    const Scene* brb = c.scene(res.scenes[2]);
+    CHECK(gaming && gaming->name == "Gaming" && chatting && chatting->name == "Just chatting" && brb && brb->name == "BRB");
+    CHECK(res.currentScene == res.scenes[1]);
+    auto sourceNamed = [&](const std::string& n) -> const Source* {
+        for (auto& s : c.sources()) if (s.name == n) return &s;
+        return nullptr;
+    };
+    auto settings = [](const Source* s) { return nlohmann::json::parse(s->settings); };
+    // Gaming: the game's window (locked, filling the canvas), the facecam group, the hidden logo; the mic isn't an item.
+    CHECK(gaming->items.size() == 3);
+    const Source* game = sourceNamed("Game");
+    CHECK(game && game->kind == SourceKind::Window);
+    CHECK(settings(game)["title"] == "My Game: Remastered" && settings(game)["exe"] == "mygame.exe");
+    CHECK(gaming->items[0].locked && gaming->items[0].visible);
+    // A window's size isn't known until it runs: waiting to be placed exactly.
+    bool gamePending = false;
+    for (auto& p : res.pending) gamePending |= p.item == gaming->items[0].id && p.placement.boundsType == 2;
+    CHECK(gamePending);
+    // The group: a scene in the Groups folder holding the webcam and frame, placed in the group's space.
+    CHECK(c.isGroupItem(gaming->id, gaming->items[1].id));
+    const Scene* group = c.scene(SceneCollection::nestedScene(*c.source(gaming->items[1].source)));
+    CHECK(group && group->name == "Facecam group" && group->folder == "Groups" && group->items.size() == 2);
+    if (group && group->items.size() == 2) {
+        const Transform& cam = group->items[0].transform;
+        CHECK(nearly(cam.x, 1510) && nearly(cam.y, 720) && nearly(cam.width, 640) && nearly(cam.height, 360));
+        const Transform& frame = group->items[1].transform;
+        CHECK(nearly(frame.x, 1500) && nearly(frame.y, 700) && nearly(frame.width, 400) && nearly(frame.height, 300));
+    }
+    // The logo: hidden, a quarter of 400 px, aligned by its top-right corner.
+    const SceneItem& logo = gaming->items[2];
+    CHECK(!logo.visible && nearly(logo.transform.width, 100) && nearly(logo.transform.x, 1780) && nearly(logo.transform.y, 40));
+    // The webcam: shared between scenes, found by name, with its colour correction and its key.
+    const Source* cam = sourceNamed("Webcam");
+    CHECK(cam && cam->kind == SourceKind::Camera && settings(cam)["device"] == "cam-link-1");
+    const grade::Grade g = grade::fromJson(settings(cam)["grade"].dump());
+    CHECK(g.on && nearly(g.brightness, 10, 0.01f) && nearly(g.contrast, 10, 0.01f) && nearly(g.saturation, 15, 0.01f) && g.gamma > 0);
+    int camItems = 0;
+    for (auto& sc : c.scenes())
+        for (auto& it : sc.items)
+            if (it.source == cam->id) {
+                ++camItems;
+                CHECK(it.key.on && nearly(it.key.similarity, 42, 0.01f));
+            }
+    CHECK(camItems == 2);
+    // Just chatting: the turned, cropped webcam centred on the canvas.
+    CHECK(chatting->items.size() == 5);   // the unknown plug-in source left out
+    const Transform& turned = chatting->items[1].transform;
+    CHECK(nearly(turned.width, 1080) && nearly(turned.height, 720) && nearly(turned.rotation, 90));
+    CHECK(nearly(turned.x + turned.width / 2, 960) && nearly(turned.y + turned.height / 2, 540));
+    // Text, colour, web page and the nested Gaming scene.
+    const Source* title = sourceNamed("Title");
+    CHECK(title && title->kind == SourceKind::Text && settings(title)["text"] == "Talking about books" && settings(title)["font"] == "Georgia" &&
+          settings(title)["bold"] == true && settings(title)["colour"] == "#FFFF00" && settings(title)["outline"] == 3);
+    const Source* bg = sourceNamed("Background");
+    CHECK(bg && bg->kind == SourceKind::Colour && settings(bg)["colour"] == "#202020");
+    const Source* web = sourceNamed("Chat widget");
+    CHECK(web && web->kind == SourceKind::Browser && settings(web)["url"] == "https://example.com/chat");
+    CHECK(c.source(chatting->items[3].source)->kind == SourceKind::Scene);
+    CHECK(nearly(chatting->items[3].transform.width, 640, 1) && nearly(chatting->items[3].transform.x, 1280));
+    // BRB: the slideshow's folder, the music with its volume and tracks.
+    const Source* slides = sourceNamed("Break slides");
+    CHECK(slides && settings(slides)["folder"] == "C:\\Users\\Sam\\Pictures\\Breaks" && settings(slides)["seconds"] == 5);
+    const Source* music = sourceNamed("Break music");
+    CHECK(music && music->kind == SourceKind::Media && settings(music)["files"][0] == "C:\\Users\\Sam\\Music\\break.mp3" &&
+          nearly(settings(music)["volume"].get<float>(), 0.5f, 0.001f) &&
+          settings(music)["buses"].get<unsigned>() == (routing::Stream | routing::Track1 | routing::Track2));
+    // Sound: the mic (with its filters, the VST left out), desktop audio (muted) and Discord's sound, once each.
+    const Source* mic = sourceNamed("Mic/Aux");
+    CHECK(mic && mic->kind == SourceKind::InputAudio && settings(mic)["device"] == "default");
+    const dsp::Chain chain = dsp::fromJson(settings(mic)["filters"].dump());
+    CHECK(chain.size() == 2 && chain[0].type == dsp::Type::NoiseSuppression && chain[1].type == dsp::Type::Compressor &&
+          nearly(chain[1].get("ratio"), 4, 0.01f) && nearly(chain[1].get("makeup"), 3, 0.01f));
+    const Source* desk = sourceNamed("Desktop Audio");
+    CHECK(desk && desk->kind == SourceKind::DesktopAudio && settings(desk)["muted"] == true);
+    const Source* discord = sourceNamed("Discord");
+    CHECK(discord && discord->kind == SourceKind::ApplicationAudio && settings(discord)["exe"] == "Discord.exe");
+    int mics = 0;
+    for (auto& s : c.sources()) mics += s.name.rfind("Mic/Aux", 0) == 0;
+    CHECK(mics == 1);
+    // What didn't come across is said.
+    auto noted = [&](const char* words) {
+        for (auto& n : res.notes) if (n.find(words) != std::string::npos) return true;
+        return false;
+    };
+    CHECK(noted("Mystery") && noted("Some VST") && noted("Web page sources") && noted("transitions") && noted("Game captures"));
+    // It survives a save and load.
+    SceneCollection again;
+    CHECK(again.fromJson(c.toJson()) && again.scenes().size() == c.scenes().size());
+
+    // Importing twice: names that clash get a number; and to a smaller canvas, everything scales.
+    SceneCollection small;
+    small.canvasWidth = 1280, small.canvasHeight = 720;
+    Options o2;
+    o2.obsCanvasW = 1920, o2.obsCanvasH = 1080;
+    Result r2;
+    CHECK(importCollection(kObsCollection, small, r, o2, r2, err));
+    const Scene* chat2 = small.scene(r2.scenes[1]);
+    CHECK(chat2 && nearly(chat2->items[1].transform.x + chat2->items[1].transform.width / 2, 640));
+    CHECK(noted("Mystery") && r2.notes[0].find("scaled") != std::string::npos);
+    Result r3;
+    CHECK(importCollection(kObsCollection, small, r, o2, r3, err));
+    CHECK(small.scene(r3.scenes[0])->name == "Gaming 2");
+
+    // Not an OBS collection: nothing changes.
+    SceneCollection untouched;
+    const std::string before = untouched.toJson();
+    Result r4;
+    CHECK(!importCollection("{\"hello\":1}", untouched, r, o, r4, err) && untouched.toJson() == before);
+    CHECK(!importCollection("not json", untouched, r, o, r4, err));
+    CHECK(!importCollection("{\"sources\":[]}", untouched, r, o, r4, err) && err.find("no scenes") != std::string::npos);
+}
+
+static void testGrade() {
+    std::printf("colour correction\n");
+    using namespace ncap::grade;
+    Grade g;
+    CHECK(g.neutral());
+    Params p = params(g);
+    float r = 0.3f, gg = 0.5f, b = 0.7f;
+    apply(p, r, gg, b);
+    CHECK(nearly(r, 0.3f, 1e-5f) && nearly(gg, 0.5f, 1e-5f) && nearly(b, 0.7f, 1e-5f));
+    g.on = true;
+    CHECK(g.neutral());   // on, but nothing moved
+    // Brightness lifts everything; contrast spreads about mid-grey; mid-grey stays put under contrast.
+    g.brightness = 50;
+    p = params(g);
+    r = gg = b = 0.2f;
+    apply(p, r, gg, b);
+    CHECK(r > 0.35f && nearly(r, gg, 1e-5f) && nearly(gg, b, 1e-5f));
+    g = Grade{};
+    g.on = true;
+    g.contrast = 60;
+    p = params(g);
+    float m = 0.5f, m2 = 0.5f, m3 = 0.5f;
+    apply(p, m, m2, m3);
+    CHECK(nearly(m, 0.5f, 1e-4f));
+    float lo = 0.3f, lo2 = 0.3f, lo3 = 0.3f;
+    apply(p, lo, lo2, lo3);
+    CHECK(lo < 0.3f);
+    // Saturation -100 is grey; warmth moves red up and blue down.
+    g = Grade{};
+    g.on = true;
+    g.saturation = -100;
+    p = params(g);
+    r = 0.9f, gg = 0.2f, b = 0.1f;
+    apply(p, r, gg, b);
+    CHECK(nearly(r, gg, 1e-4f) && nearly(gg, b, 1e-4f));
+    g = Grade{};
+    g.on = true;
+    g.warmth = 100;
+    p = params(g);
+    r = gg = b = 0.5f;
+    apply(p, r, gg, b);
+    CHECK(r > 0.5f && b < 0.5f && nearly(gg, 0.5f, 0.02f));
+    // Gamma lightens mid-tones but keeps black and white.
+    g = Grade{};
+    g.on = true;
+    g.gamma = 100;
+    p = params(g);
+    float k0 = 0, k1 = 0, k2 = 0, w0 = 1, w1 = 1, w2 = 1, h0 = 0.25f, h1 = 0.25f, h2 = 0.25f;
+    apply(p, k0, k1, k2);
+    apply(p, w0, w1, w2);
+    apply(p, h0, h1, h2);
+    CHECK(nearly(k0, 0, 1e-5f) && nearly(w0, 1, 1e-5f) && nearly(h0, 0.5f, 1e-4f));
+    // Looks: black and white is grey; amount 0 is no look; output is always 0..1.
+    g = Grade{};
+    g.on = true;
+    g.look = Look::Mono;
+    p = params(g);
+    r = 1, gg = 0, b = 0;
+    apply(p, r, gg, b);
+    CHECK(nearly(r, 0.2126f, 1e-4f) && nearly(gg, r, 1e-5f));
+    g.lookAmount = 0;
+    CHECK(g.neutral());
+    for (int l = 0; l < kLooks; ++l) {
+        Grade x;
+        x.on = true;
+        x.look = (Look)l;
+        x.brightness = 100, x.contrast = 100, x.saturation = 100;
+        const Params q = params(x);
+        for (float v : {0.0f, 0.5f, 1.0f}) {
+            float a = v, bb = 1 - v, cc = v * 0.5f;
+            apply(q, a, bb, cc);
+            CHECK(a >= 0 && a <= 1 && bb >= 0 && bb <= 1 && cc >= 0 && cc <= 1);
+        }
+        CHECK(lookFromKey(lookKey((Look)l)) == (Look)l);
+    }
+    // JSON round trip, clamping and junk.
+    Grade j;
+    j.on = true, j.brightness = 12, j.look = Look::Film, j.lookAmount = 40;
+    CHECK(fromJson(toJson(j)) == j);
+    const Grade wild = fromJson(R"({"on":true,"brightness":900,"contrast":"lots","look":"glitter"})");
+    CHECK(wild.on && wild.brightness == 100 && wild.contrast == 0 && wild.look == Look::None);
+    CHECK(!fromJson("nonsense").on);
+    CHECK(presets().size() >= 6);
+    for (auto& pr : presets()) CHECK(pr.grade.on && !pr.grade.neutral());
+}
+
 int main() {
     testThemes();
     testSkyStyles();
@@ -4004,6 +4501,10 @@ int main() {
     testVisualiser();
     testAuroraPulse();
     testPlugins();
+    testBackup();
+    testObsPlacement();
+    testObsImport();
+    testGrade();
     std::printf("\n%d passed, %d failed\n", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

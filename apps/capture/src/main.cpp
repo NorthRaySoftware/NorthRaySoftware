@@ -6,6 +6,8 @@
 #include "system.hpp"
 #include "version.hpp"
 
+#include "ncap/backup.hpp"
+
 #include "cjui/packages.hpp"
 
 #include <objbase.h>
@@ -13,6 +15,8 @@
 
 #include <shellapi.h>
 
+#include <cstdio>
+#include <filesystem>
 #include <string>
 
 namespace {
@@ -45,9 +49,12 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     // Only one Capture at a time: two would fight over devices and encoders.
     // NorthRay Launcher's Jump back in (0.58): --collection <name> --scene <name>.
     std::string wantCollection, wantScene;
+    bool afterRestore = false;
     {
         int argc = 0;
         LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+        for (int i = 1; argv && i < argc; ++i)
+            if (std::wstring(argv[i]) == L"--after-restore") afterRestore = true;
         for (int i = 1; argv && i + 1 < argc; ++i) {
             const std::wstring a = argv[i];
             if (a == L"--collection") wantCollection = narrow(argv[++i]);
@@ -56,6 +63,12 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
         if (argv) LocalFree(argv);
     }
     HANDLE single = CreateMutexW(nullptr, TRUE, L"Local\\NorthRayCapture.Running");
+    // Restarting to finish a restore (0.29): wait for the Capture that asked to close (at most 30 seconds).
+    for (int tries = 0; afterRestore && single && GetLastError() == ERROR_ALREADY_EXISTS && tries < 120; ++tries) {
+        CloseHandle(single);
+        Sleep(250);
+        single = CreateMutexW(nullptr, TRUE, L"Local\\NorthRayCapture.Running");
+    }
     if (single && GetLastError() == ERROR_ALREADY_EXISTS) {
         if (HWND w = FindWindowW(ncap::CaptureWindow::kClassName, nullptr)) {
             if (IsIconic(w)) ShowWindow(w, SW_RESTORE);
@@ -77,6 +90,28 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     ncap::log::info("NorthRay Capture " CJ_VERSION_STR " starting on " + narrow(ncap::sys::windowsVersion()) + ", " +
                     narrow(ncap::sys::cpuName()) + ", " + narrow(ncap::sys::gpuNames()));
 
+    // A restore waiting from a backup (0.29) is finished before anything is read.
+    std::wstring restoreNote;
+    {
+        const ncap::backup::Places places{std::filesystem::path(state), std::filesystem::path(state).parent_path()};
+        if (ncap::backup::pending(places)) {
+            SYSTEMTIME t{};
+            GetLocalTime(&t);
+            char stamp[32];
+            snprintf(stamp, sizeof stamp, "%04d-%02d-%02d %02d%02d", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute);
+            std::string error;
+            std::filesystem::path kept;
+            if (ncap::backup::applyPending(places, error, &kept, stamp)) {
+                ncap::log::info("Restore finished; replaced files kept in " + narrow(kept.wstring()));
+                restoreNote = L"Restored from your backup. What it replaced is in “" + kept.filename().wstring() + L"” in Capture's folder.";
+            } else {
+                ncap::log::warn("Restore couldn't be finished: " + error);
+                ncap::backup::cancelPending(places);
+                MessageBoxW(nullptr, cjui::widen(error).c_str(), L"NorthRay Capture", MB_ICONWARNING);
+            }
+        }
+    }
+
     const std::wstring settingsPath = state + L"\\settings.json";
     ncap::Settings settings;
     if (!settings.load(settingsPath)) ncap::log::info("No settings yet (first start): using the defaults");
@@ -96,6 +131,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
             code = 1;
         } else {
             if (!wantScene.empty()) window.openOn({}, wantScene);
+            if (!restoreNote.empty()) window.notice(restoreNote, 12);
             MSG msg;
             while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
                 if (window.preTranslate(msg)) continue;
