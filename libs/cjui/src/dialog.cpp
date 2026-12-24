@@ -476,6 +476,7 @@ LRESULT CALLBACK dialogProc(HWND hw, UINT msg, WPARAM wp, LPARAM lp) {
                 const int n = (int)d->buttons.size();
                 const bool back = wp == VK_LEFT || (wp == VK_TAB && (GetKeyState(VK_SHIFT) & 0x8000));
                 d->def = (d->def + (back ? n - 1 : 1)) % n;
+                speak(hw, d->buttons[(size_t)d->def].label + L", button");   // (suite 0.276)
                 InvalidateRect(hw, nullptr, FALSE);
             } else if (wp == 'Y' || wp == 'N' || wp == 'O') {
                 for (auto& b : d->buttons)
@@ -557,6 +558,17 @@ int runBox(Dialog& d, HWND /*owner*/, const std::wstring& /*text*/, const std::w
     showFadingIn(d.hwnd, SW_SHOW);
     SetForegroundWindow(d.hwnd);
     SetFocus(d.hwnd);
+    {
+        // A screen reader hears the box (suite 0.276): its title, its words, then its buttons and which one Enter presses.
+        std::wstring say = title;
+        if (!d.text.empty()) say += (say.empty() ? L"" : L". ") + d.text;
+        if (!d.buttons.empty()) {
+            say += L". Buttons: ";
+            for (size_t i = 0; i < d.buttons.size(); ++i) say += (i ? L", " : L"") + d.buttons[i].label;
+            say += L". " + d.buttons[(size_t)d.def].label + L" is chosen.";
+        }
+        speak(d.hwnd, say);
+    }
     MessageBeep(icon == MB_ICONERROR ? MB_ICONHAND : icon == MB_ICONWARNING ? MB_ICONEXCLAMATION : 0);
 
     MSG msg;
@@ -720,6 +732,7 @@ int askTextChoice(HWND owner, const std::wstring& title, const std::wstring& tex
     SetForegroundWindow(d.hwnd);
     SetFocus(d.edit);
     SendMessageW(d.edit, EM_SETSEL, 0, -1);
+    speak(d.hwnd, title + (d.text.empty() ? L"" : L". " + d.text) + L". Type, then Enter to finish or Esc to cancel.");   // (suite 0.276)
     MSG msg;
     while (!d.done) {
         if (!GetMessageW(&msg, nullptr, 0, 0)) { PostQuitMessage((int)msg.wParam); d.result = IDCANCEL; break; }

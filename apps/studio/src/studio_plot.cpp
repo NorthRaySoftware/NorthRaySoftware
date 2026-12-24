@@ -529,6 +529,7 @@ void StudioApp::drawPlanTimeline(const Rect& r) {
         const float fw = std::min(gfx_.measureWidth(nm, Font::Small) + 22, 200.0f);
         const Rect flag{ex - 6, eventTop + 4, fw, 24};
         const std::string id = "pl:tle:" + e->id;
+        accessible(id, L"Event: " + w(e->name) + L", menu");   // (0.187)
         // Its time of day (0.80): one of the calendar's named times, from the menu.
         const cal::TimeOfDay et = calOn ? cal::eventTime(*lib_, pl_.book, e->id) : cal::TimeOfDay{};
         addHit(id, flag, [this, eid = e->id, calOn] {
@@ -601,6 +602,7 @@ void StudioApp::drawPlanTimeline(const Rect& r) {
         if (t != times.end() && (t->second.minutes >= 0 || !t->second.part.empty()) && calOn)
             when += L" \u00B7 " + w(cal::timeOfDayText(cc, {t->second.minutes, t->second.part}));
         const float lw = gfx_.measureWidth(p.it->label, Font::Label) + 8;
+        accessible(id, w(n->title.empty() ? std::string(label(n->kind)) : n->title) + L", " + p.it->label + L", " + when, cjui::AccRole::ListItem, sel ? 1 : 0);   // (0.187)
         gfx_.text(when, {c.x + 12 + lw, c.y + 6, c.w - 20 - lw, 16}, Font::Label, pal_.ribbon, {Align::Right, false, true});
         gfx_.text(w(n->title.empty() ? std::string(label(n->kind)) : n->title), {c.x + 12, c.y + 24, c.w - 20, 22}, Font::BodyStrong,
                   pal_.ink, {Align::Left, false, true});
@@ -636,6 +638,7 @@ void StudioApp::drawPlanTimeline(const Rect& r) {
             if (x + tw > m.right()) { x = m.x; y += 38; }
             const Rect chip{x, y, tw, 30};
             const std::string id = prefix + cid;
+            accessible(id, title);
             addHit(id, {chip.x, chip.y, chip.w - 60, chip.h}, [this, cid, isEvent] {
                 if (!isEvent) selectCard(cid);
                 else flash(L"Drag it onto the timeline, or press Place.", 3);
@@ -655,6 +658,7 @@ void StudioApp::drawPlanTimeline(const Rect& r) {
                 setStoryTime(pl_.book, cid, t);
                 selectCard(cid);
             });
+            accessible(std::string(isEvent ? "pl:tleplace:" : "pl:tlplace:") + cid, L"Place " + title + L" on the timeline");   // (0.187)
             if (focused(id)) focusRing(chip);
             x += tw + 8;
         }
@@ -798,6 +802,7 @@ void StudioApp::drawPlanStructure(const Rect& r) {
         for (const Structure& t : shapes) {
             const Rect c = place();
             const std::string id = "pl:tpl:" + t.id;
+            accessible(id, L"Use the structure " + w(t.name) + (t.about.empty() ? L"" : L". " + w(t.about).substr(0, 160)));
             addHit(id, c, [this, tid = t.id] {
                 plan::BookStructure s = plan::bookStructure(*lib_, pl_.book);
                 if (s.templateId != tid) { s = {}; s.templateId = tid; }
@@ -825,6 +830,7 @@ void StudioApp::drawPlanStructure(const Rect& r) {
         {
             const Rect c = place();
             const std::string id = "pl:tpl:new";
+            accessible(id, L"Make your own structure");
             addHit(id, c, [this, scope] {
                 auto own = plan::ownStructures(*lib_, scope);
                 auto made = plan::parseStructures(
@@ -966,6 +972,7 @@ void StudioApp::drawPlanStructure(const Rect& r) {
             const float rowH = noteText.empty() ? 74.0f : 96.0f;
             const Rect row{m.x, y, cw, rowH};
             const std::string rid = "pl:beat:" + bid;
+            accessible(rid, L"Beat: " + w(bt.name) + (noteText.empty() ? L"" : L". " + noteText), cjui::AccRole::ListItem, pl_.beat == bid ? 1 : 0);
             const bool sel = pl_.beat == bid && focus_.kind == Focus::Beat;
             addHit(rid, {row.x, row.y, row.w - 250, row.h}, [this, bid] { selectBeat(bid); });
             gfx_.fillRounded(row, 6, sel ? pal_.surface : pal_.surface.withAlpha(0.55f));
@@ -994,6 +1001,7 @@ void StudioApp::drawPlanStructure(const Rect& r) {
             } else pick = L"Choose chapters…";
             const Rect pr{rx, row.y + 12, 236, 30};
             const std::string pid = "pl:beatpick:" + bid;
+            accessible(pid, (pick == L"Choose chapters…" ? std::wstring(L"Choose the chapters for ") : pick + L" carry ") + w(bt.name) + L", choose");
             {
                 const float ph = hoverAmount(pid);
                 gfx_.fillRounded(pr, 6, pal_.surface);
@@ -1371,6 +1379,7 @@ void StudioApp::cardThreads(const Rect& c, float& y) {
     for (const plan::Thread& t : th.threads) {
         const std::string id = "pl:tick:" + t.id;
         const bool on = th.has(pl_.node, t.id);
+        accessible(id, L"In the thread " + w(t.name), cjui::AccRole::CheckBox, on ? 1 : 0);
         const Rect rr{c.x, y, c.w, 26};
         addHit(id, rr, [this, tid = t.id] {
             commitFields();

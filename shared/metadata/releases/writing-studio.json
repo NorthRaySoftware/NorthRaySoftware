@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.187.0",
+      "date": "2026-12-24",
+      "notes": [
+        "Screen readers can now find the rest of the Studio by name: Planning's cards (chapter and scene, title, status and synopsis), the timeline's cards and events, plot threads, parts, story structures and beats; the bible's cards, lists and links; family-tree people and unnamed generations; map pins, the Maps page's layers and buttons; image boards and your world's own relationships. A tooltip is still there as the help a screen reader reads after the name.",
+        "Right-click menus tell a screen reader how many choices they have and read each one as you move to it, with its tick, shortcut or submenu (\"Rename, 2 of 8\"). Message boxes read their title, words and buttons, and which button Enter presses.",
+        "Fixed: a map pin was two Tab stops (the dot and its name); a few invisible areas on the Maps page took a Tab stop."
+      ]
+    },
+    {
       "version": "0.186.0",
       "date": "2026-12-24",
       "notes": [

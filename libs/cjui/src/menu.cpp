@@ -354,6 +354,38 @@ struct Session {
         }
     }
 
+    // What a screen reader hears (suite 0.276): the menu's size when one opens, then each choice as it's reached, with its
+    // shortcut, a tick, a submenu or being unavailable, and where it is ("3 of 8").
+    size_t spokenDepth = 0;
+    int spokenItem = -2;
+    void speakHover(HWND to) {
+        if (levels.empty()) return;
+        const size_t depth = levels.size();
+        const Level& L = *levels.back();
+        if (depth == spokenDepth && L.hover == spokenItem) return;
+        std::wstring say;
+        int count = 0, at = 0;
+        for (size_t i = 0; i < L.items->size(); ++i) {
+            if (!selectable((*L.items)[i]) || !shown(L, i)) continue;
+            ++count;
+            if ((int)i == L.hover) at = count;
+        }
+        if (depth != spokenDepth) say = (depth > 1 ? L"Submenu, " : L"Menu, ") + std::to_wstring(count) + (count == 1 ? L" choice" : L" choices");
+        if (L.hover >= 0) {
+            const MenuItem& m = (*L.items)[(size_t)L.hover];
+            if (!say.empty()) say += L". ";
+            say += m.label;
+            if (m.checked) say += L", ticked";
+            if (!m.submenu.empty()) say += L", submenu";
+            if (!m.enabled) say += L", unavailable";
+            if (!m.shortcut.empty()) say += L", " + m.shortcut;
+            say += L", " + std::to_wstring(at) + L" of " + std::to_wstring(count);
+        }
+        spokenDepth = depth;
+        spokenItem = L.hover;
+        if (!say.empty()) speak(to, say);
+    }
+
     void choose(int level, int item) {
         const MenuItem& m = (*levels[(size_t)level]->items)[(size_t)item];
         if (!m.enabled || m.separator) return;
@@ -496,6 +528,7 @@ UINT showMenu(HWND owner, const std::vector<MenuItem>& items, POINT at, const Pa
     if (!s.open(items, at, anchor, -1, -1)) return 0;
     SetCapture(s.levels[0]->hwnd);
     const HWND root = GetAncestor(owner, GA_ROOT);
+    s.speakHover(root);   // "Menu, 8 choices" (and the first, when the menu opens with one chosen)
 
     MSG msg;
     while (!s.done) {
@@ -535,10 +568,11 @@ UINT showMenu(HWND owner, const std::vector<MenuItem>& items, POINT at, const Pa
         }
         if (m == WM_KEYDOWN || m == WM_SYSKEYDOWN) {
             s.key(msg.wParam);
+            if (!s.done) s.speakHover(root);
             if (m == WM_KEYDOWN && s.levels.back()->searchable) TranslateMessage(&msg);   // letters for the search
             continue;
         }
-        if (m == WM_CHAR) { s.typed((wchar_t)msg.wParam); continue; }
+        if (m == WM_CHAR) { s.typed((wchar_t)msg.wParam); s.speakHover(root); continue; }
         if (m == WM_KEYUP || m == WM_SYSKEYUP || m == WM_SYSCHAR || m == WM_DEADCHAR) continue;
         if (m == WM_TIMER && msg.hwnd == s.levels[0]->hwnd && msg.wParam == kSubmenuTimer) { s.onTimer(); continue; }
         TranslateMessage(&msg);

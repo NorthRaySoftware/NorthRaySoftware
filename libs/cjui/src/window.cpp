@@ -912,7 +912,10 @@ void AppWindow::paint() {
             for (auto& [id, name, role, sel] : accs_)
                 if (auto it = at.find(id); it != at.end()) {
                     Hit& h = hits_[it->second];
-                    if (!name.empty()) h.name = name;
+                    if (!name.empty()) {
+                        if (!h.name.empty() && h.name != name) h.help = h.name;   // the tooltip becomes its help text
+                        h.name = name;
+                    }
                     if (h.role != AccRole::Slider) h.role = role;
                     h.selected = sel;
                 }

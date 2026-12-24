@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Application | NorthRay Writing Studio (`WritingStudio.exe`) |
-| Version at the time of writing | 0.186.0 (the 0.184 to 0.186 parts checked on 17 and 24 December 2026; the rest last checked against 0.172.0 on 7 December 2026). The latest entry in `shared/metadata/releases/writing-studio.json`; the installer carries the suite version, 0.261.0 |
+| Version at the time of writing | 0.187.0 (the 0.184 to 0.187 parts checked on 17 and 24 December 2026; the rest last checked against 0.172.0 on 7 December 2026). The latest entry in `shared/metadata/releases/writing-studio.json`; the installer carries the suite version, 0.276.0 |
 | Status | **Preview**, released. The suite's most developed app |
 | Source | `apps/studio/` (the Windows app), `apps/studio/editor/` (the ProseMirror editor, bundled to `apps/studio/web/editor.js`), `libs/studiocore/` (the portable core) |
 | Architecture notes | `docs/studio/ARCHITECTURE.md`: decisions, then a section per release, newest near the top |
@@ -311,7 +311,7 @@ From 15 and 18 Nov 2026:
 8. Publish the editions.
 
 **Accessibility**
-- Screen readers (Milestone 10, 0.186): every drawn control is a UI Automation element with a name, a kind (button, link, tab, radio choice, tick box, slider, list item, text box) and, for choices, whether it's chosen. The shared controls name themselves from their words; the Studio names its rail, tabs, side list, book cards (title, number and place in the series, status), choosers, menus and arc headings. Focus moves are reported, and flash messages are spoken. Checked with a UI Automation client in Wine (names, kinds, positions); not yet heard through Narrator or NVDA.
+- Screen readers (Milestone 10, 0.186): every drawn control is a UI Automation element with a name, a kind (button, link, tab, radio choice, tick box, slider, list item, text box) and, for choices, whether it's chosen. The shared controls name themselves from their words; the Studio names its rail, tabs, side list, book cards (title, number and place in the series, status), choosers, menus and arc headings, and (0.187) Planning's cards (chapter and scene, title, status, synopsis), timeline cards and events, plot threads, parts, structures and beats, the bible's cards, lists, links and mentions, family-tree people and unnamed generations, map pins, the Maps page's layers and buttons, image boards and the world's own relationships. A tooltip becomes the help read after the name. Focus moves are reported, and flash messages are spoken. Right-click menus (0.187) say how many choices they have and read each as it's reached ("Rename, 2 of 8", with its tick, shortcut or submenu); message boxes read their title, words and buttons. Checked in Wine with a UI Automation client (0.186) and with the diagnostic list the Studio writes when `NORTHRAY_ACCESSIBILITY_DUMP` is set (0.187); not yet heard through Narrator or NVDA.
 - Keyboard paths throughout, with a shortcut sheet.
 - Focus rings.
 - WCAG AA contrast for faint text and gold kickers.

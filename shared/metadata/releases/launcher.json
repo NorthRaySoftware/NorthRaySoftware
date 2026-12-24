@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.276.0",
+      "date": "2026-12-24",
+      "notes": [
+        "Brings NorthRay Writing Studio 0.187.0: screen readers can find Planning, the bible, family trees and maps by name. Menus and message boxes in every NorthRay app are now read out by screen readers too."
+      ]
+    },
+    {
       "version": "0.275.0",
       "date": "2026-12-24",
       "notes": [

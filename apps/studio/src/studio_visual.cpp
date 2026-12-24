@@ -144,6 +144,7 @@ void StudioApp::drawKindMark(const std::string& kind, const Rect& r, const std::
     if (!tipId.empty()) {
         addHit(tipId, d, nullptr, false);
         tooltip(tipId, w(entryKindLabel(kind)));
+        accessible(tipId, w(entryKindLabel(kind)), cjui::AccRole::Text);   // read as words, not a button (0.187)
     }
 }
 

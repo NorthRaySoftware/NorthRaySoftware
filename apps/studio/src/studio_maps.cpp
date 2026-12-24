@@ -539,6 +539,7 @@ void StudioApp::drawWorldMaps(const Rect& r) {
         const float cw = gfx_.measureWidth(t, Font::Small) + 24;
         const Rect b{x, py, cw, 28};
         addHit(id, b, std::move(fn));
+        accessible(id, t + (on ? L", on" : L""));   // (0.187)
         const float hv = hoverAmount(id);
         gfx_.fillRounded(b, 14, on ? pal_.ribbon : pal_.surface.mix(pal_.sunken, 0.5f * hv));
         if (!on) gfx_.strokeRounded(b, 14, danger && hv > 0.01f ? pal_.ribbon : pal_.rule);
@@ -696,7 +697,7 @@ void StudioApp::drawWorldMaps(const Rect& r) {
         softShadow(panel, 12, 0.8f);
         gfx_.fillRounded(panel, 12, pal_.surface.withAlpha(0.94f));
         gfx_.strokeRounded(panel, 12, pal_.rule);
-        addHit("wm:cardbg2", panel, [] {});
+        addHit("wm:cardbg2", panel, [] {}, false);
         float by = sy;
         auto button = [&](const std::string& id, bool on, const wchar_t* tip, std::function<void()> fn, std::function<void(float, float, Color)> icon) {
             const Rect b{sx, by, bw, bw};
@@ -750,7 +751,7 @@ void StudioApp::drawWorldMaps(const Rect& r) {
         softShadow(strip, 14, 0.8f);
         gfx_.fillRounded(strip, 14, pal_.surface.withAlpha(0.94f));
         gfx_.strokeRounded(strip, 14, pal_.rule);
-        addHit("wm:cardbg3", strip, [] {});
+        addHit("wm:cardbg3", strip, [] {}, false);
         float x = strip.x + 8;
         for (const worldmaps::View& v : map->views) {
             const bool on = v.id == curView;
@@ -800,7 +801,7 @@ void StudioApp::drawWorldMaps(const Rect& r) {
         softShadow(card, 12, 0.8f);
         gfx_.fillRounded(card, 12, pal_.surface.withAlpha(0.94f));
         gfx_.strokeRounded(card, 12, pal_.rule);
-        addHit("wm:cardbg5", card, [] {});
+        addHit("wm:cardbg5", card, [] {}, false);
         const std::wstring scaleBtn = L"Scale…";
         const float bw = gfx_.measureWidth(scaleBtn, Font::Small) + 24;
         pill("wm:scale", card.right() - 12 - bw, card.y + 6, scaleBtn, false, [this] {
@@ -844,7 +845,7 @@ void StudioApp::drawWorldMaps(const Rect& r) {
             softShadow(card, 12, 0.8f);
             gfx_.fillRounded(card, 12, pal_.surface.withAlpha(0.94f));
             gfx_.strokeRounded(card, 12, pal_.rule);
-            addHit("wm:cardbg", card, [] {});
+            addHit("wm:cardbg", card, [] {}, false);
         }
         float x = card.x + 12;
         const float y = card.y + 6;
@@ -1062,6 +1063,7 @@ void StudioApp::drawWorldMaps(const Rect& r) {
             gfx_.fillRounded(lr, 10, pal_.surface.withAlpha(0.96f));
             gfx_.strokeRounded(lr, 10, pal_.rule);
             const Rect hd{lr.x, lr.y, lr.w, head};
+            accessible("wm:layers", L"Layers list", cjui::AccRole::CheckBox, wm_.layersOpen ? 1 : 0);
             addHit("wm:layers", hd, [this] { wm_.layersOpen = !wm_.layersOpen; lib_->setSetting("ui:maps-layers", wm_.layersOpen ? std::string() : std::string("closed")); invalidate(); });
             gfx_.text(std::wstring(wm_.layersOpen ? L"▾  " : L"▸  ") + L"On this map", {hd.x + 12, hd.y, hd.w - 24, hd.h}, Font::SmallStrong, pal_.ink, {Align::Left, false, true, true});
             if (wm_.layersOpen) {
@@ -1083,6 +1085,7 @@ void StudioApp::drawWorldMaps(const Rect& r) {
                             wmSave();
                         });
                         tooltip("wm:eye:" + pid, rw.on ? L"Hide" : L"Show");
+                        accessible("wm:eye:" + pid, L"Show " + rw.name, cjui::AccRole::CheckBox, rw.on ? 1 : 0);   // (0.187)
                         gfx_.text(rw.on ? L"●" : L"○", eye, Font::Small, rw.on ? pal_.ink : pal_.inkFaint, {Align::Center, false, false, true});
                     }
                     if (rw.lockable) {
@@ -1091,6 +1094,7 @@ void StudioApp::drawWorldMaps(const Rect& r) {
                             wmSave();
                         });
                         tooltip("wm:lk:" + pid, rw.locked ? L"Unlock: it can be moved again" : L"Lock: it can't be moved or picked by mistake");
+                        accessible("wm:lk:" + pid, L"Lock " + rw.name, cjui::AccRole::CheckBox, rw.locked ? 1 : 0);
                         gfx_.text(rw.locked ? L"▣" : L"▢", lock, Font::Small, rw.locked ? pal_.ink : pal_.inkFaint, {Align::Center, false, false, true});
                     }
                     addHit("wm:ln:" + pid, nm, [this, pid, k = rw.kind] {
@@ -1098,6 +1102,7 @@ void StudioApp::drawWorldMaps(const Rect& r) {
                         else wmSelectOnly(pid);
                     });
                     gfx_.text(rw.name, nm, Font::Small, rw.on ? pal_.ink : pal_.inkFaint, {Align::Left, false, true, true});
+                    accessible("wm:ln:" + pid, (rw.kind == 3 ? L"Label: " : rw.kind == 2 ? L"Layer: " : L"Picture: ") + rw.name, cjui::AccRole::ListItem, isSel ? 1 : 0);
                 }
                 if (rows.size() > shownRows) gfx_.text(L"+ " + std::to_wstring(rows.size() - shownRows) + L" more", {lr.x + 12, ry, lw - 24, rowH}, Font::Small, pal_.inkFaint, {Align::Left, false, true});
             }
@@ -1113,8 +1118,8 @@ void StudioApp::drawWorldMaps(const Rect& r) {
         const float zmax = sphere ? 6.0f : 16.0f;
         const float nx = board.right() - 10 - 44, ny = board.y + 10;
         const Rect panel{nx - 4, ny - 4, 52, sphere ? 346.0f : 312.0f};
-        if (wm_.full) addHit("wm:cardbg4", panel, [] {});
-        else addHit("wm:cardbg4", panel, [] {});
+        if (wm_.full) addHit("wm:cardbg4", panel, [] {}, false);
+        else addHit("wm:cardbg4", panel, [] {}, false);
         gfx_.fillRounded(panel, 12, pal_.surface.withAlpha(0.96f));
         gfx_.strokeRounded(panel, 12, pal_.rule);
         // The compass: the needle points the way north runs on the screen; click to put the view back.
@@ -1141,6 +1146,7 @@ void StudioApp::drawWorldMaps(const Rect& r) {
         const float ty0 = ny + 84, th = 80;
         const Rect trk{nx + 20, ty0, 4, th};
         const Rect sl{nx + 6, ty0 - 4, 32, th + 8};
+        accessible("wm:zslide", L"Zoom: use the + and - buttons, or the mouse wheel over the map", cjui::AccRole::Text);
         addHit("wm:zslide", sl, [this, ty0, th, zmax] {
             const float t = std::clamp(1.0f - (mouseY() - ty0) / th, 0.0f, 1.0f);
             wm_.fly = false;

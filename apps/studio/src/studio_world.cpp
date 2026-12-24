@@ -131,6 +131,7 @@ static std::vector<const Facet*> facetsFor(const std::string& kind) {
     for (auto& k : keys) out.push_back(findFacet(k));
     return out;
 }
+
 static std::string trimmedCopy(std::string s) {
     while (!s.empty() && std::isspace((unsigned char)s.back())) s.pop_back();
     size_t i = 0;
@@ -160,6 +161,15 @@ static std::string facetOf(const Entry& e, const Facet& f) {
         at = nl + 1;
     }
     return {};
+}
+
+// What a screen reader hears for an entry (0.187): its name, what it is with its facets, and the start of its summary.
+std::wstring StudioApp::entrySpoken(const Entry& x) {
+    std::wstring say = w(x.name) + L", " + w(entryKindLabel(x.kind));
+    for (const Facet* f : facetsFor(x.kind))
+        if (const std::string v = facetOf(x, *f); !v.empty()) say += L", " + w(v);
+    if (const std::string sm = summaryShown(x); !sm.empty()) say += L". " + w(sm).substr(0, 200);
+    return say;
 }
 // Sets (or, with "", removes) the facet's line, keeping the others where they are.
 static std::string withFacet(const Entry& e, const Facet& f, const std::string& value) {
@@ -1341,6 +1351,7 @@ void StudioApp::drawWorldPage(const Rect& r) {
                     // One row: the kind's colour, a small picture or initials, the name, what it is, the summary's start.
                     const std::string id = "wb:card:" + x->id;
                     addHit(id, cr, [this, eid = x->id] { openEntry(eid); });
+                    accessible(id, entrySpoken(*x), cjui::AccRole::Link);
                     const float hv = hoverAmount(id);
                     const cjui::Color kc = kindColor(x->kind, pal_.dark);
                     gfx_.fillRounded(cr, 4, pal_.surface.mix(pal_.sunken, 0.35f * hv));
@@ -1367,6 +1378,7 @@ void StudioApp::drawWorldPage(const Rect& r) {
                 }
                 const std::string id = "wb:card:" + x->id;
                 addHit(id, cr, [this, eid = x->id] { openEntry(eid); });
+                accessible(id, entrySpoken(*x), cjui::AccRole::Link);
                 const float hv = hoverAmount(id);
                 const cjui::Color kc = kindColor(x->kind, pal_.dark);
                 // A card on the paper (0.68): lifted a little, more when pointed at.
@@ -2268,6 +2280,7 @@ void StudioApp::drawWorldPage(const Rect& r) {
                 const Rect mr{m.x + col * (cwid + gap), y, cwid, mh};
                 const std::string id = "wb:member:" + o->id;
                 addHit(id, mr, [this, oid = o->id] { openEntry(oid); });
+                accessible(id, L"Member: " + entrySpoken(*o), cjui::AccRole::Link);
                 const float hv = hoverAmount(id);
                 const cjui::Color kc = kindColor(o->kind, pal_.dark);
                 gfx_.fillRounded(mr, 6, pal_.surface);
@@ -2407,6 +2420,7 @@ void StudioApp::drawWorldPage(const Rect& r) {
                 const Rect pr{at[i].first - ps / 2, at[i].second - ps / 2, ps, ps};
                 const std::string id = "wb:web:" + other->id + l.label;
                 addHit(id, {pr.x - 20, pr.y, ps + 40, ps + 20}, [this, oid = other->id] { openEntry(oid); });
+                accessible(id, w(l.label) + L": " + w(other->name), cjui::AccRole::Link);
                 tooltip(id, w(other->name) + L" (" + w(entryKindLabel(other->kind)) + L"): " + w(readAs(l)));
                 const float hv = hoverAmount(id);
                 if (hv > 0.01f) softShadow(pr, ps / 2, hv);
@@ -2506,6 +2520,7 @@ void StudioApp::drawWorldPage(const Rect& r) {
                     const Rect chip{lx, y, lw2, 28};
                     const std::string id = "wb:from:" + o->id;
                     addHit(id, chip, [this, oid = o->id] { openEntry(oid); });
+                    accessible(id, w(o->name), cjui::AccRole::Link);
                     const float hv = hoverAmount(id);
                     gfx_.fillRounded(chip, 14, pal_.surface.mix(pal_.sunken, 0.4f * hv));
                     gfx_.strokeRounded(chip, 14, pal_.rule.mix(pal_.ribbon, hv));
@@ -2660,6 +2675,7 @@ void StudioApp::drawWorldPage(const Rect& r) {
             addHit(id, rr, [this, bid = b->id, nid = n->id, words = searchNames(*e)] {
                 showInWriting(bid, nid, words);
             });
+            accessible(id, L"Mentioned in " + w(b->title) + L", " + w(n->title) + L": " + w(mn.snippet).substr(0, 200), cjui::AccRole::Link);   // (0.187)
             const float hv = hoverAmount(id);
             if (hv > 0.01f) gfx_.fillRounded(rr, 3, pal_.surface.withAlpha(0.8f * hv));
             const std::wstring where = (wb_.world.empty() ? std::wstring() : w(b->title) + L"  ›  ") +
@@ -3251,6 +3267,7 @@ float StudioApp::drawPlacesOutline(const Rect& m, float y) {
         const Rect r{m.x + depth * 26.0f, y, m.w - depth * 26.0f, rowH - 4};
         const std::string id = "wb:tree:" + e->id;
         addHit(id, r, [this, eid = e->id] { openEntry(eid); });
+        accessible(id, entrySpoken(*e), cjui::AccRole::Link);
         addDrop({Drop::KindOf, r, e->id, {}, false, false, {}});
         const float hv = hoverAmount(id);
         const cjui::Color kc = kindColor(e->kind, pal_.dark);
@@ -3515,6 +3532,7 @@ float StudioApp::drawCreatureTree(const Rect& m, float y) {
         const int nKinds = (int)kids[e->id].size(), nNamed = (int)named[e->id].size();
         const bool deeper = !isNamed;   // a species or kind goes in; a named one opens
         addHit(id, cr, [this, go, eid = e->id, deeper] { if (deeper) go(eid); else openEntry(eid); });
+        accessible(id, deeper ? w(e->name) + L", " + std::to_wstring(nKinds + nNamed) + L" inside, open" : entrySpoken(*e), cjui::AccRole::Link);
         if (!isNamed) addDrop({Drop::KindOf, cr, e->id, {}, false, false, {}});
         const float hv = hoverAmount(id);
         softShadow(cr, 4, hv);
@@ -4076,6 +4094,7 @@ float StudioApp::drawPlaceSection(const Rect& m, float y, const Entry& e) {
             const Rect chip{lx, y, lw2, 28};
             const std::string id = "wb:plc:" + std::to_string(rr) + o->id;
             addHit(id, chip, [this, oid = o->id] { openEntry(oid); });
+            accessible(id, w(o->name), cjui::AccRole::Link);
             const float hv = hoverAmount(id);
             const cjui::Color kc = kindColor(o->kind, pal_.dark);
             gfx_.fillRounded(chip, 14, pal_.surface.mix(pal_.sunken, 0.4f * hv));
@@ -4136,6 +4155,7 @@ float StudioApp::drawFamilySection(const Rect& m, float y, const Entry& e) {
             const std::string id = "wb:famp:" + std::to_string(row.rel) + pid;
             addHit(id, chip, [this, who = e.id, pid, rel = row.rel] { familyChipMenu(who, pid, rel); });
             tooltip(id, L"Open their page, change what kind of family they are, or remove them");
+            accessible(id, nm + (kw.empty() ? L"" : L", " + kw) + L", menu");
             const float hv = hoverAmount(id);
             const std::wstring g = w(facetOf(*o, *findFacet("gender")));
             const cjui::Color gc = g.empty() ? pal_.rule : genderColor(g, pal_);
@@ -4533,6 +4553,9 @@ void StudioApp::drawFamilyTree(const Rect& r) {
             dash(cr.right(), cr.y + 6, cr.right(), cr.bottom() - 6);
             const Font nf = s < 0.8f ? Font::Small : Font::Body;
             std::wstring t = w(studio::familyNodeText(*n));
+            accessible(id, (n->kind == "person" ? L"Unnamed person: " : L"Unnamed generations: ") + t +
+                               (n->kind != "person" && n->count > 0 ? L", " + std::to_wstring(n->count) + (n->count == 1 ? L" generation" : L" generations") : L""),
+                       cjui::AccRole::ListItem, picked ? 1 : 0);
             gfx_.text(linesOf(gfx_, t, cr.w - 20, nf, 2), {cr.x + 10, cr.y, cr.w - 20, cr.h - (n->count > 0 && !n->label.empty() ? 14 * s : 0)}, nf,
                       pal_.inkMuted, {Align::Center, true, false, true});
             if (n->kind != "person" && !n->label.empty() && n->count > 0)
@@ -4557,6 +4580,8 @@ void StudioApp::drawFamilyTree(const Rect& r) {
             invalidate();
         });
         tooltip(id, L"Click to pick; double-click to see the tree from " + w(x->name) + L".");
+        accessible(id, w(x->name) + (p.inLaw ? L", married in" : L"") + (p.id == wb_.familyRoot ? L", the tree is from them" : L""), cjui::AccRole::ListItem,
+                   p.id == lit ? 1 : 0);
         const float hv = hoverAmount(id);
         const bool picked = p.id == lit;
         const std::wstring g = w(facetOf(*x, *findFacet("gender")));
@@ -4587,6 +4612,7 @@ void StudioApp::drawFamilyTree(const Rect& r) {
             if (has) {
                 const std::string lid = "wb:faminlaw:" + p.id;
                 addHit(lid, lr, [this, pid = p.id] { openFamilyTree(pid, false); });
+                accessible(lid, how + L", see " + w(x->name) + L"'s own family", cjui::AccRole::Link);
                 gfx_.text(lbl, lr, Font::Small, pal_.ribbon.mix(pal_.ink, 0.25f * hoverAmount(lid)), {Align::Left, false, true});
             } else {
                 gfx_.text(lbl, lr, Font::Small, pal_.inkFaint, {Align::Left, false, true});
@@ -4840,6 +4866,7 @@ float StudioApp::drawMapSection(const Rect& m, float y, const Entry& e) {
         }, false);
     if (wb_.pinning.empty()) {
         addHit("wb:mapbig", map, [this, id = e.id] { openMap(id); }, false);   // the map at full size (0.48)
+        accessible("wb:mapbig", L"Open the map " + w(e.name) + L" full size", cjui::AccRole::Button);
         tooltip("wb:mapbig", L"Open the map to zoom in, move about and drag pins");
     }
     softShadow(map, 4, 0.35f);
@@ -4861,7 +4888,8 @@ float StudioApp::drawMapSection(const Rect& m, float y, const Entry& e) {
         const std::string id = "wb:pin:" + p.entry;
         if (wb_.pinning.empty()) {
             addHit(id, {px - 9, py - 9, 18, 18}, [this, mid = e.id, pid = p.entry] { pinMenu(mid, pid); });
-            addHit(id + ":l", label, [this, mid = e.id, pid = p.entry] { pinMenu(mid, pid); });
+            addHit(id + ":l", label, [this, mid = e.id, pid = p.entry] { pinMenu(mid, pid); }, false);   // the same pin: one Tab stop (0.187)
+            accessible(id, L"Pin: " + nm + L", menu");
         }
         const float hv = std::max(hoverAmount(id), hoverAmount(id + ":l"));
         gfx_.fillRounded(label, 11, pal_.paper.withAlpha(0.88f + 0.12f * hv));
@@ -5409,6 +5437,7 @@ void StudioApp::drawGlossary(const Rect& r) {
         float tx = m.x;
         const float nw = gfx_.measureWidth(name, Font::BodyStrong);
         addHit(id, {m.x, y, nw, 24}, [this, eid = row.e->id] { openEntry(eid); });
+        accessible(id, name, cjui::AccRole::Link);
         const float hv = hoverAmount(id);
         gfx_.text(name, {tx, y, nw + 2, 24}, Font::BodyStrong, hv > 0.01f ? pal_.ribbon : pal_.ink, {Align::Left, false});
         tx += nw + 12;

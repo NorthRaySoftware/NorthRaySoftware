@@ -336,7 +336,7 @@ HRESULT UiaElement::GetPropertyValue(PROPERTYID prop, VARIANT* v) {
         case UIA_IsContentElementPropertyId: setBool(v, true); break;
         case UIA_IsOffscreenPropertyId: setBool(v, UiaAccess::offscreen(*h)); break;
         case UIA_ValueValuePropertyId: if (!h->value.empty()) setStr(v, h->value); break;
-        case UIA_HelpTextPropertyId: if (!h->value.empty()) setStr(v, h->value); break;
+        case UIA_HelpTextPropertyId: if (!h->help.empty()) setStr(v, h->help); else if (!h->value.empty()) setStr(v, h->value); break;
         default: break;
     }
     return S_OK;
@@ -437,6 +437,31 @@ void AppWindow::uiaFocusChanged() {
 }
 
 void AppWindow::uiaAfterPaint() {
+    {
+        // A check for testing (suite 0.276): with NORTHRAY_ACCESSIBILITY_DUMP set to a file's path, each frame writes what a
+        // screen reader is given (kind, name, chosen, help), in its order, to that file. Nothing when it isn't set.
+        static const std::wstring dumpTo = [] {
+            wchar_t buf[MAX_PATH] = {};
+            const DWORD n = GetEnvironmentVariableW(L"NORTHRAY_ACCESSIBILITY_DUMP", buf, MAX_PATH);
+            return n && n < MAX_PATH ? std::wstring(buf, n) : std::wstring();
+        }();
+        if (!dumpTo.empty()) {
+            std::wstring out;
+            for (const Hit* h : UiaAccess::exposed(this)) {
+                out += std::to_wstring(controlType(h->role)) + L"\t" + std::wstring(h->id.begin(), h->id.end()) + L"\t" + h->name + L"\t" +
+                       std::to_wstring(h->selected) + L"\t" + h->help + L"\n";
+            }
+            const int bytes = WideCharToMultiByte(CP_UTF8, 0, out.data(), (int)out.size(), nullptr, 0, nullptr, nullptr);
+            std::string u8((size_t)bytes, '\0');
+            WideCharToMultiByte(CP_UTF8, 0, out.data(), (int)out.size(), u8.data(), bytes, nullptr, nullptr);
+            const HANDLE f = CreateFileW(dumpTo.c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+            if (f != INVALID_HANDLE_VALUE) {
+                DWORD wrote = 0;
+                WriteFile(f, u8.data(), (DWORD)u8.size(), &wrote, nullptr);
+                CloseHandle(f);
+            }
+        }
+    }
     if (!uiaRoot_ || !listening()) return;
     // A new page or panel: tell the screen reader the children changed (a cheap hash of the exposed ids).
     size_t shape = 1469598103934665603ull;
@@ -468,6 +493,20 @@ void AppWindow::uiaDestroy() {
     if (api().disconnect) api().disconnect(root);
     root->Release();
     uiaRoot_ = nullptr;
+}
+
+// Says `text` to a screen reader from any window, such as a menu or a message box, which are separate windows without
+// the app window's own elements (suite 0.276): Windows' host element for the window raises the notification.
+void speak(HWND hwnd, const std::wstring& text) {
+    if (!hwnd || text.empty() || !listening() || !api().notify) return;
+    IRawElementProviderSimple* host = nullptr;
+    if (FAILED(api().hostFromHwnd(hwnd, &host)) || !host) return;
+    BSTR t = SysAllocStringLen(text.data(), (UINT)text.size());
+    BSTR a = SysAllocString(L"NorthRay.Speak");
+    api().notify(host, kNotificationKindOther, kNotificationProcessingMostRecent, t, a);
+    SysFreeString(t);
+    SysFreeString(a);
+    host->Release();
 }
 
 // A press from a screen reader, run from the window's message loop (posted by UiaElement::Invoke).

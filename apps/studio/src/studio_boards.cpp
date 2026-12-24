@@ -220,6 +220,10 @@ void StudioApp::drawBoard(const Rect& r) {
         const Rect pic{ox + ix, oy + iy, iw, ih};
         const std::string hid = "wb:bi:" + iid;
         addHit(hid, pic, [this, iid] { commitFields(); wb_.item = iid; setFocus({Focus::BoardItem, iid, wb_.board}); invalidate(); });
+        {
+            const std::string cap0 = it.value("caption", "");
+            accessible(hid, L"Picture" + (cap0.empty() ? std::wstring() : L": " + w(cap0)), cjui::AccRole::ListItem, wb_.item == iid ? 1 : 0);   // (0.187)
+        }
         const bool sel = wb_.item == iid;
         const float hv = hoverAmount(hid);
         softShadow(pic, 4, std::max(0.4f + 0.6f * hv, sel ? 1.0f : 0.0f));

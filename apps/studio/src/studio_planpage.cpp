@@ -407,6 +407,7 @@ void StudioApp::drawPlanPage(const Rect& r) {
                 const std::string id = "plp:scene:" + s->id;
                 addHit(id, cr, [this, sid = s->id] { openPlanPage(sid); });
                 tooltip(id, L"Open this scene's page");
+                accessible(id, L"Scene " + std::to_wstring(k + 1) + (s->title.empty() ? L"" : L": " + w(s->title)) + L", " + w(label(s->status)), cjui::AccRole::Link);   // (0.187)
                 const float hv = hoverAmount(id);
                 softShadow(cr, 6, 0.6f + 0.6f * hv);
                 gfx_.fillRounded(cr, 6, pal_.dark ? pal_.surface : cjui::hexColor("#FFFDF7"));
@@ -438,6 +439,7 @@ void StudioApp::drawPlanPage(const Rect& r) {
                 const std::string id = "plp:tscene:" + std::to_string(sc.number);
                 addHit(id, cr, [this, node, k = sc.number, nm = sc.name, sid = sc.sid] { nameSceneUi(node, k, sid, nm); });
                 tooltip(id, L"Name this scene (for you; never printed)");
+                accessible(id, L"Scene " + std::to_wstring(sc.number) + (sc.name.empty() ? L", not named" : L": " + w(sc.name)) + L", rename");
                 const float hv = hoverAmount(id);
                 softShadow(cr, 6, 0.6f + 0.6f * hv);
                 gfx_.fillRounded(cr, 6, pal_.dark ? pal_.surface : cjui::hexColor("#FFFDF7"));
@@ -530,6 +532,7 @@ void StudioApp::drawPlanPage(const Rect& r) {
             const std::string id = "plp:cast:" + eid;
             addHit(id, pr, [openBible, eid] { openBible(eid); });
             tooltip(id, w(e->name) + L": open their page. Right-click to take them out.");
+            accessible(id, w(e->name), cjui::AccRole::Link);
             const float hv = hoverAmount(id);
             if (hv > 0.01f) gfx_.fillRounded(pr.inset(-2), 8, pal_.surface.withAlpha(0.8f * hv));
             drawPortrait(*e, {pr.x + 10, pr.y + 2, 44, 44}, 22);

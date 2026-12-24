@@ -104,6 +104,7 @@ void StudioApp::drawRelations(const Rect& r) {
         const std::string id = "rel:row:" + c.label;
         const bool sel = focus_.kind == Focus::Relation && focus_.id == c.label;
         addHit(id, row, [this, l = c.label] { commitFields(); setFocus({Focus::Relation, l, {}}); invalidate(); });
+        accessible(id, L"Relationship: " + w(c.label), cjui::AccRole::ListItem, sel ? 1 : 0);   // (0.187)
         const float hv = hoverAmount(id);
         if (sel) gfx_.fillRounded(row, 6, pal_.surface);
         else if (hv > 0.01f) gfx_.fillRounded(row, 6, pal_.surface.withAlpha(0.6f * hv));

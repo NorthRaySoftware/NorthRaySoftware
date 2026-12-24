@@ -34,7 +34,8 @@ W, H = (int(x) for x in a.size.split("x"))
 os.makedirs(a.out, exist_ok=True)
 PFX = f"/tmp/nr-wine-{a.display}"
 DISP = ":" + a.display
-ENV = {"HOME": "/root", "PATH": "/usr/bin:/bin", "WINEPREFIX": PFX, "WINEDEBUG": "-all", "DISPLAY": DISP}
+ENV = {"HOME": "/root", "PATH": "/usr/bin:/bin", "WINEPREFIX": PFX, "WINEDEBUG": "-all", "DISPLAY": DISP,
+       "NORTHRAY_ACCESSIBILITY_DUMP": "Z:\\tmp\\nr-a11y.txt"}
 
 
 def run(cmd, **kw):
@@ -164,6 +165,18 @@ for name, place in STOPS:
             time.sleep(1.5)
         elif kind == "wait":
             time.sleep(float(arg))
+        elif kind == "names":   # names:tag: copy what the Studio gives screen readers (NORTHRAY_ACCESSIBILITY_DUMP), 0.187
+            time.sleep(1.0)
+            if os.path.exists("/tmp/nr-a11y.txt"):
+                shutil.copy("/tmp/nr-a11y.txt", os.path.join(a.out, f"{name}-{arg}.txt"))
+        elif kind == "uia":   # uia:name: list what a screen reader finds (a UI Automation client built to /tmp/uiac/client.exe), 0.187
+            try:
+                subprocess.run(["wine", "explorer", f"/desktop=survey,{W}x{H}", "Z:\\tmp\\uiac\\client.exe"], env=ENV, timeout=90,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except subprocess.TimeoutExpired:
+                pass
+            if os.path.exists("/tmp/uiac/out.txt"):
+                shutil.copy("/tmp/uiac/out.txt", os.path.join(a.out, f"{name}-{arg}.txt"))
         elif kind == "shot":
             subprocess.run(["import", "-window", "root", os.path.join(a.out, arg + ".png")], env=ENV)
     path = os.path.join(a.out, name + ".png")

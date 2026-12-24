@@ -55,6 +55,7 @@ struct Hit {
     AccRole role = AccRole::Button;
     int selected = -1;
     std::wstring value;   // a slider's value in words ("40%")
+    std::wstring help;    // its tooltip, when accessible() gave it a name of its own (suite 0.276)
 };
 
 // Interface zoom (suite 0.172; the content only since 0.173): each NorthRay window's content, between its bars, can be
@@ -362,5 +363,9 @@ private:
     void readAnimationSetting();
     double clockSeconds() const;
 };
+
+// Says `text` to a screen reader from any window of the app (UI Automation; nothing when none is listening). Menus and
+// message boxes use it, being windows of their own (suite 0.276).
+void speak(HWND hwnd, const std::wstring& text);
 
 }  // namespace cjui

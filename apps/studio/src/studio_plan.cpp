@@ -578,6 +578,8 @@ void StudioApp::drawPlanThreads(const Rect& r) {
             const Rect cr{m.x + col * (wcol + gap), rowY, wcol, ch};
             const std::string id = "pl:thr:" + t.id;
             addHit(id, cr, [this, tid = t.id] { selectThread(tid); });
+            accessible(id, L"Thread: " + w(t.name) + L", " + std::to_wstring(in.size()) + (in.size() == 1 ? L" chapter or scene" : L" chapters and scenes"),
+                       cjui::AccRole::ListItem, focus_.kind == Focus::Thread && focus_.id == t.id ? 1 : 0);
             const float hv = hoverAmount(id);
             const bool sel = focus_.kind == Focus::Thread && focus_.id == t.id;
             card(cr, 12, 1.0f + hv);
@@ -802,11 +804,21 @@ void StudioApp::drawPlanBoard(const Rect& r) {
         std::wstring kicker = n->kind == NodeKind::Chapter ? L"CHAPTER " + std::to_wstring(chapterNo)
                                                            : std::to_wstring(chapterNo) + L" · SCENE " + std::to_wstring(sceneNo);
         gfx_.text(kicker, {ix, cr.y + 12, iw, 16}, Font::Label, pal_.inkFaint, {Align::Left, false, true});
+        {
+            // What a screen reader hears for the card (suite 0.276): which one it is, its title, status and synopsis.
+            std::wstring say = n->kind == NodeKind::Chapter ? L"Chapter " + std::to_wstring(chapterNo)
+                                                            : L"Chapter " + std::to_wstring(chapterNo) + L", scene " + std::to_wstring(sceneNo);
+            if (!n->title.empty()) say += L": " + w(n->title);
+            say += L", " + w(label(n->status));
+            if (!n->synopsis.empty()) say += L". " + shortened(w(n->synopsis), 200);
+            accessible(id, say, cjui::AccRole::ListItem, pl_.node == n->id ? 1 : 0);
+        }
         std::wstring st = w(label(n->status));
         for (auto& ch : st) ch = (wchar_t)towupper(ch);
         const float stW = gfx_.measureWidth(st, Font::Label);
         const std::string sid = "pl:card:" + n->id + "|status";
         const Rect stR{ix + iw - stW - 6, cr.y + 8, stW + 8, 22};
+        accessible(sid, L"Status: " + w(label(n->status)) + L", choose");
         addHit(sid, stR, [this, nid = n->id] {
             if (pl_.node != nid) selectQuiet(nid);
             const ManuscriptNode* x = lib_->node(nid);
@@ -863,6 +875,7 @@ void StudioApp::drawPlanBoard(const Rect& r) {
                 invalidate();
             });
             tooltip(tid, L"Click to rename it");
+            accessible(tid, L"Rename " + (n->title.empty() ? std::wstring(L"it") : w(n->title)));
             gfx_.text(w(n->title.empty() ? std::string(label(n->kind)) : n->title), {ix, cr.y + 30, iw, 22}, Font::BodyStrong,
                       pal_.ink, {Align::Left, false, true});
             if (hoverAmount(tid) > 0.01f) gfx_.line(ix, cr.y + 48, ix + std::min(iw, gfx_.measureWidth(w(n->title), Font::BodyStrong)), cr.y + 48,
@@ -884,6 +897,7 @@ void StudioApp::drawPlanBoard(const Rect& r) {
                 invalidate();
             });
             tooltip(yid, L"Click to write its synopsis");
+            accessible(yid, n->synopsis.empty() ? std::wstring(L"Write a synopsis") : L"Synopsis: " + shortened(w(n->synopsis), 200), cjui::AccRole::Edit);
             gfx_.pushClip(syn);
             const size_t room = (size_t)std::max(40.0f, 150.0f * (syn.w * syn.h) / (202.0f * 64.0f));
             if (n->synopsis.empty()) gfx_.text(sel || hoverAmount(yid) > 0.01f ? L"Write a synopsis…" : L"No synopsis yet.", syn, Font::Small, pal_.inkFaint);
@@ -921,6 +935,7 @@ void StudioApp::drawPlanBoard(const Rect& r) {
                 chooseViewpoint(nid);
             });
             tooltip(vid, L"Choose whose eyes it's seen through");
+            accessible(vid, (who.empty() ? std::wstring(L"No viewpoint") : who) + L", choose the viewpoint");
             const float vh = hoverAmount(vid);
             if (vh > 0.01f) gfx_.fillRounded(vr, 4, pal_.ink.withAlpha(0.05f * vh));
             if (who.empty() && (sel || vh > 0.01f)) who = L"Choose a viewpoint…";
@@ -1029,6 +1044,7 @@ void StudioApp::drawPlanBoard(const Rect& r) {
                 if (!n->synopsis.empty())
                     gfx_.text(shortened(w(n->synopsis), 160), {m.x, y + 26, cw, 20}, Font::Small, pal_.inkMuted, {Align::Left, false, true});
                 addHit(pid, {m.x, y, std::min(cw, gfx_.measureWidth(w(n->title), Font::Heading) + 10), 26}, [this, id = n->id] { selectCard(id); });
+                accessible(pid, L"Part: " + w(n->title.empty() ? std::string("Part") : n->title), cjui::AccRole::ListItem, pl_.node == n->id ? 1 : 0);
                 y += n->synopsis.empty() ? 36 : 54;
                 continue;
             }

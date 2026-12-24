@@ -958,6 +958,7 @@ private:
     ToolItem choiceFrom(std::wstring label, std::wstring value, std::function<void(int)> run);
     ToolItem asOfChoice();                              // 0.136: "Show as of" a book, for the bible
     std::string summaryShown(const studio::Entry& e);           // its summary as of the book the bible shows
+    std::wstring entrySpoken(const studio::Entry& e);           // for screen readers: "Name, Character, Human. Summary…" (0.187)
     std::vector<ToolItem> addSectionTools();
     void entrySpoilerChoice(const std::string& key);
     void entryNoteBookChoice();
