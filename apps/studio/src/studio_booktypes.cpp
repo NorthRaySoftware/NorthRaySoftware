@@ -6,6 +6,7 @@
 // (it follows that book in reading order).
 
 #include "studio_app.hpp"
+#include "cjui/dialog.hpp"
 
 #include <algorithm>
 
@@ -78,11 +79,20 @@ void StudioApp::chooseBookType(const Id& bookId) {
 }
 
 std::wstring StudioApp::seriesRoleText(const Membership& m) const {
-    if (m.role == SeriesRole::During) {
-        const Book* host = lib_->book(m.during);
-        return host ? L"Set during " + w(host->title) : L"Set during a book";
+    // The place in the series in words (0.185): "Main book", "Immediately before One", "Alternate perspective on One"...
+    const Book* host = seriesAnchored(m.role) ? lib_->book(m.during) : nullptr;
+    const std::wstring t = host ? w(host->title) : L"a main book";
+    std::wstring out;
+    switch (m.role) {
+        case SeriesRole::Before: out = L"Immediately before " + t; break;
+        case SeriesRole::During: out = L"During " + t; break;
+        case SeriesRole::After: out = L"Immediately after " + t; break;
+        case SeriesRole::Alternate: out = L"Alternate perspective on " + t; break;
+        default: out = w(label(m.role)); break;
     }
-    return w(label(m.role));
+    if (!seriesAnchored(m.role) && !m.arcId.empty())
+        if (const SeriesArc* a = lib_->arcOf(m.seriesId, m.bookId)) out += L" \u00B7 " + w(a->name);
+    return out;
 }
 
 void StudioApp::chooseSeriesRole(const Id& seriesId, const Id& bookId) {
@@ -96,17 +106,89 @@ void StudioApp::chooseSeriesRole(const Id& seriesId, const Id& bookId) {
     };
     std::vector<ToolItem> items;
     items.push_back(ToolItem::item(L"Main book", [set] { set(SeriesRole::Main, {}); }, m->role == SeriesRole::Main));
-    items.push_back(ToolItem::item(L"Set between books (placed by reading order)", [set] { set(SeriesRole::Between, {}); },
+    items.push_back(ToolItem::item(L"Between two main books (x.5, placed by reading order)", [set] { set(SeriesRole::Between, {}); },
                                    m->role == SeriesRole::Between));
-    std::vector<ToolItem> hosts;
-    for (const Book* b : lib_->booksInSeries(seriesId)) {
-        if (b->id == bookId) continue;
-        const Membership* hm = lib_->membership(seriesId, b->id);
-        std::wstring l = (hm && !hm->number.empty() ? L"Book " + w(hm->number) + L"  " : L"") + w(b->title);
-        hosts.push_back(ToolItem::item(l, [set, id = b->id] { set(SeriesRole::During, id); },
-                                       m->role == SeriesRole::During && m->during == b->id));
+    // The four kinds shown under a main book (1.1 to 1.4), each choosing that main book.
+    static const std::pair<SeriesRole, const wchar_t*> kinds[] = {
+        {SeriesRole::Before, L"Immediately before (x.1)"}, {SeriesRole::During, L"During (x.2)"},
+        {SeriesRole::After, L"Immediately after (x.3)"}, {SeriesRole::Alternate, L"Alternate perspective (x.4)"}};
+    for (auto& [role, name] : kinds) {
+        std::vector<ToolItem> hosts;
+        for (const Book* b : lib_->booksInSeries(seriesId)) {
+            if (b->id == bookId) continue;
+            const Membership* hm = lib_->membership(seriesId, b->id);
+            if (!hm || hm->role != SeriesRole::Main) continue;
+            std::wstring l = (hm->number.empty() ? L"" : L"Book " + w(hm->number) + L"  ") + w(b->title);
+            hosts.push_back(ToolItem::item(l, [set, r = role, id = b->id] { set(r, id); }, m->role == role && m->during == b->id));
+        }
+        if (!hosts.empty()) items.push_back(ToolItem::menu(name, hosts));
     }
-    if (!hosts.empty()) items.push_back(ToolItem::menu(L"Set during", hosts));
+    // Its major arc, for a main book or one between two (a supplementary work reads in its main book's arc).
+    const Series* sr = lib_->seriesById(seriesId);
+    if (sr && !seriesAnchored(m->role)) {
+        std::vector<ToolItem> arcs;
+        auto move = [this, seriesId, bookId](const Id& arc) {
+            if (!lib_->setBookArc(seriesId, bookId, arc)) flash(w(lib_->lastError()));
+            loadFields();
+            invalidate();
+        };
+        for (auto& a : sr->arcs) arcs.push_back(ToolItem::item(w(a.name), [move, id = a.id] { move(id); }, m->arcId == a.id));
+        if (!sr->arcs.empty()) arcs.push_back(ToolItem::item(L"No arc", [move] { move({}); }, m->arcId.empty()));
+        arcs.push_back(ToolItem::item(L"New arc\u2026", [this, seriesId, bookId] {
+            std::wstring name;
+            if (!cjui::askText(hwnd(), L"New arc", L"A major arc groups books inside the series. What is it called?", name, L"Add")) return;
+            const auto id = lib_->addArc(seriesId, narrow(name));
+            if (!id || !lib_->setBookArc(seriesId, bookId, *id)) flash(w(lib_->lastError()));
+            loadFields();
+            invalidate();
+        }));
+        items.push_back(ToolItem::menu(L"Major arc", arcs));
+    }
+    showTools(items, mouseX(), mouseY());
+}
+
+void StudioApp::newArc(const Id& seriesId) {
+    const Series* sr = lib_->seriesById(seriesId);
+    if (!sr) return;
+    std::wstring name;
+    if (!cjui::askText(hwnd(), L"New arc", L"A major arc groups books inside the series, such as the first three books of a longer story. "
+                       L"What is it called?", name, L"Add")) return;
+    if (!lib_->addArc(seriesId, narrow(name))) flash(w(lib_->lastError()));
+    else if (sr->arcs.size() == 1) flash(L"Drag books into the arc, or choose a book's arc on its page.");
+    invalidate();
+}
+
+void StudioApp::arcMenu(const Id& seriesId, const Id& arcId) {
+    const Series* sr = lib_->seriesById(seriesId);
+    if (!sr) return;
+    size_t i = 0;
+    while (i < sr->arcs.size() && sr->arcs[i].id != arcId) ++i;
+    if (i == sr->arcs.size()) return;
+    std::vector<ToolItem> items;
+    items.push_back(ToolItem::item(L"Rename\u2026", [this, seriesId, arcId] {
+        const Series* s2 = lib_->seriesById(seriesId);
+        std::wstring name;
+        for (auto& a : s2->arcs) if (a.id == arcId) name = w(a.name);
+        if (!cjui::askText(hwnd(), L"Rename arc", L"The arc's name:", name, L"Rename")) return;
+        if (!lib_->renameArc(seriesId, arcId, narrow(name))) flash(w(lib_->lastError()));
+        invalidate();
+    }));
+    if (i > 0) items.push_back(ToolItem::item(L"Move earlier", [this, seriesId, arcId] { lib_->moveArc(seriesId, arcId, -1); invalidate(); }));
+    if (i + 1 < sr->arcs.size())
+        items.push_back(ToolItem::item(L"Move later", [this, seriesId, arcId] { lib_->moveArc(seriesId, arcId, 1); invalidate(); }));
+    items.push_back(ToolItem::item(L"Delete the arc (its books stay in the series)", [this, seriesId, arcId] {
+        const Series before = *lib_->seriesById(seriesId);
+        std::vector<Id> books;
+        for (const Book* b : lib_->booksInSeries(seriesId))
+            if (const Membership* mm = lib_->membership(seriesId, b->id); mm && mm->arcId == arcId) books.push_back(b->id);
+        if (!lib_->deleteArc(seriesId, arcId)) { flash(w(lib_->lastError())); return; }
+        flashUndo(L"Deleted the arc.", [this, before, books, seriesId, arcId] {
+            lib_->updateSeries(before);
+            for (auto& b : books) lib_->setBookArc(seriesId, b, arcId);
+            invalidate();
+        });
+        invalidate();
+    }));
     showTools(items, mouseX(), mouseY());
 }
 

@@ -61,6 +61,7 @@ B = book.get("The Last Light at Harrow Point") or next(iter(book.values()))
 world = db.execute("select id from worlds").fetchone()[0]
 ent = {n: i for i, n in db.execute("select id, name from entries")}
 chap = db.execute("select id from nodes where book_id=? and kind='chapter' order by sort_order", (B,)).fetchone()[0]
+ser = (db.execute("select id from series order by sort_order").fetchone() or [""])[0]
 if a.prep:
     exec(open(a.prep).read(), {"db": db, "B": B, "chap": chap, "json": json})
     db.commit()
@@ -72,6 +73,7 @@ STOPS = [
     ("library-worlds", {"ws": LIBRARY, "view": 0}),
     ("library-allbooks", {"ws": LIBRARY, "view": 1}),
     ("library-world", {"ws": LIBRARY, "view": 2, "id": world}),
+    ("library-series", {"ws": LIBRARY, "view": 3, "id": ser}),
     ("library-book", {"ws": LIBRARY, "view": 6, "id": B}),
     ("library-book-settings", {"ws": LIBRARY, "view": 6, "id": B, "tab": 1}),
     ("library-book-editions", {"ws": LIBRARY, "view": 6, "id": B, "tab": 2}),

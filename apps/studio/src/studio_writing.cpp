@@ -1353,6 +1353,7 @@ void StudioApp::restorePlace() {
                 const std::string id = str("id");
                 if (v == View::Book && liveBook(id)) { goTo(View::Book, id); bookTab_ = std::clamp(p.value("tab", 0), 0, 4); return; }
                 if (v == View::World && lib_->world(id)) { goTo(View::World, id); return; }
+                if (const Series* sr = v == View::Series ? lib_->seriesById(id) : nullptr; sr && !sr->deleted) { goTo(View::Series, id); return; }
                 if (v == View::Settings) { openSettings(); return; }
                 if (v == View::AllBooks || v == View::Independent || v == View::Artwork) { goTo(v, {}); return; }
                 break;

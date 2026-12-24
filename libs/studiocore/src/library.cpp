@@ -50,9 +50,11 @@ const EnumTable<Instalment, 5> kKind{{{{Instalment::Novel, "novel"}, {Instalment
                                        {Instalment::Companion, "companion"}, {Instalment::ShortStory, "short-story"},
                                        {Instalment::Collection, "collection"}}},
                                      {"Novel", "Novella", "Companion story", "Short story", "Collection"}};
-const EnumTable<SeriesRole, 3> kRole{{{{SeriesRole::Main, "main"}, {SeriesRole::Between, "between"},
-                                       {SeriesRole::During, "during"}}},
-                                     {"Main book", "Set between books", "Set during a book"}};
+const EnumTable<SeriesRole, 6> kRole{{{{SeriesRole::Main, "main"}, {SeriesRole::Between, "between"},
+                                       {SeriesRole::During, "during"}, {SeriesRole::Before, "before"},
+                                       {SeriesRole::After, "after"}, {SeriesRole::Alternate, "alternate"}}},
+                                     {"Main book", "Between two main books", "During a main book", "Immediately before a main book",
+                                      "Immediately after a main book", "Alternate perspective"}};
 
 template <class E, size_t N> const char* idOf(const EnumTable<E, N>& t, E v) {
     for (auto& [e, s] : t.ids) if (e == v) return s;
@@ -80,6 +82,19 @@ std::optional<Instalment> instalmentFrom(const std::string& s) { return fromId(k
 const char* toString(SeriesRole r) { return idOf(kRole, r); }
 const char* label(SeriesRole r) { return labelOf(kRole, r); }
 std::optional<SeriesRole> seriesRoleFrom(const std::string& s) { return fromId(kRole, s); }
+int seriesCategory(SeriesRole r) {
+    switch (r) {
+        case SeriesRole::Before: return 1;
+        case SeriesRole::During: return 2;
+        case SeriesRole::After: return 3;
+        case SeriesRole::Alternate: return 4;
+        case SeriesRole::Between: return 5;
+        default: return 0;
+    }
+}
+bool seriesAnchored(SeriesRole r) {
+    return r == SeriesRole::Before || r == SeriesRole::During || r == SeriesRole::After || r == SeriesRole::Alternate;
+}
 
 const std::vector<BookType>& builtInBookTypes() {
     static const std::vector<BookType> t{
@@ -402,6 +417,8 @@ std::unique_ptr<Library> Library::open(const std::string& folder, OpenResult& r,
             {"books", "adaptation_of", "ALTER TABLE books ADD COLUMN adaptation_of TEXT NOT NULL DEFAULT ''"},
             {"memberships", "role", "ALTER TABLE memberships ADD COLUMN role TEXT NOT NULL DEFAULT ''"},
             {"memberships", "during_book", "ALTER TABLE memberships ADD COLUMN during_book TEXT NOT NULL DEFAULT ''"},
+            {"memberships", "arc_id", "ALTER TABLE memberships ADD COLUMN arc_id TEXT NOT NULL DEFAULT ''"},
+            {"series", "arcs", "ALTER TABLE series ADD COLUMN arcs TEXT NOT NULL DEFAULT '[]'"},
             {"nodes", "pov_id", "ALTER TABLE nodes ADD COLUMN pov_id TEXT NOT NULL DEFAULT ''"},
             {"nodes", "target_words", "ALTER TABLE nodes ADD COLUMN target_words INTEGER NOT NULL DEFAULT 0"},
             {"nodes", "matter", "ALTER TABLE nodes ADD COLUMN matter INTEGER NOT NULL DEFAULT 0"},
@@ -470,7 +487,7 @@ bool Library::load() {
         }
     }
     {
-        Stmt q(db_, "SELECT id, world_id, name, description, status, notes, cover_blob, logo_blob, sort_order, created, modified, deleted "
+        Stmt q(db_, "SELECT id, world_id, name, description, status, notes, cover_blob, logo_blob, sort_order, created, modified, deleted, arcs "
                     "FROM series ORDER BY sort_order, created");
         if (!q) { error_ = sqlite3_errmsg(db_); return false; }
         while (q.row()) {
@@ -479,6 +496,11 @@ bool Library::load() {
             s.status = seriesStatusFrom(q.text(4)).value_or(SeriesStatus::Planned);
             s.notes = q.text(5); s.coverBlob = q.text(6); s.logoBlob = q.text(7); s.order = q.dbl(8);
             s.created = q.i64(9); s.modified = q.i64(10); s.deleted = q.i64(11);
+            json a = json::parse(q.text(12), nullptr, false);
+            if (a.is_array())
+                for (auto& x : a)
+                    if (x.is_object() && x.value("id", std::string()).size())
+                        s.arcs.push_back({x.value("id", std::string()), x.value("name", std::string())});
             series_.push_back(std::move(s));
         }
     }
@@ -502,7 +524,7 @@ bool Library::load() {
         }
     }
     {
-        Stmt q(db_, "SELECT series_id, book_id, reading_order, chrono_order, number, kind, role, during_book FROM memberships");
+        Stmt q(db_, "SELECT series_id, book_id, reading_order, chrono_order, number, kind, role, during_book, arc_id FROM memberships");
         if (!q) { error_ = sqlite3_errmsg(db_); return false; }
         while (q.row()) {
             Membership m;
@@ -511,6 +533,7 @@ bool Library::load() {
             // Before 0.73 a companion story was the only kind of sub-book.
             m.role = seriesRoleFrom(q.text(6)).value_or(m.kind == Instalment::Companion ? SeriesRole::Between : SeriesRole::Main);
             m.during = q.text(7);
+            m.arcId = q.text(8);
             memberships_.push_back(std::move(m));
         }
         // Before 0.73 the kind in a series said what sort of book it was.
@@ -596,23 +619,100 @@ std::vector<const Book*> Library::booksInSeries(const Id& seriesId, bool chronol
         for (auto& [o, b] : v) out.push_back(b);
         return out;
     }
-    // Reading order (0.73): a book set during another follows that book (if it's in the series), in their own order.
-    std::vector<const Book*> during;
+    // Reading order (0.185). Supplementary works (before, during, after, alternate) follow their main book in
+    // category order; the rest (main books, books between two main books, and works whose main book isn't in the
+    // series) are placed by reading order, grouped by major arc when the series has arcs.
+    const Series* ser = seriesById(seriesId);
     auto hostOf = [&](const Book* b) -> Id {
         const Membership* m = membership(seriesId, b->id);
-        if (!m || m->role != SeriesRole::During || m->during.empty() || m->during == b->id) return {};
+        if (!m || !seriesAnchored(m->role) || m->during.empty() || m->during == b->id) return {};
         for (auto& [o, x] : v) if (x->id == m->during) return m->during;
         return {};
     };
+    std::vector<const Book*> top;
+    for (auto& [o, b] : v) if (hostOf(b).empty()) top.push_back(b);
+    if (ser && !ser->arcs.empty()) {
+        // Each top-level book's arc: its own, or (for a book with none that isn't a main book) the arc of the main
+        // book before it. Books in no arc come after every arc.
+        auto arcIndex = [&](const Id& arc) -> int {
+            for (size_t i = 0; i < ser->arcs.size(); ++i) if (ser->arcs[i].id == arc) return (int)i;
+            return -1;
+        };
+        std::vector<std::pair<int, const Book*>> keyed;
+        int lastMainArc = (int)ser->arcs.size();
+        for (const Book* b : top) {
+            const Membership* m = membership(seriesId, b->id);
+            int k = m ? arcIndex(m->arcId) : -1;
+            const bool isMain = !m || m->role == SeriesRole::Main;
+            if (k < 0) k = isMain ? (int)ser->arcs.size() : lastMainArc;
+            if (isMain) lastMainArc = k;
+            keyed.push_back({k, b});
+        }
+        std::stable_sort(keyed.begin(), keyed.end(), [](auto& a, auto& b) { return a.first < b.first; });
+        top.clear();
+        for (auto& [k, b] : keyed) top.push_back(b);
+    }
     std::function<void(const Book*, int)> put = [&](const Book* b, int depth) {
         out.push_back(b);
         if (depth > 8) return;
-        for (auto& [o, x] : v) if (hostOf(x) == b->id) put(x, depth + 1);
+        std::vector<const Book*> kids;
+        for (auto& [o, x] : v) if (hostOf(x) == b->id) kids.push_back(x);
+        std::stable_sort(kids.begin(), kids.end(), [&](const Book* a, const Book* c) {
+            return seriesCategory(membership(seriesId, a->id)->role) < seriesCategory(membership(seriesId, c->id)->role);
+        });
+        for (const Book* x : kids) put(x, depth + 1);
     };
-    for (auto& [o, b] : v) if (hostOf(b).empty()) put(b, 0);
+    for (const Book* b : top) put(b, 0);
     // A loop of books set during each other: keep any left out at the end.
     for (auto& [o, b] : v) if (std::find(out.begin(), out.end(), b) == out.end()) out.push_back(b);
     return out;
+}
+std::string Library::placementPhrase(const Membership& m) const {
+    std::string out;
+    const Book* host = seriesAnchored(m.role) ? book(m.during) : nullptr;
+    switch (m.role) {
+        case SeriesRole::Between: out = ", set between books"; break;
+        case SeriesRole::Before: if (host) out = ", set immediately before " + host->title; break;
+        case SeriesRole::During: if (host) out = ", set during " + host->title; break;
+        case SeriesRole::After: if (host) out = ", set immediately after " + host->title; break;
+        case SeriesRole::Alternate: if (host) out = ", alternate perspective on " + host->title; break;
+        default: break;
+    }
+    if (!seriesAnchored(m.role) && !m.arcId.empty())
+        if (const Series* s = seriesById(m.seriesId))
+            for (auto& a : s->arcs) if (a.id == m.arcId) out += ", in arc " + a.name;
+    return out;
+}
+std::vector<const Book*> Library::supplementsOf(const Id& seriesId, const Id& mainBookId) const {
+    std::vector<const Book*> out;
+    for (const Book* b : booksInSeries(seriesId, false)) {
+        const Membership* m = membership(seriesId, b->id);
+        if (m && seriesAnchored(m->role) && m->during == mainBookId) out.push_back(b);
+    }
+    return out;
+}
+const SeriesArc* Library::arcOf(const Id& seriesId, const Id& bookId) const {
+    const Series* ser = seriesById(seriesId);
+    const Membership* m = membership(seriesId, bookId);
+    if (!ser || !m) return nullptr;
+    if (seriesAnchored(m->role) && !m->during.empty() && m->during != bookId) {
+        const Membership* h = membership(seriesId, m->during);
+        if (h && !seriesAnchored(h->role)) m = h;
+    }
+    for (auto& a : ser->arcs) if (a.id == m->arcId) return &a;
+    if (m->role == SeriesRole::Between && m->arcId.empty()) {
+        // It reads in the arc of the main book before it.
+        const SeriesArc* last = nullptr;
+        for (const Book* b : booksInSeries(seriesId, false)) {
+            if (b->id == m->bookId) return last;
+            const Membership* k = membership(seriesId, b->id);
+            if (k && k->role == SeriesRole::Main) {
+                last = nullptr;
+                for (auto& a : ser->arcs) if (a.id == k->arcId) last = &a;
+            }
+        }
+    }
+    return nullptr;
 }
 std::vector<const Series*> Library::seriesOfBook(const Id& bookId) const {
     std::vector<const Series*> out;
@@ -683,14 +783,17 @@ bool Library::saveWorld(const World& w) {
     return true;
 }
 bool Library::saveSeries(const Series& x) {
-    Stmt s(db_, "INSERT INTO series(id, world_id, name, description, status, notes, cover_blob, logo_blob, sort_order, created, modified, deleted) "
-                "VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12) ON CONFLICT(id) DO UPDATE SET world_id=excluded.world_id, "
+    Stmt s(db_, "INSERT INTO series(id, world_id, name, description, status, notes, cover_blob, logo_blob, sort_order, created, modified, deleted, arcs) "
+                "VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13) ON CONFLICT(id) DO UPDATE SET world_id=excluded.world_id, arcs=excluded.arcs, "
                 "name=excluded.name, description=excluded.description, status=excluded.status, notes=excluded.notes, "
                 "cover_blob=excluded.cover_blob, logo_blob=excluded.logo_blob, sort_order=excluded.sort_order, "
                 "modified=excluded.modified, deleted=excluded.deleted");
     s.bind(1, x.id).bindIdOrNull(2, x.worldId).bind(3, x.name).bind(4, x.description).bind(5, std::string(toString(x.status)))
         .bind(6, x.notes).bind(7, x.coverBlob).bind(8, x.logoBlob).bind(9, x.order).bind(10, (std::int64_t)x.created)
         .bind(11, (std::int64_t)x.modified).bind(12, (std::int64_t)x.deleted);
+    json arcs = json::array();
+    for (auto& a : x.arcs) arcs.push_back({{"id", a.id}, {"name", a.name}});
+    s.bind(13, arcs.dump());
     if (!s.run()) { error_ = sqlite3_errmsg(db_); return false; }
     return true;
 }
@@ -715,14 +818,14 @@ bool Library::saveMembership(const Membership& m) {
     // Older builds read `kind`: a sub-book is a companion to them.
     const Instalment kind = m.role != SeriesRole::Main ? Instalment::Companion
                             : m.kind == Instalment::Companion ? Instalment::Novel : m.kind;
-    Stmt s(db_, "INSERT INTO memberships(series_id, book_id, reading_order, chrono_order, number, kind, role, during_book) "
-                "VALUES (?1,?2,?3,?4,?5,?6,?7,?8) "
+    Stmt s(db_, "INSERT INTO memberships(series_id, book_id, reading_order, chrono_order, number, kind, role, during_book, arc_id) "
+                "VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9) "
                 "ON CONFLICT(series_id, book_id) DO UPDATE SET reading_order=excluded.reading_order, "
                 "chrono_order=excluded.chrono_order, number=excluded.number, kind=excluded.kind, role=excluded.role, "
-                "during_book=excluded.during_book");
+                "during_book=excluded.during_book, arc_id=excluded.arc_id");
     s.bind(1, m.seriesId).bind(2, m.bookId).bind(3, m.readingOrder).bind(4, m.chronoOrder).bind(5, m.number)
         .bind(6, std::string(toString(kind))).bind(7, std::string(toString(m.role)))
-        .bind(8, m.role == SeriesRole::During ? m.during : std::string());
+        .bind(8, seriesAnchored(m.role) ? m.during : std::string()).bind(9, seriesAnchored(m.role) ? std::string() : m.arcId);
     if (!s.run()) { error_ = sqlite3_errmsg(db_); return false; }
     return true;
 }
@@ -810,8 +913,11 @@ Id Library::createBook(const std::string& title, const Id& worldId, const Id& se
         m.readingOrder = maxR + 1;
         m.chronoOrder = maxC + 1;
         m.number = std::to_string(numbered + 1);
+        const bool autoNumbered = usesAutoNumbers(seriesId);
         if (!saveMembership(m)) { rollback(); return {}; }
         memberships_.push_back(m);
+        // A series with supplementary works numbers its next main book by main books (0.185).
+        if (autoNumbered && !renumberTx(seriesId)) { rollback(); reload(); return {}; }
     }
     if (!commit()) return {};
     return b.id;
@@ -870,7 +976,7 @@ bool Library::updateMembership(const Membership& in) {
     next.number = trimmed(in.number);
     next.kind = in.kind;
     next.role = in.role;
-    next.during = in.role == SeriesRole::During ? in.during : Id();
+    next.during = seriesAnchored(in.role) ? in.during : Id();
     if (!begin()) return false;
     if (!saveMembership(next)) { rollback(); return false; }
     if (!commit()) return false;
@@ -925,38 +1031,73 @@ bool Library::reorderStandaloneBooks(const std::vector<Id>& ids) {
     std::stable_sort(books_.begin(), books_.end(), [](auto& a, auto& b) { return a.order < b.order; });
     return true;
 }
+namespace {
+std::string letterOf(int i) { return i < kSupplementLetters ? std::string(1, (char)('A' + i)) : std::string(); }
+}
 std::vector<std::pair<Id, std::string>> Library::autoNumbers(const Id& seriesId) const {
+    // Main books 1, 2, 3 in reading order. A supplementary work is its main book's number, its category and a
+    // letter for its place in that category: 3.1 A, 3.1 B, 3.2 A, 3.4 A. A book between main books 3 and 4 is
+    // 3.5 A, 3.5 B (0.5 A before the first main book). Past Z a work is left unnumbered (0.185).
     const std::vector<const Book*> order = booksInSeries(seriesId, false);
-    std::vector<std::pair<Id, std::string>> out;
+    std::map<Id, std::string> mainNumber;
     int main = 0;
-    size_t i = 0;
-    while (i < order.size()) {
-        const Membership* m = membership(seriesId, order[i]->id);
-        if (!m || m->role == SeriesRole::Main) { out.push_back({order[i]->id, std::to_string(++main)}); ++i; continue; }
-        size_t j = i;   // a run of sub-books after main book `main`
-        while (j < order.size()) {
-            const Membership* k = membership(seriesId, order[j]->id);
-            if (!k || k->role == SeriesRole::Main) break;
-            ++j;
+    for (const Book* b : order) {
+        const Membership* m = membership(seriesId, b->id);
+        if (!m || m->role == SeriesRole::Main) mainNumber[b->id] = std::to_string(++main);
+    }
+    std::vector<std::pair<Id, std::string>> out;
+    std::map<std::string, int> used;   // "host|category" -> letters given
+    std::string lastMain = "0";
+    for (const Book* b : order) {
+        const Membership* m = membership(seriesId, b->id);
+        if (!m || m->role == SeriesRole::Main) { lastMain = mainNumber[b->id]; out.push_back({b->id, lastMain}); continue; }
+        std::string base;
+        if (seriesAnchored(m->role)) {
+            auto it = mainNumber.find(m->during);
+            if (it == mainNumber.end()) { out.push_back({b->id, std::string()}); continue; }   // its main book is gone or not a main book
+            base = it->second;
+        } else {
+            base = lastMain;
         }
-        const std::string base = std::to_string(main);
-        if (j - i == 1) out.push_back({order[i]->id, base + ".5"});
-        else for (size_t k = i; k < j; ++k) out.push_back({order[k]->id, base + "." + std::to_string(k - i + 1)});
-        i = j;
+        const std::string key = base + "|" + std::to_string(seriesCategory(m->role));
+        const std::string letter = letterOf(used[key]++);
+        out.push_back({b->id, letter.empty() ? std::string() : base + "." + std::to_string(seriesCategory(m->role)) + " " + letter});
     }
     return out;
 }
 bool Library::usesAutoNumbers(const Id& seriesId) const {
-    // Before 0.73 numbers were 1, 2, 3... for every book; that still counts as automatic.
+    // Still automatic: today's numbering, plain 1, 2, 3 for every book (before 0.73), or 0.73's 2.5 / 2.1, 2.2 for
+    // the books after a main book (before 0.185). The older ones change to today's at the next renumbering.
     const auto expect = autoNumbers(seriesId);
-    bool same = true, plain = true;
-    int n = 0;
+    bool same = true, plain = true, older = true;
+    int n = 0, main = 0, run = 0, runLen = 0;
+    std::vector<int> runLens;   // older scheme: how long each run of sub-books is
+    {
+        int len = 0;
+        for (auto& [id, num] : expect) {
+            const Membership* m = membership(seriesId, id);
+            if (!m || m->role == SeriesRole::Main) { if (len) runLens.push_back(len); len = 0; }
+            else ++len;
+        }
+        if (len) runLens.push_back(len);
+    }
+    size_t runIdx = 0;
     for (auto& [id, num] : expect) {
         const Membership* m = membership(seriesId, id);
         if (!m || m->number != num) same = false;
         if (!m || m->number != std::to_string(++n)) plain = false;
+        std::string old;
+        if (!m || m->role == SeriesRole::Main) {
+            if (run) { ++runIdx; run = 0; }
+            old = std::to_string(++main);
+        } else {
+            runLen = runIdx < runLens.size() ? runLens[runIdx] : 1;
+            ++run;
+            old = std::to_string(main) + (runLen == 1 ? std::string(".5") : "." + std::to_string(run));
+        }
+        if (!m || m->number != old) older = false;
     }
-    return same || plain;
+    return same || plain || older;
 }
 bool Library::reorderSeriesBooks(const Id& seriesId, const std::vector<Id>& bookIds, bool chronological) {
     // If the series still uses the automatic numbering (1, 2, 2.5, 3... in reading
@@ -991,20 +1132,24 @@ bool Library::renumberTx(const Id& seriesId) {
 bool Library::setSeriesRole(const Id& seriesId, const Id& bookId, SeriesRole role, const Id& during) {
     Membership* m = const_cast<Membership*>(membership(seriesId, bookId));
     if (!m) { error_ = "That book isn't in that series."; return false; }
-    if (role == SeriesRole::During && (during.empty() || during == bookId || !membership(seriesId, during))) {
-        error_ = "Choose a book of the series that it's set during.";
-        return false;
+    if (seriesAnchored(role)) {
+        const Membership* host = during.empty() || during == bookId ? nullptr : membership(seriesId, during);
+        if (!host || host->role != SeriesRole::Main) {
+            error_ = "Choose the main book of the series that it belongs to.";
+            return false;
+        }
     }
     const bool autoNumbered = usesAutoNumbers(seriesId);
     if (!begin()) return false;
     Membership next = *m;
     next.role = role;
-    next.during = role == SeriesRole::During ? during : Id();
+    next.during = seriesAnchored(role) ? during : Id();
+    if (seriesAnchored(role)) next.arcId.clear();   // it reads in its main book's arc
     if (!saveMembership(next)) { rollback(); return false; }
     *m = next;
-    // Two books set during each other would have no place in reading order: the other one becomes "between".
+    // A book that stops being a main book can't keep supplementary works of its own: they become "between".
     for (auto& x : memberships_)
-        if (x.seriesId == seriesId && x.role == SeriesRole::During && x.during == bookId && role == SeriesRole::During && during == x.bookId) {
+        if (x.seriesId == seriesId && seriesAnchored(x.role) && x.during == bookId && role != SeriesRole::Main) {
             Membership y = x;
             y.role = SeriesRole::Between;
             y.during.clear();
@@ -1012,6 +1157,119 @@ bool Library::setSeriesRole(const Id& seriesId, const Id& bookId, SeriesRole rol
             x = y;
         }
     if (autoNumbered && !renumberTx(seriesId)) { rollback(); return false; }
+    return commit();
+}
+
+bool Library::resequenceTx(const Id& seriesId) {
+    double o = 1;
+    for (const Book* b : booksInSeries(seriesId, false)) {
+        Membership* m = const_cast<Membership*>(membership(seriesId, b->id));
+        if (!m) continue;
+        if (m->readingOrder != o) {
+            Membership next = *m;
+            next.readingOrder = o;
+            if (!saveMembership(next)) return false;
+            *m = next;
+        }
+        ++o;
+    }
+    return true;
+}
+std::optional<Id> Library::addArc(const Id& seriesId, const std::string& name) {
+    Series* s = seriesMut(seriesId);
+    if (!s) { error_ = "That series no longer exists."; return std::nullopt; }
+    SeriesArc a{newId(), trimmed(name)};
+    if (a.name.empty()) a.name = "Arc " + std::to_string(s->arcs.size() + 1);
+    Series next = *s;
+    next.arcs.push_back(a);
+    next.modified = now();
+    if (!begin()) return std::nullopt;
+    if (!saveSeries(next)) { rollback(); return std::nullopt; }
+    if (!commit()) return std::nullopt;
+    *s = next;
+    return a.id;
+}
+bool Library::renameArc(const Id& seriesId, const Id& arcId, const std::string& name) {
+    Series* s = seriesMut(seriesId);
+    if (!s) { error_ = "That series no longer exists."; return false; }
+    const std::string n = trimmed(name);
+    if (n.empty()) { error_ = "An arc needs a name."; return false; }
+    Series next = *s;
+    bool found = false;
+    for (auto& a : next.arcs) if (a.id == arcId) { a.name = n; found = true; }
+    if (!found) { error_ = "That arc no longer exists."; return false; }
+    next.modified = now();
+    if (!begin()) return false;
+    if (!saveSeries(next)) { rollback(); return false; }
+    if (!commit()) return false;
+    *s = next;
+    return true;
+}
+bool Library::moveArc(const Id& seriesId, const Id& arcId, int delta) {
+    Series* s = seriesMut(seriesId);
+    if (!s) { error_ = "That series no longer exists."; return false; }
+    Series next = *s;
+    int i = -1;
+    for (size_t k = 0; k < next.arcs.size(); ++k) if (next.arcs[k].id == arcId) i = (int)k;
+    if (i < 0) { error_ = "That arc no longer exists."; return false; }
+    const int j = std::clamp(i + delta, 0, (int)next.arcs.size() - 1);
+    if (i == j) return true;
+    const SeriesArc moved = next.arcs[i];
+    next.arcs.erase(next.arcs.begin() + i);
+    next.arcs.insert(next.arcs.begin() + j, moved);
+    next.modified = now();
+    const bool autoNumbered = usesAutoNumbers(seriesId);
+    if (!begin()) return false;
+    if (!saveSeries(next)) { rollback(); return false; }
+    const Series before = *s;
+    *s = next;
+    if (!resequenceTx(seriesId) || (autoNumbered && !renumberTx(seriesId))) { *s = before; rollback(); reload(); return false; }
+    return commit();
+}
+bool Library::deleteArc(const Id& seriesId, const Id& arcId) {
+    Series* s = seriesMut(seriesId);
+    if (!s) { error_ = "That series no longer exists."; return false; }
+    Series next = *s;
+    const auto n = next.arcs.size();
+    next.arcs.erase(std::remove_if(next.arcs.begin(), next.arcs.end(), [&](auto& a) { return a.id == arcId; }), next.arcs.end());
+    if (next.arcs.size() == n) return true;
+    next.modified = now();
+    const bool autoNumbered = usesAutoNumbers(seriesId);
+    if (!begin()) return false;
+    if (!saveSeries(next)) { rollback(); return false; }
+    for (auto& m : memberships_)
+        if (m.seriesId == seriesId && m.arcId == arcId) {
+            Membership y = m;
+            y.arcId.clear();
+            if (!saveMembership(y)) { rollback(); reload(); return false; }
+            m = y;
+        }
+    *s = next;
+    if (!resequenceTx(seriesId) || (autoNumbered && !renumberTx(seriesId))) { rollback(); reload(); return false; }
+    return commit();
+}
+bool Library::setBookArc(const Id& seriesId, const Id& bookId, const Id& arcId) {
+    const Series* s = seriesById(seriesId);
+    Membership* m = const_cast<Membership*>(membership(seriesId, bookId));
+    if (!s || !m) { error_ = "That book isn't in that series."; return false; }
+    if (!arcId.empty() && std::none_of(s->arcs.begin(), s->arcs.end(), [&](auto& a) { return a.id == arcId; })) {
+        error_ = "That arc no longer exists.";
+        return false;
+    }
+    if (seriesAnchored(m->role)) { error_ = "A supplementary work reads in its main book's arc."; return false; }
+    if (m->arcId == arcId) return true;
+    const bool autoNumbered = usesAutoNumbers(seriesId);
+    if (!begin()) return false;
+    Membership next = *m;
+    next.arcId = arcId;
+    // Moved into an arc, it goes to the end of that arc.
+    double last = 0;
+    for (auto& x : memberships_)
+        if (x.seriesId == seriesId && x.arcId == arcId && x.bookId != bookId) last = std::max(last, x.readingOrder);
+    next.readingOrder = last + 0.5;
+    if (!saveMembership(next)) { rollback(); return false; }
+    *m = next;
+    if (!resequenceTx(seriesId) || (autoNumbered && !renumberTx(seriesId))) { rollback(); reload(); return false; }
     return commit();
 }
 
@@ -1170,12 +1428,12 @@ bool Library::addBookToSeries(const Id& bookId, const Id& seriesId) {
     m.readingOrder = maxR + 1;
     m.chronoOrder = maxC + 1;
     m.number = std::to_string(numbered + 1);
-    const bool moved = !s->worldId.empty() && s->worldId != b->worldId;
+    const bool autoNumbered = usesAutoNumbers(seriesId);
     if (!saveMembership(m)) { rollback(); return false; }
-    if (!commit()) return false;
-    if (!s->worldId.empty()) tidyBible(s->worldId);
-    (void)moved;
     memberships_.push_back(m);
+    if (autoNumbered && !renumberTx(seriesId)) { rollback(); reload(); return false; }
+    if (!commit()) { reload(); return false; }
+    if (!s->worldId.empty()) tidyBible(s->worldId);
     return true;
 }
 
@@ -1396,7 +1654,11 @@ bool Library::exportJson(const std::string& path, std::string& err) const {
         j["series"].push_back({{"id", s.id}, {"worldId", s.worldId}, {"name", s.name}, {"description", s.description},
                                {"status", toString(s.status)}, {"notes", s.notes}, {"coverBlob", s.coverBlob},
                                {"logoBlob", s.logoBlob}, {"order", s.order}, {"created", s.created},
-                               {"modified", s.modified}, {"deleted", s.deleted}});
+                               {"modified", s.modified}, {"deleted", s.deleted}, {"arcs", [&] {
+                                   json a = json::array();
+                                   for (auto& x : s.arcs) a.push_back({{"id", x.id}, {"name", x.name}});
+                                   return a;
+                               }()}});
     for (auto& b : books_)
         j["books"].push_back({{"id", b.id}, {"worldId", b.worldId}, {"title", b.title}, {"subtitle", b.subtitle},
                               {"author", b.author}, {"penName", b.penName}, {"synopsis", b.synopsis}, {"genre", b.genre},
@@ -1407,7 +1669,7 @@ bool Library::exportJson(const std::string& path, std::string& err) const {
     for (auto& m : memberships_)
         j["memberships"].push_back({{"seriesId", m.seriesId}, {"bookId", m.bookId}, {"readingOrder", m.readingOrder},
                                     {"chronoOrder", m.chronoOrder}, {"number", m.number}, {"kind", toString(m.kind)},
-                                    {"role", toString(m.role)}, {"during", m.during}});
+                                    {"role", toString(m.role)}, {"during", m.during}, {"arcId", m.arcId}});
     for (auto& n : nodes_) {
         json c = json::parse(nodeContent(n.id), nullptr, false);
         j["nodes"].push_back({{"id", n.id}, {"bookId", n.bookId}, {"parentId", n.parentId}, {"kind", toString(n.kind)},

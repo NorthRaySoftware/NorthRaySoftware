@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Application | NorthRay Writing Studio (`WritingStudio.exe`) |
-| Version at the time of writing | 0.184.0 (the 0.184 parts checked on 17 December 2026; the rest last checked against 0.172.0 on 7 December 2026). The latest entry in `shared/metadata/releases/writing-studio.json`; the installer carries the suite version, 0.261.0 |
+| Version at the time of writing | 0.185.0 (the 0.184 and 0.185 parts checked on 17 and 24 December 2026; the rest last checked against 0.172.0 on 7 December 2026). The latest entry in `shared/metadata/releases/writing-studio.json`; the installer carries the suite version, 0.261.0 |
 | Status | **Preview**, released. The suite's most developed app |
 | Source | `apps/studio/` (the Windows app), `apps/studio/editor/` (the ProseMirror editor, bundled to `apps/studio/web/editor.js`), `libs/studiocore/` (the portable core) |
 | Architecture notes | `docs/studio/ARCHITECTURE.md`: decisions, then a section per release, newest near the top |
@@ -52,6 +52,8 @@ Status labels used in this manual:
 - Worlds, series (reading and chronological order) and books (in a world, in series, or independent).
 - Long lists open as a searchable picker: a card with a search box, the matches under it (the current one marked), Up/Down and Enter to choose, Esc or a click outside to close, and for lists you add to a last row that adds what you typed. The book design panel's typeface list, Link to another entry, the Share page's typefaces, the Publish panel's trim size, design and add-an-edition, and Review's chapter and comparison lists use it. Short lists are shown as they are: on Share, who it's for, book versions and chosen quotes are lists with the current one marked, and quotes a book and the design are rows of chips; on Publish an edition's kind is a row of chips.
 - Book types: novel, novella, novelette, short story, flash fiction, collection, serial, and your own. Sub-books set between or during books, numbered automatically (2.5, 1.1). A book with a type chosen wears a ribbon bookmark in the top-right corner of its cover, in a colour fixed for each built-in type (your own types get a colour when added, changeable in Settings under Your own book types); point at it for the type's name. A book with no type chosen whose length fits one shows a faint dotted bookmark: click it to accept. Sub-books are drawn at three quarters size and shorter types smaller again, bottoms lined up on the shelf. Above a shelf or list with two or more types is a key of those types: click one to show only those books, click it again for all. The shared bible website's Plans page shows the bookmark beside each book's type.
+- Supplementary works (0.185): besides main books, a series holds works shown under a main book (immediately before x.1, during x.2, immediately after x.3, alternate perspective x.4) and works between two main books (x.5). Each is numbered by its main book with a letter for its order (3.1 A, 3.1 B, 3.5 A); past Z a work is left unnumbered until a scheme is agreed. They are books of their own, never chapters of the main book. Chosen on the book's page beside its place in the series; the Plan and bible exports name them ("set immediately before …", "alternate perspective on …") and the plan import reads that back.
+- Major arcs (0.185, optional): a series can be split into named arcs holding several books (World › Series › Arc › Book). New arc on the series page; each arc has a heading with Change (rename, move earlier or later, delete, which keeps the books). Drag a book onto another arc's books, or choose Major arc beside its place in the series. Supplementary works read in their main book's arc; books in no arc come last.
 - Tabs: Your worlds, All books, Independent books, Artwork, Trash.
 - A book's page with tabs: Overview, Book settings, Editions, Import & export, History.
 - Bookshelf and list views with status tags, word counts and progress rings.
@@ -187,6 +189,7 @@ Status labels used in this manual:
 
 ### Planning
 - Views: Corkboard, Timeline, Structure and Threads.
+- Page targets (0.185): the book (book panel, "Target pages for the book") and each chapter (chapter panel and page) can have a target in pages beside the target in words, each with its own ring and percentage. Pages come from typesetting the book with its Typesetting design, counted in the background a few seconds after typing stops or the design changes (a part counts its chapters). Shown on the Planning header, the chapter panel and page, corkboard cards and Typesetting's Design tab. Plan text: `Target pages: 20` per chapter, `Page goal: 600 pages` in the header.
   - Corkboard: rows or columns, card sizes, colours by viewpoint, thread or status.
   - Timeline: lanes by viewpoint, thread or place; story days or real calendar dates with times of day; story events.
   - Structure: eleven built-in templates plus your own, with beats.
@@ -200,6 +203,7 @@ Status labels used in this manual:
 
 ### Typesetting, preview, publishing
 **Typesetting**
+- Spine width (0.185): an estimate on the Design tab, in mm and inches, from the typeset page count, the paper (white 444, cream 400, thick 333 pages per inch, or your own) and the binding (paperback, or hardback adding about 0.25 in of boards). Updates as pages or settings change; warns when the spine is too thin for words. Clearly labelled an estimate: the printer's template is final.
 - Own engine: HarfBuzz plus FreeType shaping; Liang hyphenation (en-GB and en-US); Knuth–Plass line breaking; pages with running heads, folios, drop caps, chapter openings and contents.
 - Front and back matter: never numbered; a part holding only the matter chapter of its name isn't printed or listed.
 - Chapter openings (lead-in, drop cap) on the first paragraph of prose, after any date line, epigraph, heading or picture, in print and the ebook alike; not on front or back matter.

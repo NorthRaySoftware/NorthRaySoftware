@@ -1013,10 +1013,10 @@ static void testSubBooks() {
     const Id one = lib->createBook("One", {}, s), two = lib->createBook("Two", {}, s), three = lib->createBook("Three", {}, s);
     const Id tale = lib->createBook("A Tale Between", {}, s), side = lib->createBook("Meanwhile", {}, s);
     CHECK(lib->usesAutoNumbers(s));
-    // A sub-book between Two and Three: placed by reading order, numbered 2.5.
+    // A sub-book between Two and Three: placed by reading order, numbered 2.5 A (0.185).
     CHECK(lib->reorderSeriesBooks(s, {one, two, tale, three, side}, false));
     CHECK(lib->setSeriesRole(s, tale, SeriesRole::Between));
-    CHECK(lib->membership(s, tale)->number == "2.5");
+    CHECK(lib->membership(s, tale)->number == "2.5 A");
     CHECK(lib->membership(s, three)->number == "3");
     // One set during Book One goes straight after it in reading order, whatever its own order.
     CHECK(!lib->setSeriesRole(s, side, SeriesRole::During, side));      // not during itself
@@ -1024,15 +1024,17 @@ static void testSubBooks() {
     CHECK(lib->setSeriesRole(s, side, SeriesRole::During, one));
     auto order = lib->booksInSeries(s);
     CHECK(order.size() == 5 && order[0]->id == one && order[1]->id == side && order[2]->id == two && order[3]->id == tale && order[4]->id == three);
-    CHECK(lib->membership(s, side)->number == "1.5" && lib->membership(s, two)->number == "2" && lib->membership(s, three)->number == "3");
-    // Two sub-books after one book: 1.1 and 1.2.
+    CHECK(lib->membership(s, side)->number == "1.2 A" && lib->membership(s, two)->number == "2" && lib->membership(s, three)->number == "3");
+    // One during Book One and one between One and Two: 1.2 A and 1.5 A.
     CHECK(lib->reorderSeriesBooks(s, {one, side, tale, two, three}, false));
-    CHECK(lib->membership(s, side)->number == "1.1" && lib->membership(s, tale)->number == "1.2" && lib->membership(s, two)->number == "2");
-    // A sub-book before the first main book counts from 0.
+    CHECK(lib->membership(s, side)->number == "1.2 A" && lib->membership(s, tale)->number == "1.5 A" && lib->membership(s, two)->number == "2");
+    // A book between before the first main book counts from 0.
     CHECK(lib->reorderSeriesBooks(s, {tale, one, side, two, three}, false));
-    CHECK(lib->membership(s, tale)->number == "0.5");
-    // Two books set during each other can't both be: the earlier one becomes "between".
-    CHECK(lib->setSeriesRole(s, one, SeriesRole::During, side));
+    CHECK(lib->membership(s, tale)->number == "0.5 A");
+    // Only a main book can have supplementary works.
+    CHECK(!lib->setSeriesRole(s, one, SeriesRole::During, side));
+    // A main book that stops being one passes its supplementary works on as "between".
+    CHECK(lib->setSeriesRole(s, one, SeriesRole::During, two));
     CHECK(lib->membership(s, side)->role == SeriesRole::Between && lib->membership(s, one)->role == SeriesRole::During);
     CHECK(lib->booksInSeries(s).size() == 5);
     CHECK(lib->setSeriesRole(s, one, SeriesRole::Main));
@@ -9921,6 +9923,131 @@ static void testPartnerKinds184() {
 
 // 0.184: unnamed generations and people in a family tree, and cards placed by hand.
 // 0.185: page targets beside word targets, counted from the typeset book, and the spine's width
+// Major arcs and supplementary categories (0.185).
+static void testArcsAndSupplements185() {
+    const std::string dir = tempLibrary("arcs185");
+    auto lib = openOk(dir);
+    const Id w = lib->createWorld("Lantern Coast");
+    const Id s = lib->createSeries("Keepers of the Light", w);
+    std::vector<Id> main;
+    for (int i = 1; i <= 5; ++i) main.push_back(lib->createBook("Book " + std::to_string(i), {}, s));
+    const Id before = lib->createBook("The Night Before", {}, s), during = lib->createBook("Meanwhile", {}, s);
+    const Id after = lib->createBook("The Morning After", {}, s), alt = lib->createBook("Through Other Eyes", {}, s);
+    const Id between = lib->createBook("Interlude", {}, s), before2 = lib->createBook("Earlier Still", {}, s);
+    CHECK(seriesCategory(SeriesRole::Before) == 1 && seriesCategory(SeriesRole::During) == 2 && seriesCategory(SeriesRole::After) == 3
+          && seriesCategory(SeriesRole::Alternate) == 4 && seriesCategory(SeriesRole::Between) == 5);
+    CHECK(lib->usesAutoNumbers(s));
+    // Categories under Book 3, given out of order, show in order 1.1, 1.2, 1.3, 1.4 with letters per category.
+    CHECK(lib->setSeriesRole(s, alt, SeriesRole::Alternate, main[2]));
+    CHECK(lib->setSeriesRole(s, after, SeriesRole::After, main[2]));
+    CHECK(lib->setSeriesRole(s, during, SeriesRole::During, main[2]));
+    CHECK(lib->setSeriesRole(s, before, SeriesRole::Before, main[2]));
+    CHECK(lib->setSeriesRole(s, before2, SeriesRole::Before, main[2]));
+    CHECK(!lib->setSeriesRole(s, between, SeriesRole::After, before));   // only a main book has supplements
+    CHECK(lib->membership(s, before)->number == "3.1 A" && lib->membership(s, before2)->number == "3.1 B");
+    CHECK(lib->membership(s, during)->number == "3.2 A" && lib->membership(s, after)->number == "3.3 A");
+    CHECK(lib->membership(s, alt)->number == "3.4 A" && lib->membership(s, main[3])->number == "4");
+    auto sup = lib->supplementsOf(s, main[2]);
+    CHECK(sup.size() == 5 && sup[0]->id == before && sup[1]->id == before2 && sup[2]->id == during && sup[3]->id == after && sup[4]->id == alt);
+    // Between 3 and 4: placed by reading order after Book 3's supplements; 3.5 A.
+    std::vector<Id> order;
+    for (const Book* b : lib->booksInSeries(s)) if (b->id != between) order.push_back(b->id);
+    order.insert(std::find(order.begin(), order.end(), main[3]), between);
+    CHECK(lib->reorderSeriesBooks(s, order, false));
+    CHECK(lib->setSeriesRole(s, between, SeriesRole::Between));
+    CHECK(lib->membership(s, between)->number == "3.5 A");
+    auto all = lib->booksInSeries(s);
+    CHECK(all.size() == 11 && all[2]->id == main[2] && all[3]->id == before && all[7]->id == alt && all[8]->id == between && all[9]->id == main[3]);
+    // Reordering inside a category changes the letters.
+    order.clear();
+    for (const Book* b : all) order.push_back(b->id);
+    std::swap(order[3], order[4]);
+    CHECK(lib->reorderSeriesBooks(s, order, false));
+    CHECK(lib->membership(s, before2)->number == "3.1 A" && lib->membership(s, before)->number == "3.1 B");
+    // The words the Plan uses, and reading them back.
+    CHECK(lib->placementPhrase(*lib->membership(s, before)) == ", set immediately before Book 3");
+    CHECK(lib->placementPhrase(*lib->membership(s, alt)) == ", alternate perspective on Book 3");
+    CHECK(lib->placementPhrase(*lib->membership(s, after)) == ", set immediately after Book 3");
+    plan::PlanningImport pi;
+    plan::importPlanning(*lib, after, "book:" + after, "Series: Keepers of the Light, alternate perspective on Book 2\nChapter: A\n", pi);
+    CHECK(lib->membership(s, after)->role == SeriesRole::Alternate && lib->membership(s, after)->during == main[1]);
+    CHECK(lib->membership(s, after)->number == "2.4 A");
+    // Past Z: left unnumbered rather than inventing a scheme.
+    for (int i = 0; i < 27; ++i) {
+        const Id x = lib->createBook("Short " + std::to_string(i), {}, s);
+        CHECK(lib->setSeriesRole(s, x, SeriesRole::During, main[4]));
+        if (i == 25) CHECK(lib->membership(s, x)->number == "5.2 Z");
+        if (i == 26) CHECK(lib->membership(s, x)->number.empty());
+    }
+    CHECK(lib->usesAutoNumbers(s));
+    // Major arcs: optional; with none the order is as before.
+    const auto plainOrder = lib->booksInSeries(s);
+    const auto a1 = lib->addArc(s, "The Rising Tide"), a2 = lib->addArc(s, "");
+    CHECK(a1 && a2 && lib->seriesById(s)->arcs.size() == 2 && lib->seriesById(s)->arcs[1].name == "Arc 2");
+    CHECK(lib->booksInSeries(s) == plainOrder);   // no book in an arc yet
+    CHECK(lib->renameArc(s, *a2, "The Long Dark"));
+    CHECK(!lib->renameArc(s, *a2, "  "));
+    // Books 1 and 2 in arc 1; 3, 4 and 5 in arc 2, put in out of order.
+    CHECK(lib->setBookArc(s, main[3], *a2) && lib->setBookArc(s, main[2], *a2) && lib->setBookArc(s, main[4], *a2));
+    CHECK(lib->setBookArc(s, main[0], *a1) && lib->setBookArc(s, main[1], *a1));
+    CHECK(!lib->setBookArc(s, before, *a1));              // a supplement reads in its main book's arc
+    CHECK(!lib->setBookArc(s, main[0], "no-such-arc"));
+    auto shown = lib->booksInSeries(s);
+    auto pos = [&](const Id& id) { return std::find_if(shown.begin(), shown.end(), [&](const Book* b) { return b->id == id; }) - shown.begin(); };
+    CHECK(pos(main[0]) < pos(main[1]) && pos(main[1]) < pos(main[3]) && pos(main[3]) < pos(main[2]) && pos(main[2]) < pos(main[4]));
+    CHECK(pos(main[2]) + 1 == pos(before2));                  // supplements follow their main book into the arc
+    CHECK(lib->arcOf(s, before) && lib->arcOf(s, before)->id == *a2);
+    CHECK(lib->arcOf(s, after) && lib->arcOf(s, after)->id == *a1);   // Book 2's alternate perspective
+    // Numbers follow the new order: Book 4 is now third.
+    CHECK(lib->membership(s, main[3])->number == "3" && lib->membership(s, main[2])->number == "4");
+    CHECK(lib->membership(s, before2)->number == "4.1 A");
+    CHECK(lib->placementPhrase(*lib->membership(s, main[0])) == ", in arc The Rising Tide");
+    // Arc order moves its books; a book in no arc goes after the arcs.
+    CHECK(lib->moveArc(s, *a2, -1));
+    shown = lib->booksInSeries(s);
+    CHECK(shown.front()->id == main[3] && lib->membership(s, main[3])->number == "1");
+    CHECK(lib->setBookArc(s, main[3], {}));
+    shown = lib->booksInSeries(s);
+    CHECK(pos(main[3]) > pos(main[1]));
+    // Reopening keeps the arcs, their order and every book's arc and role.
+    lib.reset();
+    auto again = openOk(dir);
+    const Series* sr = again->seriesById(s);
+    CHECK(sr && sr->arcs.size() == 2 && sr->arcs[0].name == "The Long Dark" && sr->arcs[1].name == "The Rising Tide");
+    CHECK(again->membership(s, main[0])->arcId == *a1 && again->membership(s, main[2])->arcId == *a2);
+    CHECK(again->membership(s, before)->role == SeriesRole::Before && again->membership(s, before)->during == main[2]);
+    CHECK(again->membership(s, alt)->role == SeriesRole::Alternate);
+    // Deleting an arc keeps its books in the series.
+    const size_t n = again->booksInSeries(s).size();
+    CHECK(again->deleteArc(s, *a2));
+    CHECK(again->booksInSeries(s).size() == n && again->membership(s, main[2])->arcId.empty());
+    CHECK(again->seriesById(s)->arcs.size() == 1);
+    again.reset();
+    fs::remove_all(dir);
+}
+// Series numbered the 0.73 way (2.5, or 2.1 and 2.2) still count as automatic and move to today's numbers.
+static void testLegacyNumbers185() {
+    const std::string dir = tempLibrary("legacy185");
+    auto lib = openOk(dir);
+    const Id s = lib->createSeries("Old Series", lib->createWorld("W"));
+    const Id one = lib->createBook("One", {}, s), two = lib->createBook("Two", {}, s), mid = lib->createBook("Mid", {}, s);
+    const Id d = lib->createBook("During One", {}, s);
+    CHECK(lib->reorderSeriesBooks(s, {one, d, mid, two}, false));
+    // Write the old numbers by hand: during One and between One and Two were 1.1 and 1.2.
+    CHECK(lib->setSeriesRole(s, d, SeriesRole::During, one));
+    CHECK(lib->setSeriesRole(s, mid, SeriesRole::Between));
+    for (auto [id, num] : std::vector<std::pair<Id, std::string>>{{one, "1"}, {d, "1.1"}, {mid, "1.2"}, {two, "2"}}) {
+        Membership m = *lib->membership(s, id);
+        m.number = num;
+        CHECK(lib->updateMembership(m));
+    }
+    CHECK(lib->usesAutoNumbers(s));
+    CHECK(lib->reorderSeriesBooks(s, {one, d, mid, two}, false));
+    CHECK(lib->membership(s, d)->number == "1.2 A" && lib->membership(s, mid)->number == "1.5 A");
+    lib.reset();
+    fs::remove_all(dir);
+}
+
 static void testPageTargets185() {
     using json = nlohmann::json;
     namespace pt = studio::pagetargets;
@@ -10494,6 +10621,8 @@ int main() {
     testReadAloud184();
     testFamilyNodes184();
     testPageTargets185();
+    testArcsAndSupplements185();
+    testLegacyNumbers185();
     testPartnerKinds184();
     testOnTheMap184();
     testTextFolder183();

@@ -1,6 +1,17 @@
 {
   "releases": [
     {
+      "version": "0.185.0",
+      "date": "2026-12-24",
+      "notes": [
+        "Page targets beside word targets: give the book and each chapter a target in pages as well as words, each with its own ring. Pages are counted by typesetting the book with its own design (typeface, size, trim, margins, leading, chapter openings), so they match the printed book; the count refreshes a few seconds after you stop typing or change the design.",
+        "Typesetting's Design tab shows the spine width, an estimate in millimetres and inches, from the typeset page count, the paper (white, cream or your own pages per inch) and the binding (paperback or hardback). The printer's own template is final.",
+        "Major arcs: a series can be split into named arcs, each holding several books. Make them with New arc on the series page; drag books between arcs, or choose a book's arc beside its place in the series. A series without arcs reads as before.",
+        "Supplementary works have five kinds: immediately before (x.1), during (x.2), immediately after (x.3) and alternate perspective (x.4), shown under their main book in that order, and between two main books (x.5). Each is numbered by its main book with a letter for its order, such as 3.1 A or 3.5 B. Books already set during or between keep their place and take the new numbers at the series' next renumbering.",
+        "A series page you were on is where the Studio opens next time."
+      ]
+    },
+    {
       "version": "0.184.0",
       "date": "2026-12-17",
       "notes": [

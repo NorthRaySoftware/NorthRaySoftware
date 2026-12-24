@@ -40,10 +40,17 @@ std::optional<SeriesStatus> seriesStatusFrom(const std::string& s);
 std::optional<Instalment> instalmentFrom(const std::string& s);
 
 // A book's place in one series (0.73): one of the main books, or a sub-book set between two of them or during one.
-enum class SeriesRole { Main, Between, During };
+// A book's place in a series. Main books are numbered 1, 2, 3; the others are supplementary works (0.185), each
+// tied to a main book: 1.1 immediately before it, 1.2 during it, 1.3 immediately after it, 1.4 from another
+// character's perspective (all shown under that book), or 1.5 between it and the next main book. The values keep
+// their order from older builds; the category number is seriesCategory().
+enum class SeriesRole { Main, Between, During, Before, After, Alternate };
 const char* toString(SeriesRole r);
-const char* label(SeriesRole r);   // "Main book", "Set between books", "Set during a book"
+const char* label(SeriesRole r);   // "Main book", "Between two main books", "During a main book", ...
 std::optional<SeriesRole> seriesRoleFrom(const std::string& s);
+int seriesCategory(SeriesRole r);         // Before 1, During 2, After 3, Alternate 4, Between 5, Main 0
+bool seriesAnchored(SeriesRole r);        // Before, During, After or Alternate: shown under its main book
+constexpr int kSupplementLetters = 26;    // A to Z in one category; past Z a work is left unnumbered for now
 
 // What sort of book it is (0.73): built in (novel, novella, novelette, short story, flash fiction, collection or
 // anthology, serial or episode) or the author's own (library setting "book-types"). A range in words, when given,
@@ -75,6 +82,12 @@ struct World {
     Time created = 0, modified = 0, deleted = 0;  // deleted != 0: in the Trash
 };
 
+// A major arc (0.185): an optional group of main books inside a series.
+struct SeriesArc {
+    Id id;
+    std::string name;
+};
+
 struct Series {
     Id id;
     Id worldId;              // empty: a series outside any world
@@ -86,6 +99,7 @@ struct Series {
     std::string logoBlob;
     double order = 0;
     Time created = 0, modified = 0, deleted = 0;
+    std::vector<SeriesArc> arcs;   // 0.185: optional major arcs, in order (column `arcs`, JSON)
 };
 
 struct Book {
@@ -121,7 +135,8 @@ struct Membership {
     std::string number;
     Instalment kind = Instalment::Novel;   // before 0.73; still written for older builds
     SeriesRole role = SeriesRole::Main;      // 0.73
-    Id during;                               // role During: the main book it's set during
+    Id during;                               // a supplementary work's main book (Before, During, After, Alternate)
+    Id arcId;                                // 0.185: the major arc it's in (main and between books); empty = none
 };
 
 // ------------------------------------------------------------ manuscripts
@@ -518,6 +533,20 @@ public:
     bool reorderSeries(const std::vector<Id>& ids);
     bool reorderStandaloneBooks(const std::vector<Id>& ids);
     bool reorderSeriesBooks(const Id& seriesId, const std::vector<Id>& bookIds, bool chronological);
+    // Major arcs (0.185). Optional: a series with none reads exactly as before. Main books are grouped by arc,
+    // in the arcs' order; books in no arc come after the arcs. Supplementary works follow their main book, and a
+    // book between two main books follows the one before it unless it has an arc of its own.
+    std::optional<Id> addArc(const Id& seriesId, const std::string& name);
+    bool renameArc(const Id& seriesId, const Id& arcId, const std::string& name);
+    bool moveArc(const Id& seriesId, const Id& arcId, int delta);
+    bool deleteArc(const Id& seriesId, const Id& arcId);          // its books stay in the series, in no arc
+    bool setBookArc(const Id& seriesId, const Id& bookId, const Id& arcId);   // empty arcId: no arc
+    const SeriesArc* arcOf(const Id& seriesId, const Id& bookId) const;     // the arc a book reads in (its main book's for a supplement)
+    // ", set during <title>", ", set between books", ", alternate perspective on <title>", ... then ", in arc <name>"
+    // when the series has arcs: the words Plan and bible exports use, which the Plan import reads back.
+    std::string placementPhrase(const Membership& m) const;
+    // Supplementary works shown under a main book, in category order (1.1 to 1.4) then their own order.
+    std::vector<const Book*> supplementsOf(const Id& seriesId, const Id& mainBookId) const;
 
     // Moving. A book belongs to the world of any series it's in, so adding it to
     // a series in another world moves it there, and leaves series it no longer fits.
@@ -783,6 +812,7 @@ private:
     bool saveBook(const Book& b);
     bool saveMembership(const Membership& m);
     bool renumberTx(const Id& seriesId);   // inside a transaction: the series' automatic numbers
+    bool resequenceTx(const Id& seriesId);   // inside a transaction: reading order = the order shown
     bool deleteMembership(const Id& seriesId, const Id& bookId);
     bool moveBookToWorldTx(Book& b, const Id& worldId);
     bool saveNode(const ManuscriptNode& n);

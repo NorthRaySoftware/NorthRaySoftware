@@ -1841,6 +1841,7 @@ float StudioApp::bookShelf(const Rect& r, const std::vector<const Book*>& books,
                            const Id& seriesId, bool chronological, bool reorderable) {
     std::vector<Id> ids;
     for (auto* b : books) ids.push_back(b->id);
+    if (seriesDropOrder_ && !seriesId.empty()) ids = *seriesDropOrder_;   // one arc of a series: reorder the whole series
     const Drop::Kind kind = seriesId.empty() ? Drop::ReorderStandalone : Drop::ReorderSeriesBooks;
     const Id owner = seriesId.empty() ? (books.empty() ? Id{} : books[0]->worldId) : seriesId;
     if (books.empty()) {
@@ -2369,7 +2370,8 @@ float StudioApp::pageSeries(const Rect& r) {
     y += booksTotals(r.x, y - 6, lib_->booksInSeries(s.id), r.w - coverW - 20);
     const auto books = lib_->booksInSeries(s.id, chrono_);
     float bx = r.x, bw = 0;
-    smallButton("series:newbook", bx, y, L"New book in series", [this] { newBook({}, viewId_); }, &bw); bx += bw + 12;
+    smallButton("series:newbook", bx, y, L"New book in series", [this] { newBook({}, viewId_); }, &bw); bx += bw + 8;
+    smallButton("series:newarc", bx, y, L"New arc", [this] { newArc(viewId_); }, &bw); bx += bw + 12;
     const float ow = std::max(260.0f, gfx_.measureWidth(L"Reading order", Font::SmallStrong) + gfx_.measureWidth(L"Chronological", Font::SmallStrong) + 64);
     if (bx + ow > r.right()) { bx = r.x; y += 38; }
     segmented("series:order", {bx, y, ow, 28}, {L"Reading order", L"Chronological"}, chrono_ ? 1 : 0, [this](int i) { chrono_ = i == 1; });
@@ -2377,9 +2379,54 @@ float StudioApp::pageSeries(const Rect& r) {
     y += viewSwitch("series:view", r.x, bx, y, r.right());
     y += 40;
     y += gfx_.text(chrono_ ? L"The story's own timeline. Drag books to change it; reading order stays."
-                           : L"The order readers take. Drag books to change it, or use Alt+Up and Alt+Down.",
+                           : s.arcs.empty() ? L"The order readers take. Drag books to change it, or use Alt+Up and Alt+Down."
+                                            : L"The order readers take, arc by arc. Drag a book to change its place or its arc.",
                    {r.x, y, std::min(r.w, 700.0f), 60}, Font::Small, pal_.inkMuted) + 16;
-    y += bookCollection({r.x, y, r.w, 0}, books, chrono_ ? "sc" : "sr", s.id, chrono_, true) + 24;
+    if (chrono_ || s.arcs.empty()) {
+        y += bookCollection({r.x, y, r.w, 0}, books, chrono_ ? "sc" : "sr", s.id, chrono_, true) + 24;
+    } else {
+        // Major arcs (0.185): a heading for each, its books under it, then the books in no arc.
+        std::vector<Id> all;
+        for (auto* b : books) all.push_back(b->id);
+        seriesDropOrder_ = &all;
+        auto group = [&](const SeriesArc* arc, size_t index) {
+            std::vector<const Book*> in;
+            for (auto* b : books) {
+                const SeriesArc* a = lib_->arcOf(s.id, b->id);
+                if ((a ? a->id : Id()) == (arc ? arc->id : Id())) in.push_back(b);
+            }
+            if (!arc && in.empty()) return;
+            const std::wstring kick = arc ? L"ARC " + std::to_wstring(index + 1) : std::wstring(L"NOT IN AN ARC");
+            gfx_.text(kick, {r.x, y, r.w, 18}, Font::Label, pal_.inkFaint, {Align::Left, false});
+            y += 20;
+            const std::wstring name = arc ? w(arc->name) : L"Books in no arc";
+            gfx_.text(name, {r.x, y, r.w - 140, 28}, Font::Heading, pal_.ink, {Align::Left, false, true, true});
+            if (arc) {
+                const float nw = std::min(gfx_.measureWidth(name, Font::Heading), r.w - 140);
+                linkText("series:arc:" + arc->id, r.x + nw + 14, y + 6, L"Change", [this, sid = s.id, aid = arc->id] { arcMenu(sid, aid); },
+                         Font::Small);
+            }
+            y += 38;
+            if (in.empty()) {
+                const Rect empty{r.x, y, r.w, 64};
+                gfx_.strokeRounded(empty, 3, pal_.rule);
+                gfx_.text(L"No books in this arc yet. Drag a book here, or choose its arc on the book's page.", empty.inset(16, 0), Font::Small,
+                          pal_.inkFaint, {Align::Left, false, true, true});
+                addDrop({Drop::ToArc, empty, arc->id, s.id, false, false, {}});
+                y += empty.h + 24;
+                return;
+            }
+            const float top = y;
+            y += bookShelf({r.x, y, r.w, 0}, in, "sr" + std::to_string(index), s.id, false, true) + 8;
+            // Dropped on the arc's space between books: to the end of the arc.
+            if (arc) addDrop({Drop::ToArc, {r.x, top - 40, r.w, 36}, arc->id, s.id, false, false, {}});
+            y += 16;
+        };
+        for (size_t i = 0; i < s.arcs.size(); ++i) group(&s.arcs[i], i);
+        group(nullptr, s.arcs.size());
+        seriesDropOrder_ = nullptr;
+        y += 8;
+    }
     if (!s.notes.empty()) {
         gfx_.text(L"SERIES NOTES", {r.x, y, r.w, 18}, Font::Label, pal_.inkFaint, {Align::Left, false});
         y += 24;

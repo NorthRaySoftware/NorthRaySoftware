@@ -340,6 +340,10 @@ private:
     void chooseBookType(const Id& bookId);
     std::wstring seriesRoleText(const studio::Membership& m) const;      // "Main book", "Set between books", "Set during One"
     void chooseSeriesRole(const Id& seriesId, const Id& bookId);
+    // Major arcs (0.185): the series page's headings and the arc menu.
+    void newArc(const Id& seriesId);
+    void arcMenu(const Id& seriesId, const Id& arcId);
+    const std::vector<Id>* seriesDropOrder_ = nullptr;   // while drawing a series page's arcs: the whole series' order
     float drawBookTypeSettings(const Rect& r, float y);
     // The calendar maker and month view (0.74, studio_calendar.cpp).
     std::string calendarKey() const;                 // the bible's calendar setting ("" with no bible open)
@@ -1244,7 +1248,7 @@ private:
     // Drag and drop
     struct Drop {
         enum Kind { ToWorld, ToIndependent, ToSeries, ReorderSeriesBooks, ReorderStandalone, ReorderSeriesList, ReorderWorlds, NodeRow, KindOf,
-                    MainPicture, PictureToBoard } kind;
+                    MainPicture, PictureToBoard, ToArc } kind;
         Rect rect;
         Id id;              // world, series, or the item at this position
         Id listOwner;       // series id / world id the list belongs to

@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.274.0",
+      "date": "2026-12-24",
+      "notes": [
+        "Brings NorthRay Writing Studio 0.185.0: page targets for books and chapters from the typeset pages, an estimated spine width, major arcs in a series, and five kinds of supplementary work numbered by their main book (3.1 A to 3.5 A)."
+      ]
+    },
+    {
       "version": "0.273.0",
       "date": "2026-12-17",
       "notes": [

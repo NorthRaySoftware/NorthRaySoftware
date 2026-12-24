@@ -1930,7 +1930,7 @@ const StudioApp::Drop* StudioApp::dropAt(float x, float y) const {
         if (!d.rect.contains(x, y)) continue;
         const bool fits = (drag_.kind == DragState::Book &&
                            (d.kind == Drop::ToWorld || d.kind == Drop::ToIndependent || d.kind == Drop::ToSeries ||
-                            d.kind == Drop::ReorderSeriesBooks || d.kind == Drop::ReorderStandalone)) ||
+                            d.kind == Drop::ReorderSeriesBooks || d.kind == Drop::ReorderStandalone || d.kind == Drop::ToArc)) ||
                           (drag_.kind == DragState::Series && (d.kind == Drop::ReorderSeriesList || d.kind == Drop::ToWorld)) ||
                           (drag_.kind == DragState::World && d.kind == Drop::ReorderWorlds) ||
                           (drag_.kind == DragState::Node && d.kind == Drop::NodeRow && d.id != drag_.id) ||
@@ -2015,8 +2015,22 @@ void StudioApp::applyDrop(const Drop& d, float x, float y) {
         case Drop::ToIndependent: moveBookTo(moving, {}); break;
         case Drop::ToSeries: addToSeries(moving, d.id); break;
         case Drop::ReorderSeriesBooks:
-            if (lib_->membership(d.listOwner, moving)) lib_->reorderSeriesBooks(d.listOwner, reordered(d.list), d.chrono);
-            else addToSeries(moving, d.listOwner);
+            if (const Membership* mm = lib_->membership(d.listOwner, moving)) {
+                // Dropped among another arc's books (0.185): it joins that arc, then takes its place.
+                const Series* sr = lib_->seriesById(d.listOwner);
+                if (!d.chrono && sr && !sr->arcs.empty() && !seriesAnchored(mm->role) && !d.id.empty() && d.id != moving) {
+                    const SeriesArc* there = lib_->arcOf(d.listOwner, d.id);
+                    const Id want = there ? there->id : Id();
+                    if (want != mm->arcId) lib_->setBookArc(d.listOwner, moving, want);
+                }
+                lib_->reorderSeriesBooks(d.listOwner, reordered(d.list), d.chrono);
+            } else {
+                addToSeries(moving, d.listOwner);
+            }
+            break;
+        case Drop::ToArc:
+            if (!lib_->membership(d.listOwner, moving)) addToSeries(moving, d.listOwner);
+            if (lib_->membership(d.listOwner, moving) && !lib_->setBookArc(d.listOwner, moving, d.id)) flash(w(lib_->lastError()));
             break;
         case Drop::ReorderStandalone: {
             const Book* b = lib_->book(moving);

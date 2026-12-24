@@ -10,6 +10,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <cstring>
 #include <functional>
 #include <random>
 #include <cctype>
@@ -952,9 +953,7 @@ std::string outlineText(const Library& lib, const Id& book) {
             if (const Membership* m = lib.membership(sr->id, book)) {
                 std::string line = "Series: " + sr->name;
                 if (!m->number.empty()) line += ", Book " + m->number;
-                if (m->role == SeriesRole::Between) line += ", set between books";
-                else if (m->role == SeriesRole::During)
-                    if (const Book* host = lib.book(m->during)) line += ", set during " + host->title;
+                line += lib.placementPhrase(*m);
                 out += line + "\n";
             }
     }
@@ -1659,18 +1658,36 @@ bool importPlanning(Library& lib, const Id& book, const std::string& scope, cons
             Membership next = *m;
             SeriesRole role = SeriesRole::Main;
             Id during;
+            std::string arcName;
+            // "set during <title>", "set immediately before/after <title>", "alternate perspective on <title>" (0.185).
+            static const std::pair<const char*, SeriesRole> anchoredWords[] = {
+                {"set during ", SeriesRole::During}, {"set immediately before ", SeriesRole::Before},
+                {"set immediately after ", SeriesRole::After}, {"alternate perspective on ", SeriesRole::Alternate},
+                {"alternate perspective of ", SeriesRole::Alternate}};
             for (size_t i = 1; i < bits.size(); ++i) {
                 const std::string lb = lower(bits[i]);
-                if (lb.rfind("book ", 0) == 0) next.number = trim(bits[i].substr(5));
-                else if (lb.rfind("set between", 0) == 0) role = SeriesRole::Between;
-                else if (lb.rfind("set during ", 0) == 0) {
-                    const std::string title = lower(trim(bits[i].substr(11)));
-                    for (const Book* x : lib.booksInSeries(sr->id)) if (lower(x->title) == title && x->id != book) during = x->id;
-                    if (!during.empty()) role = SeriesRole::During;
-                    else out.unknownSeries.push_back(trim(bits[i].substr(11)));
+                if (lb.rfind("book ", 0) == 0) { next.number = trim(bits[i].substr(5)); continue; }
+                if (lb.rfind("set between", 0) == 0) { role = SeriesRole::Between; continue; }
+                if (lb.rfind("in arc ", 0) == 0) { arcName = trim(bits[i].substr(7)); continue; }
+                for (auto& [words, r] : anchoredWords) {
+                    const size_t n = std::strlen(words);
+                    if (lb.rfind(words, 0) != 0) continue;
+                    const std::string title = lower(trim(bits[i].substr(n)));
+                    Id host;
+                    for (const Book* x : lib.booksInSeries(sr->id)) if (lower(x->title) == title && x->id != book) host = x->id;
+                    if (!host.empty()) { role = r; during = host; }
+                    else out.unknownSeries.push_back(trim(bits[i].substr(n)));
+                    break;
                 }
             }
-            lib.setSeriesRole(sr->id, book, role, during);
+            if (!lib.setSeriesRole(sr->id, book, role, during) && role != SeriesRole::Main)
+                lib.setSeriesRole(sr->id, book, SeriesRole::Between, {});   // its main book isn't a main book here
+            if (!arcName.empty() && !seriesAnchored(lib.membership(sr->id, book)->role)) {
+                Id arc;
+                for (auto& a : sr->arcs) if (lower(a.name) == lower(arcName)) arc = a.id;
+                if (arc.empty()) if (auto made = lib.addArc(sr->id, arcName)) arc = *made;
+                if (!arc.empty()) lib.setBookArc(sr->id, book, arc);
+            }
             next = *lib.membership(sr->id, book);
             for (size_t i = 1; i < bits.size(); ++i)
                 if (lower(bits[i]).rfind("book ", 0) == 0) next.number = trim(bits[i].substr(5));

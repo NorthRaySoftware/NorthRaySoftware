@@ -741,9 +741,7 @@ BookPlan planOf(const Library& lib, const Id& book, const std::string& dateForm 
     for (const Series* sr : lib.seriesOfBook(book))
         if (const Membership* m = lib.membership(sr->id, book)) {
             std::string line = (m->number.empty() ? std::string("In ") : "Book " + m->number + " of ") + sr->name;
-            if (m->role == SeriesRole::Between) line += ", set between books";
-            else if (m->role == SeriesRole::During)
-                if (const Book* host = lib.book(m->during)) line += ", set during " + host->title;
+            line += lib.placementPhrase(*m);
             p.placement += (p.placement.empty() ? "" : "; ") + line;
         }
     const plan::Threads th = plan::threadsOf(lib, book);
