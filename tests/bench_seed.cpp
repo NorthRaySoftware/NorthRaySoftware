@@ -2,6 +2,9 @@
 // Usage: studio_bench_seed <library folder> [--book]   (adds to the first world, or the one named Alvora; --book also adds
 // "Bench book": 4 parts of 20 chapters, each about 2,500 words naming bible entries, for timing Planning and Writing)
 #include "studio/library.hpp"
+#include "studio/pagetargets.hpp"
+#include "studio/typeset.hpp"
+#include <filesystem>
 #include <chrono>
 #include <cstdio>
 #include <string>
@@ -27,6 +30,14 @@ int main(int argc, char** argv) {
             t = std::chrono::steady_clock::now(); auto ms = lib->manuscriptOf(b->id); std::printf("manuscriptOf %s %zu %.1f ms\n", b->title.c_str(), ms.size(), msSince(t));
             t = std::chrono::steady_clock::now(); auto ap = lib->appearancesIn(b->id); std::printf("appearancesIn %.1f ms\n", msSince(t));
             t = std::chrono::steady_clock::now(); ap = lib->appearancesIn(b->id); std::printf("appearancesIn again %.1f ms\n", msSince(t));
+            // Page targets (0.185): the whole book typeset and its pages counted, as Planning does in the background.
+            std::string base = "apps/studio/";
+            for (const char* x : {"apps/studio/", "../apps/studio/", "../../apps/studio/"}) if (std::filesystem::exists(std::string(x) + "fonts")) base = x;
+            const typeset::Resources res{base + "fonts", base + "hyphenation"};
+            t = std::chrono::steady_clock::now();
+            const auto tb = typeset::typesetBook(*lib, b->id, typeset::preset("classic").design, res);
+            const auto pc = pagetargets::count(tb);
+            std::printf("typeset + count pages %d %.1f ms\n", pc.total, msSince(t));
         }
         return 0;
     }

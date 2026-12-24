@@ -46,6 +46,11 @@
 #include "studio/phono.hpp"
 #include "importutil.hpp"
 #include "sqlite3.h"
+#ifndef _WIN32
+#include <csignal>
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
 
 #include <cmath>
 #include <cstdio>
@@ -10048,6 +10053,92 @@ static void testLegacyNumbers185() {
     fs::remove_all(dir);
 }
 
+// Crash recovery (Milestone 10, 0.186): a Studio killed mid-write leaves a library that opens whole, with every
+// finished change kept and nothing half-made. POSIX only (fork and SIGKILL); the Windows build skips it.
+static void testCrashRecovery186() {
+#ifndef _WIN32
+    const std::string dir = tempLibrary("crash186");
+    Id w, s, book, chap;
+    {
+        auto lib = openOk(dir);
+        w = lib->createWorld("Lantern Coast");
+        s = lib->createSeries("Keepers of the Light", w);
+        book = lib->createBook("The Last Light", {}, s);
+        chap = lib->createNode(book, {}, NodeKind::Chapter, "The Lamp Goes Out");
+        CHECK(lib->saveNodeContent(chap, R"({"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Kept safe."}]}]})"));
+    }
+    auto integrity = [&]() {
+        sqlite3* db = nullptr;
+        sqlite3_open((fs::path(dir) / "library.db").string().c_str(), &db);
+        sqlite3_stmt* st = nullptr;
+        sqlite3_prepare_v2(db, "PRAGMA integrity_check", -1, &st, nullptr);
+        std::string out = sqlite3_step(st) == SQLITE_ROW ? (const char*)sqlite3_column_text(st, 0) : "";
+        sqlite3_finalize(st);
+        sqlite3_close(db);
+        return out;
+    };
+    // 1. Killed with a transaction open: none of it is kept.
+    std::fflush(nullptr);
+    pid_t pid = fork();
+    if (pid == 0) {
+        sqlite3* db = nullptr;
+        sqlite3_open((fs::path(dir) / "library.db").string().c_str(), &db);
+        sqlite3_exec(db, "PRAGMA journal_mode = WAL; BEGIN IMMEDIATE;", nullptr, nullptr, nullptr);
+        for (int i = 0; i < 2000; ++i)
+            sqlite3_exec(db, ("INSERT INTO worlds(id, name, created, modified) VALUES ('half" + std::to_string(i) + "', 'Half', 0, 0)").c_str(),
+                         nullptr, nullptr, nullptr);
+        kill(getpid(), SIGKILL);
+    }
+    int status = 0;
+    waitpid(pid, &status, 0);
+    CHECK(WIFSIGNALED(status));
+    {
+        auto lib = openOk(dir);
+        CHECK(lib->liveWorlds().size() == 1);
+        CHECK(lib->nodeContent(chap).find("Kept safe.") != std::string::npos);
+    }
+    CHECK(integrity() == "ok");
+    // 2. Killed at a random moment while it keeps adding books and reordering the series: every book it finished is
+    // whole (in the series, numbered), and the library opens.
+    for (int round = 0; round < 4; ++round) {
+        std::fflush(nullptr);
+        pid = fork();
+        if (pid == 0) {
+            // A forked child shares the parent's id generator; move it on so each round's new books get ids of their own
+            // (separate Studio processes each seed their own).
+            for (int k = 0; k < 1000 * (round + 1); ++k) studio::newId();
+            OpenResult r;
+            auto lib = Library::open(dir, r, false);
+            if (!lib) _exit(3);
+            for (int i = 0;; ++i) {
+                lib->createBook("Book " + std::to_string(i), {}, s);
+                auto order = lib->booksInSeries(s);
+                std::vector<Id> ids;
+                for (auto it = order.rbegin(); it != order.rend(); ++it) ids.push_back((*it)->id);
+                lib->reorderSeriesBooks(s, ids, false);
+            }
+        }
+        usleep(150000 + round * 120000);
+        kill(pid, SIGKILL);
+        waitpid(pid, &status, 0);
+        CHECK(WIFSIGNALED(status));
+        CHECK(integrity() == "ok");
+        auto lib = openOk(dir);
+        const auto books = lib->booksInSeries(s);
+        CHECK(books.size() >= 1);
+        bool whole = true;
+        for (const Book* b : lib->liveBooks())
+            if (b->worldId == w && !lib->membership(s, b->id)) whole = false;   // a book made in the series is in it
+        for (const Book* b : books)
+            if (lib->membership(s, b->id)->number.empty()) whole = false;     // and numbered
+        CHECK(whole);
+        CHECK(lib->usesAutoNumbers(s));
+        CHECK(lib->nodeContent(chap).find("Kept safe.") != std::string::npos);
+    }
+    fs::remove_all(dir);
+#endif
+}
+
 static void testPageTargets185() {
     using json = nlohmann::json;
     namespace pt = studio::pagetargets;
@@ -10623,6 +10714,7 @@ int main() {
     testPageTargets185();
     testArcsAndSupplements185();
     testLegacyNumbers185();
+    testCrashRecovery186();
     testPartnerKinds184();
     testOnTheMap184();
     testTextFolder183();
