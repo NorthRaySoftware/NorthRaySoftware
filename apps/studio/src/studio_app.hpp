@@ -338,7 +338,8 @@ private:
     std::wstring bookTypeText(const studio::Book& b) const;              // the chosen type's name, or ""
     std::wstring bookTypeValue(const studio::Book& b) const;             // for a chooser: the name, or "Not chosen (… suggested)"
     void chooseBookType(const Id& bookId);
-    std::wstring seriesRoleText(const studio::Membership& m) const;      // "Main book", "Set between books", "Set during One"
+    std::wstring seriesRoleText(const studio::Membership& m) const;
+    std::wstring bookSpoken(const studio::Book& b, const Id& seriesId) const;      // "Main book", "Set between books", "Set during One"
     void chooseSeriesRole(const Id& seriesId, const Id& bookId);
     // Major arcs (0.185): the series page's headings and the arc menu.
     void newArc(const Id& seriesId);

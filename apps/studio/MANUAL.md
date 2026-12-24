@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Application | NorthRay Writing Studio (`WritingStudio.exe`) |
-| Version at the time of writing | 0.185.0 (the 0.184 and 0.185 parts checked on 17 and 24 December 2026; the rest last checked against 0.172.0 on 7 December 2026). The latest entry in `shared/metadata/releases/writing-studio.json`; the installer carries the suite version, 0.261.0 |
+| Version at the time of writing | 0.186.0 (the 0.184 to 0.186 parts checked on 17 and 24 December 2026; the rest last checked against 0.172.0 on 7 December 2026). The latest entry in `shared/metadata/releases/writing-studio.json`; the installer carries the suite version, 0.261.0 |
 | Status | **Preview**, released. The suite's most developed app |
 | Source | `apps/studio/` (the Windows app), `apps/studio/editor/` (the ProseMirror editor, bundled to `apps/studio/web/editor.js`), `libs/studiocore/` (the portable core) |
 | Architecture notes | `docs/studio/ARCHITECTURE.md`: decisions, then a section per release, newest near the top |
@@ -278,7 +278,7 @@ From 15 and 18 Nov 2026:
 - Dramatis personae.
 
 ### Known limitations
-- Windows only. No screen-reader support for drawn UI (no UI Automation in cjui). The editor's HTML is accessible to screen readers.
+- Windows only. Screen readers (UI Automation, 0.186) read the drawn controls by name; pressing buttons and choosing from the screen reader, and how Narrator and NVDA actually speak it, have not been tried on a Windows PC yet. The editor's HTML is accessible to screen readers.
 - The library folder should be kept out of OneDrive and Dropbox (the app warns). Use Settings › Backups' second folder instead.
 
 ## 3. Interface and user experience
@@ -311,6 +311,7 @@ From 15 and 18 Nov 2026:
 8. Publish the editions.
 
 **Accessibility**
+- Screen readers (Milestone 10, 0.186): every drawn control is a UI Automation element with a name, a kind (button, link, tab, radio choice, tick box, slider, list item, text box) and, for choices, whether it's chosen. The shared controls name themselves from their words; the Studio names its rail, tabs, side list, book cards (title, number and place in the series, status), choosers, menus and arc headings. Focus moves are reported, and flash messages are spoken. Checked with a UI Automation client in Wine (names, kinds, positions); not yet heard through Narrator or NVDA.
 - Keyboard paths throughout, with a shortcut sheet.
 - Focus rings.
 - WCAG AA contrast for faint text and gold kickers.
@@ -423,7 +424,7 @@ Licences: `CREDITS.md` and `apps/studio/licenses/`.
 | 8. Worldbuilding and planning | 0.14 and 0.15 |
 | 9. Review | 0.16 and 0.18 |
 
-Milestone 10, release (accessibility, performance and recovery testing), is **not done**.
+Milestone 10, release (accessibility, performance and recovery testing), is **under way** (0.186): performance timed on a large library, crash recovery tested, screen-reader support added; it closes once it has been heard on a Windows PC.
 
 Since then:
 - 0.20 to 0.35: writing tools, the bible, polish.

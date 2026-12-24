@@ -10,6 +10,8 @@
 #include "cjui/gfx.hpp"
 
 #include <functional>
+#include <memory>
+#include <tuple>
 #include <set>
 #include <string>
 #include <unordered_map>
@@ -37,6 +39,9 @@ bool systemPrefersDark();
 // appearing at once; at once when Windows' animation effects are off. Call in place of ShowWindow.
 void showFadingIn(HWND popup, int showCommand = SW_SHOWNOACTIVATE);
 
+// What a screen reader is told a clickable area is (UI Automation, Milestone 10, suite 0.275).
+enum class AccRole { Button, Link, Radio, Tab, CheckBox, Slider, ListItem, Edit, Text };
+
 struct Hit {
     std::string id;
     Rect rect;
@@ -44,6 +49,12 @@ struct Hit {
     std::function<void()> action;
     bool focusable = true;
     bool inArea = false;   // registered inside the zoom area (its space, not the window's)
+    // For screen readers (UI Automation): its name, what it is, and for a choice or tick box whether it's chosen
+    // (-1: not a choice). Filled by the built-in controls; for a bare addHit, by accessible() or else its tooltip.
+    std::wstring name;
+    AccRole role = AccRole::Button;
+    int selected = -1;
+    std::wstring value;   // a slider's value in words ("40%")
 };
 
 // Interface zoom (suite 0.172; the content only since 0.173): each NorthRay window's content, between its bars, can be
@@ -200,6 +211,12 @@ protected:
     // A tooltip for the hit area `id` (registered each frame, after or before its addHit): shown in a small
     // bubble by the pointer once it has rested there for half a second, and gone when it moves off or clicks.
     void tooltip(const std::string& id, std::wstring text);
+    // What a screen reader says for the hit area `id` (UI Automation, suite 0.275): its name, what kind of control it is,
+    // and for a choice or tick box whether it's chosen (-1: not one). Call each frame, before or after its addHit. The
+    // built-in controls (button, linkText, segmented, chips, choiceList, slider) do this themselves from their words.
+    void accessible(const std::string& id, std::wstring name, AccRole role = AccRole::Button, int selected = -1);
+    // Says `text` to a screen reader now, without moving the focus (a flash message does this by itself).
+    void announce(const std::wstring& text);
     void focusRing(const Rect& r);
     bool button(const std::string& id, const Rect& r, const std::wstring& label, std::function<void()> action,
                 bool primary = false);
@@ -261,6 +278,17 @@ protected:
     Palette pal_;
 
 private:
+    friend struct UiaAccess;
+    // UI Automation (uia.cpp): the provider for the window's drawn controls, made when a screen reader first asks.
+    void* uiaRoot_ = nullptr;
+    std::shared_ptr<bool> uiaAlive_;
+    std::string uiaFocusSent_;
+    size_t uiaShape_ = 0;
+    LRESULT uiaGetObject(WPARAM wp, LPARAM lp);
+    void uiaAfterPaint();
+    void uiaFocusChanged();
+    void uiaDestroy();
+    std::vector<std::tuple<std::string, std::wstring, AccRole, int>> accs_;
     static LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
     LRESULT handle(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
     void paint();

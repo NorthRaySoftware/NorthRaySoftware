@@ -1,6 +1,14 @@
 {
   "releases": [
     {
+      "version": "0.186.0",
+      "date": "2026-12-24",
+      "notes": [
+        "Screen readers such as Narrator and NVDA can now find the Studio's own buttons, tabs, choices and links by name: the rail, page tabs, the side list, book cards (title, number in the series, where it sits and its status), choosers and menus. Moving with Tab is announced, and the short messages the Studio shows at the foot of the window are read out. This is the first part of the accessibility work and hasn't been tried with Narrator or NVDA yet; Planning's cards, the bible, maps and family trees come next.",
+        "Behind the scenes: the Studio was timed on a large library and tested against being shut down mid-save, and the library always reopened whole."
+      ]
+    },
+    {
       "version": "0.185.0",
       "date": "2026-12-24",
       "notes": [

@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.275.0",
+      "date": "2026-12-24",
+      "notes": [
+        "Brings NorthRay Writing Studio 0.186.0: screen readers can find the Studio's buttons, tabs and choices by name. The shared controls in every NorthRay app now tell screen readers their names too."
+      ]
+    },
+    {
       "version": "0.274.0",
       "date": "2026-12-24",
       "notes": [

@@ -527,6 +527,10 @@ void AppWindow::addHit(const std::string& id, const Rect& r, std::function<void(
     hits_.push_back({id, r, clip, std::move(action), focusable, inZoom_});
 }
 
+void AppWindow::accessible(const std::string& id, std::wstring name, AccRole role, int selected) {
+    accs_.emplace_back(id, std::move(name), role, selected);
+}
+
 void AppWindow::focusRing(const Rect& r) { gfx_.strokeRounded(r.inset(-3), calm_ ? 9.0f : 4.0f, pal_.focus, 2); }
 
 // The calm controls' one look (a button, a small button, a link-button): the surface with an outline, a 7-DIP radius,
@@ -574,6 +578,7 @@ float AppWindow::buttonWidth(const std::wstring& label, Font f) {
 bool AppWindow::button(const std::string& id, const Rect& r, const std::wstring& label, std::function<void()> action,
                        bool primary) {
     addHit(id, r, std::move(action));
+    accessible(id, label);
     const bool hov = hovered(id), down = pressed(id);
     if (calm_) {
         calmFace(id, r, label, Font::Body, true);
@@ -616,6 +621,7 @@ float AppWindow::linkButton(const std::string& id, float x, float y, const std::
     const float w = (ic != Icon::None ? isz : 0) + (ic != Icon::None && !iconOnly ? 6 : 0) + tw;
     const Rect box{x - 7, y - 3.5f, w + 14, h + 7};
     addHit(id, box, std::move(action));
+    accessible(id, text);
     if (iconOnly) tooltip(id, text);
     const bool hov = hovered(id);
     const float ha = hoverAmount(id), dn = anim(id + "#press", pressed(id) ? 1.0f : 0.0f, 30.0f);
@@ -661,6 +667,7 @@ bool AppWindow::linkText(const std::string& id, float x, float y, const std::wst
     Rect r{x, y, w, h};
     const Rect box{x - 7, y - 3.5f, w + 14, h + 7};
     addHit(id, box, std::move(action));
+    accessible(id, icon == 1 ? L"Back: " + text : icon == 2 ? L"Add " + text : text);
     const bool hov = hovered(id);
     if (calm_) {   // the one look; only the drawn marks it always had (‹, +), so it keeps the room its caller measured
         const float ha = hoverAmount(id), dn = anim(id + "#press", pressed(id) ? 1.0f : 0.0f, 30.0f);
@@ -717,6 +724,7 @@ void AppWindow::segmented(const std::string& id, const Rect& r, const std::vecto
         const std::string sid = id + ":" + std::to_string(i);
         Rect cell{r.x + i * w, r.y, w, r.h};
         addHit(sid, cell, [onSelect, i] { onSelect((int)i); }, (int)i == selected || focus_ == sid || (selected < 0 && i == 0));
+        accessible(sid, options[i], AccRole::Radio, (int)i == selected ? 1 : 0);
         const float hv = hoverAmount(sid);
         if ((int)i != selected && hv > 0.01f) gfx_.fillRounded(cell.inset(2), 2, pal_.surface.withAlpha(0.5f * hv));
     }
@@ -745,6 +753,7 @@ float AppWindow::choiceList(const std::string& id, float x, float y, float w, co
         const std::string& sid = row[i];
         const bool on = (int)i == selected;
         addHit(sid, r, [onSelect, i] { onSelect((int)i); }, on || focus_ == sid || (selected < 0 && i == 0));
+        accessible(sid, options[i], AccRole::Radio, on ? 1 : 0);
         const float hv = hoverAmount(sid);
         if (hv > 0.01f) gfx_.fillRounded(r, 7, pal_.surface.mix(pal_.sunken, 0.5f).withAlpha(0.8f * hv));
         const float cx = r.x + 14, cy = r.y + h / 2;
@@ -774,6 +783,7 @@ float AppWindow::chips(const std::string& id, float x, float y, float w, const s
         const bool on = (int)i == selected;
         addHit(sid, c, [onSelect, i, on, canClear] { onSelect(on && canClear ? -1 : (int)i); },
                on || focus_ == sid || (selected < 0 && i == 0));
+        accessible(sid, t, AccRole::Radio, on ? 1 : 0);
         const float hv = hoverAmount(sid);
         if (on) gfx_.fillRounded(c, h / 2, pal_.ribbon);
         else {
@@ -812,6 +822,8 @@ float AppWindow::sectionLabel(float x, float y, float w, const std::wstring& lab
 void AppWindow::slider(const std::string& id, const Rect& r, float value, std::function<void(float)> onChange) {
     value = std::clamp(value, 0.0f, 1.0f);
     addHit(id, r, nullptr);
+    hits_.back().role = AccRole::Slider;
+    hits_.back().value = std::to_wstring((int)std::lround(value * 100)) + L"%";
     sliders_.push_back({id, r, value, onChange});
     const float cy = r.y + r.h / 2;
     gfx_.fillRounded({r.x, cy - 2, r.w, 4}, 2, pal_.rule);
@@ -830,6 +842,7 @@ void AppWindow::flashUndo(const std::wstring& message, std::function<void()> und
 void AppWindow::flash(const std::wstring& message, int seconds) {
     flashUndo_ = nullptr;
     flash_ = message;
+    announce(message);
     flashActive_ = true;
     flashVisible_ = true;
     if (animationsOn_) setAnim("#flash", 0.0f);
@@ -860,6 +873,7 @@ void AppWindow::paint() {
         sliders_.clear();
         rovers_.clear();
         tips_.clear();
+        accs_.clear();
         ownPress_.clear();
         g_ambientTime = animationsOn_ && ambientAllowed_ ? std::fmod(double(c.QuadPart) / double(f.QuadPart), 86400.0) : -1;
         g_ambientWanted = false;
@@ -889,9 +903,24 @@ void AppWindow::paint() {
         }
         ambient_ = g_ambientWanted && animationsOn_ && ambientAllowed_;
         g_ambientWanted = false;
+        // What screen readers are told each area is: accessible() first, else the tooltip.
+        if (!accs_.empty() || !tips_.empty()) {
+            std::unordered_map<std::string, size_t> at;
+            for (size_t i = 0; i < hits_.size(); ++i) at[hits_[i].id] = i;
+            for (auto& [id, t] : tips_)
+                if (auto it = at.find(id); it != at.end() && hits_[it->second].name.empty()) hits_[it->second].name = t;
+            for (auto& [id, name, role, sel] : accs_)
+                if (auto it = at.find(id); it != at.end()) {
+                    Hit& h = hits_[it->second];
+                    if (!name.empty()) h.name = name;
+                    if (h.role != AccRole::Slider) h.role = role;
+                    h.selected = sel;
+                }
+        }
         lastHits_ = hits_;
         lastSliders_ = sliders_;
         lastRovers_ = rovers_;
+        uiaAfterPaint();
     }
     EndPaint(hwnd_, &ps);
     // The next frame while something moves (suite 0.233). Presenting waits for the display's refresh, so asking for the
@@ -964,6 +993,7 @@ void AppWindow::moveFocus(int dir) {
     idx = idx < 0 ? (dir > 0 ? 0 : (int)order.size() - 1) : (idx + dir + (int)order.size()) % (int)order.size();
     focus_ = order[idx]->id;
     keyboardFocus_ = true;
+    uiaFocusChanged();
     const Hit* h = order[idx];
     if (h->clip.w < 1e5f) {  // inside the scroll area: keep it visible
         if (h->rect.y < h->clip.y + 10) scrollBy(h->rect.y - h->clip.y - 30);
@@ -1128,7 +1158,10 @@ float AppWindow::drawCaptionButtons(const Rect& strip, bool onNight) {
     return kCaptionButtonW * 3;
 }
 
+bool uiaRunPosted(UINT msg, LPARAM lp);   // uia.cpp
+
 LRESULT AppWindow::handle(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    if (uiaRunPosted(msg, lp)) return 0;
     if (spec_.customFrame && hwnd_) {
         bool done = false;
         const LRESULT r = frameMessage(msg, wp, lp, done);
@@ -1329,7 +1362,13 @@ LRESULT AppWindow::handle(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             }
             break;
         }
+        case WM_GETOBJECT: {
+            const LRESULT r = uiaGetObject(wp, lp);
+            if (r) return r;
+            break;
+        }
         case WM_DESTROY:
+            uiaDestroy();
             onDestroy();
             gfx_.shutdown();
             if (spec_.quitOnDestroy) PostQuitMessage(0);

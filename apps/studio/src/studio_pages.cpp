@@ -822,6 +822,7 @@ void StudioApp::drawRail(const Rect& r) {
                     std::function<void()> act) {
         const Rect b{r.x + 6, iy, r.w - 12, itemH};
         addHit(id, b, std::move(act));
+        accessible(id, label, cjui::AccRole::Tab, on ? 1 : 0);
         tooltip(id, tip);
         const float hv = hoverAmount(id);
         if (!on && hv > 0.01f) gfx_.fillRounded({b.x + 2, b.y + 3, b.w - 4, b.h - 6}, 10, pal_.ink.withAlpha(0.05f * hv));
@@ -891,6 +892,7 @@ void StudioApp::drawTopBar(const Rect& r) {
         auto layoutButton = [&](const std::string& bid, float bx, cjui::Icon icon, bool on, const wchar_t* tip, std::function<void()> act) {
             const Rect b{bx, (r.h - 30) / 2, 30, 30};
             addHit(bid, b, std::move(act), false);
+            accessible(bid, tip, cjui::AccRole::CheckBox, on ? 1 : 0);
             tooltip(bid, tip);
             const float hv = hoverAmount(bid);
             if (hv > 0.01f) gfx_.fillRounded(b, 7, nr::kNightInk.withAlpha(0.08f * hv));
@@ -925,6 +927,7 @@ void StudioApp::drawSidebar(const Rect& r) {
                    std::function<void()> act, Color dot = {}, bool hasDot = false) {
         const Rect rr{x, y, wdt, 30};
         addHit(id, rr, std::move(act));
+        accessible(id, label + (count.empty() ? L"" : L", " + count), cjui::AccRole::ListItem, selected ? 1 : 0);
         const float hv = hoverAmount(id);
         sideRowFrame("side#sel", rr, selected, hv, sideScroll_);
         float tx = rr.x + 12 + indent;
@@ -1028,6 +1031,7 @@ float StudioApp::sideSection(float x, float y, float w, const std::wstring& labe
     if (add) {
         const Rect plus{x + w - 26, y - 4, 24, 24};
         addHit(addId, plus, std::move(add));
+        accessible(addId, L"Add to " + label);
         tooltip(addId, L"Add");
         const float hv = hoverAmount(addId);
         if (hv > 0.01f) gfx_.fillRounded(plus, 6, pal_.surface.withAlpha(hv));
@@ -1206,6 +1210,7 @@ float StudioApp::toggleButton(const std::string& id, float right, float y, const
     const float bw = toggleWidth(gfx_, label);
     const Rect b{right - bw, y, bw, 32};
     addHit(id, b, std::move(flip));
+    accessible(id, label, cjui::AccRole::CheckBox, on ? 1 : 0);
     if (!tip.empty()) tooltip(id, tip);
     const float hv = hoverAmount(id);
     gfx_.fillRounded(b, 8, on ? pal_.ribbon.withAlpha(pal_.dark ? 0.22f : 0.14f) : pal_.surface.mix(pal_.sunken, 0.35f * hv));
@@ -1380,6 +1385,7 @@ float StudioApp::pageTabs(const std::string& id, float x, float y, float right, 
         const std::string& tid = ids[i];
         const bool named = mode < 2 || t.on;
         addHit(tid, b, t.act, t.on || focused(tid) || (i == 0 && !std::any_of(all.begin(), all.end(), [](const PageTab* p) { return p->on; })));
+        accessible(tid, t.label + (t.count >= 0 ? L", " + std::to_wstring(t.count) : L""), cjui::AccRole::Tab, t.on ? 1 : 0);
         if (!named) tooltip(tid, t.label + (t.count >= 0 ? L"  (" + std::to_wstring(t.count) + L")" : L""));
         const float hv = hoverAmount(tid);
         if (!t.on && hv > 0.01f) gfx_.fillRounded({b.x + 2, b.y + 5, b.w - 4, b.h - 10}, 7, pal_.ink.withAlpha(0.05f * hv));
@@ -1467,6 +1473,7 @@ float StudioApp::menuButton(const std::string& id, float x, float y, const std::
     // A button on the right half of the page opens its menu leftwards, so it stays in the window.
     const bool rightSide = b.x > pageRect_.x + pageRect_.w / 2;
     addHit(id, b, [this, items, b, rightSide] { showTools(items(), rightSide ? b.right() : b.x, b.bottom() + 4, rightSide); });
+    accessible(id, label + L", menu");
     const float hv = hoverAmount(id), dn = pressed(id) ? 1.0f : 0.0f;
     const Rect f{b.x, b.y - 1.5f * hv + dn, b.w, b.h};
     if (hv > 0.01f) softShadow(f, 8, 0.6f * hv);
@@ -1530,6 +1537,7 @@ void StudioApp::inlineBox(const Rect& r) {
 
 void StudioApp::editableArea(const std::string& id, const Rect& r, const std::wstring& tip, std::function<void()> start) {
     addHit(id, r, std::move(start));
+    accessible(id, tip, cjui::AccRole::Edit);
     tooltip(id, tip);
     const float hv = hoverAmount(id);
     if (hv > 0.01f) {
@@ -1702,9 +1710,21 @@ std::wstring StudioApp::wordsText(std::int64_t n) const {
     return out + (n == 1 ? L" word" : L" words");
 }
 
+// What a screen reader says for a book (0.186): its title, its number and place in the series, and its status.
+std::wstring StudioApp::bookSpoken(const Book& b, const Id& seriesId) const {
+    std::wstring out = w(b.title);
+    if (const Membership* m = seriesId.empty() ? nullptr : lib_->membership(seriesId, b.id)) {
+        if (!m->number.empty()) out += L", book " + w(m->number);
+        if (m->role != SeriesRole::Main) out += L", " + seriesRoleText(*m);
+    }
+    out += L", " + w(label(b.status));
+    return out;
+}
+
 void StudioApp::bookCard(const Rect& r, const Book& b, const Id& seriesId, const std::string& hitId, float baseW, float coverX) {
     const bool sel = focus_.kind == Focus::Book && focus_.id == b.id;
     addHit(hitId, r, [this, id = b.id, seriesId] { goTo(View::Book, id); setFocus({Focus::Book, id, seriesId}); });   // its own page (0.69)
+    accessible(hitId, bookSpoken(b, seriesId), cjui::AccRole::Link);
     // Covers rise a little on hover, with a soft shadow.
     const float lift = hoverAmount(hitId);
     // Sub-books and shorter types are drawn smaller (0.170), bottoms lined up on the shelf, centred in their slot.
@@ -1759,6 +1779,7 @@ void StudioApp::bookRow(const Rect& r, const Book& b, const Id& seriesId, const 
     }
     const bool sel = focus_.kind == Focus::Book && focus_.id == b.id;
     addHit(hitId, r, [this, id = b.id, seriesId] { goTo(View::Book, id); setFocus({Focus::Book, id, seriesId}); });   // its own page (0.69)
+    accessible(hitId, bookSpoken(b, seriesId), cjui::AccRole::Link);
     if (sel) gfx_.fill(r, pal_.surface);
     else if (float hv = hoverAmount(hitId); hv > 0.01f) gfx_.fill(r, pal_.surface.withAlpha(0.5f * hv));
     if (sel) gfx_.fill({r.x, r.y + 6, 3, r.h - 12}, pal_.ribbon);
@@ -2122,6 +2143,7 @@ float StudioApp::pageWorlds(const Rect& r) {
         const Rect c = cardAt(i++);
         const std::string id = "worlds:card:" + wd->id;
         addHit(id, c, [this, wid = wd->id] { goTo(View::World, wid); });
+        accessible(id, L"World: " + w(wd->name), cjui::AccRole::Link);
         addDrop({Drop::ToWorld, c, wd->id, {}, false, false, {}});
         const float hv = hoverAmount(id);
         const Color accent = wd->accent.empty() ? hexColor("#2D4A6E") : hexColor(wd->accent, hexColor("#2D4A6E"));
@@ -2179,6 +2201,7 @@ float StudioApp::pageWorlds(const Rect& r) {
             const std::string bid = "worlds:bible:" + wd->id;
             const Rect br{c.x + 14, fy + 6, 150, 28};
             addHit(bid, br, [this, wid = wd->id] { openWorldbuilding(wid, {}); });
+            accessible(bid, L"The bible of " + w(wd->name), cjui::AccRole::Link);
             gfx_.text(L"Worldbuilding \u203A", br, Font::SmallStrong, pal_.ribbon.mix(pal_.ink, 0.3f * hoverAmount(bid)), {Align::Left, false, true, true});
             if (focused(bid)) focusRing(br);
         }
@@ -2192,6 +2215,7 @@ float StudioApp::pageWorlds(const Rect& r) {
         const Rect c = cardAt(i++);
         const std::string id = "worlds:indie";
         addHit(id, c, [this] { goTo(View::Independent); });
+        accessible(id, L"Books outside any world", cjui::AccRole::Link);
         addDrop({Drop::ToIndependent, c, {}, {}, false, false, {}});
         const float hv = hoverAmount(id);
         gfx_.fillRounded(c, 10, pal_.surface.mix(pal_.sunken, 0.5f));
@@ -2311,6 +2335,7 @@ float StudioApp::pageWorld(const Rect& r) {
         const std::string hid = "series:" + s->id;
         const Rect head{r.x, y, r.w, 34};
         addHit(hid, head, [this, i = s->id] { goTo(View::Series, i); });
+        accessible(hid, L"Series: " + w(s->name), cjui::AccRole::Link);
         addDrop({Drop::ReorderSeriesList, head, s->id, wd.id, false, false, seriesIds});
         addDrop({Drop::ToSeries, head, s->id, {}, false, false, {}});
         if (float hv = hoverAmount(hid); hv > 0.01f) gfx_.fill(head, pal_.surface.withAlpha(0.6f * hv));
@@ -2362,6 +2387,7 @@ float StudioApp::pageSeries(const Rect& r) {
     if (wd) {
         const float kw = gfx_.measureWidth(kicker, Font::Label);
         addHit("series:up", {r.x, y, kw, 18}, [this, i = wd->id] { goTo(View::World, i); });
+        accessible("series:up", L"Back to the world " + w(wd->name), cjui::AccRole::Link);
     }
     const float coverW = s.coverBlob.empty() ? 0 : 110;
     if (coverW) gfx_.drawImage(w(lib_->blobPath(s.coverBlob)), {r.right() - coverW, y, coverW, coverW * 1.5f}, true);
@@ -2405,6 +2431,7 @@ float StudioApp::pageSeries(const Rect& r) {
                 const float nw = std::min(gfx_.measureWidth(name, Font::Heading), r.w - 140);
                 linkText("series:arc:" + arc->id, r.x + nw + 14, y + 6, L"Change", [this, sid = s.id, aid = arc->id] { arcMenu(sid, aid); },
                          Font::Small);
+                accessible("series:arc:" + arc->id, L"Change the arc " + w(arc->name));
             }
             y += 38;
             if (in.empty()) {
@@ -2445,6 +2472,7 @@ float StudioApp::pageIndependent(const Rect& r) {
     for (auto* s : lib_->seriesIn({})) {
         const std::string hid = "series:" + s->id;
         addHit(hid, {r.x, y, r.w, 30}, [this, i = s->id] { goTo(View::Series, i); });
+        accessible(hid, L"Series: " + w(s->name), cjui::AccRole::Link);
         gfx_.text(w(s->name) + L"  ›", {r.x, y, r.w, 30}, Font::Heading, pal_.ink, {Align::Left, false, true, true});
         y += 38;
         y += bookCollection({r.x, y, r.w, 0}, lib_->booksInSeries(s->id), "i" + s->id, s->id, false, true) + 28;
@@ -2625,6 +2653,7 @@ float StudioApp::pageBook(const Rect& r) {
             const Rect row{ix, y, measure - (ix - r.x), 30};
             const std::string id = "bookms:" + n->id;
             addHit(id, row, [this, nid = n->id, bid = b.id] { openWriting(bid); selectNode(nid); });
+            accessible(id, (part ? L"Part: " : L"Chapter: ") + w(n->title), cjui::AccRole::Link);
             if (hoverAmount(id) > 0.01f) gfx_.fillRounded(row, 7, pal_.surface.withAlpha(0.9f * hoverAmount(id)));
             std::int64_t words = n->wordCount;
             std::function<void(const Id&)> add = [&](const Id& pid) { for (auto* c : lib_->childrenOf(b.id, pid)) { words += c->wordCount; add(c->id); } };
@@ -2956,6 +2985,7 @@ void StudioApp::panelChips(const std::string& id, const Rect& c, float& y, const
 // Every drop-down in the Studio (0.67): a field-like box, the value on the left and a drawn chevron on the right.
 bool StudioApp::chooserBox(const std::string& id, const Rect& b, const std::wstring& value, std::function<void()> act) {
     addHit(id, b, std::move(act));
+    accessible(id, value + L", choose");
     const float hv = hoverAmount(id);
     gfx_.fillRounded(b, 7, pal_.surface.mix(pal_.sunken, 0.35f * hv));
     gfx_.strokeRounded(b, 7, pal_.rule.mix(pal_.inkFaint, 0.5f * hv));
