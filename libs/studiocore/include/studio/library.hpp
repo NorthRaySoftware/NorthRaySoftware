@@ -150,6 +150,7 @@ struct ManuscriptNode {
     std::int64_t wordCount = 0;  // of this node's own text
     Id povId;                    // planning (6): the viewpoint character (a worldbuilding entry), or empty
     std::int64_t targetWords = 0;   // planning (6): how long it's meant to be; 0 = no target
+    std::int64_t targetPages = 0;   // 0.185: how many typeset pages it's meant to fill; 0 = no target
     int matter = 0;              // chapters: 0 the story, 1 front matter, 2 back matter (unnumbered)
     Time created = 0, modified = 0, deleted = 0;
 };

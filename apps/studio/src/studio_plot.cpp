@@ -1454,6 +1454,7 @@ void StudioApp::importPlanText() {
             return s;
         };
         if (extrasFit.goalSet) q += L"\n\nThe book's goal becomes " + std::to_wstring(extrasFit.goal) + L" words.";
+        if (extrasFit.pageGoalSet) q += L"\n\nThe book's page goal becomes " + std::to_wstring(extrasFit.pageGoal) + L" pages.";
         if (extrasFit.deadlineSet)
             q += extrasFit.deadline.empty() ? std::wstring(L"\n\nThe deadline is cleared.") : L"\n\nThe deadline becomes " + w(studio::goals::dayWords(extrasFit.deadline)) + L".";
         if (!extrasFit.unreadDeadline.empty()) q += L"\n\n\u201CFinish by: " + w(extrasFit.unreadDeadline) + L"\u201D isn't a date, so the deadline stays as it is.";
@@ -1715,6 +1716,7 @@ void StudioApp::importPlanText() {
     {   // The goal, checklist and set-ups (0.121).
         const auto& x = r.extras;
         if (x.goalSet) msg += L"\n\nThe book's goal is now " + std::to_wstring(x.goal) + L" words.";
+        if (x.pageGoalSet) msg += L"\n\nThe book's page goal is now " + std::to_wstring(x.pageGoal) + L" pages.";
         if (x.deadlineSet) msg += x.deadline.empty() ? std::wstring(L"\n\nThe deadline was cleared.") : L"\n\nThe deadline is now " + w(studio::goals::dayWords(x.deadline)) + L".";
         if (!x.unreadDeadline.empty()) msg += L"\n\n\u201CFinish by: " + w(x.unreadDeadline) + L"\u201D isn't a date, so the deadline is as it was.";
         if (!x.checklistAdded.empty()) msg += L"\n\nAdded to the revision checklist: " + listOf(x.checklistAdded) + L".";

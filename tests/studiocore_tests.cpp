@@ -22,6 +22,7 @@
 #include "studio/library.hpp"
 #include "studio/world_zip.hpp"
 #include "studio/readaloud.hpp"
+#include "studio/pagetargets.hpp"
 #include "studio/quotes.hpp"
 #include "studio/worldmaps.hpp"
 #include "studio/globe.hpp"
@@ -9919,6 +9920,121 @@ static void testPartnerKinds184() {
 }
 
 // 0.184: unnamed generations and people in a family tree, and cards placed by hand.
+// 0.185: page targets beside word targets, counted from the typeset book, and the spine's width
+static void testPageTargets185() {
+    using json = nlohmann::json;
+    namespace pt = studio::pagetargets;
+    using namespace studio::typeset;
+    const std::string dir = tempLibrary("pagetargets");
+    auto lib = openOk(dir);
+    const Id book = lib->createBook("The Long Tide", {});
+    const std::string para = R"({"type":"paragraph","content":[{"type":"text","text":"The harbour master kept a ledger of every vessel that had ever sheltered behind the breakwater, and on winter evenings he would read the entries aloud to anyone who cared to listen, slowly, with the lamp turned low."}]})";
+    auto doc = [&](int n) { std::string d = R"({"type":"doc","content":[)"; for (int i = 0; i < n; ++i) d += (i ? "," : "") + para; return d + "]}"; };
+    const Id part = lib->createNode(book, {}, NodeKind::Part, "Part One");
+    const Id c1 = lib->createNode(book, part, NodeKind::Chapter, "One");
+    const Id c2 = lib->createNode(book, part, NodeKind::Chapter, "Two");
+    const Id s2 = lib->createNode(book, c2, NodeKind::Scene, "Night");
+    const Id c3 = lib->createNode(book, {}, NodeKind::Chapter, "Three");
+    lib->saveNodeContent(c1, doc(40));
+    lib->saveNodeContent(c2, doc(10));
+    lib->saveNodeContent(s2, doc(30));
+    lib->saveNodeContent(c3, doc(5));
+    const Resources res{appFolder("fonts"), appFolder("hyphenation")};
+    Design d = preset("classic").design;
+    const studio::typeset::Book tb = typesetBook(*lib, book, d, res);
+    CHECK(tb.ok);
+    const pt::Counts c = pt::count(tb);
+    CHECK(c.ok && c.total == (int)tb.pages.size());
+    // Every page from the part's title on belongs to a part or chapter; the title and contents pages to none.
+    int sum = 0;
+    for (auto& [k, v] : c.byNode) sum += v;
+    CHECK(sum < c.total && sum > 0);
+    CHECK(c.byNode.count(c1) && c.byNode.count(c2) && c.byNode.count(c3) && c.byNode.count(part));
+    CHECK(!c.byNode.count(s2));                                   // a scene's pages are its chapter's
+    CHECK(c.byNode.at(c2) >= c.byNode.at(c3));                    // 40 paragraphs over 5
+    CHECK(c.byNode.at(c1) > c.byNode.at(c3));
+    CHECK(pt::pagesOf(*lib, c, part) == c.byNode.at(part) + c.byNode.at(c1) + c.byNode.at(c2));
+    CHECK(pt::pagesOf(*lib, c, c3) == c.byNode.at(c3));
+    // Bigger type on the same text: more pages. Words don't change.
+    Design big = d;
+    big.fontSize = 15; big.leading = 20;
+    const studio::typeset::Book tb2 = typesetBook(*lib, book, big, res);
+    CHECK(tb2.ok && tb2.pages.size() > tb.pages.size() && tb2.words == tb.words);
+    CHECK(pt::count(tb2).byNode.at(c1) > c.byNode.at(c1));
+
+    // Targets: the book's in the plan beside its words; a chapter's on the chapter, kept on reopening.
+    CHECK(pt::bookTargetPages(*lib, book) == 0);
+    pt::setBookTargetPages(*lib, book, 600);
+    {
+        json plan = json::parse(lib->setting("plan:" + book));
+        plan["targetWords"] = 150000;
+        lib->setSetting("plan:" + book, plan.dump());
+    }
+    CHECK(pt::bookTargetPages(*lib, book) == 600);
+    ManuscriptNode n1 = *lib->node(c1);
+    n1.targetWords = 4000;
+    n1.targetPages = 20;
+    CHECK(lib->updateNode(n1));
+    lib.reset();
+    lib = openOk(dir);
+    CHECK(lib->node(c1)->targetPages == 20 && lib->node(c1)->targetWords == 4000);
+    CHECK(lib->node(c2)->targetPages == 0);
+    CHECK(pt::bookTargetPages(*lib, book) == 600);
+    CHECK(json::parse(lib->setting("plan:" + book)).value("targetWords", 0) == 150000);   // the word target is untouched
+    // Each target has its own share: 120,000 of 150,000 words is 80%, 420 of 600 pages is 70%.
+    CHECK(pt::percent(120000, 150000) == 80 && pt::percent(420, 600) == 70);
+    CHECK(pt::percent(599, 600) == 99 && pt::percent(5, 0) == 0 && pt::share(900, 600) > 1.4);
+
+    // The plan file carries both: "Page goal:" in the header and "Target pages:" on a chapter, and reads them back.
+    const std::string text = studio::plan::planningText(*lib, book, "");
+    CHECK(text.find("Page goal: 600 pages") != std::string::npos);
+    CHECK(text.find("Target pages: 20") != std::string::npos);
+    CHECK(text.find("Target: 4000") != std::string::npos);
+    {
+        const std::string dir2 = tempLibrary("pagetargets2");
+        auto lib2 = openOk(dir2);
+        const Id b2 = lib2->createBook("Copy", {});
+        studio::plan::PlanningImport pi;
+        CHECK(studio::plan::importPlanning(*lib2, b2, "", text, pi));
+        CHECK(pt::bookTargetPages(*lib2, b2) == 600);
+        const ManuscriptNode* one = nullptr;
+        for (auto* n : lib2->manuscriptOf(b2)) if (n->title == "One") one = n;
+        CHECK(one && one->targetPages == 20 && one->targetWords == 4000);
+    }
+    // Older libraries open with no page targets (the column is added, 0).
+    CHECK(lib->node(c3)->targetPages == 0);
+
+    // The spine: pages over the paper's pages per inch, plus boards for a hardback.
+    pt::SpineSettings ss;
+    CHECK(pt::spineSettings(*lib, book).paper == "white");        // nothing chosen, no cream paperback
+    pt::Spine sp = pt::spine(444, ss);
+    CHECK(std::abs(sp.inches - 1.0) < 1e-9 && std::abs(sp.mm - 25.4) < 1e-9 && sp.roomForWords);
+    CHECK(std::abs(pt::spine(443, ss).inches - 1.0) < 1e-9);      // an odd count is printed as the next even one
+    ss.paper = "cream";
+    CHECK(std::abs(pt::spine(600, ss).inches - 1.5) < 1e-9);
+    ss.binding = pt::Binding::Hardback;
+    CHECK(std::abs(pt::spine(600, ss).inches - (1.5 + pt::kHardbackBoards)) < 1e-9);
+    ss = {};
+    ss.paper = "own"; ss.ownPpi = 500;
+    CHECK(std::abs(pt::spine(250, ss).inches - 0.5) < 1e-9);
+    ss.ownPpi = 5;                                                 // nonsense falls back to white
+    CHECK(std::abs(pt::ppiOf(ss) - 444) < 1e-9);
+    CHECK(!pt::spine(60, pt::SpineSettings{}).roomForWords);       // 60 pages is too thin for words
+    CHECK(pt::spineText(pt::spine(444, pt::SpineSettings{})) == "25.4 mm (1.00 in)");
+    pt::SpineSettings keep;
+    keep.paper = "cream"; keep.binding = pt::Binding::Hardback;
+    pt::setSpineSettings(*lib, book, keep);
+    CHECK(pt::spineSettings(*lib, book).paper == "cream" && pt::spineSettings(*lib, book).binding == pt::Binding::Hardback);
+    // The paper follows a cream paperback edition until one is chosen.
+    {
+        const Id b3 = lib->createBook("Cream", {});
+        lib->ensureEditions(b3);
+        for (const studio::Edition* e : lib->editionsOf(b3))
+            if (e->kind == "paperback") { studio::Edition x = *e; x.paper = "cream"; lib->updateEdition(x); }
+        CHECK(pt::spineSettings(*lib, b3).paper == "cream");
+    }
+}
+
 static void testFamilyNodes184() {
     using namespace studio;
     const std::string dir = tempLibrary("famnodes184");
@@ -10377,6 +10493,7 @@ int main() {
     testReadAloud160();
     testReadAloud184();
     testFamilyNodes184();
+    testPageTargets185();
     testPartnerKinds184();
     testOnTheMap184();
     testTextFolder183();

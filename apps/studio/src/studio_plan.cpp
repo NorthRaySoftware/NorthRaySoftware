@@ -455,7 +455,24 @@ float StudioApp::planHeader(const Rect& m, const std::wstring& sub) {
             gfx_.text(line, {bx, by, pw + 60, 18}, Font::Small, pal_.inkMuted, {Align::Left, false, true});
         addHit("pl:target", {bx - 4, by - 2, pw + 8, 32}, [this] { selectCard({}); pl_.targetOpen = true; invalidate(); });
         tooltip("pl:target", L"Set the book's target");
-        y += beside ? th + 6 : th + 40;
+        // Pages, as the book is typeset (0.185), with a ring of their own when there's a page target.
+        {
+            const float qy = by + 32;
+            const std::int64_t tp = studio::pagetargets::bookTargetPages(*lib_, pl_.book);
+            const studio::pagetargets::Counts* pc = pageCounts(pl_.book);
+            std::wstring pl;
+            if (!pc) pl = L"Counting pages\u2026";
+            else if (!pc->ok) pl = L"Pages: set the book in Typesetting to count them";
+            else pl = thousandsW(pc->total) + (tp > 0 ? L" of " + thousandsW(tp) + L" pages" : L" pages \u00B7 no page target yet");
+            if (pc && pc->ok && tp > 0) {
+                drawProgressRing(bx + 15, qy + 14, 15, (float)studio::pagetargets::share(pc->total, tp));
+                gfx_.text(pl, {bx + 38, qy + 5, pw + 30, 18}, Font::Small, pal_.inkMuted, {Align::Left, false, true});
+            } else
+                gfx_.text(pl, {bx, qy, pw + 60, 18}, Font::Small, pal_.inkMuted, {Align::Left, false, true});
+            addHit("pl:pagetarget", {bx - 4, qy - 2, pw + 8, 32}, [this] { selectCard({}); pl_.targetOpen = true; invalidate(); });
+            tooltip("pl:pagetarget", L"Pages as the book is typeset now, with its Typesetting design. Set a page target at the right");
+        }
+        y += beside ? std::max(th + 6, 74.0f) : th + 76;
     }
     // The views as tabs, the filters at the end of the row.
     {
@@ -989,6 +1006,10 @@ void StudioApp::drawPlanBoard(const Rect& r) {
             gfx_.fillRounded({ix, fy - 6, iw, 3}, 1.5f, pal_.rule);
             if (f > 0) gfx_.fillRounded({ix, fy - 6, std::max(3.0f, iw * f), 3}, 1.5f, words >= n->targetWords ? pal_.ink : pal_.ribbon);
         }
+        if (n->kind == NodeKind::Chapter && n->targetPages > 0) {   // pages against its page target (0.185)
+            const int pg = chapterPages(pl_.book, n->id);
+            len += L" \u00B7 " + (pg < 0 ? std::wstring(L"\u2026") : std::to_wstring(pg)) + L" of " + std::to_wstring(n->targetPages) + L" pages";
+        }
         gfx_.text(len, {ix, fy, iw - placeW - 6, 18}, Font::Small, pal_.inkFaint, {Align::Left, false, true, true});
         if (focused(id)) focusRing(cr);
     };
@@ -1171,6 +1192,7 @@ void StudioApp::drawPlanPanel(const Rect& r) {
             }
             cardCast(c, y);
             y = panelField(c, y, L"Target words (blank: none)", FTarget);
+            if (n->kind == NodeKind::Chapter) y = panelField(c, y, L"Target pages (blank: none)", FTargetPages);   // (0.185)
         }
         y = panelField(c, y, L"Synopsis", FSynopsis, 150);
         planPanelExtras(c, y);
@@ -1237,6 +1259,10 @@ void StudioApp::drawPlanPanel(const Rect& r) {
         panelHeading(c, y, L"THE BOOK", true);
         y = panelField(c, y, L"Target words for the book (blank: none)", FTarget);
         y += gfx_.text(L"Novels are often 70,000 to 100,000 words.",
+                       {c.x, y, c.w, 80}, Font::Small, pal_.inkMuted) + 14;
+        y = panelField(c, y, L"Target pages for the book (blank: none)", FTargetPages);
+        y += gfx_.text(L"Pages are counted as the book is typeset, with its Typesetting design (typeface, size, trim, margins and "
+                       L"line spacing), so they can run ahead of or behind the words.",
                        {c.x, y, c.w, 80}, Font::Small, pal_.inkMuted) + 14;
         planPanelExtras(c, y);
         panelHeading(c, y, pl_.view == 0 ? L"THE CORKBOARD" : pl_.view == 1 ? L"ABOUT THE TIMELINE" : L"ABOUT STRUCTURE", false);

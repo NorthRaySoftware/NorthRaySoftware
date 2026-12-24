@@ -873,7 +873,11 @@ std::vector<OutlineItem> parseOutline(const std::string& text, std::string* stru
         OutlineItem& it = out.back();
         if (field(l, {"viewpoint", "pov", "point of view"}, v)) it.viewpoint = v;
         else if (field(l, {"status"}, v)) it.status = v;
-        else if (field(l, {"target", "words", "target words"}, v)) {
+        else if (field(l, {"target pages", "pages", "page target"}, v)) {
+            std::string digits;
+            for (char c : v) if (std::isdigit((unsigned char)c)) digits += c; else if (c != ',' && c != ' ' && c != '.') break;
+            if (!digits.empty() && digits.size() < 7) it.targetPages = std::stoll(digits);
+        } else if (field(l, {"target", "words", "target words"}, v)) {
             std::string digits;
             for (char c : v) if (std::isdigit((unsigned char)c)) digits += c; else if (c != ',' && c != ' ' && c != '.') break;
             if (!digits.empty() && digits.size() < 10) it.target = std::stoll(digits);
@@ -974,6 +978,7 @@ std::string outlineText(const Library& lib, const Id& book) {
             if (const Entry* e = lib.entry(n->povId)) out += "Viewpoint: " + e->name + "\n";
         if (n->kind != NodeKind::Part) out += std::string("Status: ") + label(n->status) + "\n";
         if (n->targetWords > 0) out += "Target: " + std::to_string(n->targetWords) + "\n";
+        if (n->targetPages > 0 && n->kind != NodeKind::Part) out += "Target pages: " + std::to_string(n->targetPages) + "\n";
         if (n->kind == NodeKind::Chapter && n->matter == 1) out += "Matter: front\n";
         if (n->kind == NodeKind::Chapter && n->matter == 2) out += "Matter: back\n";
         if (auto pl = places.find(n->id); pl != places.end())
@@ -1367,6 +1372,7 @@ bool importOutline(Library& lib, const Id& book, const std::string& text, Outlin
             else if (it.status.empty()) n.status = NodeStatus::Outline;
         }
         if (!mergeOn || it.target > 0) n.targetWords = it.target;
+        if (!mergeOn || it.targetPages > 0) n.targetPages = it.targetPages;
         if (it.kind == NodeKind::Chapter && it.matter >= 0) n.matter = it.matter;
         if (!mergeOn || !it.viewpoint.empty()) n.povId.clear();
         if (!it.viewpoint.empty()) {
@@ -1902,7 +1908,7 @@ static bool isSetupField(const std::string& line) {
 }
 
 bool ExtrasImport::any() const {
-    return goalSet || deadlineSet || !checklistAdded.empty() || chaptersTicked || !setupsAdded.empty() || !payoffsAdded.empty();
+    return goalSet || pageGoalSet || deadlineSet || !checklistAdded.empty() || chaptersTicked || !setupsAdded.empty() || !payoffsAdded.empty();
 }
 
 std::string withoutSetups(const std::string& text) {
@@ -1925,6 +1931,8 @@ static std::string extrasHeaderText(const Library& lib, const Id& book) {
     const json p = parseObj(lib.setting("plan:" + book));
     const std::int64_t goal = p.is_object() ? p.value("targetWords", (std::int64_t)0) : 0;
     if (goal > 0) out += "Goal: " + withCommas(goal) + " words\n";
+    const std::int64_t pageGoal = p.is_object() ? p.value("targetPages", (std::int64_t)0) : 0;
+    if (pageGoal > 0) out += "Page goal: " + withCommas(pageGoal) + " pages\n";
     const std::string by = p.is_object() && p.contains("deadline") && p["deadline"].is_string() ? p["deadline"].get<std::string>() : std::string();
     if (goals::validDay(by)) out += "Finish by: " + goals::dayWords(by) + "\n";
     // The checklist when it's the book's own, or when chapters have ticks.
@@ -1979,14 +1987,15 @@ bool importExtras(Library& lib, const Id& book, const std::string& text, ExtrasI
         if (undo && !dryRun && !undo->nodes.count(id)) undo->nodes[id] = lib.nodeContent(id);
     };
     // ---- The header: up to the first part or chapter.
-    std::string goalLine, byLine, listLine;
-    bool hasGoal = false, hasBy = false, hasList = false;
+    std::string goalLine, byLine, listLine, pageGoalLine;
+    bool hasGoal = false, hasBy = false, hasList = false, hasPageGoal = false;
     for (const std::string& raw : lines(text)) {
         std::string l = trim(raw);
         while (!l.empty() && (l[0] == '#' || l[0] == '-' || l[0] == '*' || l[0] == '>')) l = trim(l.substr(1));
         std::string v;
         if (field(l, {"part", "chapter", "scene", "set-up", "setup", "thread"}, v) || numberedChapter(l)) break;
-        if (field(l, {"goal", "word goal", "length goal", "goal length"}, v)) { goalLine = v; hasGoal = true; }
+        if (field(l, {"page goal", "pages goal", "goal pages", "target pages", "page target"}, v)) { pageGoalLine = v; hasPageGoal = true; }
+        else if (field(l, {"goal", "word goal", "length goal", "goal length"}, v)) { goalLine = v; hasGoal = true; }
         else if (field(l, {"finish by", "deadline", "finish date"}, v)) { byLine = v; hasBy = true; }
         else if (field(l, {"revision checklist", "checklist", "revision list"}, v)) { listLine = v; hasList = true; }
     }
@@ -2007,6 +2016,20 @@ bool importExtras(Library& lib, const Id& book, const std::string& text, ExtrasI
             out.goalSet = true;
             out.goal = g;
             plan["targetWords"] = g;
+            planChanged = true;
+        }
+    }
+    if (hasPageGoal) {
+        std::string digits;
+        for (char c : pageGoalLine) {
+            if (std::isdigit((unsigned char)c)) digits += c;
+            else if (c != ',' && c != ' ' && !digits.empty()) break;
+        }
+        const std::int64_t g = digits.empty() || digits.size() > 6 ? 0 : std::strtoll(digits.c_str(), nullptr, 10);
+        if (g != plan.value("targetPages", (std::int64_t)0)) {
+            out.pageGoalSet = true;
+            out.pageGoal = g;
+            plan["targetPages"] = g;
             planChanged = true;
         }
     }

@@ -1043,6 +1043,18 @@ void StudioApp::drawTypesetSidebar(const Rect& r) {
         });
         y += 32;
     }
+    // The book's length in pages against its page target, and the spine's estimate (0.185).
+    y += 10;
+    if (const std::int64_t tp = studio::pagetargets::bookTargetPages(*lib_, ts_.book); tp > 0 && ts_.result && ts_.result->ok) {
+        gfx_.text(L"PAGE TARGET", {tx0, y, cw, 16}, Font::Label, pal_.inkFaint, {Align::Left, false});
+        y += 24;
+        const std::int64_t pages = (std::int64_t)ts_.result->pages.size();
+        drawProgressRing(tx0 + 15, y + 14, 15, (float)studio::pagetargets::share(pages, tp));
+        gfx_.text(std::to_wstring(pages) + L" of " + std::to_wstring(tp) + L" pages", {tx0 + 38, y + 5, cw - 38, 18}, Font::Small, pal_.inkMuted,
+                  {Align::Left, false, true});
+        y += 40;
+    }
+    y = drawSpineCard({tx0, 0, cw, 0}, y);
     ts_.sideContent = y + ts_.sideScroll - r.y + 20;
     clearHitClip();
     gfx_.popClip();

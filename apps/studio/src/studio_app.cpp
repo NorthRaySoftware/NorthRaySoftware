@@ -1657,6 +1657,7 @@ void StudioApp::onTimer(UINT_PTR id) {
         }
         refreshConlangs();  // NorthRay Conlang changed a language (0.114)
         textFolderTick();   // worlds kept as text files (0.183)
+        pageCountTick();    // page targets (0.185)
         static int ticks = 0;
         if (++ticks % 15) return;   // the page itself as before, every 30 s
         // Where you are, kept every 30 s too (0.129), so a crash or a shutdown still reopens there.
@@ -2298,7 +2299,7 @@ bool StudioApp::preTranslate(const MSG& msg) {
 void StudioApp::createFields() {
     for (int f = 0; f < FieldCount; ++f) {
         const bool multi = isMultiField(f);
-        DWORD style = WS_CHILD | WS_TABSTOP | ES_AUTOHSCROLL | (f == FTarget ? ES_NUMBER : 0) | (f == FToken ? ES_PASSWORD : 0);
+        DWORD style = WS_CHILD | WS_TABSTOP | ES_AUTOHSCROLL | (f == FTarget || f == FTargetPages ? ES_NUMBER : 0) | (f == FToken ? ES_PASSWORD : 0);
         if (multi) style = WS_CHILD | WS_TABSTOP | ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN;
         fields_[f] = CreateWindowExW(0, L"EDIT", L"", style, 0, 0, 10, 10, hwnd(), nullptr, GetModuleHandleW(nullptr), nullptr);
         // No scroll bar on the longer fields; the wheel still scrolls them.
@@ -2446,6 +2447,7 @@ void StudioApp::loadFields() {
             setFieldText(FName, n->title);
             setFieldText(FSynopsis, withCrLf(n->synopsis));
             setFieldText(FTarget, n->targetWords > 0 ? std::to_string(n->targetWords) : std::string());
+            setFieldText(FTargetPages, n->targetPages > 0 ? std::to_string(n->targetPages) : std::string());
             const auto times = storyTimes(n->bookId);
             const auto it = times.find(n->id);
             std::string day;
@@ -2487,6 +2489,8 @@ void StudioApp::loadFields() {
     } else if (focus_.kind == Focus::Plan) {
         const std::int64_t t = bookTarget(focus_.id);
         setFieldText(FTarget, t > 0 ? std::to_string(t) : std::string());
+        const std::int64_t tp = studio::pagetargets::bookTargetPages(*lib_, focus_.id);
+        setFieldText(FTargetPages, tp > 0 ? std::to_string(tp) : std::string());
     } else if (focus_.kind == Focus::Board || focus_.kind == Focus::BoardItem) {
         const json bj = boardsData();
         for (auto& bd : bj["boards"]) {
@@ -2612,6 +2616,9 @@ void StudioApp::commitFields() {
         if (lib_->book(f.id)) {
             const std::string t = fieldText(FTarget);
             setBookTarget(f.id, t.empty() ? 0 : std::strtoll(t.c_str(), nullptr, 10));
+            const std::string tp = fieldText(FTargetPages);
+            const std::int64_t pages = tp.empty() ? 0 : std::strtoll(tp.c_str(), nullptr, 10);
+            if (pages != studio::pagetargets::bookTargetPages(*lib_, f.id)) studio::pagetargets::setBookTargetPages(*lib_, f.id, pages);
         }
     } else if (f.kind == Focus::Board || f.kind == Focus::BoardItem) {
         json bj = boardsData();
@@ -2695,6 +2702,10 @@ void StudioApp::commitFields() {
             {
                 const std::string t = fieldText(FTarget);
                 n.targetWords = t.empty() ? 0 : std::strtoll(t.c_str(), nullptr, 10);
+                if (n.kind == NodeKind::Chapter) {   // only a chapter shows the page target (0.185)
+                    const std::string tp = fieldText(FTargetPages);
+                    n.targetPages = tp.empty() ? 0 : std::clamp<std::int64_t>(std::strtoll(tp.c_str(), nullptr, 10), 0, 99999);
+                }
             }
             ok = lib_->updateNode(n);
             {

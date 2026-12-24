@@ -1026,7 +1026,12 @@ void StudioApp::drawBinder(const Rect& r) {
         {
             std::wstring st = widen(label(n->status));
             if (!st.empty()) st[0] = (wchar_t)towupper(st[0]);
-            tooltip(id, st + L"  \u00B7  " + thousands(words) + (n->targetWords > 0 && n->kind != NodeKind::Part ? L" of " + thousands(n->targetWords) : L"") + L" words");
+            std::wstring pages;   // (0.185)
+            if (n->kind == NodeKind::Chapter && n->targetPages > 0) {
+                const int pg = chapterPages(n->bookId, n->id);
+                pages = L"  \u00B7  " + (pg < 0 ? std::wstring(L"\u2026") : std::to_wstring(pg)) + L" of " + std::to_wstring(n->targetPages) + L" pages";
+            }
+            tooltip(id, st + L"  \u00B7  " + thousands(words) + (n->targetWords > 0 && n->kind != NodeKind::Part ? L" of " + thousands(n->targetWords) : L"") + L" words" + pages);
         }
         if (focused(id)) focusRing(rr);
         y += rh + 2;

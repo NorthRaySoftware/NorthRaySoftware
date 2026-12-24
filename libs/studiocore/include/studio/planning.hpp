@@ -111,6 +111,7 @@ bool setTimelineEvent(Library& lib, const Id& book, const Id& entry, std::option
 //   Viewpoint: Tom
 //   Status: Draft
 //   Target: 3000
+//   Target pages: 20       (0.185: typeset pages)
 //   Threads: The shards of light, Tom and Sarrah
 //   When: Day 3            (or any words, "the night of the storm")
 //   Place: The Forge       (a place or realm of the bible)
@@ -122,6 +123,7 @@ struct OutlineItem {
     NodeKind kind = NodeKind::Chapter;
     std::string title, synopsis, viewpoint, status, when, place;
     std::int64_t target = 0;
+    std::int64_t targetPages = 0;     // "Target pages: 20" (0.185)
     std::vector<std::string> threads;
     std::vector<std::string> beats;   // "Beat: Midpoint": beats of the book's structure this chapter carries
     std::vector<std::string> cast;    // "Characters: Tom, Sarrah": who's present (0.59)
@@ -215,7 +217,7 @@ std::vector<PlanItemReview> reviewPlan(const Library& lib, const Id& book, const
 
 // ------------------------------------------------- goals, the revision checklist and set-ups (0.121)
 
-// In a plan's header: "Goal: 90,000 words", "Finish by: 31 March 2027" and "Revision checklist: Pacing; Dialogue". In each
+// In a plan's header: "Goal: 90,000 words", "Page goal: 600 pages" (0.185), "Finish by: 31 March 2027" and "Revision checklist: Pacing; Dialogue". In each
 // chapter: "Revision done: Pacing, Dialogue". After the chapters, a block per set-up:
 //   Set-up: The broken lock
 //   Chapter: The Cellar
@@ -227,6 +229,8 @@ std::vector<PlanItemReview> reviewPlan(const Library& lib, const Id& book, const
 struct ExtrasImport {
     bool goalSet = false;
     std::int64_t goal = 0;
+    bool pageGoalSet = false;              // "Page goal: 600 pages" (0.185)
+    std::int64_t pageGoal = 0;
     bool deadlineSet = false;
     std::string deadline;                  // "2027-03-31"; "" cleared
     std::string unreadDeadline;            // a Finish by: line that isn't a date

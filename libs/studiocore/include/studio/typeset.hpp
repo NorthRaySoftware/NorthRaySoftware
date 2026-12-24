@@ -148,6 +148,7 @@ struct Page {
     enum Kind { Title, Blank, PartTitle, ChapterOpening, Text, Copyright, Contents } kind = Text;
     std::string folio;                  // printed page number ("" = none printed)
     std::string chapter;                // the chapter it's in (for the preview's navigation)
+    std::string node;                   // 0.185: the part or chapter (manuscript node id) it belongs to; "" front pages
     std::vector<GlyphRun> runs;
     std::vector<Rule> rules;
     std::vector<PicturePlacement> pictures;
@@ -183,6 +184,7 @@ struct Source {
     std::vector<std::string> contact;
     std::string surname, wordsAbout;
     struct Section {
+        std::string node;               // 0.185: its manuscript node id
         NodeKind kind = NodeKind::Chapter;
         int matter = 0;                 // chapters: 1 front matter, 2 back matter (never numbered)
         std::string title;

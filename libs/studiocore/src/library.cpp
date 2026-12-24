@@ -405,6 +405,7 @@ std::unique_ptr<Library> Library::open(const std::string& folder, OpenResult& r,
             {"nodes", "pov_id", "ALTER TABLE nodes ADD COLUMN pov_id TEXT NOT NULL DEFAULT ''"},
             {"nodes", "target_words", "ALTER TABLE nodes ADD COLUMN target_words INTEGER NOT NULL DEFAULT 0"},
             {"nodes", "matter", "ALTER TABLE nodes ADD COLUMN matter INTEGER NOT NULL DEFAULT 0"},
+            {"nodes", "target_pages", "ALTER TABLE nodes ADD COLUMN target_pages INTEGER NOT NULL DEFAULT 0"},
             {"entries", "page", "ALTER TABLE entries ADD COLUMN page TEXT NOT NULL DEFAULT '{}'"},
         };
         for (const Add& a : adds) {
@@ -661,7 +662,7 @@ Id Library::createAdaptation(const Id& bookId, const std::string& format, bool f
         if (id.empty()) continue;
         copy[n->id] = id;
         ManuscriptNode c = *node(id);
-        c.synopsis = n->synopsis; c.povId = n->povId; c.targetWords = 0; c.matter = n->matter;
+        c.synopsis = n->synopsis; c.povId = n->povId; c.targetWords = 0; c.targetPages = 0; c.matter = n->matter;
         updateNode(c);
         if (fromText && n->wordCount > 0) saveNodeContent(id, nodeContent(n->id));
     }
@@ -1412,7 +1413,7 @@ bool Library::exportJson(const std::string& path, std::string& err) const {
         j["nodes"].push_back({{"id", n.id}, {"bookId", n.bookId}, {"parentId", n.parentId}, {"kind", toString(n.kind)},
                               {"title", n.title}, {"synopsis", n.synopsis}, {"status", toString(n.status)},
                               {"order", n.order}, {"wordCount", n.wordCount}, {"created", n.created},
-                              {"modified", n.modified}, {"deleted", n.deleted}, {"povId", n.povId}, {"targetWords", n.targetWords}, {"matter", n.matter},
+                              {"modified", n.modified}, {"deleted", n.deleted}, {"povId", n.povId}, {"targetWords", n.targetWords}, {"targetPages", n.targetPages}, {"matter", n.matter},
                               {"content", c.is_discarded() ? json() : c}});
     }
     for (auto& a : artworks_)

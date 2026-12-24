@@ -36,6 +36,7 @@
 #include "studio/fonts.hpp"
 #include "studio/toolbar.hpp"
 #include "studio/typeset.hpp"
+#include "studio/pagetargets.hpp"
 #include "studio/publish.hpp"
 #include "studio/review.hpp"
 #include "studio/sync.hpp"
@@ -97,7 +98,7 @@ struct Focus {
 enum Field {
     FName, FSubtitle, FAuthor, FPenName, FGenre, FLanguage, FIsbn, FEdition, FTags, FAccent, FNumber,
     FCaption, FAlt, FDescription, FNotes, FSynopsis, FSearch, FTarget, FStoryDay, FWhen,
-    FSection, FBookNote, FTemplate, FFind, FRepo, FToken, FTopSearch, FTimeOfDay, FVersion, FPicker, FieldCount
+    FSection, FBookNote, FTemplate, FFind, FRepo, FToken, FTopSearch, FTimeOfDay, FVersion, FPicker, FTargetPages, FieldCount
 };
 // The fields that take several lines.
 inline bool isMultiField(int f) { return f == FDescription || f == FNotes || f == FSynopsis || f == FSection || f == FBookNote || f == FTemplate || f == FVersion; }
@@ -494,6 +495,22 @@ private:
     void chooseTextFolder(const Id& world);
     void stopTextFolder(const Id& world);
     void textFolderTick();
+    // Page targets (0.185): the book set with its Typesetting design on a worker thread, a few seconds after changes stop.
+    const studio::pagetargets::Counts* pageCounts(const Id& book);   // null until the first count of that book is in
+    int chapterPages(const Id& book, const Id& node);                 // -1 while counting
+    void pageCountTick();
+    void startPageCount();
+    struct PageCountState {
+        Id book;                        // the book asked about last
+        Id countsBook;                  // the book `counts` is for
+        std::shared_ptr<studio::pagetargets::Counts> counts;
+        std::string design;             // the design JSON counted with
+        std::int64_t counted = -1, seen = -1;   // Library::changeCount at the last count, and last seen
+        unsigned long long seenAt = 0, startedAt = 0;
+        bool busy = false;
+    } pc_;
+    // The spine's estimate on Typesetting (0.185).
+    float drawSpineCard(const Rect& c, float y);
     void syncTextFolder(const Id& world, bool quiet);
     struct TextFolderWatch {
         std::int64_t count = -1;

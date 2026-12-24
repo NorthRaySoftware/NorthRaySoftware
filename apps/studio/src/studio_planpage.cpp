@@ -338,6 +338,18 @@ void StudioApp::drawPlanPage(const Rect& r) {
                 gfx_.text(t, {x, cr.y, cr.right() - x, cr.h}, Font::Body, pal_.ink, {Align::Left, false, true, true});
             }, nullptr, n->targetWords > 0 ? L"Words written against its target (set the target at the right)" : L"Words written (give it a target at the right)"});
         }
+        // Pages as the book is typeset, against its page target (0.185).
+        if (n->kind == NodeKind::Chapter) {
+            const int pg = chapterPages(pl_.book, node);
+            std::wstring t = pg < 0 ? std::wstring(L"Counting pages\u2026") : std::to_wstring(pg) + (pg == 1 ? L" page" : L" pages");
+            if (n->targetPages > 0) t += L" of " + std::to_wstring(n->targetPages);
+            const double frac = n->targetPages > 0 && pg >= 0 ? std::min(1.0, studio::pagetargets::share(pg, n->targetPages)) : -1;
+            chips.push_back({"plp:pages", gfx_.measureWidth(t, Font::Body) + (frac >= 0 ? 48.0f : 24.0f), [this, t, frac](const Rect& cr) {
+                float x = cr.x + 12;
+                if (frac >= 0) { drawProgressRing(x + 9, cr.y + 16, 9, (float)frac); x += 26; }
+                gfx_.text(t, {x, cr.y, cr.right() - x, cr.h}, Font::Body, pal_.ink, {Align::Left, false, true, true});
+            }, nullptr, n->targetPages > 0 ? L"Pages as typeset, against its page target (set it at the right)" : L"Pages as the book is typeset now (give it a page target at the right)"});
+        }
         // Laid out in centred rows.
         size_t i = 0;
         while (i < chips.size()) {
@@ -502,6 +514,7 @@ void StudioApp::drawPlanPage(const Rect& r) {
         if (inCal) ry = panelField(c, ry, L"Time of day (14:30, dawn, evening)", FTimeOfDay, 34);
         ry = panelField(c, ry, L"When, in words", FWhen, 34);
         ry = panelField(c, ry, L"Target words (blank: none)", FTarget, 34);
+        if (lib_->node(node) && lib_->node(node)->kind == NodeKind::Chapter) ry = panelField(c, ry, L"Target pages (blank: none)", FTargetPages, 34);
         // Who's there, as portraits.
         panelHeading(c, ry, L"WHO'S THERE", false);
         const auto casts = plan::nodeCast(*lib_, pl_.book);

@@ -1045,6 +1045,7 @@ struct Flow {
     bool recto = false;                      // NewPage: start on a right-hand page
     Page::Kind pageKind = Page::Text;        // NewPage: the kind of page it starts
     std::string chapter;                     // NewPage: chapter title for running heads
+    std::string node;                        // NewPage: the part or chapter it opens (0.185)
     int lines = 1;                           // Space / Picture: grid lines
     PicturePlacement pic;                    // Picture (x relative to the text block, y from its top)
     SetLine caption;
@@ -1230,6 +1231,7 @@ Source snapshot(const Library& lib, const Id& bookId) {
     }
     for (const ManuscriptNode* n : lib.manuscriptOf(bookId)) {
         Source::Section sec;
+        sec.node = n->id;
         sec.kind = n->kind;
         sec.matter = n->matter;
         sec.title = n->title.empty() ? std::string(label(n->kind)) : n->title;
@@ -1657,12 +1659,14 @@ Book typesetBook(const Source& src, const Design& design, const Resources& res) 
     std::vector<Flow> flow;
     int paraNo = 0;
     int looseParas = 0;
+    std::string nodeNow;   // the part or chapter being laid out (0.185)
     auto newPage = [&](Page::Kind k, bool recto, const std::string& chapter) {
         Flow f;
         f.kind = Flow::NewPage;
         f.pageKind = k;
         f.recto = recto;
         f.chapter = chapter;
+        f.node = nodeNow;
         flow.push_back(f);
     };
     auto space = [&](int n) { if (n > 0) { Flow f; f.kind = Flow::Space; f.lines = n; flow.push_back(f); } };
@@ -1996,6 +2000,7 @@ Book typesetBook(const Source& src, const Design& design, const Resources& res) 
     for (const Source::Section& sec : src.sections) {
         const Source::Section* n = &sec;
         const std::string& title = sec.title;
+        if (sec.kind != NodeKind::Scene) nodeNow = sec.node;   // a scene's pages count as its chapter's
         const json docj = json::parse(sec.kind == NodeKind::Chapter ? withOpening(sec.content) : sec.content, nullptr, false);
         std::vector<Block> blocks;
         if (docj.is_object()) {
@@ -2285,6 +2290,7 @@ Book typesetBook(const Source& src, const Design& design, const Resources& res) 
         space(1);
         addLines({set.centred("THE END", plain, fs, measure)}, false);
     }
+    nodeNow.clear();
     if (d.povIcon && d.povKey == "back") addKey();   // at the very end (0.103)
 
     // ---- Pages.
@@ -2293,18 +2299,20 @@ Book typesetBook(const Source& src, const Design& design, const Resources& res) 
     std::vector<Page> meta;
     std::map<size_t, int> pageOfFlow;   // NewPage flow index -> the page it started
     int used = capacity;   // force a first page
-    std::string chapterNow;
+    std::string chapterNow, nodePage;
     auto paginate = [&]() {
     pages.clear();
     meta.clear();
     pageOfFlow.clear();
     used = capacity;
     chapterNow.clear();
+    nodePage.clear();
     auto startPage = [&](Page::Kind k, const std::string& chapter) {
         pages.emplace_back();
         Page p;
         p.kind = k;
         p.chapter = chapter;
+        p.node = nodePage;
         meta.push_back(p);
         used = 0;
     };
@@ -2313,7 +2321,8 @@ Book typesetBook(const Source& src, const Design& design, const Resources& res) 
         if (f.kind == Flow::NewPage) {
             if (!f.chapter.empty()) chapterNow = f.chapter;
             // A right-hand page is odd-numbered: the next page's number is pages.size() + 1.
-            if (f.recto && (pages.size() + 1) % 2 == 0) startPage(Page::Blank, chapterNow);
+            if (f.recto && (pages.size() + 1) % 2 == 0) startPage(Page::Blank, chapterNow);   // the blank stays with what came before
+            nodePage = f.node;
             startPage(f.pageKind, chapterNow);
             pageOfFlow[i] = (int)pages.size() - 1;
             continue;
