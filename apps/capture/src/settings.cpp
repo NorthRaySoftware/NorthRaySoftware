@@ -73,6 +73,12 @@ bool Settings::load(const std::wstring& path) {
     if (!recordTracks) recordTracks = 1;
     recordMp4 = cj::valueOr(j, "recordMp4", true);
     timelapse = std::clamp(cj::valueOr(j, "timelapse", 0.0), 0.0, 600.0);
+    replaySeconds = std::clamp(cj::valueOr(j, "replaySeconds", 30), 5, 600);
+    replayWhenLive = cj::valueOr(j, "replayWhenLive", false);
+    drawTool = cj::valueOr(j, "drawTool", std::string("pen"));
+    drawColour = std::clamp(cj::valueOr(j, "drawColour", 0), 0, 5);
+    drawSize = std::clamp(cj::valueOr(j, "drawSize", 1), 0, 3);
+    drawFade = std::clamp(cj::valueOr(j, "drawFade", 0), 0, 60);
     notesSpeed = std::clamp(cj::valueOr(j, "notesSpeed", 2), 0, 6);
     dndReminder = cj::valueOr(j, "dndReminder", true);
     mediaKeys = cj::valueOr(j, "mediaKeys", true);
@@ -193,7 +199,7 @@ bool Settings::save(const std::wstring& path) const {
                               {"savedLayouts", layouts},    {"sceneCollection", sceneCollection}, {"profile", profile},
                               {"recordingsFolder", narrow(recordingsFolder)}, {"welcomed", welcomed},
                               {"monitorDevice", narrow(monitorDevice)}, {"monitorHeadphones", monitorHeadphones}, {"secondDevice", narrow(secondDevice)}, {"secondBus", secondBus},
-                              {"recordEncoder", narrow(recordEncoder)}, {"recordKbps", recordKbps}, {"recordTracks", recordTracks}, {"recordMp4", recordMp4}, {"timelapse", timelapse}, {"notesSpeed", notesSpeed}, {"dndReminder", dndReminder}, {"mediaKeys", mediaKeys}, {"overlayChat", overlayChat}, {"overlayCamera", overlayCamera}, {"overlayOpacity", overlayOpacity}, {"overlayChatRect", overlayChatRect}, {"overlayCameraRect", overlayCameraRect}, {"notesSize", notesSize}, {"recordWhileStreaming", recordWhileStreaming}, {"sceneChapters", sceneChapters}, {"brbScene", brbScene}, {"goLiveAt", goLiveAt}, {"goLiveStarts", goLiveStarts}, {"goLiveScene", goLiveScene}, {"goLiveDone", goLiveDone}, {"plannedMinutes", plannedMinutes}, {"nextStreamAt", nextStreamAt}, {"preLiveChecklist", preLiveChecklist}, {"checklistItems", checklistItems}, {"streamTheme", streamTheme}, {"ownThemes", ownThemesJson.empty() ? nlohmann::json::object() : nlohmann::json::parse(ownThemesJson, nullptr, false)}, {"themeWorldAccent", themeWorldAccent}, {"themeWorldStrength", themeWorldStrength}, {"themeApplied", themeApplied},
+                              {"recordEncoder", narrow(recordEncoder)}, {"recordKbps", recordKbps}, {"recordTracks", recordTracks}, {"recordMp4", recordMp4}, {"timelapse", timelapse}, {"replaySeconds", replaySeconds}, {"replayWhenLive", replayWhenLive}, {"drawTool", drawTool}, {"drawColour", drawColour}, {"drawSize", drawSize}, {"drawFade", drawFade}, {"notesSpeed", notesSpeed}, {"dndReminder", dndReminder}, {"mediaKeys", mediaKeys}, {"overlayChat", overlayChat}, {"overlayCamera", overlayCamera}, {"overlayOpacity", overlayOpacity}, {"overlayChatRect", overlayChatRect}, {"overlayCameraRect", overlayCameraRect}, {"notesSize", notesSize}, {"recordWhileStreaming", recordWhileStreaming}, {"sceneChapters", sceneChapters}, {"brbScene", brbScene}, {"goLiveAt", goLiveAt}, {"goLiveStarts", goLiveStarts}, {"goLiveScene", goLiveScene}, {"goLiveDone", goLiveDone}, {"plannedMinutes", plannedMinutes}, {"nextStreamAt", nextStreamAt}, {"preLiveChecklist", preLiveChecklist}, {"checklistItems", checklistItems}, {"streamTheme", streamTheme}, {"ownThemes", ownThemesJson.empty() ? nlohmann::json::object() : nlohmann::json::parse(ownThemesJson, nullptr, false)}, {"themeWorldAccent", themeWorldAccent}, {"themeWorldStrength", themeWorldStrength}, {"themeApplied", themeApplied},
                               {"writingStudio", {{"spoilerSafe", writing.spoilerSafe}, {"worldColour", writing.worldColour}, {"celebrate", writing.celebrate},
                                                  {"markers", writing.markers}, {"scenes", writing.scenes}, {"sceneFor", writing.sceneFor}, {"hiddenParts", writing.hiddenParts}}}, {"automation", nlohmann::json::parse(automation::toJson(automationRules))}, {"hotkeys", nlohmann::json::parse(hotkeys::toJson(hotkeys))}, {"audioKbps", audioKbps},
                               {"streamDestinations", dests}, {"streamRetryMax", streamRetryMax},

@@ -110,6 +110,15 @@ The full list is in `shared/metadata/apps/capture.json` (features) and the relea
 - Stays playable after a crash.
 - An MP4 copy made by remuxing, not re-encoding, with markers as chapters.
 - Time-lapse.
+- **Replay buffer** (Controls): while it's on, the last 15 s to 5 min (Settings › Streaming › Replay length; 30 s to start) are kept in memory, encoded like a recording with the same tracks. **Save replay** (or its hotkey) writes them as "<profile> <date> replay.mkv" beside the recordings, with an MP4 copy when recordings get one; the buffer carries on meanwhile. The settings page shows about how much memory it takes. **Replay buffer while live** starts and stops it with the stream. The ■ button beside Save replay turns it off.
+  - The buffer is unit-tested (it keeps the length from a keyframe, sound from the same moment, a memory cap, the MKV it writes). It hasn't run with a real encoder yet: Wine has none.
+
+**Drawing on the stream** (Controls › Draw on the stream, or a hotkey)
+- Draw over the preview with the mouse or a pen; it's the top layer of what goes out, so viewers and recordings see it.
+- A bar under the preview: Pen, Highlighter (see-through), Arrow, Box; six colours; four sizes (in proportion to the canvas); Stays on or fades after 3, 5 or 10 s; Undo (Ctrl+Z), Clear, Done (Esc).
+- What's drawn stays when drawing stops, until Clear (also in Controls, or a hotkey). It isn't saved when Capture closes.
+- In studio mode it's on the program, and shown on the preview where it's drawn.
+- Checked in Wine (each tool, colours, sizes, undo, fading, the settings remembered); not yet on Windows.
 
 **Streaming**
 - Twitch, YouTube, Kick, or custom RTMP/RTMPS (SChannel TLS, certificate checked).
@@ -205,9 +214,7 @@ The full list is in `shared/metadata/apps/capture.json` (features) and the relea
 
 - Web pages as sources (WebView2 browser sources), including Send to Capture from NorthRay Browser.
 - Vertical canvases per destination.
-- A replay buffer.
 - Camera background blur or removal without a green screen.
-- Draw on the stream live.
 - A dedicated Stream Deck plug-in.
 - Auto-framing.
 - WebM export. Windows has no WebM encoder, so this would mean bundling one.

@@ -65,6 +65,8 @@
     "Multistreaming: up to six destinations at once without a restreaming service; destinations at the same bitrate share one encode; each has its own buffer, reconnection and status, and starts or stops on its own (new, not yet tried with a real platform)",
     "Import scenes from OBS Studio: scenes, groups, sources where they were, sound settings and the filters Capture has, with a list of anything that didn't come across",
     "Back up scenes, settings, designs and your brand kit to one file, and restore it on another PC (stream keys stay in Windows Credential Manager)",
+    "A replay buffer: the last 15 seconds to 5 minutes kept in memory, saved as a file with one click or a hotkey",
+    "Draw on the stream over the preview: pen, highlighter, arrows and boxes in six colours, which stay or fade",
     "Not yet: web pages as sources, vertical canvases per destination (each in a later version)"
   ],
   "category": "Streaming and recording",

@@ -49,6 +49,10 @@ struct Settings {
     bool dndReminder = true;           // remind about Windows' Do not disturb when going live
     int notesSpeed = 2;                // the teleprompter's speed (0-6)
     float notesSize = 32;              // its text size
+    int replaySeconds = 30;            // the replay buffer's length (0.30)
+    bool replayWhenLive = false;       // turn the replay buffer on when streaming starts
+    std::string drawTool = "pen";      // drawing on the stream (0.30): the tool, colour, size and fading
+    int drawColour = 0, drawSize = 1, drawFade = 0;
     double timelapse = 0;              // seconds between frames for a time-lapse recording (0: off)
     bool preLiveChecklist = false;           // Start streaming shows the pre-live checklist first
     // Settings › Writing Studio (0.13): what Capture does with Writing Studio's summary.

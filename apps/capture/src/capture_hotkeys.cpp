@@ -170,6 +170,19 @@ void CaptureWindow::runHotkey(const hk::Binding& b) {
         case hk::Action::WritingPart:
             toggleWritingPart(b.target);
             return;
+        case hk::Action::SaveReplay:
+            saveReplay();
+            return;
+        case hk::Action::ToggleReplay:
+            if (replay_.active()) stopReplay();
+            else startReplay();
+            return;
+        case hk::Action::ToggleDraw:
+            setDrawMode(!drawMode_);
+            return;
+        case hk::Action::ClearDrawing:
+            clearDrawing();
+            return;
         case hk::Action::ToggleSource: {
             // In the scene that's live (in studio mode the program, not the preview being set up).
             const Id scene = programScene();
@@ -269,6 +282,10 @@ void CaptureWindow::addHotkey() {
     items.push_back(MenuItem::item(L"Start or stop recording", add(hk::Action::ToggleRecord)));
     items.push_back(MenuItem::item(L"Add a marker to the recording", add(hk::Action::Marker)));
     items.push_back(MenuItem::item(L"Be right back (and back again)", add(hk::Action::Brb)));
+    items.push_back(MenuItem::item(L"Save the replay", add(hk::Action::SaveReplay)));
+    items.push_back(MenuItem::item(L"Turn the replay buffer on or off", add(hk::Action::ToggleReplay)));
+    items.push_back(MenuItem::item(L"Draw on the stream: on or off", add(hk::Action::ToggleDraw)));
+    items.push_back(MenuItem::item(L"Clear what's drawn on the stream", add(hk::Action::ClearDrawing)));
     items.push_back(MenuItem::sep());
     if (!shows.empty()) items.push_back(MenuItem::sub(L"Show or hide a source", shows));
     if (!mutes.empty()) items.push_back(MenuItem::sub(L"Mute or unmute", mutes));

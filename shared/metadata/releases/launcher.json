@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.279.0",
+      "date": "2026-12-24",
+      "notes": [
+        "Brings NorthRay Capture 0.30.0: a replay buffer that saves the last moments of your stream as a file, and drawing on the stream with a pen, highlighter, arrows and boxes."
+      ]
+    },
+    {
       "version": "0.278.0",
       "date": "2026-12-24",
       "notes": [

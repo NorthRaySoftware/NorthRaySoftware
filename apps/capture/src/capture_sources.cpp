@@ -196,6 +196,7 @@ void CaptureWindow::pushSnapshot() {
                 }
     }
     s.items = buildItems(s.programScene, 0);
+    addInkItem(s.items);   // drawing on the stream: over everything, in what goes out
     s.transition = settings_.transition;
     if (s.transition.kind == transition::Kind::Stinger && s.transition.stingerFile == kBrandStinger)
         s.transition.cutMs = video::designBrand().stingerCutMs;   // the brand kit's stinger and its cut point
@@ -210,8 +211,11 @@ void CaptureWindow::pushSnapshot() {
         s.shaderCode = settings_.transition.kind == transition::Kind::Shader ? shaderCode_ : std::string();
     }
     s.studio = settings_.studioMode;
-    if (s.studio) s.previewItems = buildItems(scenes_.current(), 0);
-    s.selected = selected_;
+    if (s.studio) {
+        s.previewItems = buildItems(scenes_.current(), 0);
+        addInkItem(s.previewItems);   // seen where it's drawn
+    }
+    s.selected = drawMode_ ? Id{} : selected_;
     s.hovered = pdrag_ == PreviewDrag::None ? hoverItem_ : Id{};
     if (const SceneItem* i = selectedItem()) s.selectedLocked = i->locked;
     s.guidesX = guidesX_;

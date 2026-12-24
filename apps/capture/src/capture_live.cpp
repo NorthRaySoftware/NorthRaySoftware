@@ -20,6 +20,7 @@
 #include <shlobj.h>
 
 #include <algorithm>
+#include <bitset>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -125,11 +126,17 @@ void CaptureWindow::liveStateCheck() {
             if (autoRecording_) log::info("Recording alongside the stream");
         }
         if (recorder_.active()) report_.setRecorded();
+        if (settings_.replayWhenLive && !replay_.active()) {
+            startReplay();
+            autoReplay_ = replay_.active();
+        }
         return;
     }
     // Stopped: the report, and the recording that came with it.
     if (autoRecording_ && recorder_.active()) stopRecording();
     autoRecording_ = false;
+    if (autoReplay_ && replay_.active()) stopReplay();
+    autoReplay_ = false;
     if (brbOn()) {   // nobody's watching any more: back to normal
         brbFrom_.clear();
         liveSceneCheck();
@@ -407,6 +414,33 @@ float CaptureWindow::drawLiveSettings(float x, float y0, float colW) {
             settings_.recordWhileStreaming = !settings_.recordWhileStreaming;
             settings_.save(settingsPath_);
         });
+    row("live:replay", L"Replay buffer while live",
+        L"The replay buffer starts with the stream and stops with it, so Save replay (in Controls, or a hotkey) always has the last moments.",
+        settings_.replayWhenLive, [this] {
+            settings_.replayWhenLive = !settings_.replayWhenLive;
+            settings_.save(settingsPath_);
+        });
+    {   // How long the replay buffer keeps (0.30).
+        gfx_.text(L"Replay length", {x, y, colW - 360, 22}, Font::BodyStrong, pal_.ink, {Align::Left, false, true});
+        const std::uint64_t mem = replay::memoryEstimate(settings_.recordKbps, std::max(1, (int)std::bitset<6>(settings_.recordTracks).count()),
+                                                         settings_.audioKbps, settings_.replaySeconds);
+        const float h = 24 + gfx_.text(L"Save replay keeps this much before the moment you press it. It's held in memory, about " +
+                                           std::to_wstring(std::max<std::uint64_t>(1, mem / (1024 * 1024))) + L" MB at your recording's quality.",
+                                       {x, y + 24, colW - 360, 80}, Font::Small, pal_.inkMuted);
+        std::vector<std::wstring> opts;
+        int sel = -1;
+        for (std::size_t i = 0; i < std::size(replay::kLengths); ++i) {
+            opts.push_back(widen(replay::lengthText(replay::kLengths[i])));
+            if (replay::kLengths[i] == settings_.replaySeconds) sel = (int)i;
+        }
+        chips("live:replaylen", x + colW - 340, y, 340, opts, sel, [this](int k) {
+            if (k < 0) return;
+            settings_.replaySeconds = replay::kLengths[k];
+            settings_.save(settingsPath_);
+            replay_.setLength(settings_.replaySeconds);
+        });
+        y += std::max(h, 34.0f) + 12;
+    }
     row("live:chapters", L"Chapters at scene changes",
         L"Each time the live scene changes, the recording gets a chapter named after it (in the MP4 copy, so editors and players can jump "
         L"to it).",

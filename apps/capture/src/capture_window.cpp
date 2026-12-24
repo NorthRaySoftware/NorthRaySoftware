@@ -152,6 +152,8 @@ void CaptureWindow::onDestroy() {
     streamer_.stop();
     recorder_.stop();   // the file is finished properly even when the window closes mid-recording
     recordTick();
+    replay_.stop();   // a replay being saved is finished first
+    replayTick();
     engine_.stop();
     live_.clear();   // stops the captures
     mixer_.stop();
@@ -623,8 +625,13 @@ bool CaptureWindow::onKeyDown(WPARAM vk, bool ctrl, bool shift) {
     if (vk == VK_ESCAPE && settingsOpen_) { openSettings(false); return true; }
     if (vk == VK_ESCAPE && !borderFor_.empty()) { borderFor_.clear(); invalidate(); return true; }
     if (vk == VK_ESCAPE && !gradeFor_.empty()) { gradeFor_.clear(); invalidate(); return true; }
+    if (vk == VK_ESCAPE && drawMode_) { setDrawMode(false); return true; }
     if (ctrl && vk == VK_OEM_COMMA) { openSettings(!settingsOpen_); return true; }
     if (settingsOpen_) return designerKey(vk, ctrl, shift);
+    if (drawMode_ && ctrl && vk == 'Z') {   // drawing: the last stroke
+        if (ink_.undo()) inkChanged();
+        return true;
+    }
     if (ctrl && (vk == 'Z' || vk == 'Y')) { undoScenes(vk == 'Y' || shift); return true; }
     if (sourceKey(vk, ctrl, shift)) return true;
     const auto& all = scenes_.scenes();
@@ -674,6 +681,7 @@ bool CaptureWindow::onMouseDown(float x, float y) {
             dragStart_ = x;
             return true;
         }
+    if (drawMode_ && drawMouseDown(x, y)) return true;
     if (previewMouseDown(x, y)) return true;
     // A panel's header: dragged sideways, it trades places with its neighbours.
     for (auto& [p, r] : panelRects_)
@@ -741,6 +749,7 @@ bool CaptureWindow::onMouseDown(float x, float y) {
 
 void CaptureWindow::onMouseMove(float x, float y, bool leftDown) {
     if (settingsOpen_ && designerMouseMove(x, y, leftDown)) return;
+    if (drawMode_ && drag_ == Drag::None && !asking_ && !settingsOpen_ && drawMouseMove(x, y, leftDown)) return;
     if (drag_ == Drag::None && !asking_ && !settingsOpen_ && previewMouseMove(x, y, leftDown)) return;
     if (!leftDown) {
         if (drag_ != Drag::None) { drag_ = Drag::None; saveLayout(); }
@@ -792,6 +801,7 @@ void CaptureWindow::onMouseMove(float x, float y, bool leftDown) {
 
 bool CaptureWindow::onMouseUp(float, float) {
     if (designerMouseUp()) return true;
+    if (drawMouseUp()) return true;
     if (pdrag_ != PreviewDrag::None) {
         pdrag_ = PreviewDrag::None;
         guidesX_.clear();
@@ -932,6 +942,8 @@ void CaptureWindow::onTimer(UINT_PTR id) {
         usage_ = sampler_.sample();
         checkPendingFits();
         recordTick();
+        replayTick();
+        inkTick();
         streamTick();
         timerTick();
         chatTick();
@@ -1250,7 +1262,10 @@ void CaptureWindow::drawPreview(const Rect& r) {
 
 void CaptureWindow::drawPreviewArea(const Rect& r) {
     gfx_.fillRounded(r, 10, pal_.dark ? cjui::hexColor("#05080F") : cjui::hexColor("#0B1120"));
-    previewInner_ = {r.x + 12, r.y + 12, std::max(0.0f, r.w - 24), std::max(0.0f, r.h - 44)};
+    // Drawing on the stream (0.30): its tools in a bar under the picture, which gives up that much room.
+    const float drawBar = drawMode_ ? drawToolbarHeight(r.w - 24) : 0.0f;
+    previewInner_ = {r.x + 12, r.y + 12, std::max(0.0f, r.w - 24), std::max(0.0f, r.h - 44 - drawBar)};
+    if (drawMode_) drawToolbar({r.x + 12, previewInner_.bottom() + 6, r.w - 24, drawBar - 6});
     const Scene* sc = scenes_.scene(scenes_.current());
     const std::wstring name = sc ? widen(sc->name) : L"";
     if (!previewLive_) {
@@ -1568,22 +1583,11 @@ void CaptureWindow::drawControls(const Rect& b) {
             y += 24;
         }
     }
-    struct C { const wchar_t* label; const wchar_t* when; };
     // Streaming: the button and each destination.
     y = drawStreamControls(b.x + 12, y, w, b.bottom());
     y = drawStudioControls(b.x + 12, y, w, b.bottom());
-    const C cs[] = {{L"Replay buffer", L"Milestone 11"}};   // (no virtual camera: not wanted)
-    for (const C& c : cs) {
-        if (y + 34 > b.bottom()) break;
-        const Rect r{b.x + 12, y, w, 34};
-        gfx_.fillRounded(r, 8, pal_.ink.withAlpha(pal_.dark ? 0.05f : 0.035f));
-        gfx_.strokeRounded(r, 8, pal_.rule, 1);
-        gfx_.text(c.label, {r.x + 12, r.y, r.w - 24, r.h}, Font::Body, pal_.inkFaint, {Align::Left, false, true, true});
-        if (w > 220) gfx_.text(c.when, {r.x, r.y, r.w - 12, r.h}, Font::Small, pal_.inkFaint, {Align::Right, false, false, true});
-        y += 40;
-    }
-    if (y + 40 < b.bottom())
-        gfx_.text(L"Greyed out: not built yet; each starts working in the milestone shown.", {b.x + 14, y + 2, b.w - 28, 40}, Font::Small, pal_.inkFaint);
+    y = drawReplayControls(b.x + 12, y, w, b.bottom());
+    y = drawDrawControls(b.x + 12, y, w, b.bottom());
 }
 
 // Why the video isn't keeping up, in plain words (0.10.32): `why` is a few words for the line under the preview,

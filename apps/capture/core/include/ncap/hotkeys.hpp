@@ -25,8 +25,12 @@ enum class Action {
     ToggleSource,     // show or hide a source (by name) in the scene that's live
     Brb,              // Be right back: on or off
     WritingPart,      // show or hide a part of the Writing card (`target`: its key, such as "cast") (0.20)
+    SaveReplay,       // save the replay buffer (0.30)
+    ToggleReplay,     // turn the replay buffer on or off (0.30)
+    ToggleDraw,       // draw on the stream: on or off (0.30)
+    ClearDrawing,     // wipe what's drawn on the stream (0.30)
 };
-constexpr int kActions = 11;
+constexpr int kActions = 15;
 const char* actionKey(Action a);          // "scene", "toggle-stream"...
 bool actionFromKey(const std::string& k, Action& out);
 bool needsTarget(Action a);               // Scene, ToggleMute, PlaySound

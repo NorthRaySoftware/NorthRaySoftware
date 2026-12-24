@@ -9,7 +9,7 @@ namespace ncap::hotkeys {
 using nlohmann::json;
 
 namespace {
-const char* const kKeys[kActions] = {"scene", "toggle-stream", "toggle-record", "toggle-mute", "play-sound", "stop-sounds", "marker", "transition", "toggle-source", "brb", "writing-part"};
+const char* const kKeys[kActions] = {"scene", "toggle-stream", "toggle-record", "toggle-mute", "play-sound", "stop-sounds", "marker", "transition", "toggle-source", "brb", "writing-part", "save-replay", "toggle-replay", "toggle-draw", "clear-drawing"};
 
 // Windows virtual-key codes used here (kept portable: no windows.h).
 enum : unsigned {
@@ -58,6 +58,10 @@ std::string describe(Action a, const std::string& t) {
         case Action::Transition: return "Studio mode: send the preview live";
         case Action::ToggleSource: return "Show or hide " + t;
         case Action::Brb: return "Be right back (and back again)";
+        case Action::SaveReplay: return "Save the replay";
+        case Action::ToggleReplay: return "Turn the replay buffer on or off";
+        case Action::ToggleDraw: return "Draw on the stream: on or off";
+        case Action::ClearDrawing: return "Clear what's drawn on the stream";
         case Action::WritingPart: {
             static const char* names[][2] = {{"book", "Book"},       {"chapter", "Chapter"}, {"progress", "Word progress"}, {"viewpoint", "Viewpoint"},
                                              {"cast", "Cast"},       {"sprint", "Sprint timer"}, {"celebration", "Celebration"},

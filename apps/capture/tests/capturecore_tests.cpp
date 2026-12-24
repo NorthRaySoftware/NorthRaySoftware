@@ -34,6 +34,8 @@
 #include "ncap/backup.hpp"
 #include "ncap/obs_import.hpp"
 #include "ncap/grade.hpp"
+#include "ncap/ink.hpp"
+#include "ncap/replay.hpp"
 
 #include <cmath>
 #include "ncap/scenes.hpp"
@@ -4450,6 +4452,166 @@ static void testGrade() {
     for (auto& pr : presets()) CHECK(pr.grade.on && !pr.grade.neutral());
 }
 
+// ---------------------------------------------------------------- replay buffer (0.30)
+
+static void testReplay() {
+    using namespace ncap;
+    CHECK(replay::lengthText(30) == "30 s");
+    CHECK(replay::lengthText(60) == "1 min");
+    CHECK(replay::lengthText(150) == "2 min 30 s");
+    CHECK(replay::clampLength(1) == 5 && replay::clampLength(9999) == 600);
+    CHECK(replay::memoryEstimate(12000, 1, 160, 30) == (12000ull + 160) * 1000 / 8 * 32);
+    // 30 fps video with a keyframe every 2 s, one audio track at ~47 packets a second; 20 s pushed.
+    const media::Bytes key = {0, 0, 0, 1, 0x67, 0x64, 0x00, 0x28, 0xAC, 0, 0, 0, 1, 0x68, 0xEE, 0x3C, 0x80, 0, 0, 0, 1, 0x65, 0x88, 0x84};
+    const media::Bytes delta = {0, 0, 0, 1, 0x41, 0x9A, 0x02};
+    auto feed = [&](replay::Buffer& b, double fromS, double toS) {
+        std::int64_t v = (std::int64_t)(fromS * 30), a = (std::int64_t)(fromS * 48000 / 1024);
+        for (;;) {
+            const std::int64_t vt = v * 1000000 / 30, at = a * 1024 * 1000000 / 48000;
+            if (vt >= toS * 1e6 && at >= toS * 1e6) break;
+            media::Packet p;
+            if (vt <= at) {
+                p.stream = 0;
+                p.pts = p.dts = vt;
+                p.keyframe = v % 60 == 0;
+                p.data = p.keyframe ? key : delta;
+                ++v;
+            } else {
+                p.stream = 1;
+                p.pts = p.dts = at;
+                p.data = {0x21, 0x10, 0x04};
+                ++a;
+            }
+            b.push(std::move(p));
+        }
+    };
+    replay::Buffer b(5);
+    CHECK(b.clip().packets.empty());
+    feed(b, 0, 20);
+    // It keeps at least 5 s, from a keyframe, and no more than one keyframe interval extra.
+    CHECK(b.seconds() >= 5.0 - 0.05 && b.seconds() <= 7.0 + 0.05);
+    auto c = b.clip();
+    CHECK(!c.packets.empty());
+    CHECK(c.packets.front().stream == 0 && c.packets.front().keyframe && c.packets.front().pts == 0);
+    bool audioBefore = false, sawAudio = false;
+    std::int64_t lastV = -1;
+    bool videoOrdered = true;
+    for (auto& p : c.packets) {
+        if (p.stream == 1) {
+            sawAudio = true;
+            if (p.pts < 0) audioBefore = true;
+        } else {
+            if (p.pts < lastV) videoOrdered = false;
+            lastV = p.pts;
+        }
+    }
+    CHECK(sawAudio && !audioBefore && videoOrdered);
+    CHECK(std::fabs(c.seconds - b.seconds()) < 1e-9);
+    // Longer: nothing is dropped until there's enough.
+    b.setLength(15);
+    feed(b, 20, 24);
+    CHECK(b.seconds() >= 9.0);   // it only had ~7 s; it grows again from here
+    // The memory cap wins over the length, from a later keyframe.
+    replay::Buffer small(600, 2000);
+    feed(small, 0, 20);
+    CHECK(small.bytes() <= 2000 + 2000);
+    CHECK(small.clip().packets.empty() || small.clip().packets.front().keyframe);
+    // Writing a clip gives a Matroska file that starts with the EBML magic.
+    mkv::MemorySink sink;
+    std::string err;
+    std::vector<mkv::AudioTrack> at = {{"Track 1", 48000, 2, media::aacConfig(48000, 2)}};
+    CHECK(replay::writeClip(c, sink, 1920, 1080, 30, at, err));
+    CHECK(sink.bytes.size() > 100 && sink.bytes[0] == 0x1A && sink.bytes[1] == 0x45 && sink.bytes[2] == 0xDF && sink.bytes[3] == 0xA3);
+    replay::Buffer::Clip none;
+    mkv::MemorySink s2;
+    CHECK(!replay::writeClip(none, s2, 1920, 1080, 30, at, err) && !err.empty());
+    // Before any keyframe and with no keyframe ever, the cap still holds.
+    replay::Buffer nokey(30, 100);
+    for (int i = 0; i < 100; ++i) {
+        media::Packet p;
+        p.stream = 0;
+        p.pts = p.dts = i * 33333;
+        p.data = delta;
+        nokey.push(std::move(p));
+    }
+    CHECK(nokey.bytes() <= 100 && nokey.clip().packets.empty());
+}
+
+// ---------------------------------------------------------------- drawing on the stream (0.30)
+
+static void testInk() {
+    using namespace ncap;
+    CHECK(ink::toolFromKey("arrow") == ink::Tool::Arrow && ink::toolFromKey("nonsense") == ink::Tool::Pen);
+    CHECK(std::string(ink::toolKey(ink::Tool::Highlighter)) == "highlighter");
+    CHECK(ink::palette().size() == 6);
+    ink::Board b;
+    const ink::Rgba red{255, 0, 0, 255};
+    b.begin(ink::Tool::Pen, red, 10, {10, 50.25f});
+    b.extend({10.2f, 50.3f});   // too close: skipped
+    CHECK(b.strokes().back().points.size() == 1);
+    b.extend({90, 50.25f});
+    b.end(1.0);
+    CHECK(!b.drawing() && b.strokes().size() == 1 && b.strokes()[0].finished == 1.0);
+    std::vector<std::uint8_t> px;
+    ink::render(b, 1.0, 100, 100, px);
+    CHECK(px.size() == 100 * 100 * 4);
+    auto at = [&](int x, int y) { return &px[((std::size_t)y * 100 + x) * 4]; };
+    CHECK(at(50, 50)[3] == 255 && at(50, 50)[2] == 255 && at(50, 50)[0] == 0);   // on the line: solid red
+    CHECK(at(50, 20)[3] == 0);                                                   // well off it: clear
+    CHECK(at(50, 55)[3] > 0 && at(50, 55)[3] < 255);                             // the soft edge (radius 5)
+    // A highlighter is see-through and doesn't darken where it crosses itself.
+    ink::Board h;
+    h.begin(ink::Tool::Highlighter, {255, 255, 0, 255}, 10, {10, 50});
+    h.extend({90, 50});
+    h.extend({10, 50});
+    h.end(0);
+    ink::render(h, 0, 100, 100, px);
+    CHECK(at(50, 50)[3] == (std::uint8_t)std::lround(0.42f * 255));
+    // An arrow has a shaft and a two-stroke head; a box has four sides.
+    ink::Stroke ar;
+    ar.tool = ink::Tool::Arrow;
+    ar.points = {{0, 0}, {100, 0}};
+    auto segs = ink::segments(ar);
+    CHECK(segs.size() == 3 && segs[1].first.x == 100 && segs[1].second.x < 100 && segs[2].second.x < 100);
+    CHECK(segs[1].second.y * segs[2].second.y < 0);   // one each side
+    ink::Stroke bx;
+    bx.tool = ink::Tool::Box;
+    bx.points = {{10, 10}, {40, 30}};
+    CHECK(ink::segments(bx).size() == 4);
+    // An arrow keeps only its two ends while it's drawn.
+    ink::Board a2;
+    a2.begin(ink::Tool::Arrow, red, 6, {0, 0});
+    a2.extend({5, 5});
+    a2.extend({50, 50});
+    CHECK(a2.strokes().back().points.size() == 2 && a2.strokes().back().points[1].x == 50);
+    // Undo and clear.
+    const auto s0 = b.serial();
+    CHECK(b.undo() && b.empty() && b.serial() != s0 && !b.undo());
+    b.begin(ink::Tool::Pen, red, 4, {1, 1});
+    b.end(0);
+    b.clear();
+    CHECK(b.empty());
+    // Fading: full for fadeSeconds, then over a second, then pruned.
+    ink::Board f;
+    f.fadeSeconds = 3;
+    f.begin(ink::Tool::Pen, red, 4, {1, 1});
+    f.extend({20, 20});
+    CHECK(f.strength(f.strokes()[0], 100) == 1);   // still being drawn: never fades
+    f.end(10);
+    CHECK(f.strength(f.strokes()[0], 12.9) == 1 && !f.fading(12.9));
+    CHECK(std::fabs(f.strength(f.strokes()[0], 13.5) - 0.5f) < 1e-4f && f.fading(13.5));
+    CHECK(!f.prune(13.5) && f.prune(14.1) && f.empty());
+    // Off the picture: nothing drawn, nothing broken.
+    ink::Board off;
+    off.begin(ink::Tool::Pen, red, 4, {-500, -500});
+    off.extend({-400, -400});
+    off.end(0);
+    ink::render(off, 0, 50, 50, px);
+    bool any = false;
+    for (std::size_t i = 3; i < px.size(); i += 4) any |= px[i] != 0;
+    CHECK(!any);
+}
+
 int main() {
     testThemes();
     testSkyStyles();
@@ -4505,6 +4667,8 @@ int main() {
     testObsPlacement();
     testObsImport();
     testGrade();
+    testReplay();
+    testInk();
     std::printf("\n%d passed, %d failed\n", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

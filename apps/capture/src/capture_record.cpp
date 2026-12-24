@@ -31,8 +31,8 @@ std::wstring CaptureWindow::recordingsFolder() const {
     return folder;
 }
 
-void CaptureWindow::startRecording() {
-    if (recorder_.active()) return;
+// What a recording (or the replay buffer) is made with: the canvas, the encoder and bitrate, and the tracks with names.
+output::RecordSettings CaptureWindow::recordSettings() {
     output::RecordSettings rs;
     rs.folder = recordingsFolder();
     rs.video.width = scenes_.canvasWidth;
@@ -60,6 +60,12 @@ void CaptureWindow::startRecording() {
         }
         rs.trackNames.push_back(name);
     }
+    return rs;
+}
+
+void CaptureWindow::startRecording() {
+    if (recorder_.active()) return;
+    const output::RecordSettings rs = recordSettings();
     MFStartup(MF_VERSION, MFSTARTUP_LITE);   // the encoders need Media Foundation (balanced when recording ends)
     std::wstring error;
     markers_.clear();

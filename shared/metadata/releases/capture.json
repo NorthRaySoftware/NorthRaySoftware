@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "version": "0.30.0",
+      "date": "2026-12-24",
+      "notes": [
+        "A replay buffer: Replay buffer in Controls keeps the last moments of what you stream in memory, and Save replay (or its hotkey, from inside a game) writes them as a file beside your recordings, with an MP4 copy too. Choose how long it keeps (15 s to 5 min) in Settings › Streaming, where it can also start and stop with the stream. Nothing is written to disk until you save.",
+        "Draw on the stream: Draw on the stream in Controls (or a hotkey) lets you draw over the preview with the mouse or a pen, and viewers and recordings see it. A pen, a highlighter, an arrow or a box, in six colours and four sizes; drawings stay until you clear them, or each fades a few seconds after you draw it. Ctrl+Z takes back the last stroke, Esc stops drawing.",
+        "New hotkeys: save the replay, turn the replay buffer on or off, draw on the stream, and clear the drawing."
+      ]
+    },
+    {
       "version": "0.29.0",
       "date": "2026-12-24",
       "notes": [

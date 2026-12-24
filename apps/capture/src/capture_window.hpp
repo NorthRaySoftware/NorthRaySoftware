@@ -27,6 +27,8 @@
 #include "video/devices.hpp"
 #include "video/engine.hpp"
 #include "output/recorder.hpp"
+#include "output/replay_buffer.hpp"
+#include "video/ink_source.hpp"
 #include "output/streamer.hpp"
 #include "output/twitch_chat.hpp"
 #include "output/mp4_copy.hpp"
@@ -243,6 +245,7 @@ private:
     std::shared_ptr<dsp::Processor> filtersFor(const Source& s);   // the settings page's routing view; returns its height
 
     // Recording (capture_record.cpp)
+    output::RecordSettings recordSettings();   // the canvas, encoder, bitrate and named tracks
     void startRecording();
     void stopRecording();
     void recordTick();                          // finished files, problems
@@ -617,6 +620,30 @@ private:
 
     // Recording
     output::Recorder recorder_;
+    // The replay buffer (capture_replay.cpp, 0.30).
+    output::ReplayBuffer replay_;
+    bool autoReplay_ = false;   // started with the stream
+    bool mfForReplay_ = false;
+    void startReplay();
+    void stopReplay();
+    void saveReplay();
+    void replayTick();   // a saved replay, a buffer that stopped by itself
+    float drawReplayControls(float x, float y, float w, float bottom);
+    // Drawing on the stream (capture_draw.cpp, 0.30).
+    bool drawMode_ = false;
+    ink::Board ink_;
+    std::shared_ptr<video::InkSource> inkSource_;
+    void setDrawMode(bool on);
+    void clearDrawing();
+    void inkChanged();           // hands the strokes to the video thread and redraws
+    void inkTick();              // fading strokes: pruned when gone
+    bool drawMouseDown(float x, float y);
+    bool drawMouseMove(float x, float y, bool leftDown);
+    bool drawMouseUp();
+    float drawDrawControls(float x, float y, float w, float bottom);
+    float drawToolbarHeight(float w) const;   // the drawing tools under the preview: one row, or two when narrow
+    void drawToolbar(const cjui::Rect& r);
+    void addInkItem(video::Items& items) const;   // the drawing, the top layer
     output::Streamer streamer_;
     Id filtersFor_;                          // the source whose filters page is open
     std::map<Id, std::pair<std::string, std::shared_ptr<dsp::Processor>>> processors_;   // by source: its chain and the running filters
