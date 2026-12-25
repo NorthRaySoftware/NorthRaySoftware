@@ -1,6 +1,16 @@
 {
   "releases": [
     {
+      "version": "0.34.0",
+      "date": "2026-12-25",
+      "notes": [
+        "NorthRay's own Stream Deck plug-in: keys for a scene, streaming, recording, muting a sound source, saving a replay, a marker, drawing on the stream, Be right back, playing a sound, showing or hiding a source, and Transition. Keys light up to show what's on, and those that choose a scene, sound or source list Capture's own names.",
+        "To set it up, turn on Settings › Hotkeys › Stream Deck and other apps on this PC, then press Install the Stream Deck plug-in… there; the Stream Deck app asks before it adds it.",
+        "The connection is off until you turn it on and only accepts programs you run on this PC; nothing from the network, no sign-in. The plug-in comes with Capture and downloads nothing.",
+        "Not yet tried with a real Stream Deck: checked with automatic tests against a stand-in Stream Deck app, and Capture's side in the test setup."
+      ]
+    },
+    {
       "version": "0.33.0",
       "date": "2026-12-25",
       "notes": [

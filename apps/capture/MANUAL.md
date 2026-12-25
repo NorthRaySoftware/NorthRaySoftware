@@ -203,7 +203,10 @@ The full list is in `shared/metadata/apps/capture.json` (features) and the relea
 
 **Other**
 - Automation: switch scenes when a program opens or closes.
-- Global hotkeys. A Stream Deck can press them through its built-in Hotkey action; there is no dedicated plug-in.
+- Global hotkeys. A Stream Deck can also press them through its built-in Hotkey action.
+- **NorthRay's Stream Deck plug-in**: keys for a scene, start or stop streaming, start or stop recording, mute a sound source, save a replay, add a marker, draw on the stream, Be right back, play a sound, show or hide a source, and Transition. Keys light up to show what's on: the live scene, streaming, recording, muted, drawing, Be right back. To set it up, turn on **Settings › Hotkeys › Stream Deck and other apps on this PC**, then press **Install the Stream Deck plug-in…** there (the Stream Deck app asks before it adds it) and drag the keys from the NorthRay Capture group. A key that chooses a scene, sound source, sound or source lists Capture's own names in its settings. A key flashes a warning when Capture isn't running, the setting is off, or what it names isn't there.
+  - The connection is off until you turn it on, only accepts programs run by you on this PC (nothing from the network), and needs no sign-in. The plug-in is plain JavaScript run by the Stream Deck app itself, with nothing downloaded.
+  - Checked with automatic tests against a stand-in Stream Deck app and a stand-in Capture, and Capture's side in the test setup; **not yet tried with a real Stream Deck**.
 - Setup wizard with a Twitch bandwidth test.
 - Pre-live checklist.
 - Pointer and click highlight.
@@ -239,8 +242,7 @@ The full list is in `shared/metadata/apps/capture.json` (features) and the relea
 
 ### Planned (from the director's answers; not in the release notes yet)
 
-- A dedicated Stream Deck plug-in.
-- WebM export. Windows has no WebM encoder, so this would mean bundling one.
+- WebM export (Capture 0.35), with libvpx bundled, which the director approved.
 
 ### Known limitations
 
@@ -335,6 +337,7 @@ Elsewhere:
 - The Launcher's command line.
 - `--add-web <address> [--name <name>] [--size <w>x<h>]` on Capture's command line: Send to Capture. A running Capture gets it as a WM_COPYDATA message (`kAddWebMessage`) and asks before adding.
 - The Microsoft Edge WebView2 runtime, for web page sources (WebView2Loader.dll ships beside Capture).
+- The control pipe `\\.\pipe\NorthRayCapture.control` (off by default; Settings › Hotkeys): lines of JSON for NorthRay's Stream Deck plug-in and other programs of the same Windows user. The plug-in, `NorthRay-Capture.streamDeckPlugin`, ships beside Capture. Protocol in `core/include/ncap/control.hpp`; the plug-in's source in `apps/capture/streamdeck/`.
 
 ## 5. Development
 

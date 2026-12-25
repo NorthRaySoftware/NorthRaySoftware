@@ -29,6 +29,8 @@
 #include "video/engine.hpp"
 #include "output/recorder.hpp"
 #include "output/replay_buffer.hpp"
+#include "control_server.hpp"
+#include "ncap/control.hpp"
 #include "video/ink_source.hpp"
 #include "output/streamer.hpp"
 #include "output/twitch_chat.hpp"
@@ -48,6 +50,7 @@
 #include <thread>
 #include <set>
 #include <string>
+#include <optional>
 #include <vector>
 
 namespace ncap {
@@ -447,6 +450,18 @@ private:
     bool hotkeyMessage(WPARAM id);
     bool hotkeyCapture(const MSG& msg);
     void runHotkey(const hotkeys::Binding& b);
+    std::wstring runAction(hotkeys::Action action, const std::string& target);   // "" when done, else why not
+    // The control pipe for the Stream Deck plug-in (capture_control.cpp, 0.34).
+    void startControl();
+    void stopControl();
+    control::State controlState();
+    void controlMessages();
+    void controlTick();
+    float drawControlSetting(float x, float y, float colW);
+    void installStreamDeckPlugin();
+    static constexpr UINT WM_APP_CONTROL = WM_APP + 67;   // lines have come in on the control pipe
+    ControlServer control_;
+    std::optional<control::State> controlSent_;
     void listenForHotkey(const hotkeys::Binding& b, int editIndex);
     void addHotkey();
     float drawHotkeySettings(float x, float y0, float colW);

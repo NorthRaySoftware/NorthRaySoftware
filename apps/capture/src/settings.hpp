@@ -40,6 +40,7 @@ struct Settings {
     int recordKbps = 20000;           // video bitrate for recordings
     unsigned recordTracks = 0x0F;     // bit n-1 = recording track n (1-4 by default)
     bool recordMp4 = true;
+    bool controlOn = false;           // Stream Deck and other apps on this PC may control Capture (the control pipe, 0.34)
     bool recordVertical = false;      // a recording also records the vertical canvas, as its own file (0.32)
     // Your chat and camera on your own screen while live (0.28): on or off, where (x, y, width, height; 0 = not placed yet),
     // and how see-through.

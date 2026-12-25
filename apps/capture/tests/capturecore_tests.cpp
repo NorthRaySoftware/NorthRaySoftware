@@ -3,6 +3,7 @@
 // Unit tests for NorthRay Capture's portable core. Dependency-free like the other suites.
 #include "ncap/audio.hpp"
 #include "ncap/segment.hpp"
+#include "ncap/control.hpp"
 #include "ncap/diag.hpp"
 #include "ncap/media.hpp"
 #include "ncap/mkv.hpp"
@@ -4691,6 +4692,76 @@ static void testSegment() {
     }
 }
 
+// The local control channel for the Stream Deck plug-in (0.34): requests, lines and replies.
+static void testControl() {
+    using namespace ncap::control;
+    using ncap::hotkeys::Action;
+    Request r = parse(R"({"id": 7, "do": "scene", "target": "Gaming"})");
+    CHECK(r.kind == Request::Kind::Do && r.id == 7 && r.action == Action::Scene && r.target == "Gaming");
+    r = parse(R"({"id":8,"do":"toggle-record"})");
+    CHECK(r.kind == Request::Kind::Do && r.action == Action::ToggleRecord && r.target.empty());
+    r = parse(R"({"id":9,"get":"state"})");
+    CHECK(r.kind == Request::Kind::GetState && r.id == 9);
+    r = parse(R"({"id":1,"hello":"NorthRay Stream Deck","version":1})");
+    CHECK(r.kind == Request::Kind::Hello && r.client == "NorthRay Stream Deck");
+    // Refused, with a reason, and never run.
+    CHECK(parse("not json").kind == Request::Kind::Bad && !parse("not json").error.empty());
+    CHECK(parse("[1,2]").kind == Request::Kind::Bad);
+    CHECK(parse(R"({"id":2,"do":"format-disk"})").kind == Request::Kind::Bad);
+    CHECK(parse(R"({"id":2,"do":"scene"})").kind == Request::Kind::Bad);   // which scene?
+    CHECK(parse(R"({"id":2,"do":"scene","target":7})").kind == Request::Kind::Bad);
+    CHECK(parse(R"({"id":2,"get":"keys"})").kind == Request::Kind::Bad);
+    CHECK(parse(R"({"id":2,"do":"scene","target":")" + std::string(300, 'x') + "\"}").kind == Request::Kind::Bad);
+    CHECK(parse(R"({"id":3,"do":5})").kind == Request::Kind::Bad && parse(R"({"id":3,"do":5})").id == 3);
+    CHECK(parse(std::string(kMaxLine + 10, ' ')).kind == Request::Kind::Bad);
+    // Every hotkey action can be asked for by its key.
+    for (int i = 0; i < ncap::hotkeys::kActions; ++i) {
+        const Action a = (Action)i;
+        const std::string line = std::string(R"({"do":")") + ncap::hotkeys::actionKey(a) + R"(","target":"x"})";
+        CHECK(parse(line).kind == Request::Kind::Do && parse(line).action == a);
+    }
+    // Lines: split however they arrive; \r\n and blank lines handled; a runaway line stops the reader.
+    {
+        LineReader lr;
+        std::string line;
+        const std::string part1 = "{\"a\":1}\r\n\n{\"b\"";
+        lr.feed(part1.data(), part1.size());
+        CHECK(lr.next(line) && line == "{\"a\":1}");
+        CHECK(!lr.next(line));
+        lr.feed(":2}\n", 4);
+        CHECK(lr.next(line) && line == "{\"b\":2}" && !lr.next(line) && !lr.overflow());
+        LineReader big;
+        const std::string chunk(4096, 'a');
+        for (int i = 0; i < 5; ++i) big.feed(chunk.data(), chunk.size());
+        CHECK(big.overflow() && !big.next(line));
+    }
+    // Replies and the state.
+    {
+        const nlohmann::json ok = nlohmann::json::parse(reply(4, ""));
+        CHECK(ok["id"] == 4 && ok["ok"] == true && !ok.contains("error"));
+        const nlohmann::json no = nlohmann::json::parse(reply(5, "There's no scene called X."));
+        CHECK(no["ok"] == false && no["error"] == "There's no scene called X.");
+        State st;
+        st.scene = "Just chatting";
+        st.program = "Just chatting";
+        st.recording = true;
+        st.scenes = {"Gaming", "Just chatting"};
+        st.audio = {{"Mic/Aux", true}, {"Desktop Audio", false}};
+        st.sounds = {"Applause"};
+        st.sources = {"Camera"};
+        const nlohmann::json e = nlohmann::json::parse(stateEvent(st));
+        CHECK(e["event"] == "state" && e["state"]["recording"] == true && e["state"]["streaming"] == false);
+        CHECK(e["state"]["scenes"].size() == 2 && e["state"]["audio"][0]["muted"] == true && e["state"]["sounds"][0] == "Applause");
+        const nlohmann::json sr = nlohmann::json::parse(stateReply(6, st));
+        CHECK(sr["id"] == 6 && sr["state"]["scene"] == "Just chatting");
+        st.scene = std::string("bad \xff utf-8");   // a name that isn't valid UTF-8 doesn't break the line
+        CHECK(nlohmann::json::parse(stateEvent(st), nullptr, false).is_object());
+        const nlohmann::json h = nlohmann::json::parse(helloReply(1, "0.34.0"));
+        CHECK(h["protocol"] == kProtocol && h["version"] == "0.34.0");
+        CHECK(stateEvent(st).find('\n') == std::string::npos);   // one line each
+    }
+}
+
 static void testVertical() {
     using namespace ncap;
     auto near = [](float a, float b) { return std::fabs(a - b) < 0.01f; };
@@ -4994,6 +5065,7 @@ int main() {
     testWeb();
     testVertical();
     testSegment();
+    testControl();
     std::printf("\n%d passed, %d failed\n", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

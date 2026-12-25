@@ -98,108 +98,109 @@ bool CaptureWindow::hotkeyMessage(WPARAM id) {
 
 void CaptureWindow::runHotkey(const hk::Binding& b) {
     log::info("Hotkey " + hk::text(b.combo) + ": " + hk::describe(b.action, b.target));
-    switch (b.action) {
+    const std::wstring problem = runAction(b.action, b.target);
+    if (!problem.empty()) flash(L"Hotkey " + widen(hk::text(b.combo)) + L": " + problem, 5);
+}
+
+// What a hotkey or the Stream Deck asks for (0.34: shared). Empty when it was done, else why not.
+std::wstring CaptureWindow::runAction(hk::Action action, const std::string& target) {
+    switch (action) {
         case hk::Action::Scene: {
             for (auto& sc : scenes_.scenes())
-                if (sc.name == b.target) {
+                if (sc.name == target) {
                     scenes_.setCurrent(sc.id);   // in studio mode: the preview (Transition sends it live)
                     scenesChanged();
-                    return;
+                    return {};
                 }
-            flash(L"Hotkey " + widen(hk::text(b.combo)) + L": there's no scene called " + widen(b.target) + L".", 5);
-            return;
+            return L"There's no scene called " + widen(target) + L".";
         }
         case hk::Action::ToggleStream:
             // Straight away, without the pre-live checklist: a hotkey is often pressed from inside a game.
             if (streamer_.active()) stopStreaming();
             else startStreaming();
-            return;
+            return {};
         case hk::Action::ToggleRecord:
             if (recorder_.active()) stopRecording();
             else startRecording();
-            return;
+            return {};
         case hk::Action::ToggleMute: {
             for (auto& s : scenes_.sources())
-                if (hasSound(s) && s.name == b.target) {
+                if (hasSound(s) && s.name == target) {
                     const bool muted = !audioMuted(s);
                     setAudioSetting(s.id, "muted", muted);
                     flash(widen(s.name) + (muted ? L" muted." : L" unmuted."), 2);
-                    return;
+                    return {};
                 }
-            flash(L"Hotkey " + widen(hk::text(b.combo)) + L": there's no sound source called " + widen(b.target) + L".", 5);
-            return;
+            return L"There's no sound source called " + widen(target) + L".";
         }
         case hk::Action::PlaySound: {
             for (auto& s : scenes_.sources()) {
                 if (s.kind != SourceKind::Soundboard) continue;
                 const auto sounds = soundboardSounds(s);
                 for (std::size_t i = 0; i < sounds.size(); ++i)
-                    if (sounds[i].name == b.target && boards_.count(s.id)) {
+                    if (sounds[i].name == target && boards_.count(s.id)) {
                         boards_[s.id]->play(i);
-                        return;
+                        return {};
                     }
             }
-            flash(L"Hotkey " + widen(hk::text(b.combo)) + L": there's no soundboard sound called " + widen(b.target) + L".", 5);
-            return;
+            return L"There's no soundboard sound called " + widen(target) + L".";
         }
         case hk::Action::StopSounds:
             for (auto& [id, p] : boards_) p->stopAll();
-            return;
+            return {};
         case hk::Action::Marker: {
             if (!recorder_.active()) {
-                flash(L"Markers go in recordings: start recording first.", 4);
-                return;
+                return L"Markers go in recordings: start recording first.";
             }
             const double s = recorder_.status().seconds;
             markers_.push_back({(std::int64_t)(s * 1e6), "Marker " + std::to_string(markers_.size() + 1)});
             wchar_t t[64];
             swprintf(t, 64, L"Marker %zu at %d:%02d:%02d", markers_.size(), (int)s / 3600, (int)s / 60 % 60, (int)s % 60);
             flash(t, 3);
-            return;
+            return {};
         }
         case hk::Action::Transition:
             if (!settings_.studioMode) {
-                flash(L"That hotkey sends the preview live in studio mode, which is off.", 4);
-                return;
+                return L"That sends the preview live in studio mode, which is off.";
             }
             takeToProgram();
-            return;
+            return {};
         case hk::Action::Brb:
             toggleBrb();
-            return;
+            return {};
         case hk::Action::WritingPart:
-            toggleWritingPart(b.target);
-            return;
+            toggleWritingPart(target);
+            return {};
         case hk::Action::SaveReplay:
             saveReplay();
-            return;
+            return {};
         case hk::Action::ToggleReplay:
             if (replay_.active()) stopReplay();
             else startReplay();
-            return;
+            return {};
         case hk::Action::ToggleDraw:
             setDrawMode(!drawMode_);
-            return;
+            return {};
         case hk::Action::ClearDrawing:
             clearDrawing();
-            return;
+            return {};
         case hk::Action::ToggleSource: {
             // In the scene that's live (in studio mode the program, not the preview being set up).
             const Id scene = programScene();
             if (const Scene* sc = scenes_.scene(scene))
                 for (auto& it : sc->items)
-                    if (const Source* src = scenes_.source(it.source); src && src->name == b.target) {
+                    if (const Source* src = scenes_.source(it.source); src && src->name == target) {
                         const bool show = !it.visible;
                         const Id itemId = it.id;
                         scenes_.setItemVisible(scene, itemId, show);
                         scenesChanged();
-                        flash(widen(b.target) + (show ? L" shown." : L" hidden."), 2);
-                        return;
+                        flash(widen(target) + (show ? L" shown." : L" hidden."), 2);
+                        return {};
                     }
-            flash(L"Hotkey " + widen(hk::text(b.combo)) + L": " + widen(b.target) + L" isn't in the scene that's live.", 4);
-            return;
+            return widen(target) + L" isn't in the scene that's live.";
         }
     }
+    return {};
 }
 
 // The key pressed while assigning one (from preTranslate). True if it was taken.
@@ -310,6 +311,7 @@ float CaptureWindow::drawHotkeySettings(float x, float y0, float colW) {
     y += gfx_.text(L"Keys that work anywhere, even while a game has the focus. A Stream Deck's Hotkey action can press them too. Starting a "
                    L"stream from a hotkey skips the pre-live checklist.",
                    {x, y, colW, 80}, Font::Small, pal_.inkMuted) + 12;
+    y += drawControlSetting(x, y, colW);   // NorthRay's own Stream Deck plug-in (0.34)
     if (hkFailed_.size() != settings_.hotkeys.size()) hkFailed_.resize(settings_.hotkeys.size(), false);
     for (std::size_t i = 0; i < settings_.hotkeys.size(); ++i) {
         const hk::Binding& b = settings_.hotkeys[i];

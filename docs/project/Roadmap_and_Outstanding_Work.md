@@ -113,7 +113,8 @@ This document consolidates what's planned, as of suite 0.186.0 (29 November 2026
 | Camera background blur or removal; auto-framing | Built in Capture 0.33.0 (25 Dec 2026); not yet tried with a real camera |
 | Colour correction | Built in Capture 0.29.0 |
 | Import scenes from OBS; back up everything to one file; draw on stream | Not confirmed built |
-| Dedicated Stream Deck plug-in; WebM export | Not built (planned for Capture 0.34) |
+| Dedicated Stream Deck plug-in | Built in Capture 0.34 (not yet tried with a real Stream Deck) |
+| WebM export | Not built (planned for Capture 0.35, libvpx) |
 | Performance measurement against OBS on the target PC (Milestone 12) | Not done |
 | Milestones 11–14 of the original brief | **Unknown** (not in the repository, and the director doesn't have them). Define new milestones from this table |
 | Virtual camera, live captions, live bitrate graph, TikTok, Twitch/YouTube sign-in | Decided against or parked |

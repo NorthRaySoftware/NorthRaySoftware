@@ -131,6 +131,7 @@ bool CaptureWindow::create(HINSTANCE inst, int show) {
     PluginHost::get().init(stateFolder_);   // before the audio: chains with plugins need them loaded
     startAudio();
     registerHotkeys();
+    startControl();   // the Stream Deck plug-in, if the person turned it on (0.34)
     for (auto& m : PluginHost::get().takeMessages()) {
         log::warn("Plugin: " + m);
         flash(L"Plugin switched off: " + widen(m), 10);
@@ -147,6 +148,7 @@ bool CaptureWindow::create(HINSTANCE inst, int show) {
 }
 
 void CaptureWindow::onDestroy() {
+    stopControl();
     overlayArranging_ = false;
     for (int i = 0; i < 2; ++i) closeOverlay(i);
     saveNotes();
@@ -916,6 +918,11 @@ LRESULT CaptureWindow::onMessage(UINT msg, WPARAM wp, LPARAM lp, bool& handled) 
         handled = hotkeyMessage(wp);
         return 0;
     }
+    if (msg == WM_APP_CONTROL) {   // lines from the Stream Deck plug-in (0.34)
+        controlMessages();
+        handled = true;
+        return 0;
+    }
     if (msg == WM_APP_ADDWEB) {
         std::unique_ptr<web::Request> r(reinterpret_cast<web::Request*>(lp));
         if (r) receiveWebRequest(*r);
@@ -958,6 +965,7 @@ LRESULT CaptureWindow::onMessage(UINT msg, WPARAM wp, LPARAM lp, bool& handled) 
 
 void CaptureWindow::onTimer(UINT_PTR id) {
     if (notesTimer(id)) return;
+    if (id == kStatsTimer || id == kMeterTimer) controlTick();   // the Stream Deck's keys follow along (0.34)
     if (id == kStatsTimer) {
         usage_ = sampler_.sample();
         checkPendingFits();

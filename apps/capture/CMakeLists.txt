@@ -18,7 +18,7 @@ file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/person_model.cpp.new
 file(COPY_FILE ${CMAKE_CURRENT_BINARY_DIR}/person_model.cpp.new ${CMAKE_CURRENT_BINARY_DIR}/person_model.cpp ONLY_IF_DIFFERENT)
 
 # The portable core: scenes, routing and leak checks, log redaction, layouts. Tested everywhere.
-add_library(capturecore STATIC core/src/scenes.cpp core/src/placement.cpp core/src/audio.cpp core/src/media.cpp core/src/mkv.cpp core/src/rtmp.cpp core/src/oauth.cpp core/src/transition.cpp core/src/sourceutil.cpp core/src/border.cpp core/src/design.cpp core/src/themes.cpp core/src/chat.cpp core/src/mp4.cpp core/src/profiles.cpp core/src/wizard.cpp core/src/soundboard.cpp core/src/keying.cpp core/src/gif.cpp core/src/checklist.cpp core/src/automation.cpp core/src/hotkeys.cpp core/src/aurora_sky.cpp core/src/scene_templates.cpp core/src/visualiser.cpp ${CMAKE_SOURCE_DIR}/libs/third_party/qrcodegen/qrcodegen.cpp core/src/dsp.cpp core/src/plugins.cpp core/src/routing.cpp core/src/diag.cpp core/src/live.cpp core/src/pointer.cpp core/src/music_collection.cpp core/src/backup.cpp core/src/obs_import.cpp core/src/grade.cpp core/src/replay.cpp core/src/ink.cpp core/src/web.cpp core/src/segment.cpp ${CMAKE_CURRENT_BINARY_DIR}/person_model.cpp)
+add_library(capturecore STATIC core/src/scenes.cpp core/src/placement.cpp core/src/audio.cpp core/src/media.cpp core/src/mkv.cpp core/src/rtmp.cpp core/src/oauth.cpp core/src/transition.cpp core/src/sourceutil.cpp core/src/border.cpp core/src/design.cpp core/src/themes.cpp core/src/chat.cpp core/src/mp4.cpp core/src/profiles.cpp core/src/wizard.cpp core/src/soundboard.cpp core/src/keying.cpp core/src/gif.cpp core/src/checklist.cpp core/src/automation.cpp core/src/hotkeys.cpp core/src/aurora_sky.cpp core/src/scene_templates.cpp core/src/visualiser.cpp ${CMAKE_SOURCE_DIR}/libs/third_party/qrcodegen/qrcodegen.cpp core/src/dsp.cpp core/src/plugins.cpp core/src/routing.cpp core/src/diag.cpp core/src/live.cpp core/src/pointer.cpp core/src/music_collection.cpp core/src/backup.cpp core/src/obs_import.cpp core/src/grade.cpp core/src/replay.cpp core/src/ink.cpp core/src/web.cpp core/src/segment.cpp core/src/control.cpp ${CMAKE_CURRENT_BINARY_DIR}/person_model.cpp)
 target_include_directories(capturecore PUBLIC core/include PRIVATE ${CMAKE_SOURCE_DIR}/libs/third_party)
 target_link_libraries(capturecore PUBLIC miniz)
 if(MSVC)
@@ -35,6 +35,11 @@ if(CJ_BUILD_TESTS)
     target_link_options(capturecore_tests PRIVATE -static)
   endif()
   add_test(NAME capturecore COMMAND capturecore_tests)
+  # The Stream Deck plug-in (plain Node, no packages), against a fake Stream Deck app and a fake Capture.
+  find_program(NCAP_NODE node)
+  if(NCAP_NODE AND NOT WIN32)
+    add_test(NAME capture_streamdeck COMMAND ${NCAP_NODE} --test ${CMAKE_CURRENT_SOURCE_DIR}/streamdeck/test/plugin.test.js)
+  endif()
   # Not a test by itself: builds an MKV from an H.264 and AAC elementary stream, for checking
   # with ffprobe/ffmpeg (tools/check-mkv.sh).
   if(NOT WIN32)
@@ -81,7 +86,7 @@ add_executable(NorthRayCapture WIN32
   src/capture_studio.cpp
   src/capture_made.cpp
   src/capture_filters.cpp src/capture_border.cpp src/capture_plugins.cpp src/capture_designer.cpp src/capture_brand.cpp src/capture_profiles.cpp src/capture_wizard.cpp src/capture_checklist.cpp src/capture_live.cpp src/capture_notes.cpp src/capture_destview.cpp src/capture_setuptest.cpp src/capture_automation.cpp src/capture_hotkeys.cpp src/capture_scene_templates.cpp
-    src/capture_scene_gallery.cpp src/capture_overlays.cpp src/capture_library.cpp src/capture_music.cpp src/capture_themes.cpp src/capture_soundboard.cpp src/capture_key.cpp src/capture_backup.cpp src/capture_grade.cpp src/capture_replay.cpp src/capture_draw.cpp src/audio/plugin_host.cpp
+    src/capture_scene_gallery.cpp src/capture_overlays.cpp src/capture_library.cpp src/capture_music.cpp src/capture_themes.cpp src/capture_soundboard.cpp src/capture_key.cpp src/capture_backup.cpp src/capture_grade.cpp src/capture_replay.cpp src/capture_draw.cpp src/capture_control.cpp src/control_server.cpp src/audio/plugin_host.cpp
   src/output/net.cpp
   src/output/twitch_chat.cpp
   src/output/mp4_copy.cpp
@@ -124,6 +129,8 @@ else()
   target_link_libraries(capture_mp4_copy_check PRIVATE capturecore cjcore)
   target_link_options(capture_mp4_copy_check PRIVATE -static -municode)
   # Not a test by itself: every design template drawn to PNGs with sample details (tests/design_render_check.cpp).
+  add_executable(capture_control_check tests/control_check.cpp)
+  target_link_options(capture_control_check PRIVATE -static -municode)
   add_executable(capture_design_render_check tests/design_render_check.cpp src/video/design_render.cpp)
   target_include_directories(capture_design_render_check PRIVATE src)
   target_link_libraries(capture_design_render_check PRIVATE capturecore glyphcore cjcore ole32 d2d1 dwrite windowscodecs uuid)
@@ -134,15 +141,30 @@ else()
   target_link_options(capture_design_render_bench PRIVATE -static -municode)
 endif()
 
+# The Stream Deck plug-in, zipped the way the Stream Deck app installs it (a .streamDeckPlugin is a zip whose
+# top folder is the .sdPlugin). Capture's settings open it when the person asks; nothing installs it on its own.
+set(NCAP_SD_DIR ${CMAKE_CURRENT_SOURCE_DIR}/streamdeck)
+set(NCAP_SD_FILE ${CMAKE_CURRENT_BINARY_DIR}/NorthRay-Capture.streamDeckPlugin)
+file(GLOB_RECURSE NCAP_SD_SOURCES CONFIGURE_DEPENDS ${NCAP_SD_DIR}/com.northray.capture.sdPlugin/*)
+add_custom_command(OUTPUT ${NCAP_SD_FILE}
+  COMMAND ${CMAKE_COMMAND} -E rm -f ${NCAP_SD_FILE}
+  COMMAND ${CMAKE_COMMAND} -E tar cf ${NCAP_SD_FILE} --format=zip com.northray.capture.sdPlugin
+  WORKING_DIRECTORY ${NCAP_SD_DIR}
+  DEPENDS ${NCAP_SD_SOURCES}
+  COMMENT "Zipping the Stream Deck plug-in")
+add_custom_target(capture_streamdeck_plugin DEPENDS ${NCAP_SD_FILE})
+add_dependencies(NorthRayCapture capture_streamdeck_plugin)
+
 add_custom_command(TARGET NorthRayCapture POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/licenses $<TARGET_FILE_DIR:NorthRayCapture>/licenses
-  COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_SOURCE_DIR}/libs/third_party/webview2-sdk/WebView2Loader.dll $<TARGET_FILE_DIR:NorthRayCapture>)
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_SOURCE_DIR}/libs/third_party/webview2-sdk/WebView2Loader.dll $<TARGET_FILE_DIR:NorthRayCapture>
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different ${NCAP_SD_FILE} $<TARGET_FILE_DIR:NorthRayCapture>)
 
 # Package it (verified on install, like the other apps).
 add_custom_command(TARGET NorthRayCapture POST_BUILD
   COMMAND ${CMAKE_COMMAND} -DID=capture -DVERSION=${NCAP_VERSION} -DEXE=$<TARGET_FILE:NorthRayCapture>
           -DOUT=${CMAKE_BINARY_DIR}/launcher/packages/capture
-          "-DEXTRA_FILES=${CMAKE_SOURCE_DIR}/libs/third_party/webview2-sdk/WebView2Loader.dll"
+          "-DEXTRA_FILES=${CMAKE_SOURCE_DIR}/libs/third_party/webview2-sdk/WebView2Loader.dll::${NCAP_SD_FILE}"
           "-DEXTRA_DIRS=${CMAKE_CURRENT_SOURCE_DIR}/licenses"
           -P ${CMAKE_SOURCE_DIR}/cmake/make-package.cmake
   COMMENT "Packaging NorthRay Capture")

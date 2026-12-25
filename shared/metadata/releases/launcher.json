@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.283.0",
+      "date": "2026-12-25",
+      "notes": [
+        "Brings NorthRay Capture 0.34.0: NorthRay's own Stream Deck plug-in, with keys that show what's on."
+      ]
+    },
+    {
       "version": "0.282.0",
       "date": "2026-12-25",
       "notes": [

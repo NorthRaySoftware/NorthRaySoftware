@@ -1,0 +1,216 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+  "Name": "NorthRay Capture",
+  "UUID": "com.northray.capture",
+  "Version": "0.34.0.0",
+  "Author": "NorthRay Software project",
+  "Description": "Switch scenes, start and stop streaming and recording, mute, save replays and more in NorthRay Capture, with each key showing what's on. Turn on Settings › Hotkeys › Stream Deck and other apps in Capture.",
+  "Category": "NorthRay Capture",
+  "CategoryIcon": "imgs/category",
+  "Icon": "imgs/plugin",
+  "CodePath": "bin/plugin.js",
+  "Nodejs": {
+    "Version": "20"
+  },
+  "SDKVersion": 2,
+  "Software": {
+    "MinimumVersion": "6.5"
+  },
+  "OS": [
+    {
+      "Platform": "windows",
+      "MinimumVersion": "10"
+    }
+  ],
+  "Actions": [
+    {
+      "UUID": "com.northray.capture.scene",
+      "Name": "Switch scene",
+      "Icon": "imgs/actions/scene",
+      "Tooltip": "Switches Capture to a scene. Lights up while that scene is on.",
+      "States": [
+        {
+          "Image": "imgs/keys/scene"
+        },
+        {
+          "Image": "imgs/keys/scene-on"
+        }
+      ],
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "PropertyInspectorPath": "ui/inspector.html"
+    },
+    {
+      "UUID": "com.northray.capture.stream",
+      "Name": "Start or stop streaming",
+      "Icon": "imgs/actions/stream",
+      "Tooltip": "Starts or stops streaming (without the pre-live checklist). Red while live.",
+      "States": [
+        {
+          "Image": "imgs/keys/stream"
+        },
+        {
+          "Image": "imgs/keys/stream-on"
+        }
+      ],
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "PropertyInspectorPath": "ui/inspector.html"
+    },
+    {
+      "UUID": "com.northray.capture.record",
+      "Name": "Start or stop recording",
+      "Icon": "imgs/actions/record",
+      "Tooltip": "Starts or stops recording. Red while recording.",
+      "States": [
+        {
+          "Image": "imgs/keys/record"
+        },
+        {
+          "Image": "imgs/keys/record-on"
+        }
+      ],
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "PropertyInspectorPath": "ui/inspector.html"
+    },
+    {
+      "UUID": "com.northray.capture.mute",
+      "Name": "Mute or unmute",
+      "Icon": "imgs/actions/mute",
+      "Tooltip": "Mutes or unmutes one of Capture's sounds. Red while muted.",
+      "States": [
+        {
+          "Image": "imgs/keys/mute"
+        },
+        {
+          "Image": "imgs/keys/mute-on"
+        }
+      ],
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "PropertyInspectorPath": "ui/inspector.html"
+    },
+    {
+      "UUID": "com.northray.capture.replay",
+      "Name": "Save the replay",
+      "Icon": "imgs/actions/replay",
+      "Tooltip": "Saves the replay buffer's last moments as a file.",
+      "States": [
+        {
+          "Image": "imgs/keys/replay"
+        }
+      ],
+      "Controllers": [
+        "Keypad"
+      ],
+      "PropertyInspectorPath": "ui/inspector.html"
+    },
+    {
+      "UUID": "com.northray.capture.marker",
+      "Name": "Add a marker",
+      "Icon": "imgs/actions/marker",
+      "Tooltip": "Adds a marker to the recording (a chapter in its MP4 copy).",
+      "States": [
+        {
+          "Image": "imgs/keys/marker"
+        }
+      ],
+      "Controllers": [
+        "Keypad"
+      ],
+      "PropertyInspectorPath": "ui/inspector.html"
+    },
+    {
+      "UUID": "com.northray.capture.draw",
+      "Name": "Draw on the stream",
+      "Icon": "imgs/actions/draw",
+      "Tooltip": "Turns drawing on the stream on or off.",
+      "States": [
+        {
+          "Image": "imgs/keys/draw"
+        },
+        {
+          "Image": "imgs/keys/draw-on"
+        }
+      ],
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "PropertyInspectorPath": "ui/inspector.html"
+    },
+    {
+      "UUID": "com.northray.capture.brb",
+      "Name": "Be right back",
+      "Icon": "imgs/actions/brb",
+      "Tooltip": "Switches to your Be right back scene, and back again.",
+      "States": [
+        {
+          "Image": "imgs/keys/brb"
+        },
+        {
+          "Image": "imgs/keys/brb-on"
+        }
+      ],
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "PropertyInspectorPath": "ui/inspector.html"
+    },
+    {
+      "UUID": "com.northray.capture.sound",
+      "Name": "Play a sound",
+      "Icon": "imgs/actions/sound",
+      "Tooltip": "Plays one of your soundboard sounds.",
+      "States": [
+        {
+          "Image": "imgs/keys/sound"
+        }
+      ],
+      "Controllers": [
+        "Keypad"
+      ],
+      "PropertyInspectorPath": "ui/inspector.html"
+    },
+    {
+      "UUID": "com.northray.capture.source",
+      "Name": "Show or hide a source",
+      "Icon": "imgs/actions/source",
+      "Tooltip": "Shows or hides a source in the scene that's live.",
+      "States": [
+        {
+          "Image": "imgs/keys/source"
+        }
+      ],
+      "Controllers": [
+        "Keypad"
+      ],
+      "PropertyInspectorPath": "ui/inspector.html"
+    },
+    {
+      "UUID": "com.northray.capture.transition",
+      "Name": "Send the preview live",
+      "Icon": "imgs/actions/transition",
+      "Tooltip": "In studio mode, sends the preview scene live.",
+      "States": [
+        {
+          "Image": "imgs/keys/transition"
+        }
+      ],
+      "Controllers": [
+        "Keypad"
+      ],
+      "PropertyInspectorPath": "ui/inspector.html"
+    }
+  ]
+}
