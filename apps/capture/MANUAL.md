@@ -170,7 +170,8 @@ The full list is in `shared/metadata/apps/capture.json` (features) and the relea
   - Your own themes, made by copying a built-in one.
   - One switch restyles the whole stream.
   - **The book's world colour** (a switch per theme in Themes): while you write a book in Writing Studio, its world's colour becomes the theme's main colour, colours its edges and frames, and leads the skies, pulses and waves that follow the theme. A deep colour is lightened (or a pale one darkened) only as far as it needs to read, keeping its richness. The **Subtle to Strong** slider under the switch sets how far the theme goes towards it (main colour first, then edges and frames). Built and tested in the core; not yet seen on Windows.
-- Export as PNG, or an animated GIF of the entrance.
+- Export as PNG (**Save as PNG**), or the entrance as an animation (**Save animation…**): an **Animated GIF** to post or share (at most 800 wide), or a **WebM video** at full size, 30 frames a second, that keeps the see-through parts, for putting over other video in an editor or another program. Both play the entrances, then hold the finished look for a moment, and go to Pictures › NorthRay Capture. The WebM is made in the background, so you can keep working; Capture says when it's saved.
+  - WebM uses Google's VP9 encoder (libvpx, BSD licence), which comes with Capture. Checked in the test setup: the files play in ffmpeg and in Chromium with their see-through parts. Not yet tried in a video editor on Windows.
 - Camera border maker; green screen.
 
 **Live elements**
@@ -242,7 +243,6 @@ The full list is in `shared/metadata/apps/capture.json` (features) and the relea
 
 ### Planned (from the director's answers; not in the release notes yet)
 
-- WebM export (Capture 0.35), with libvpx bundled, which the director approved.
 
 ### Known limitations
 

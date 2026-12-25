@@ -18,9 +18,27 @@ file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/person_model.cpp.new
 file(COPY_FILE ${CMAKE_CURRENT_BINARY_DIR}/person_model.cpp.new ${CMAKE_CURRENT_BINARY_DIR}/person_model.cpp ONLY_IF_DIFFERENT)
 
 # The portable core: scenes, routing and leak checks, log redaction, layouts. Tested everywhere.
-add_library(capturecore STATIC core/src/scenes.cpp core/src/placement.cpp core/src/audio.cpp core/src/media.cpp core/src/mkv.cpp core/src/rtmp.cpp core/src/oauth.cpp core/src/transition.cpp core/src/sourceutil.cpp core/src/border.cpp core/src/design.cpp core/src/themes.cpp core/src/chat.cpp core/src/mp4.cpp core/src/profiles.cpp core/src/wizard.cpp core/src/soundboard.cpp core/src/keying.cpp core/src/gif.cpp core/src/checklist.cpp core/src/automation.cpp core/src/hotkeys.cpp core/src/aurora_sky.cpp core/src/scene_templates.cpp core/src/visualiser.cpp ${CMAKE_SOURCE_DIR}/libs/third_party/qrcodegen/qrcodegen.cpp core/src/dsp.cpp core/src/plugins.cpp core/src/routing.cpp core/src/diag.cpp core/src/live.cpp core/src/pointer.cpp core/src/music_collection.cpp core/src/backup.cpp core/src/obs_import.cpp core/src/grade.cpp core/src/replay.cpp core/src/ink.cpp core/src/web.cpp core/src/segment.cpp core/src/control.cpp ${CMAKE_CURRENT_BINARY_DIR}/person_model.cpp)
+add_library(capturecore STATIC core/src/scenes.cpp core/src/placement.cpp core/src/audio.cpp core/src/media.cpp core/src/mkv.cpp core/src/rtmp.cpp core/src/oauth.cpp core/src/transition.cpp core/src/sourceutil.cpp core/src/border.cpp core/src/design.cpp core/src/themes.cpp core/src/chat.cpp core/src/mp4.cpp core/src/profiles.cpp core/src/wizard.cpp core/src/soundboard.cpp core/src/keying.cpp core/src/gif.cpp core/src/checklist.cpp core/src/automation.cpp core/src/hotkeys.cpp core/src/aurora_sky.cpp core/src/scene_templates.cpp core/src/visualiser.cpp ${CMAKE_SOURCE_DIR}/libs/third_party/qrcodegen/qrcodegen.cpp core/src/dsp.cpp core/src/plugins.cpp core/src/routing.cpp core/src/diag.cpp core/src/live.cpp core/src/pointer.cpp core/src/music_collection.cpp core/src/backup.cpp core/src/obs_import.cpp core/src/grade.cpp core/src/replay.cpp core/src/ink.cpp core/src/web.cpp core/src/segment.cpp core/src/control.cpp core/src/webm.cpp ${CMAKE_CURRENT_BINARY_DIR}/person_model.cpp)
 target_include_directories(capturecore PUBLIC core/include PRIVATE ${CMAKE_SOURCE_DIR}/libs/third_party)
 target_link_libraries(capturecore PUBLIC miniz)
+# libvpx (BSD; VP9 encoder only) for WebM export (0.35): built by tools/capture/build-libvpx.sh for Windows and for
+# x86-64 Linux (the native tests). Without it, WebM export says it isn't available.
+set(NCAP_VPX ${CMAKE_SOURCE_DIR}/libs/third_party/libvpx)
+if(WIN32)
+  set(NCAP_VPX_LIB ${NCAP_VPX}/lib/win64/libvpx.a)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
+  set(NCAP_VPX_LIB ${NCAP_VPX}/lib/native/libvpx.a)
+endif()
+if(NCAP_VPX_LIB AND EXISTS ${NCAP_VPX_LIB} AND (MINGW OR NOT WIN32))
+  target_compile_definitions(capturecore PRIVATE NCAP_HAVE_VPX=1)
+  target_include_directories(capturecore PRIVATE ${NCAP_VPX}/include)
+  target_link_libraries(capturecore PUBLIC ${NCAP_VPX_LIB})
+  if(NOT WIN32)
+    find_package(Threads REQUIRED)
+    target_link_libraries(capturecore PUBLIC Threads::Threads m)
+  endif()
+  message(STATUS "NorthRay Capture: WebM export with libvpx")
+endif()
 if(MSVC)
   target_compile_options(capturecore PRIVATE /W4 /utf-8)
 else()

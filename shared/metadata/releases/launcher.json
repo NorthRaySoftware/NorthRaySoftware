@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.284.0",
+      "date": "2026-12-25",
+      "notes": [
+        "Brings NorthRay Capture 0.35.0: save a design's animation as a WebM video that keeps its see-through parts."
+      ]
+    },
+    {
       "version": "0.283.0",
       "date": "2026-12-25",
       "notes": [

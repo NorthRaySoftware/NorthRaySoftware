@@ -5,10 +5,12 @@
 #include "capture_window.hpp"
 
 #include "log.hpp"
+#include "version.hpp"
 #include "video/design_render.hpp"
 
 #include "ncap/design.hpp"
 #include "ncap/gif.hpp"
+#include "ncap/webm.hpp"
 #include "ncap/sourceutil.hpp"
 
 #include "cjui/dialog.hpp"
@@ -18,6 +20,9 @@
 #include <shlobj.h>
 
 #include <algorithm>
+#include <atomic>
+#include <mutex>
+#include <thread>
 #include <cmath>
 #include <ctime>
 #include <filesystem>
@@ -651,6 +656,156 @@ void CaptureWindow::exportDesignGif() {
               L" KB) in Pictures › NorthRay Capture.", 8);
 }
 
+// The design's entrance as a WebM video (0.35): full size, 30 frames a second, then the finished look held for a
+// moment, like the GIF. VP9 through libvpx, with the see-through parts as a second (alpha) stream when the design
+// has any, so it can go over other video in an editor, a browser source or another streaming program. Drawn and
+// encoded on a worker thread (the design renderer keeps its own drawing objects per thread).
+struct WebmJob {
+    std::atomic<int> done{0};
+    int total = 0;
+    std::mutex m;
+    bool ok = false;
+    std::wstring message, path;
+    int w = 0, h = 0;
+    bool alpha = false;
+    std::size_t bytes = 0;
+};
+
+void CaptureWindow::exportDesignWebm() {
+    if (webmJob_) {
+        flash(L"A WebM is still being made: " + std::to_wstring(webmJob_->done.load()) + L" of " + std::to_wstring(webmJob_->total) + L" pictures.", 5);
+        return;
+    }
+    if (!webm::Vp9Encoder::available()) {
+        flash(L"This copy of Capture was built without the WebM encoder.", 6);
+        return;
+    }
+    const int entrance = dz::entranceMs(designDoc_);
+    if (entrance <= 0) {
+        flash(L"Nothing in this design moves yet. Give an element an Entrance (its menu), or use Save as PNG for a still picture.", 8);
+        return;
+    }
+    PWSTR pics = nullptr;
+    std::wstring folder;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Pictures, 0, nullptr, &pics))) folder = std::wstring(pics) + L"\\NorthRay Capture";
+    CoTaskMemFree(pics);
+    if (folder.empty()) return;
+    SHCreateDirectoryExW(nullptr, folder.c_str(), nullptr);
+    std::wstring name = widen(designDoc_.name);
+    for (auto& ch : name)
+        if (wcschr(L"\\/:*?\"<>|", ch)) ch = L'-';
+    wchar_t stamp[32];
+    const std::time_t now = std::time(nullptr);
+    std::tm tmv{};
+    localtime_s(&tmv, &now);
+    wcsftime(stamp, 32, L"%Y-%m-%d %H.%M.%S", &tmv);
+
+    constexpr int kFps = 30, kHoldMs = 1500;
+    auto job = std::make_shared<WebmJob>();
+    // Pictures at round(i × 1000 / 30) ms until the entrances end, then the finished look.
+    int steps = 0;
+    while ((int)std::lround(steps * 1000.0 / kFps) < entrance) steps++;
+    job->total = steps + 1;
+    webmJob_ = job;
+    const HWND wnd = hwnd();
+    const dz::Document doc = designDoc_;
+    const video::Placeholders values = profile_;
+    const std::wstring base = folder + L"\\" + name + L" ";
+    const std::wstring when = stamp;
+    flash(L"Making the WebM\u2026", 4);
+    std::thread([job, wnd, doc, values, base, when, steps] {
+        const HRESULT co = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+        auto fail = [&](const std::wstring& why) {
+            std::lock_guard<std::mutex> l(job->m);
+            job->ok = false;
+            job->message = why;
+        };
+        [&] {
+            std::wstring err;
+            video::DesignPicture last, first;
+            if (!video::renderDesign(doc, 1e9f, 1.0f, values, last, err) || !video::renderDesign(doc, 0.0f, 1.0f, values, first, err)) {
+                fail(L"The design couldn't be drawn: " + err);
+                return;
+            }
+            const int w = last.w, h = last.h;
+            const bool alpha = !webm::opaque(last.bgra.data(), w, h, w * 4) || !webm::opaque(first.bgra.data(), w, h, w * 4);
+            webm::Vp9Encoder enc;
+            webm::Settings s;
+            s.width = w, s.height = h, s.fps = kFps, s.alpha = alpha, s.quality = 20, s.speed = 5;
+            std::string e;
+            if (!enc.begin(s, e)) {
+                fail(widen(e));
+                return;
+            }
+            for (int i = 0; i <= steps; i++) {
+                const bool final = i == steps;
+                const int t0 = (int)std::lround(i * 1000.0 / kFps);
+                const int dur = final ? kHoldMs : (int)std::lround((i + 1) * 1000.0 / kFps) - t0;
+                video::DesignPicture p;
+                if (final) p = std::move(last);
+                else if (i == 0) p = std::move(first);
+                else if (!video::renderDesign(doc, (float)t0, 1.0f, values, p, err)) {
+                    fail(L"The design couldn't be drawn: " + err);
+                    return;
+                }
+                if (p.w != w || p.h != h) {
+                    fail(L"The design changed size while it was being drawn.");
+                    return;
+                }
+                if (!enc.add(p.bgra.data(), w * 4, dur, e)) {
+                    fail(widen(e));
+                    return;
+                }
+                job->done = i + 1;
+                if (i % 5 == 4) PostMessageW(wnd, WM_APP_WEBM, 1, 0);
+            }
+            webm::Bytes file;
+            if (!enc.finish(file, "NorthRay Capture " CJ_VERSION_STR, e)) {
+                fail(widen(e));
+                return;
+            }
+            const std::wstring path = base + std::to_wstring(w) + L"x" + std::to_wstring(h) + L" - " + when + L".webm";
+            FILE* f = _wfopen(path.c_str(), L"wb");
+            const bool ok = f && std::fwrite(file.data(), 1, file.size(), f) == file.size();
+            if (f) std::fclose(f);
+            if (!ok) {
+                DeleteFileW(path.c_str());
+                fail(L"The WebM couldn't be written to your Pictures folder.");
+                return;
+            }
+            std::lock_guard<std::mutex> l(job->m);
+            job->ok = true;
+            job->path = path;
+            job->w = w, job->h = h, job->alpha = alpha, job->bytes = file.size();
+        }();
+        if (SUCCEEDED(co)) CoUninitialize();
+        PostMessageW(wnd, WM_APP_WEBM, 2, 0);
+    }).detach();
+}
+
+bool CaptureWindow::webmMessage(UINT msg, WPARAM wp) {
+    if (msg != WM_APP_WEBM) return false;
+    auto job = webmJob_;
+    if (!job) return true;
+    if (wp == 1) {
+        flash(L"Making the WebM\u2026 " + std::to_wstring(job->done.load()) + L" of " + std::to_wstring(job->total) + L" pictures.", 4);
+        return true;
+    }
+    webmJob_.reset();
+    std::lock_guard<std::mutex> l(job->m);
+    if (!job->ok) {
+        log::warn("WebM export failed: " + narrow(job->message));
+        flash(L"The WebM couldn't be made: " + job->message, 8);
+        return true;
+    }
+    log::info("Design saved as WebM: " + narrow(job->path) + " (" + std::to_string(job->total) + " pictures, " + (job->alpha ? "with" : "no") +
+              " see-through parts, " + std::to_string(job->bytes) + " bytes)");
+    flash(L"Saved a " + std::to_wstring(job->w) + L"\u00d7" + std::to_wstring(job->h) + L" WebM (" + std::to_wstring((job->bytes + 1023) / 1024) + L" KB" +
+              (job->alpha ? L", see-through parts kept" : L"") + L") in Pictures \u203a NorthRay Capture.",
+          8);
+    return true;
+}
+
 // ---------------------------------------------------------------- the canvas: mouse and keys
 
 // What's selected: several (0.14), or the one.
@@ -1030,7 +1185,17 @@ void CaptureWindow::drawDesigner(const Rect& area) {
         };
         topButton("dz:done", L"Done", 100, [this] { openSettings(false); }, true);
         topButton("dz:png", L"Save as PNG", 130, [this] { exportDesign(); });
-        topButton("dz:gif", L"Save as GIF", 120, [this] { exportDesignGif(); });
+        topButton("dz:anim", L"Save animation\u2026", 160, [this] {
+            const std::vector<MenuItem> items = {
+                MenuItem::item(L"Animated GIF", 1, L"to post or share, at most 800 wide"),
+                MenuItem::item(L"WebM video", 2, L"full size, keeps see-through parts"),
+            };
+            POINT pt;
+            GetCursorPos(&pt);
+            const UINT cmd = cjui::showMenu(hwnd(), items, pt, pal_);
+            if (cmd == 1) exportDesignGif();
+            else if (cmd == 2) exportDesignWebm();
+        });
         topButton("dz:lib", L"To the library", 140, [this] { librarySaveDesign(); });
         topButton("dz:profile", L"Your details…", 140, [this] { editProfile(); });
         topButton("dz:brand", L"Brand kit…", 120, [this] { editBrand(); });

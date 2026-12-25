@@ -1,6 +1,16 @@
 {
   "releases": [
     {
+      "version": "0.35.0",
+      "date": "2026-12-25",
+      "notes": [
+        "Save a design's entrance as a WebM video: in the designer, Save animation… › WebM video. It's full size at 30 frames a second, keeps the see-through parts, and holds the finished look for a moment at the end. Use it over other video in an editor, a browser source or another program.",
+        "The WebM is made in the background, so you can keep working, and Capture says when it's saved in Pictures › NorthRay Capture. Save animation… › Animated GIF is the GIF export as before.",
+        "It uses Google's VP9 encoder (libvpx, BSD licence), which comes with Capture.",
+        "Not yet tried in a video editor on Windows. Checked in the test setup: the files play in ffmpeg and Chromium with their see-through parts."
+      ]
+    },
+    {
       "version": "0.34.0",
       "date": "2026-12-25",
       "notes": [

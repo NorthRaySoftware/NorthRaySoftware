@@ -228,6 +228,9 @@ private:
     void designUndo();
     void exportDesign();
     void exportDesignGif();
+    void exportDesignWebm();                        // 0.35: on a worker thread
+    bool webmMessage(UINT msg, WPARAM wp);
+    std::shared_ptr<struct WebmJob> webmJob_;
     bool designerMouseDown(float x, float y);
     bool designerMouseMove(float x, float y, bool leftDown);
     bool designerMouseUp();
@@ -460,6 +463,7 @@ private:
     float drawControlSetting(float x, float y, float colW);
     void installStreamDeckPlugin();
     static constexpr UINT WM_APP_CONTROL = WM_APP + 67;   // lines have come in on the control pipe
+    static constexpr UINT WM_APP_WEBM = WM_APP + 68;      // a WebM export moved on (wParam 1) or finished (2)
     ControlServer control_;
     std::optional<control::State> controlSent_;
     void listenForHotkey(const hotkeys::Binding& b, int editIndex);

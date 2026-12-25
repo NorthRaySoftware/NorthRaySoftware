@@ -39,6 +39,7 @@
 #include "ncap/ink.hpp"
 #include "ncap/replay.hpp"
 #include "ncap/web.hpp"
+#include "ncap/webm.hpp"
 
 #include <cmath>
 #include "ncap/scenes.hpp"
@@ -5005,6 +5006,229 @@ static void testInk() {
     CHECK(!any);
 }
 
+// A small EBML reader for checking the WebM writer: (id, payload offset, payload size) of each child.
+struct EbmlEl { std::uint32_t id; std::size_t at, size; };
+static bool ebmlChildren(const std::vector<std::uint8_t>& b, std::size_t from, std::size_t to, std::vector<EbmlEl>& out) {
+    std::size_t p = from;
+    while (p < to) {
+        int n = 1;
+        while (n <= 4 && !(b[p] & (0x80 >> (n - 1)))) n++;
+        if (n > 4 || p + n > to) return false;
+        std::uint32_t id = 0;
+        for (int i = 0; i < n; i++) id = (id << 8) | b[p + i];
+        p += n;
+        int m = 1;
+        while (m <= 8 && !(b[p] & (0x80 >> (m - 1)))) m++;
+        if (m > 8 || p + m > to) return false;
+        std::uint64_t size = b[p] & (0xFF >> m);
+        for (int i = 1; i < m; i++) size = (size << 8) | b[p + i];
+        p += m;
+        if (p + size > to) return false;
+        out.push_back({id, p, (std::size_t)size});
+        p += size;
+    }
+    return p == to;
+}
+static const EbmlEl* ebmlFind(const std::vector<EbmlEl>& v, std::uint32_t id, int nth = 0) {
+    for (auto& e : v)
+        if (e.id == id && nth-- == 0) return &e;
+    return nullptr;
+}
+static std::uint64_t ebmlUint(const std::vector<std::uint8_t>& b, const EbmlEl& e) {
+    std::uint64_t v = 0;
+    for (std::size_t i = 0; i < e.size; i++) v = (v << 8) | b[e.at + i];
+    return v;
+}
+
+static void testWebm() {
+    std::printf("webm\n");
+    using namespace ncap::webm;
+    // Colour: BT.709 studio range.
+    auto px = [](int w, int h, std::uint8_t b, std::uint8_t g, std::uint8_t r, std::uint8_t a) {
+        std::vector<std::uint8_t> v((std::size_t)w * h * 4);
+        for (std::size_t i = 0; i < v.size(); i += 4) v[i] = b, v[i + 1] = g, v[i + 2] = r, v[i + 3] = a;
+        return v;
+    };
+    Planes pl;
+    auto white = px(4, 2, 255, 255, 255, 255);
+    toI420(white.data(), 4, 2, 16, false, pl);
+    CHECK(pl.y.size() == 8 && pl.u.size() == 2 && pl.y[0] == 235 && pl.u[0] == 128 && pl.v[1] == 128 && pl.a.empty());
+    auto black = px(3, 3, 0, 0, 0, 255);
+    toI420(black.data(), 3, 3, 12, true, pl);
+    CHECK(pl.y[8] == 16 && pl.u.size() == 4 && pl.u[3] == 128 && pl.a.size() == 9 && pl.a[4] == 255);
+    auto red = px(2, 2, 0, 0, 255, 255);
+    toI420(red.data(), 2, 2, 8, false, pl);
+    CHECK(pl.y[0] == 63 && pl.u[0] == 102 && pl.v[0] == 240);
+    auto blue = px(2, 2, 255, 0, 0, 255);
+    toI420(blue.data(), 2, 2, 8, false, pl);
+    CHECK(pl.y[0] == 32 && pl.u[0] == 240 && (pl.v[0] == 118 || pl.v[0] == 119));
+    // A soft edge: one opaque red pixel among see-through black ones keeps red's colour (not darkened).
+    auto edge = px(2, 2, 0, 0, 0, 0);
+    edge[2] = 255, edge[3] = 255;
+    toI420(edge.data(), 2, 2, 8, true, pl);
+    CHECK(pl.u[0] == 102 && pl.v[0] == 240 && pl.a[0] == 255 && pl.a[1] == 0 && pl.y[0] == 63 && pl.y[1] == 16);
+    // All see-through: a plain average.
+    auto clear = px(2, 2, 255, 255, 255, 0);
+    toI420(clear.data(), 2, 2, 8, true, pl);
+    CHECK(pl.u[0] == 128 && pl.a[3] == 0);
+    CHECK(opaque(white.data(), 4, 2, 16) && !opaque(edge.data(), 2, 2, 8));
+
+    // The file, from made-up frames.
+    Track t;
+    t.width = 64, t.height = 36, t.fps = 25, t.alpha = true;
+    std::vector<Frame> fr;
+    for (int i = 0; i < 80; i++) {
+        Frame f;
+        f.timeMs = i * 40;
+        f.durationMs = i == 79 ? 1500 : 40;
+        f.key = i % 50 == 0;
+        f.data = {(std::uint8_t)i, 1, 2};
+        f.alpha = {(std::uint8_t)i, 9};
+        fr.push_back(f);
+    }
+    const auto file = mux(t, fr, "NorthRay Capture test");
+    CHECK(!file.empty());
+    std::vector<EbmlEl> top;
+    CHECK(ebmlChildren(file, 0, file.size(), top) && top.size() == 2 && top[0].id == 0x1A45DFA3 && top[1].id == 0x18538067);
+    if (top.size() == 2) {
+        std::vector<EbmlEl> head, seg;
+        ebmlChildren(file, top[0].at, top[0].at + top[0].size, head);
+        const EbmlEl* dt = ebmlFind(head, 0x4282);
+        CHECK(dt && std::string((const char*)&file[dt->at], dt->size) == "webm");
+        CHECK(ebmlChildren(file, top[1].at, top[1].at + top[1].size, seg));
+        CHECK(seg.size() >= 5 && seg[0].id == 0x114D9B74 && seg[1].id == 0x1549A966 && seg[2].id == 0x1654AE6B && seg.back().id == 0x1C53BB6B);
+        // The seek head's positions point at the elements' starts (their IDs).
+        std::vector<EbmlEl> seeks;
+        ebmlChildren(file, seg[0].at, seg[0].at + seg[0].size, seeks);
+        CHECK(seeks.size() == 3);
+        for (auto& sk : seeks) {
+            std::vector<EbmlEl> kv;
+            ebmlChildren(file, sk.at, sk.at + sk.size, kv);
+            const EbmlEl* pos = ebmlFind(kv, 0x53AC);
+            const EbmlEl* id = ebmlFind(kv, 0x53AB);
+            if (!pos || !id) { CHECK(false); continue; }
+            const std::size_t at = top[1].at + (std::size_t)ebmlUint(file, *pos);
+            CHECK(at + id->size <= file.size() && std::memcmp(&file[at], &file[id->at], id->size) == 0);
+        }
+        // Info: milliseconds; duration = last frame's end.
+        std::vector<EbmlEl> info;
+        ebmlChildren(file, seg[1].at, seg[1].at + seg[1].size, info);
+        const EbmlEl* scale = ebmlFind(info, 0x2AD7B1);
+        const EbmlEl* dur = ebmlFind(info, 0x4489);
+        CHECK(scale && ebmlUint(file, *scale) == 1000000 && dur && dur->size == 8);
+        if (dur) {
+            const std::uint64_t bits = ebmlUint(file, *dur);
+            double d;
+            std::memcpy(&d, &bits, 8);
+            CHECK(d == 79 * 40 + 1500);
+        }
+        // Track: VP9, alpha mode 1, 64 × 36.
+        std::vector<EbmlEl> tracks, entry, video;
+        ebmlChildren(file, seg[2].at, seg[2].at + seg[2].size, tracks);
+        CHECK(tracks.size() == 1);
+        if (tracks.size() == 1) {
+            ebmlChildren(file, tracks[0].at, tracks[0].at + tracks[0].size, entry);
+            const EbmlEl* codec = ebmlFind(entry, 0x86);
+            CHECK(codec && std::string((const char*)&file[codec->at], codec->size) == "V_VP9");
+            const EbmlEl* v = ebmlFind(entry, 0xE0);
+            const EbmlEl* dd = ebmlFind(entry, 0x23E383);
+            CHECK(dd && ebmlUint(file, *dd) == 40000000);
+            if (v) ebmlChildren(file, v->at, v->at + v->size, video);
+            const EbmlEl* am = ebmlFind(video, 0x53C0);
+            const EbmlEl* pw = ebmlFind(video, 0xB0);
+            CHECK(am && ebmlUint(file, *am) == 1 && pw && ebmlUint(file, *pw) == 64);
+        }
+        // Clusters: every frame once, in order, each with its alpha; keyframes have no ReferenceBlock; the last has
+        // its own duration; cues point at clusters starting with a keyframe.
+        int blocks = 0, clusters = 0, withAlpha = 0, refs = 0;
+        bool ordered = true, lastDur = false;
+        std::int64_t prev = -1;
+        for (auto& c : seg) {
+            if (c.id != 0x1F43B675) continue;
+            clusters++;
+            std::vector<EbmlEl> ce;
+            ebmlChildren(file, c.at, c.at + c.size, ce);
+            const EbmlEl* tc = ebmlFind(ce, 0xE7);
+            const std::int64_t base = tc ? (std::int64_t)ebmlUint(file, *tc) : -1;
+            for (auto& g : ce) {
+                if (g.id != 0xA0) continue;
+                std::vector<EbmlEl> ge;
+                ebmlChildren(file, g.at, g.at + g.size, ge);
+                const EbmlEl* blk = ebmlFind(ge, 0xA1);
+                if (!blk) { ordered = false; continue; }
+                const std::int64_t when = base + (std::int16_t)((file[blk->at + 1] << 8) | file[blk->at + 2]);
+                const int index = file[blk->at + 4];
+                if (when <= prev || when != index * 40) ordered = false;
+                prev = when;
+                blocks++;
+                if (ebmlFind(ge, 0xFB)) refs++;
+                if (ebmlFind(ge, 0x75A1)) withAlpha++;
+                const EbmlEl* bd = ebmlFind(ge, 0x9B);
+                if (bd && index == 79 && ebmlUint(file, *bd) == 1500) lastDur = true;
+            }
+        }
+        CHECK(blocks == 80 && withAlpha == 80 && refs == 78 && ordered && lastDur && clusters >= 2);
+        std::vector<EbmlEl> cues;
+        ebmlChildren(file, seg.back().at, seg.back().at + seg.back().size, cues);
+        CHECK(cues.size() == 2);
+    }
+    // Without alpha: SimpleBlocks, keyframes flagged; only the last needs a BlockGroup.
+    t.alpha = false;
+    for (auto& f : fr) f.alpha.clear();
+    const auto plain = mux(t, fr, "test");
+    CHECK(!plain.empty() && plain.size() < file.size());
+    // Refused: nothing, times going back, no alpha on an alpha track, not starting with a keyframe.
+    CHECK(mux(t, {}, "x").empty());
+    auto back = fr;
+    back[5].timeMs = back[4].timeMs;
+    CHECK(mux(t, back, "x").empty());
+    t.alpha = true;
+    CHECK(mux(t, fr, "x").empty());
+    t.alpha = false;
+    auto nokey = fr;
+    nokey[0].key = false;
+    CHECK(mux(t, nokey, "x").empty());
+
+    // The real encoder, where it's built in: a see-through picture with a moving square.
+    if (Vp9Encoder::available()) {
+        Vp9Encoder enc;
+        Settings st;
+        st.width = 160, st.height = 90, st.fps = 25, st.alpha = true, st.speed = 8;
+        std::string err;
+        CHECK(enc.begin(st, err));
+        std::vector<std::uint8_t> img((std::size_t)160 * 90 * 4);
+        bool ok = true;
+        for (int i = 0; i < 60 && ok; i++) {
+            std::fill(img.begin(), img.end(), 0);
+            for (int y = 20; y < 70; y++)
+                for (int x = 0; x < 160; x++) {
+                    std::uint8_t* p = &img[((std::size_t)y * 160 + x) * 4];
+                    const bool square = x >= i * 2 && x < i * 2 + 40;
+                    p[0] = square ? 40 : 200, p[1] = square ? 200 : 60, p[2] = square ? 240 : 20, p[3] = square ? 255 : (std::uint8_t)(x * 255 / 159);
+                }
+            ok = enc.add(img.data(), 160 * 4, i == 59 ? 1000 : 40, err);
+        }
+        CHECK(ok && enc.frames() == 60);
+        std::vector<std::uint8_t> out;
+        CHECK(enc.finish(out, "NorthRay Capture test", err) && out.size() > 1000);
+        std::vector<EbmlEl> t2;
+        CHECK(ebmlChildren(out, 0, out.size(), t2) && t2.size() == 2);
+        // For checking with ffmpeg/ffprobe (tools/capture/check-webm.sh).
+        if (const char* path = std::getenv("NCAP_WEBM_OUT")) {
+            if (FILE* f = std::fopen(path, "wb")) {
+                std::fwrite(out.data(), 1, out.size(), f);
+                std::fclose(f);
+            }
+        }
+        Vp9Encoder bad;
+        Settings tiny;
+        tiny.width = 1, tiny.height = 1;
+        CHECK(!bad.begin(tiny, err));
+    } else {
+        std::printf("  (no VP9 encoder in this build)\n");
+    }
+}
+
 int main() {
     testThemes();
     testSkyStyles();
@@ -5066,6 +5290,7 @@ int main() {
     testVertical();
     testSegment();
     testControl();
+    testWebm();
     std::printf("\n%d passed, %d failed\n", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

@@ -910,6 +910,10 @@ LRESULT CaptureWindow::onMessage(UINT msg, WPARAM wp, LPARAM lp, bool& handled) 
         }
         return 0;
     }
+    if (webmMessage(msg, wp)) {
+        handled = true;
+        return 0;
+    }
     if (musicMessage(msg, wp)) {
         handled = true;
         return 0;

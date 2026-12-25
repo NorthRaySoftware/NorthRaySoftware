@@ -71,7 +71,7 @@
     "A vertical canvas beside the main one, from the same scenes, with its own layout; each destination chooses which canvas it gets, and recordings can record it too (new, not yet tried on Windows)",
     "Camera background blur or removal without a green screen, and auto-framing that follows you (new, not yet tried with a real camera)",
     "NorthRay's own Stream Deck plug-in: scene, stream, record, mute, replay, marker, draw, Be right back, sound, source and transition keys that light up to show what's on (new, not yet tried with a real Stream Deck)",
-    "Not yet: WebM export (a later version)"
+    "Save a design's entrance as an animated GIF, or as a full-size WebM video that keeps its see-through parts (new, not yet tried in a Windows video editor)"
   ],
   "category": "Streaming and recording",
   "status": "in-development",
