@@ -31,6 +31,7 @@ bool Streamer::start(video::Engine& engine, audio::Mixer& mixer, const StreamCom
         return false;
     }
     std::lock_guard<std::mutex> l(m_);
+    const int key = d.videoKbps * 2 + (d.vertical ? 1 : 0);   // the vertical canvas has encodes of its own
     if (auto it = dests_.find(d.id); it != dests_.end()) {
         if (it->second.dest->active()) return true;
         const Entry old = it->second;
@@ -42,14 +43,15 @@ bool Streamer::start(video::Engine& engine, audio::Mixer& mixer, const StreamCom
     // The video encode for this bitrate: shared if one is running, else a new one.
     Path* path = nullptr;
     bool fresh = false;
-    if (auto it = paths_.find(d.videoKbps); it != paths_.end()) path = it->second.get();
+    if (auto it = paths_.find(key); it != paths_.end()) path = it->second.get();
     else {
         auto p = std::make_unique<Path>();
         p->kbps = d.videoKbps;
+        p->vertical = d.vertical;
         p->fps = c.fps;
         encode::VideoSettings vs;
-        vs.width = c.width;
-        vs.height = c.height;
+        vs.width = d.vertical ? c.verticalWidth : c.width;
+        vs.height = d.vertical ? c.verticalHeight : c.height;
         vs.fps = c.fps;
         vs.bitrateKbps = d.videoKbps;
         vs.encoder = c.encoder;
@@ -61,9 +63,9 @@ bool Streamer::start(video::Engine& engine, audio::Mixer& mixer, const StreamCom
         QueryPerformanceCounter(&q);
         p->freq = f.QuadPart;
         p->t0 = q.QuadPart;
-        p->sink = "stream:" + std::to_string(d.videoKbps);
+        p->sink = "stream:" + std::to_string(d.videoKbps) + (d.vertical ? ":vertical" : "");
         path = p.get();
-        paths_[d.videoKbps] = std::move(p);
+        paths_[key] = std::move(p);
         fresh = true;
     }
     // The audio mix for this bus within it: shared if another destination carries it already.
@@ -79,7 +81,7 @@ bool Streamer::start(video::Engine& engine, audio::Mixer& mixer, const StreamCom
         if (!mix->audio->open(c.audioKbps, error)) {
             if (fresh) {
                 path->video->close();
-                paths_.erase(d.videoKbps);
+                paths_.erase(key);
             }
             return false;
         }
@@ -92,15 +94,15 @@ bool Streamer::start(video::Engine& engine, audio::Mixer& mixer, const StreamCom
     if (fresh) {
         Path* raw = path;
         path->thread = std::thread([raw] { raw->run(); });
-        engine.setFrameSink(path->sink, [raw](ID3D11Texture2D* canvas, LONGLONG qpc) { raw->frame(canvas, qpc); });
+        engine.setFrameSink(path->sink, [raw](ID3D11Texture2D* canvas, LONGLONG qpc) { raw->frame(canvas, qpc); }, d.vertical);
     }
     auto dest = std::make_shared<Destination>();
     Destination::Settings ds;
     ds.name = d.name;
     ds.url = d.url;
     ds.key = d.key;
-    ds.width = c.width;
-    ds.height = c.height;
+    ds.width = d.vertical ? c.verticalWidth : c.width;
+    ds.height = d.vertical ? c.verticalHeight : c.height;
     ds.fps = c.fps;
     ds.videoKbps = d.videoKbps;
     ds.audioKbps = c.audioKbps;
@@ -111,7 +113,7 @@ bool Streamer::start(video::Engine& engine, audio::Mixer& mixer, const StreamCom
         if (!path->avcC.empty()) dest->configure(path->avcC, mix->audio->config());
         mix->dests.push_back(dest);
     }
-    dests_[d.id] = {d.videoKbps, d.bus, dest};
+    dests_[d.id] = {key, d.bus, dest};
     return true;
 }
 
@@ -217,7 +219,8 @@ std::vector<EncodeStatus> Streamer::encodes() const {
     std::vector<EncodeStatus> v;
     for (auto& [kbps, p] : paths_) {
         EncodeStatus e;
-        e.videoKbps = kbps;
+        e.videoKbps = p->kbps;
+        e.vertical = p->vertical;
         e.encoder = p->video->name();
         e.hardware = p->video->hardware();
         e.encoderDropped = p->video->dropped();

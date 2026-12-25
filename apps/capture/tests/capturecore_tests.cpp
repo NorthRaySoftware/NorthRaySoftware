@@ -4547,6 +4547,87 @@ static void testReplay() {
 
 // ---------------------------------------------------------------- drawing on the stream (0.30)
 
+static void testVertical() {
+    using namespace ncap;
+    auto near = [](float a, float b) { return std::fabs(a - b) < 0.01f; };
+    // Not placed: the main layout scaled to the vertical canvas's width, centred.
+    Transform m;
+    m.x = 960;
+    m.y = 540;
+    m.width = 960;
+    m.height = 540;
+    m.opacity = 0.5f;
+    m.rotation = 10;
+    Transform v = autoVertical(m, 1920, 1080, 1080, 1920, 0, 0, false);
+    const float s = 1080.0f / 1920.0f, oy = (1920 - 1080 * s) / 2;
+    CHECK(near(v.x, 960 * s) && near(v.y, oy + 540 * s) && near(v.width, 960 * s) && near(v.height, 540 * s) && v.opacity == 0.5f && v.rotation == 10);
+    // Its own size (0) becomes the source's, scaled.
+    m.width = m.height = 0;
+    v = autoVertical(m, 1920, 1080, 1080, 1920, 640, 360, false);
+    CHECK(near(v.width, 640 * s) && near(v.height, 360 * s));
+    // A scene inside (or a group): the same fractions of the vertical canvas.
+    Transform whole;   // covering the main canvas, at its own size
+    v = autoVertical(whole, 1920, 1080, 1080, 1920, 1920, 1080, true);
+    CHECK(near(v.x, 0) && near(v.y, 0) && near(v.width, 1080) && near(v.height, 1920));
+    // The collection: placed, hidden, reset, saved and loaded.
+    SceneCollection c;
+    const Id src = c.addSource(SourceKind::Colour, "Box", "{}");
+    Transform t;
+    t.width = 400;
+    t.height = 300;
+    const Id it = c.addItem(c.current(), src, t);
+    CHECK(!c.verticalOn && c.verticalWidth == 1080 && c.verticalHeight == 1920);
+    const SceneItem* i = c.item(c.current(), it);
+    CHECK(!i->vertical.placed && shownVertically(*i));
+    Transform auto1 = c.verticalTransform(*i, 400, 300, false);
+    CHECK(near(auto1.width, 400 * s));
+    Transform mine;
+    mine.x = 100;
+    mine.y = 1200;
+    mine.width = 880;
+    mine.height = 660;
+    CHECK(c.setVerticalTransform(c.current(), it, mine) && c.setVerticalHidden(c.current(), it, true));
+    {   // changing the canvases is counted, so the window saves it
+        const auto n = c.changes();
+        c.setVerticalCanvas(true, 720, 1280);
+        CHECK(c.changes() == n + 1);
+        c.setVerticalCanvas(true, 720, 1280);
+        CHECK(c.changes() == n + 1);
+        c.setCanvas(1280, 720);
+        CHECK(c.changes() == n + 2 && c.canvasWidth == 1280);
+        c.setCanvas(1920, 1080);
+    }
+    SceneCollection back;
+    CHECK(back.fromJson(c.toJson()));
+    const SceneItem* bi = back.item(back.current(), it);
+    CHECK(bi && back.verticalOn && back.verticalWidth == 720 && back.verticalHeight == 1280);
+    CHECK(bi->vertical.placed && bi->vertical.hidden && !shownVertically(*bi) && bi->vertical.transform.y == 1200 && bi->vertical.transform.width == 880);
+    CHECK(near(back.verticalTransform(*bi, 400, 300, false).x, 100));
+    // Moving it on the main canvas leaves its vertical place alone.
+    Transform moved = bi->transform;
+    moved.x = 50;
+    back.setTransform(back.current(), it, moved);
+    CHECK(back.item(back.current(), it)->vertical.transform.x == 100);
+    CHECK(back.resetVertical(back.current(), it) && !back.item(back.current(), it)->vertical.placed);
+    // An old collection without a vertical canvas loads with it off.
+    SceneCollection old;
+    CHECK(old.fromJson(R"({"scenes":[{"id":"s1","name":"A","items":[]}]})") && !old.verticalOn && old.verticalHeight == 1920);
+    // A group starts covering the vertical canvas too.
+    SceneCollection g;
+    const Id a = g.addSource(SourceKind::Colour, "A", "{}"), b = g.addSource(SourceKind::Colour, "B", "{}");
+    const Id ia = g.addItem(g.current(), a), ib = g.addItem(g.current(), b);
+    std::string err;
+    const Id grp = g.groupItems(g.current(), {ia, ib}, err);
+    const SceneItem* gi = g.item(g.current(), grp);
+    CHECK(gi && gi->vertical.placed && gi->vertical.transform.width == 1080 && gi->vertical.transform.height == 1920);
+    // A duplicated scene keeps the vertical places.
+    const Id dup = back.duplicateScene(back.current());
+    back.setVerticalTransform(back.current(), it, mine);
+    const Id dup2 = back.duplicateScene(back.current());
+    CHECK(back.scene(dup2) && back.scene(dup2)->items.size() == 1 && back.scene(dup2)->items[0].vertical.placed && back.scene(dup) &&
+          !back.scene(dup)->items[0].vertical.placed);
+}
+
 static void testWeb() {
     using namespace ncap;
     // Addresses
@@ -4767,6 +4848,7 @@ int main() {
     testReplay();
     testInk();
     testWeb();
+    testVertical();
     std::printf("\n%d passed, %d failed\n", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

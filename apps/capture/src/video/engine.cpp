@@ -140,11 +140,13 @@ void Engine::setPreview(RECT r, bool show, int fps) {
     }
 }
 
-void Engine::setFrameSink(const std::string& name, FrameSink sink) {
+void Engine::setFrameSink(const std::string& name, FrameSink sink, bool vertical) {
     std::lock_guard<std::mutex> calls(sinkCallM_);
     std::lock_guard<std::mutex> l(m_);
     if (sink) sinks_[name] = std::move(sink);
     else sinks_.erase(name);
+    if (sink && vertical) verticalSinks_.insert(name);
+    else verticalSinks_.erase(name);
     outputsActive_ = !sinks_.empty();
 }
 
@@ -276,6 +278,12 @@ void Engine::frame() {
     updateSources(s.items, done, 0);
     if (transitioning_) updateSources(fromItems_, done, 0);
     if (s.studio && previewShown_) updateSources(s.previewItems, done, 0);
+    bool verticalWanted = false;
+    {
+        std::lock_guard<std::mutex> l(m_);
+        verticalWanted = s.vertical && (!verticalSinks_.empty() || (s.showVertical && previewShown_));
+    }
+    if (verticalWanted) updateSources(s.verticalItems, done, 0);
     if (s.stinger) s.stinger->update(gpu_);   // kept ready, so it starts on cue
     // A custom transition shader: compiled when its code changes.
     if (s.shaderCode != customCode_) {
@@ -288,6 +296,7 @@ void Engine::frame() {
     }
 
     compose(s);
+    if (verticalWanted) composeItems(s.verticalItems, vcanvas_, s.verticalW, s.verticalH, 0);
     makeSelfView(done);
     // The Sources panel's pictures, while it's shown, every 1.5 s.
     {
@@ -299,14 +308,16 @@ void Engine::frame() {
     }
     {
         std::lock_guard<std::mutex> calls(sinkCallM_);
-        std::vector<FrameSink> sinks;
+        std::vector<FrameSink> sinks, vsinks;
         {
             std::lock_guard<std::mutex> l(m_);
-            for (auto& [n, f] : sinks_) sinks.push_back(f);
+            for (auto& [n, f] : sinks_) (verticalSinks_.count(n) ? vsinks : sinks).push_back(f);
         }
         const LONGLONG at = now();
         if (canvas_.tex)
             for (auto& f : sinks) f(canvas_.tex.Get(), at);
+        if (verticalWanted && vcanvas_.tex)
+            for (auto& f : vsinks) f(vcanvas_.tex.Get(), at);
     }
     const LONGLONG t = now();
     if (previewShown_ && previewFps_ > 0 && (t - lastPreview_) * previewFps_ >= frequency() - frequency() / 200) {
@@ -760,7 +771,9 @@ void Engine::present(const Snapshot& s) {
     gpu_.begin(backbuffer_.Get(), w, h);
     gpu_.clear(backbuffer_.Get(), s.background[0], s.background[1], s.background[2], 1);
     const float u = s.uiScale;
-    const Views views = layoutViews((float)s.canvasW, (float)s.canvasH, (float)w, (float)h, s.studio);
+    const bool vert = s.showVertical && s.vertical && !s.studio;   // the vertical canvas is shown and edited (0.32)
+    const float cw = vert ? (float)s.verticalW : (float)s.canvasW, chh = vert ? (float)s.verticalH : (float)s.canvasH;
+    const Views views = layoutViews(cw, chh, (float)w, (float)h, s.studio);
     const Fit f = views.edit;
     if (s.studio) {
         drawFit(studio_, views.edit);
@@ -773,18 +786,18 @@ void Engine::present(const Snapshot& s) {
         gpu_.fillRect(g.x, g.y, t, ph, 0.88f, 0.34f, 0.42f, 1);
         gpu_.fillRect(g.x + pw - t, g.y, t, ph, 0.88f, 0.34f, 0.42f, 1);
     } else {
-        drawFit(canvas_, f);
+        drawFit(vert ? vcanvas_ : canvas_, f);
     }
     auto toPreview = [&](Vec2 p) { return Pt{f.x + p.x * f.scale, f.y + p.y * f.scale}; };
     // Snapping guides.
-    for (float gx : s.guidesX) gpu_.line(toPreview({gx, 0}), toPreview({gx, (float)s.canvasH}), 1 * u, 0.93f, 0.36f, 0.55f, 0.9f);
-    for (float gy : s.guidesY) gpu_.line(toPreview({0, gy}), toPreview({(float)s.canvasW, gy}), 1 * u, 0.93f, 0.36f, 0.55f, 0.9f);
+    for (float gx : s.guidesX) gpu_.line(toPreview({gx, 0}), toPreview({gx, chh}), 1 * u, 0.93f, 0.36f, 0.55f, 0.9f);
+    for (float gy : s.guidesY) gpu_.line(toPreview({0, gy}), toPreview({cw, gy}), 1 * u, 0.93f, 0.36f, 0.55f, 0.9f);
     // The selection and the item under the pointer (in the view that's edited).
-    for (auto& it : s.studio ? s.previewItems : s.items) {
+    for (auto& it : s.studio ? s.previewItems : vert ? s.verticalItems : s.items) {
         const bool sel = it.id == s.selected, hov = it.id == s.hovered;
         if ((!sel && !hov) || !it.visible || (!it.source && !it.nestedItems)) continue;
-        const float sw = it.nestedItems ? (float)s.canvasW : (float)it.source->width();
-        const float sh = it.nestedItems ? (float)s.canvasH : (float)it.source->height();
+        const float sw = it.nestedItems ? cw : (float)it.source->width();
+        const float sh = it.nestedItems ? chh : (float)it.source->height();
         if (frameOf(it.transform, sw, sh).w <= 0) continue;
         Vec2 c[4];
         cornersOf(it.transform, sw, sh, c);

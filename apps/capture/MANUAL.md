@@ -125,6 +125,16 @@ The full list is in `shared/metadata/apps/capture.json` (features) and the relea
 - **Replay buffer** (Controls): while it's on, the last 15 s to 5 min (Settings › Streaming › Replay length; 30 s to start) are kept in memory, encoded like a recording with the same tracks. **Save replay** (or its hotkey) writes them as "<profile> <date> replay.mkv" beside the recordings, with an MP4 copy when recordings get one; the buffer carries on meanwhile. The settings page shows about how much memory it takes. **Replay buffer while live** starts and stops it with the stream. The ■ button beside Save replay turns it off.
   - The buffer is unit-tested (it keeps the length from a keyframe, sound from the same moment, a memory cap, the MKV it writes). It hasn't run with a real encoder yet: Wine has none.
 
+**Vertical canvas** (Settings › Video › Vertical canvas: Off, 1080 × 1920 or 720 × 1280)
+- A second, portrait picture made from the same scenes at the same time, for Shorts, Reels and other portrait platforms. Nothing extra is composed while nothing uses it.
+- **Main | Vertical** under the preview switches which canvas you see and lay out (not in studio mode, where the preview shows the main canvas).
+- Every item starts out fitted to the vertical canvas's width and centred. Move, resize, crop or rotate it while Vertical is showing and only its vertical place changes; the main layout isn't touched. Scenes inside scenes and groups are laid out the same way inside.
+- Right-click an item › **Vertical canvas**: **Hide it on the vertical canvas**; **Follow the main layout again** (back to fitted and centred).
+- Each destination chooses **Canvas: Main or Vertical** (Settings › Streaming). One destination can take the vertical picture while the others take the main one; each canvas and bitrate is its own encode.
+- **Record the vertical canvas too** (Settings › Recording) records it to its own file, "… vertical.mkv", beside the main recording (not with time-lapse).
+- The vertical canvas cuts between scenes, without the transition. Drawing on the stream shows only on the main canvas, and Follow another item moves an item only there.
+- Checked in Wine (the switch, laying out, hiding and following again, the destination's choice, settings saved); a vertical stream or recording hasn't run yet, since Wine has no H.264 encoder.
+
 **Drawing on the stream** (Controls › Draw on the stream, or a hotkey)
 - Draw over the preview with the mouse or a pen; it's the top layer of what goes out, so viewers and recordings see it.
 - A bar under the preview: Pen, Highlighter (see-through), Arrow, Box; six colours; four sizes (in proportion to the canvas); Stays on or fades after 3, 5 or 10 s; Undo (Ctrl+Z), Clear, Done (Esc).
@@ -135,7 +145,7 @@ The full list is in `shared/metadata/apps/capture.json` (features) and the relea
 **Streaming**
 - Twitch, YouTube, Kick, or custom RTMP/RTMPS (SChannel TLS, certificate checked).
 - Automatic reconnection.
-- **Multistreaming** to up to 6 destinations. Destinations at the same bitrate share one encode, and each has its own buffer and status.
+- **Multistreaming** to up to 6 destinations. Destinations at the same bitrate and canvas share one encode, and each has its own buffer and status.
 - Keys in Credential Manager.
 - Stream reports.
 - Record while streaming.
@@ -224,7 +234,6 @@ The full list is in `shared/metadata/apps/capture.json` (features) and the relea
 
 ### Planned (from the director's answers; not in the release notes yet)
 
-- Vertical canvases per destination.
 - Camera background blur or removal without a green screen.
 - A dedicated Stream Deck plug-in.
 - Auto-framing.

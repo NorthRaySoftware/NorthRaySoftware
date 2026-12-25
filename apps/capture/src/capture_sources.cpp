@@ -31,6 +31,7 @@ enum : UINT {
     CmdFit, CmdStretch, CmdCentre, CmdReset, CmdRotCw, CmdRotCcw, CmdRot180, CmdFlipH, CmdFlipV, CmdResetCrop,
     CmdUp, CmdDown, CmdTop, CmdBottom,
     CmdMethodAuto, CmdMethodDup, CmdMethodWgc, CmdMethodGdi, CmdCursor,
+    CmdVerticalHide, CmdVerticalFollow,   // the vertical canvas (0.32)
 };
 
 bool keyDown(int vk) { return (GetKeyState(vk) & 0x8000) != 0; }
@@ -110,7 +111,7 @@ void CaptureWindow::syncSources() {
 
 ItemSize CaptureWindow::sizeOf(const Id& source) const {
     if (const Source* src = scenes_.source(source); src && src->kind == SourceKind::Scene)   // a scene inside: the canvas's size
-        return {(float)scenes_.canvasWidth, (float)scenes_.canvasHeight};
+        return {editCanvasW(), editCanvasH()};   // a scene inside: the canvas's size (the vertical one's while it's edited)
     auto it = live_.find(source);
     if (it == live_.end() || !it->second.capture) return {};
     return {(float)it->second.capture->width(), (float)it->second.capture->height()};
@@ -149,7 +150,7 @@ std::wstring CaptureWindow::sourceStatus(const Id& source, bool* problem) const 
     return it->second.capture->status();
 }
 
-video::Items CaptureWindow::buildItems(const Id& sceneId, int depth) const {
+video::Items CaptureWindow::buildItems(const Id& sceneId, int depth, bool vertical) const {
     video::Items out;
     const Scene* sc = scenes_.scene(sceneId);
     if (!sc) return out;
@@ -162,6 +163,16 @@ video::Items CaptureWindow::buildItems(const Id& sceneId, int depth) const {
         d.pointer = i.pointer;
         d.visible = i.visible;
         const Source* src = scenes_.source(i.source);
+        if (vertical) {   // its place on the vertical canvas (0.32)
+            const bool nested = src && src->kind == SourceKind::Scene;
+            ItemSize sz{(float)scenes_.canvasWidth, (float)scenes_.canvasHeight};
+            if (!nested) {
+                auto it = live_.find(i.source);
+                sz = it != live_.end() && it->second.capture ? ItemSize{(float)it->second.capture->width(), (float)it->second.capture->height()} : ItemSize{};
+            }
+            d.transform = scenes_.verticalTransform(i, sz.w, sz.h, nested);
+            d.visible = shownVertically(i);
+        }
         if (src && src->settings.find("\"grade\"") != std::string::npos) {
             const nlohmann::json sj = nlohmann::json::parse(src->settings, nullptr, false);
             if (sj.is_object() && sj.contains("grade")) d.grade = grade::fromJson(sj["grade"].dump());
@@ -169,8 +180,8 @@ video::Items CaptureWindow::buildItems(const Id& sceneId, int depth) const {
         if (src && src->kind == SourceKind::Scene) {
             const Id n = SceneCollection::nestedScene(*src);
             if (!n.empty() && depth < 4) {
-                d.nested = n;
-                d.nestedItems = std::make_shared<const video::Items>(buildItems(n, depth + 1));
+                d.nested = vertical ? n + "#v" : n;   // composed apart at the vertical canvas's size
+                d.nestedItems = std::make_shared<const video::Items>(buildItems(n, depth + 1, vertical));
             }
         } else {
             auto it = live_.find(i.source);
@@ -222,6 +233,14 @@ void CaptureWindow::pushSnapshot() {
         s.previewItems = buildItems(scenes_.current(), 0);
         addInkItem(s.previewItems);   // seen where it's drawn
     }
+    // The vertical canvas (0.32): from the program scene's vertical layout, cutting between scenes.
+    s.vertical = scenes_.verticalOn;
+    if (s.vertical) {
+        s.verticalW = scenes_.verticalWidth;
+        s.verticalH = scenes_.verticalHeight;
+        s.verticalItems = buildItems(s.programScene, 0, true);
+        s.showVertical = editingVertical();
+    }
     s.selected = drawMode_ ? Id{} : selected_;
     s.hovered = pdrag_ == PreviewDrag::None ? hoverItem_ : Id{};
     if (const SceneItem* i = selectedItem()) s.selectedLocked = i->locked;
@@ -243,8 +262,32 @@ void CaptureWindow::placePreview() {
     engine_.setPreview(r, previewLive_, fps);
 }
 
+// ---------------------------------------------------------------- the vertical canvas (0.32)
+
+bool CaptureWindow::editingVertical() const { return editVertical_ && scenes_.verticalOn && !settings_.studioMode; }
+float CaptureWindow::editCanvasW() const { return editingVertical() ? (float)scenes_.verticalWidth : (float)scenes_.canvasWidth; }
+float CaptureWindow::editCanvasH() const { return editingVertical() ? (float)scenes_.verticalHeight : (float)scenes_.canvasHeight; }
+
+Transform CaptureWindow::shownTransform(const SceneItem& i) const {
+    if (!editingVertical()) return i.transform;
+    const Source* src = scenes_.source(i.source);
+    const bool nested = src && src->kind == SourceKind::Scene;
+    const ItemSize sz = nested ? ItemSize{(float)scenes_.canvasWidth, (float)scenes_.canvasHeight} : sizeOf(i.source);
+    return scenes_.verticalTransform(i, sz.w, sz.h, nested);
+}
+
+std::vector<SceneItem> CaptureWindow::shownItems(const Scene& sc) const {
+    if (!editingVertical()) return sc.items;
+    std::vector<SceneItem> out = sc.items;
+    for (auto& i : out) {
+        i.transform = shownTransform(i);
+        i.visible = shownVertically(i);
+    }
+    return out;
+}
+
 video::Fit CaptureWindow::editFit() const {
-    return video::layoutViews((float)scenes_.canvasWidth, (float)scenes_.canvasHeight, previewInner_.w, previewInner_.h, settings_.studioMode).edit;
+    return video::layoutViews(editCanvasW(), editCanvasH(), previewInner_.w, previewInner_.h, settings_.studioMode).edit;
 }
 
 Vec2 CaptureWindow::toCanvas(float x, float y) const {
@@ -434,6 +477,12 @@ void CaptureWindow::renameSource(const Id& source) {
 }
 
 void CaptureWindow::setTransform(const Id& item, const Transform& t, bool save) {
+    if (editingVertical()) {   // its own place on the vertical canvas from now on (0.32)
+        scenes_.setVerticalTransform(scenes_.current(), item, t);
+        if (save) scenesChanged();
+        else invalidate();
+        return;
+    }
     scenes_.setTransform(scenes_.current(), item, t);
     pendingFit_.erase(item);   // placed by hand
     if (std::erase_if(obsPending_, [&](const obs::Pending& p) { return p.item == item; }) && save) savePendingPlacements(scenesPath_, obsPending_);
@@ -449,7 +498,8 @@ void CaptureWindow::checkPendingFits() {
             ++it;   // in another scene for now
             continue;
         }
-        const ItemSize sz = sizeOf(i->source);
+        const Source* fs = scenes_.source(i->source);
+        const ItemSize sz = fs && fs->kind == SourceKind::Scene ? ItemSize{(float)scenes_.canvasWidth, (float)scenes_.canvasHeight} : sizeOf(i->source);
         if (sz.w <= 0) {
             ++it;
             continue;
@@ -469,8 +519,8 @@ void CaptureWindow::transformCommand(UINT cmd) {
     const SceneItem* i = selectedItem();
     if (!i) return;
     const ItemSize sz = sizeOf(i->source);
-    const float cw = (float)scenes_.canvasWidth, ch = (float)scenes_.canvasHeight;
-    Transform t = i->transform;
+    const float cw = editCanvasW(), ch = editCanvasH();
+    Transform t = shownTransform(*i);
     switch (cmd) {
         case CmdFit: t = fitToCanvas(t, sz.w, sz.h, cw, ch); break;
         case CmdStretch: t = stretchToCanvas(t, sz.w, sz.h, cw, ch); break;
@@ -524,11 +574,11 @@ void CaptureWindow::itemMenu(const Id& itemId, POINT screen) {
         MenuItem::item(L"Rotate 90° anticlockwise", CmdRotCcw, {}, movable),
         MenuItem::item(L"Rotate 180°", CmdRot180, {}, movable),
         MenuItem::sep(),
-        MenuItem::item(L"Flip horizontally", CmdFlipH, {}, movable, i->transform.flipH),
-        MenuItem::item(L"Flip vertically", CmdFlipV, {}, movable, i->transform.flipV),
+        MenuItem::item(L"Flip horizontally", CmdFlipH, {}, movable, shownTransform(*i).flipH),
+        MenuItem::item(L"Flip vertically", CmdFlipV, {}, movable, shownTransform(*i).flipV),
         MenuItem::sep(),
         MenuItem::item(L"Remove the crop", CmdResetCrop, L"Alt+drag crops",
-                       movable && (i->transform.cropLeft > 0 || i->transform.cropTop > 0 || i->transform.cropRight > 0 || i->transform.cropBottom > 0)),
+                       movable && (shownTransform(*i).cropLeft > 0 || shownTransform(*i).cropTop > 0 || shownTransform(*i).cropRight > 0 || shownTransform(*i).cropBottom > 0)),
     };
     const auto& items = scenes_.scene(scenes_.current())->items;
     const bool top = !items.empty() && items.back().id == itemId, bottom = !items.empty() && items.front().id == itemId;
@@ -551,6 +601,13 @@ void CaptureWindow::itemMenu(const Id& itemId, POINT screen) {
     }
     menu.push_back(MenuItem::sub(L"Transform", transform));
     menu.push_back(MenuItem::sub(L"Order", order));
+    if (scenes_.verticalOn) {   // its place on the vertical canvas (0.32)
+        std::vector<MenuItem> vert = {
+            MenuItem::item(L"Hide it on the vertical canvas", CmdVerticalHide, {}, true, i->vertical.hidden),
+            MenuItem::item(L"Follow the main layout again", CmdVerticalFollow, i->vertical.placed ? L"placed by hand" : L"follows it", i->vertical.placed),
+        };
+        menu.push_back(MenuItem::sub(L"Vertical canvas", vert));
+    }
     itemExtraItems(*i, menu);
     if (src && (src->kind == SourceKind::Display || src->kind == SourceKind::Window)) {
         std::vector<MenuItem> how = {MenuItem::item(L"Automatic (recommended)", CmdMethodAuto, {}, true, method == "auto")};
@@ -588,6 +645,8 @@ void CaptureWindow::itemMenu(const Id& itemId, POINT screen) {
         case CmdMethodWgc: changeSetting("method", "wgc"); break;
         case CmdMethodGdi: changeSetting("method", "gdi"); break;
         case CmdCursor: changeSetting("cursor", !cursor); break;
+        case CmdVerticalHide: scenes_.setVerticalHidden(scene, itemId, !i->vertical.hidden); scenesChanged(); break;
+        case CmdVerticalFollow: scenes_.resetVertical(scene, itemId); scenesChanged(); break;
         default:
             if (src && madeCommand(cmd, src->id)) break;
             if (itemExtraCommand(cmd, itemId)) break;
@@ -608,21 +667,21 @@ bool CaptureWindow::previewMouseDown(float x, float y) {
     // A handle of the selected item first.
     if (const SceneItem* sel = selectedItem(); sel && !sel->locked && sel->visible) {
         const ItemSize sz = sizeOf(sel->source);
-        const Handle h = handleAt(sel->transform, sz.w, sz.h, p, 8 * perPixel);
+        const Handle h = handleAt(shownTransform(*sel), sz.w, sz.h, p, 8 * perPixel);
         if (h != Handle::None) {
             pdrag_ = keyDown(VK_MENU) ? PreviewDrag::Crop : PreviewDrag::Resize;
             dragHandle_ = h;
-            dragStartT_ = sel->transform;
+            dragStartT_ = shownTransform(*sel);
             dragStartCanvas_ = p;
             dragSize_ = sz;
             return true;
         }
     }
-    const Id hit = itemAt(sc->items, sizesOf(*sc), p);
+    const Id hit = itemAt(shownItems(*sc), sizesOf(*sc), p);
     selected_ = hit;
     if (const SceneItem* i = selectedItem(); i && !i->locked) {
         pdrag_ = PreviewDrag::Move;
-        dragStartT_ = i->transform;
+        dragStartT_ = shownTransform(*i);
         dragStartCanvas_ = p;
         dragSize_ = sizeOf(i->source);
     }
@@ -650,7 +709,7 @@ bool CaptureWindow::previewMouseMove(float x, float y, bool leftDown) {
             t.x += d.x;
             t.y += d.y;
             if (!keyDown(VK_CONTROL)) {   // Ctrl: no snapping
-                const float cw = (float)scenes_.canvasWidth, ch = (float)scenes_.canvasHeight;
+                const float cw = editCanvasW(), ch = editCanvasH();
                 const float perPixel = 1.0f / std::max(0.0001f, editFit().scale);
                 const Vec2 off = snapOffset(boundsOf(t, dragSize_.w, dragSize_.h), cw, ch, 10 * perPixel);
                 t.x += off.x;
@@ -681,7 +740,7 @@ bool CaptureWindow::previewMouseMove(float x, float y, bool leftDown) {
     }
     const Scene* sc = scenes_.scene(scenes_.current());
     const Vec2 p = toCanvas(x, y);
-    const Id hit = sc ? itemAt(sc->items, sizesOf(*sc), p) : Id{};
+    const Id hit = sc ? itemAt(shownItems(*sc), sizesOf(*sc), p) : Id{};
     if (hit != hoverItem_) {
         hoverItem_ = hit;
         invalidate();
@@ -689,10 +748,10 @@ bool CaptureWindow::previewMouseMove(float x, float y, bool leftDown) {
     const float perPixel = 1.0f / std::max(0.0001f, editFit().scale);
     if (sel && !sel->locked && sel->visible) {
         const ItemSize sz = sizeOf(sel->source);
-        const Handle h = handleAt(sel->transform, sz.w, sz.h, p, 8 * perPixel);
+        const Handle h = handleAt(shownTransform(*sel), sz.w, sz.h, p, 8 * perPixel);
         if (h != Handle::None) {
             static const LPCWSTR shapes[4] = {IDC_SIZEWE, IDC_SIZENS, IDC_SIZENWSE, IDC_SIZENESW};
-            SetCursor(LoadCursorW(nullptr, keyDown(VK_MENU) ? IDC_CROSS : shapes[handleCursor(h, sel->transform.rotation)]));
+            SetCursor(LoadCursorW(nullptr, keyDown(VK_MENU) ? IDC_CROSS : shapes[handleCursor(h, shownTransform(*sel).rotation)]));
             return true;
         }
     }
@@ -739,7 +798,7 @@ bool CaptureWindow::sourceKey(WPARAM vk, bool ctrl, bool shift) {
     if (vk == VK_LEFT || vk == VK_RIGHT || vk == VK_UP || vk == VK_DOWN) {
         if (i->locked) return true;
         const float step = shift ? 10.0f : 1.0f;
-        Transform t = i->transform;
+        Transform t = shownTransform(*i);
         if (vk == VK_LEFT) t.x -= step;
         if (vk == VK_RIGHT) t.x += step;
         if (vk == VK_UP) t.y -= step;

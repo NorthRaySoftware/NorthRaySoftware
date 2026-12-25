@@ -71,6 +71,7 @@ bool Recorder::start(video::Engine& engine, audio::Mixer& mixer, const RecordSet
                             return w;
                         }();
     if (s_.timelapse > 0) base += L" time-lapse";
+    if (s_.vertical) base += L" vertical";
     std::wstring path = base + L".mkv";
     for (int k = 2; GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES && k < 100; ++k) path = base + L" (" + std::to_wstring(k) + L").mkv";
     {
@@ -97,7 +98,8 @@ bool Recorder::start(video::Engine& engine, audio::Mixer& mixer, const RecordSet
         taps_.push_back(tap);
         mixer.addTap(tap);
     }
-    engine.setFrameSink("record", [this](ID3D11Texture2D* canvas, LONGLONG qpc) { frame(canvas, qpc); });
+    engine.setFrameSink(s_.vertical ? "record:vertical" : "record", [this](ID3D11Texture2D* canvas, LONGLONG qpc) { frame(canvas, qpc); },
+                        s_.vertical);
     thread_ = std::thread([this] { run(); });
     return true;
 }
@@ -122,7 +124,7 @@ void Recorder::frame(ID3D11Texture2D* canvas, LONGLONG qpc) {
 void Recorder::stop() {
     if (!running_) return;
     stopping_ = true;
-    if (engine_) engine_->setFrameSink("record", nullptr);   // no more frames (waits for the video thread's lock)
+    if (engine_) engine_->setFrameSink(s_.vertical ? "record:vertical" : "record", nullptr);   // no more frames (waits for the video thread's lock)
     if (thread_.joinable()) thread_.join();
     for (auto& t : taps_) mixer_->removeTap(t);
     taps_.clear();
@@ -242,7 +244,7 @@ void Recorder::run() {
         }
     }
     // The end: no more frames, the encoders' last packets, everything in order, and the file closed.
-    if (engine_) engine_->setFrameSink("record", nullptr);
+    if (engine_) engine_->setFrameSink(s_.vertical ? "record:vertical" : "record", nullptr);
     { std::lock_guard<std::mutex> wait(frameM_); }   // a frame being handed over finishes first
     video_->finish();
     takeVideo();

@@ -108,7 +108,8 @@ This document consolidates what's planned, as of suite 0.186.0 (29 November 2026
 |---|---|
 | Milestones 1–10 and 0.11–0.21 extras (see its manual) | Built; recording and streaming **unverified on real hardware** |
 | Web pages as sources (browser sources), Send to Capture | Built in Capture 0.31.0 (24 Dec 2026); not yet run on Windows. Browser's button not built |
-| Vertical canvases per destination; replay buffer | Not built (later) |
+| Vertical canvas per destination | Built in Capture 0.32.0 (25 Dec 2026); a vertical stream or recording not yet run on Windows |
+| Replay buffer | Built in Capture 0.30.0 (24 Dec 2026); not yet run with a real encoder |
 | Camera background blur or removal; colour correction | Not confirmed built |
 | Import scenes from OBS; back up everything to one file; draw on stream | Not confirmed built |
 | Dedicated Stream Deck plug-in; auto-framing; WebM export | Not built |

@@ -59,6 +59,27 @@ bool hasSound(const Source& s) {
     return j.is_object() && j.contains("sound") && j["sound"] == "mixer";
 }
 
+Transform autoVertical(const Transform& m, float mainW, float mainH, float vW, float vH, float srcW, float srcH, bool nested) {
+    Transform t = m;
+    if (mainW <= 0 || mainH <= 0 || vW <= 0 || vH <= 0) return t;
+    const float w = m.width > 0 ? m.width : srcW, h = m.height > 0 ? m.height : srcH;
+    if (nested) {   // its picture is made for the vertical canvas: the same fractions of it
+        const float fx = vW / mainW, fy = vH / mainH;
+        t.x = m.x * fx;
+        t.y = m.y * fy;
+        t.width = w * fx;
+        t.height = h * fy;
+        return t;
+    }
+    const float s = std::min(vW / mainW, vH / mainH);
+    const float ox = (vW - mainW * s) / 2, oy = (vH - mainH * s) / 2;
+    t.x = ox + m.x * s;
+    t.y = oy + m.y * s;
+    t.width = w > 0 ? w * s : 0;
+    t.height = h > 0 ? h * s : 0;
+    return t;
+}
+
 bool soundFromPicture(SourceKind k) { return k == SourceKind::Media || k == SourceKind::Browser; }
 
 bool isAudioOnly(SourceKind k) {
@@ -282,6 +303,65 @@ bool SceneCollection::isGroupItem(const Id& sceneId, const Id& itemId) const {
     return inner && inner->folder == "Groups";
 }
 
+Transform SceneCollection::verticalTransform(const SceneItem& i, float srcW, float srcH, bool nested) const {
+    if (i.vertical.placed) return i.vertical.transform;
+    return autoVertical(i.transform, (float)canvasWidth, (float)canvasHeight, (float)verticalWidth, (float)verticalHeight, srcW, srcH, nested);
+}
+
+bool SceneCollection::setVerticalTransform(const Id& sceneId, const Id& itemId, const Transform& t) {
+    Scene* sc = sceneMut(sceneId);
+    if (!sc) return false;
+    for (auto& i : sc->items)
+        if (i.id == itemId) {
+            i.vertical.placed = true;
+            i.vertical.transform = t;
+            ++changes_;
+            return true;
+        }
+    return false;
+}
+
+void SceneCollection::setCanvas(int w, int h) {
+    if (w <= 0 || h <= 0 || (w == canvasWidth && h == canvasHeight)) return;
+    canvasWidth = w;
+    canvasHeight = h;
+    ++changes_;
+}
+
+void SceneCollection::setVerticalCanvas(bool on, int w, int h) {
+    if (w <= 0 || h <= 0) return;
+    if (on == verticalOn && w == verticalWidth && h == verticalHeight) return;
+    verticalOn = on;
+    verticalWidth = w;
+    verticalHeight = h;
+    ++changes_;
+}
+
+bool SceneCollection::resetVertical(const Id& sceneId, const Id& itemId) {
+    Scene* sc = sceneMut(sceneId);
+    if (!sc) return false;
+    for (auto& i : sc->items)
+        if (i.id == itemId) {
+            i.vertical.placed = false;
+            i.vertical.transform = {};
+            ++changes_;
+            return true;
+        }
+    return false;
+}
+
+bool SceneCollection::setVerticalHidden(const Id& sceneId, const Id& itemId, bool hidden) {
+    Scene* sc = sceneMut(sceneId);
+    if (!sc) return false;
+    for (auto& i : sc->items)
+        if (i.id == itemId) {
+            i.vertical.hidden = hidden;
+            ++changes_;
+            return true;
+        }
+    return false;
+}
+
 Id SceneCollection::groupItems(const Id& sceneId, const std::vector<Id>& ids, std::string& error) {
     Scene* sc = sceneMut(sceneId);
     if (!sc || ids.size() < 2) {
@@ -315,6 +395,10 @@ Id SceneCollection::groupItems(const Id& sceneId, const std::vector<Id>& ids, st
     SceneItem g;
     g.id = newId('i');
     g.source = sceneSource(inner);
+    // On the vertical canvas too, the group starts covering it exactly, so its items stay where they were there.
+    g.vertical.placed = true;
+    g.vertical.transform.width = (float)verticalWidth;
+    g.vertical.transform.height = (float)verticalHeight;
     sc = sceneMut(sceneId);
     sc->items.insert(sc->items.begin() + (long)std::min(at, sc->items.size()), g);
     ++changes_;
@@ -750,6 +834,7 @@ std::string SceneCollection::toJson() const {
     j["version"] = 1;
     j["nextId"] = nextId_;
     j["canvas"] = {{"width", canvasWidth}, {"height", canvasHeight}};
+    j["vertical"] = {{"on", verticalOn}, {"width", verticalWidth}, {"height", verticalHeight}};
     j["current"] = current_;
     auto& srcs = j["sources"] = json::array();
     for (auto& s : sources_) {
@@ -764,6 +849,14 @@ std::string SceneCollection::toJson() const {
             items.push_back({{"id", i.id}, {"source", i.source}, {"visible", i.visible}, {"locked", i.locked},
                              {"transform", {{"x", t.x}, {"y", t.y}, {"width", t.width}, {"height", t.height}, {"rotation", t.rotation},
                                             {"crop", {t.cropLeft, t.cropTop, t.cropRight, t.cropBottom}}, {"opacity", t.opacity}, {"flipH", t.flipH}, {"flipV", t.flipV}}}});
+            if (i.vertical.placed || i.vertical.hidden) {
+                const Transform& v = i.vertical.transform;
+                json vj = {{"hidden", i.vertical.hidden}};
+                if (i.vertical.placed)
+                    vj["transform"] = {{"x", v.x}, {"y", v.y}, {"width", v.width}, {"height", v.height}, {"rotation", v.rotation},
+                                       {"crop", {v.cropLeft, v.cropTop, v.cropRight, v.cropBottom}}, {"opacity", v.opacity}, {"flipH", v.flipH}, {"flipV", v.flipV}};
+                items.back()["vertical"] = vj;
+            }
             if (i.border.on) items.back()["border"] = json::parse(border::toJson(i.border));
             if (!(i.key == keying::Key{})) items.back()["key"] = json::parse(keying::toJson(i.key));
             if (!(i.pointer == pointer::Style{})) items.back()["pointer"] = json::parse(pointer::toJson(i.pointer));
@@ -790,6 +883,12 @@ bool SceneCollection::fromJson(const std::string& text) {
     if (j.contains("canvas") && j["canvas"].is_object()) {
         c.canvasWidth = std::clamp((int)num(j["canvas"], "width", 1920), 16, 8192);
         c.canvasHeight = std::clamp((int)num(j["canvas"], "height", 1080), 16, 8192);
+    }
+    if (j.contains("vertical") && j["vertical"].is_object()) {
+        const json& v = j["vertical"];
+        c.verticalOn = v.contains("on") && v["on"].is_boolean() && v["on"].get<bool>();
+        c.verticalWidth = std::clamp((int)num(v, "width", 1080), 16, 8192);
+        c.verticalHeight = std::clamp((int)num(v, "height", 1920), 16, 8192);
     }
     if (j.contains("sources") && j["sources"].is_array())
         for (auto& s : j["sources"]) {
@@ -820,20 +919,28 @@ bool SceneCollection::fromJson(const std::string& text) {
                 it.source = i["source"].get<std::string>();
                 it.visible = i.value("visible", true);
                 it.locked = i.value("locked", false);
-                if (i.contains("transform") && i["transform"].is_object()) {
-                    const json& t = i["transform"];
-                    it.transform.x = num(t, "x", 0);
-                    it.transform.y = num(t, "y", 0);
-                    it.transform.width = std::max(0.0f, num(t, "width", 0));
-                    it.transform.height = std::max(0.0f, num(t, "height", 0));
-                    it.transform.rotation = num(t, "rotation", 0);
-                    it.transform.opacity = std::clamp(num(t, "opacity", 1), 0.0f, 1.0f);
-                    it.transform.flipH = t.contains("flipH") && t["flipH"].is_boolean() && t["flipH"].get<bool>();
-                    it.transform.flipV = t.contains("flipV") && t["flipV"].is_boolean() && t["flipV"].get<bool>();
+                auto readTransform = [&](const json& t, Transform& out) {
+                    out.x = num(t, "x", 0);
+                    out.y = num(t, "y", 0);
+                    out.width = std::max(0.0f, num(t, "width", 0));
+                    out.height = std::max(0.0f, num(t, "height", 0));
+                    out.rotation = num(t, "rotation", 0);
+                    out.opacity = std::clamp(num(t, "opacity", 1), 0.0f, 1.0f);
+                    out.flipH = t.contains("flipH") && t["flipH"].is_boolean() && t["flipH"].get<bool>();
+                    out.flipV = t.contains("flipV") && t["flipV"].is_boolean() && t["flipV"].get<bool>();
                     if (t.contains("crop") && t["crop"].is_array() && t["crop"].size() == 4) {
-                        float* crop[] = {&it.transform.cropLeft, &it.transform.cropTop, &it.transform.cropRight, &it.transform.cropBottom};
+                        float* crop[] = {&out.cropLeft, &out.cropTop, &out.cropRight, &out.cropBottom};
                         for (size_t k = 0; k < 4; ++k)
                             if (t["crop"][k].is_number()) *crop[k] = std::max(0.0f, t["crop"][k].get<float>());
+                    }
+                };
+                if (i.contains("transform") && i["transform"].is_object()) readTransform(i["transform"], it.transform);
+                if (i.contains("vertical") && i["vertical"].is_object()) {   // its place on the vertical canvas (0.32)
+                    const json& v = i["vertical"];
+                    it.vertical.hidden = v.contains("hidden") && v["hidden"].is_boolean() && v["hidden"].get<bool>();
+                    if (v.contains("transform") && v["transform"].is_object()) {
+                        it.vertical.placed = true;
+                        readTransform(v["transform"], it.vertical.transform);
                     }
                 }
                 if (i.contains("border") && i["border"].is_object()) it.border = border::fromJson(i["border"].dump());

@@ -86,7 +86,7 @@ void CaptureWindow::setItemBorder(const Id& item, const border::Style& b) {
 void CaptureWindow::saveBorderPng(const Id& itemId) {
     const SceneItem* item = scenes_.item(scenes_.current(), itemId);
     if (!item) return;
-    const ItemSize sz = shownSize(item->transform, sizeOf(item->source));
+    const ItemSize sz = shownSize(shownTransform(*item), sizeOf(item->source));
     if (sz.w < 2 || sz.h < 2) {
         flash(L"The item doesn't have a size yet (its picture hasn't arrived), so there's nothing to fit a border to.", 6);
         return;
@@ -126,7 +126,7 @@ void CaptureWindow::drawBorderEditor(const Rect& area) {
     const Id id = item->id;
     border::Style b = item->border;
     const Source* src = scenes_.source(item->source);
-    const ItemSize sz = shownSize(item->transform, sizeOf(item->source));
+    const ItemSize sz = shownSize(shownTransform(*item), sizeOf(item->source));
     auto set = [this, id](border::Style s) { setItemBorder(id, s); };
 
     gfx_.fillRounded(area, 10, pal_.surface);
@@ -171,7 +171,7 @@ void CaptureWindow::drawBorderEditor(const Rect& area) {
                     // A circle needs a square: crop the picture's middle and make the item square, same height, same centre.
                     const ItemSize s = sizeOf(it->source);
                     if (s.w > 0 && s.h > 0) {
-                        Transform t = it->transform;
+                        Transform t = shownTransform(*it);
                         const ItemSize shown = shownSize(t, s);
                         const float cx = t.x + shown.w / 2, cy = t.y + shown.h / 2;
                         t.cropLeft = t.cropRight = t.cropTop = t.cropBottom = 0;

@@ -279,7 +279,17 @@ private:
     float drawStudioControls(float x, float y, float w, float bottom);
     std::wstring transitionLabel() const;
     void applyTransitionFiles(bool reload = false);   // the stinger's video and the shader's code, from their files
-    video::Items buildItems(const Id& scene, int depth) const;
+    video::Items buildItems(const Id& scene, int depth, bool vertical = false) const;
+    // The vertical canvas (0.32, capture_sources.cpp / capture_vertical.cpp): which canvas the preview shows and
+    // edits, its size, and an item's transform there (the main one, or its place on the vertical canvas).
+    bool editVertical_ = false;
+    cjui::Rect canvasSwitchR_{};   // the preview's Main | Vertical switch, so its clicks reach it
+    bool verticalRecording() const { return vrecorder_.active(); }
+    bool editingVertical() const;
+    float editCanvasW() const;
+    float editCanvasH() const;
+    Transform shownTransform(const SceneItem& i) const;
+    std::vector<SceneItem> shownItems(const Scene& sc) const;
     video::Fit editFit() const;                 // where the edited canvas sits in the preview area
 
     // Layout
@@ -626,6 +636,7 @@ private:
 
     // Recording
     output::Recorder recorder_;
+    output::Recorder vrecorder_;   // the vertical canvas's recording, beside the main one (0.32)
     // The replay buffer (capture_replay.cpp, 0.30).
     output::ReplayBuffer replay_;
     bool autoReplay_ = false;   // started with the stream

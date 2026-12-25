@@ -67,10 +67,19 @@ bool hasSound(const Source& s);
 // Its sound comes from its picture source (a file's or a web page's), not a device or program.
 bool soundFromPicture(SourceKind k);
 
+// An item's place on the vertical canvas (0.32). Until it's placed there, it follows its place on the
+// main canvas (autoVertical); once moved, it keeps its own. It can also be hidden there alone.
+struct VerticalPlace {
+    bool placed = false;
+    bool hidden = false;
+    Transform transform;
+};
+
 struct SceneItem {
     Id id;
     Id source;
     Transform transform;
+    VerticalPlace vertical;
     bool visible = true;
     bool locked = false;
     border::Style border;   // rounded corners, a ring and a glow (off unless set)
@@ -86,6 +95,14 @@ struct SceneItem {
     } follow;
 };
 
+// The vertical canvas (0.32): a second canvas (1080×1920 to start) composed beside the main one from the
+// same scenes, for destinations that want a portrait picture (Shorts, Reels, TikTok-style platforms).
+// An item not yet placed there shows the main layout scaled to fit the vertical canvas's width, centred;
+// a scene shown inside another (or a group) is composed at the vertical canvas's size from its own vertical
+// layout, so it's placed by the same fractions of the canvas instead.
+Transform autoVertical(const Transform& main, float mainW, float mainH, float vW, float vH, float srcW, float srcH, bool nested);
+inline bool shownVertically(const SceneItem& i) { return i.visible && !i.vertical.hidden; }
+
 struct Scene {
     Id id;
     std::string name;
@@ -99,6 +116,17 @@ public:
     SceneCollection();   // one scene, "Scene"
 
     int canvasWidth = 1920, canvasHeight = 1080;
+    bool verticalOn = false;                         // the vertical canvas is composed and can be edited
+    int verticalWidth = 1080, verticalHeight = 1920;
+    // Change the canvas sizes so the change is counted (and so saved); setting the fields alone isn't.
+    void setCanvas(int w, int h);
+    void setVerticalCanvas(bool on, int w, int h);
+    // An item's transform on the vertical canvas: its own once placed, else autoVertical. `srcW`×`srcH` is
+    // its source's size (the main canvas's for a scene inside); `nested` for a scene inside or a group.
+    Transform verticalTransform(const SceneItem& i, float srcW, float srcH, bool nested) const;
+    bool setVerticalTransform(const Id& scene, const Id& item, const Transform& t);   // placed from now on
+    bool resetVertical(const Id& scene, const Id& item);                              // follows the main layout again
+    bool setVerticalHidden(const Id& scene, const Id& item, bool hidden);
 
     const std::vector<Scene>& scenes() const { return scenes_; }
     const std::vector<Source>& sources() const { return sources_; }

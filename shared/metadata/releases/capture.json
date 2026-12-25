@@ -1,6 +1,17 @@
 {
   "releases": [
     {
+      "version": "0.32.0",
+      "date": "2026-12-25",
+      "notes": [
+        "A vertical canvas: turn it on in Settings › Video (1080 × 1920 or 720 × 1280) for a portrait picture made from the same scenes at the same time, for Shorts, Reels and other portrait platforms.",
+        "Main | Vertical under the preview switches which canvas you lay out. Every item starts fitted to the vertical width and centred; moving, resizing or cropping it there changes only its vertical place. Right-click › Vertical canvas hides an item there, or puts it back to following the main layout.",
+        "Each streaming destination chooses Canvas: Main or Vertical, so one platform can get the portrait picture while the others get the main one. Record the vertical canvas too (Settings › Recording) records it as its own file beside the main recording.",
+        "A new canvas size is now saved straight away; before, it was saved only with your next change to a scene.",
+        "Not yet tried on Windows: a vertical stream or recording (the test setup has no H.264 encoder)."
+      ]
+    },
+    {
       "version": "0.31.0",
       "date": "2026-12-24",
       "notes": [

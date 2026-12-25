@@ -63,6 +63,12 @@ struct Snapshot {
     bool selectedLocked = false;
     std::vector<float> guidesX, guidesY;    // snapping guides to show, canvas pixels
     float uiScale = 1;                      // the window's DPI scale, for line and handle sizes
+    // The vertical canvas (0.32): composed when a vertical output takes it or the preview shows it. It cuts
+    // between scenes (no transition). `showVertical`: the preview shows it and its selection (not in studio mode).
+    bool vertical = false;
+    int verticalW = 1080, verticalH = 1920;
+    Items verticalItems;
+    bool showVertical = false;
     float background[3] = {0.02f, 0.03f, 0.06f};
 };
 
@@ -123,7 +129,8 @@ public:
     using FrameSink = std::function<void(ID3D11Texture2D* canvas, LONGLONG qpc)>;
     // One sink per output, by name ("record", "stream"); an empty sink removes it. When this
     // returns after removing one, the video thread is no longer calling it.
-    void setFrameSink(const std::string& name, FrameSink sink);
+    // `vertical`: it takes the vertical canvas instead (0.32).
+    void setFrameSink(const std::string& name, FrameSink sink, bool vertical = false);
     // A small picture of one source made on the video thread about 30 times a second while set (0.28: your camera on
     // your own screen while live). `w`×`h` is filled, cropping the source to that shape; empty `src` stops it.
     void setSelfView(std::shared_ptr<VideoSource> src, int w, int h);
@@ -157,11 +164,13 @@ private:
     mutable std::mutex m_;
     Snapshot snap_;
     std::map<std::string, FrameSink> sinks_;
+    std::set<std::string> verticalSinks_;   // names of the sinks that take the vertical canvas
     std::mutex sinkCallM_;   // held while sinks are called, so removing one waits for the call to end
     EngineStats stats_;
 
     // Video thread only.
     Target canvas_;                 // the program: what outputs get
+    Target vcanvas_;                // the vertical canvas (0.32)
     // Thumbnails (video thread makes them; thumbs_ is read under m_).
     void makeThumbs(const Items& items);
     std::atomic<ULONGLONG> thumbsWanted_{0};

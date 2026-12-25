@@ -76,6 +76,22 @@ void CaptureWindow::startRecording() {
         return;
     }
     if (settings_.sceneChapters) markers_.push_back({0, liveSceneName()});   // the first chapter: the scene it starts on
+    // The vertical canvas as its own file beside it (0.32). If it can't start, the main recording carries on.
+    if (settings_.recordVertical && scenes_.verticalOn && settings_.timelapse <= 0) {
+        output::RecordSettings vs = rs;
+        vs.vertical = true;
+        vs.video.width = scenes_.verticalWidth;
+        vs.video.height = scenes_.verticalHeight;
+        MFStartup(MF_VERSION, MFSTARTUP_LITE);
+        std::wstring verror;
+        if (!vrecorder_.start(engine_, mixer_, vs, verror)) {
+            MFShutdown();
+            log::error("The vertical recording couldn't start: " + narrow(verror));
+            flash(L"Recording, but the vertical canvas couldn't be recorded too: " + verror, 10);
+        } else {
+            log::info("Vertical recording started: " + narrow(vrecorder_.status().path));
+        }
+    }
     const output::RecordStatus st = recorder_.status();
     log::info("Recording started: " + narrow(st.path) + " with " + narrow(st.encoder) + (st.hardware ? " (hardware)" : " (software)") + ", " +
               std::to_string(rs.video.width) + "x" + std::to_string(rs.video.height) + "@" + std::to_string(rs.video.fps) + ", " +
@@ -86,6 +102,7 @@ void CaptureWindow::startRecording() {
 void CaptureWindow::stopRecording() {
     if (!recorder_.active()) return;
     recorder_.stop();
+    vrecorder_.stop();
     recordTick();
     invalidate();
 }
@@ -101,7 +118,24 @@ void CaptureWindow::recordTick() {
         }
     }
     // A recording that stopped by itself (the disk filled, a write failed) is wound up here.
-    if (recorder_.active() && !recorder_.status().active) recorder_.stop();
+    if (recorder_.active() && !recorder_.status().active) {
+        recorder_.stop();
+        vrecorder_.stop();
+    }
+    if (vrecorder_.active() && !vrecorder_.status().active) vrecorder_.stop();
+    {   // The vertical recording (0.32): MKV only; the MP4 copy is made for the main recording.
+        bool vok = false;
+        std::wstring vproblem;
+        const std::wstring vfile = vrecorder_.takeFinished(&vok, &vproblem);
+        if (!vfile.empty()) {
+            MFShutdown();
+            if (vok) log::info("Vertical recording saved: " + narrow(vfile));
+            else {
+                log::error("The vertical recording failed: " + narrow(vproblem));
+                flash(L"The vertical recording couldn't be saved: " + vproblem, 10);
+            }
+        }
+    }
     bool ok = false;
     std::wstring problem;
     const std::wstring file = recorder_.takeFinished(&ok, &problem);
@@ -256,6 +290,20 @@ float CaptureWindow::drawRecordingSettings(float x, float y0, float colW) {
             settings_.save(settingsPath_);
         });
         y += std::max(h, 34.0f) + 14;
+    }
+    {
+        const float hv = row(L"Record the vertical canvas too", L"Each recording also records the vertical canvas, as its own file beside it "
+                                                                 L"(\u2026 vertical.mkv). Needs the vertical canvas on (Settings › Video); not for time-lapses.", 60);
+        accessible("rec:vertical", L"Record the vertical canvas too", cjui::AccRole::CheckBox, settings_.recordVertical ? 1 : 0);
+        toggle("rec:vertical", x + colW - 52, y + 4, settings_.recordVertical, [this] {
+            if (recorder_.active()) {
+                flash(L"Stop recording to change this.", 4);
+                return;
+            }
+            settings_.recordVertical = !settings_.recordVertical;
+            settings_.save(settingsPath_);
+        });
+        y += std::max(hv, 34.0f) + 14;
     }
     {
         const float h = row(L"MP4 copy", L"When a recording ends, an MP4 beside it for editors and uploading (copied, not re-encoded: no loss, and quick). "

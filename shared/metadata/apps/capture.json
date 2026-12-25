@@ -68,7 +68,8 @@
     "A replay buffer: the last 15 seconds to 5 minutes kept in memory, saved as a file with one click or a hotkey",
     "Draw on the stream over the preview: pen, highlighter, arrows and boxes in six colours, which stay or fade",
     "Web pages as sources (alerts, chat, widgets) with see-through backgrounds, their own size, style and sound, and Send to Capture from other apps (new, not yet tried on Windows)",
-    "Not yet: vertical canvases per destination (a later version)"
+    "A vertical canvas beside the main one, from the same scenes, with its own layout; each destination chooses which canvas it gets, and recordings can record it too (new, not yet tried on Windows)",
+    "Not yet: camera background blur and auto-framing, a Stream Deck plug-in, WebM export (later versions)"
   ],
   "category": "Streaming and recording",
   "status": "in-development",

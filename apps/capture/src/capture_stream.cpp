@@ -105,6 +105,8 @@ bool CaptureWindow::startDestination(const std::string& id, bool quiet) {
     output::StreamCommon c;
     c.width = scenes_.canvasWidth;
     c.height = scenes_.canvasHeight;
+    c.verticalWidth = scenes_.verticalWidth;
+    c.verticalHeight = scenes_.verticalHeight;
     c.fps = settings_.outputFps;
     c.encoder = settings_.recordEncoder;
     c.audioKbps = 160;
@@ -130,7 +132,16 @@ bool CaptureWindow::startDestination(const std::string& id, bool quiet) {
     }
     ds.videoKbps = d.kbps;
     ds.bus = d.bus;
+    ds.vertical = d.vertical;
     std::wstring error;
+    if (d.vertical && !scenes_.verticalOn) {   // set to the vertical canvas, which is off (0.32)
+        SecureZeroMemory(ds.key.data(), ds.key.size());
+        error = L"This destination is set to the vertical canvas, which is off. Turn it on in Settings › Video, or set the destination to the main canvas.";
+        log::error("Streaming to " + ds.name + " couldn't start: the vertical canvas is off");
+        if (!quiet) cjui::messageBox(hwnd(), error, L"Streaming to " + destName(settings_, i) + L" couldn’t start", MB_OK | MB_ICONWARNING);
+        else startErrors_.push_back(destName(settings_, i) + L": " + error);
+        return false;
+    }
     const bool ok = streamer_.start(engine_, mixer_, c, ds, error);
     SecureZeroMemory(ds.key.data(), ds.key.size());
     if (!ok) {
@@ -141,7 +152,8 @@ bool CaptureWindow::startDestination(const std::string& id, bool quiet) {
     }
     rtmp::Url u;
     rtmp::parseUrl(ds.url, u);
-    log::info("Streaming to " + ds.name + " at " + u.tcUrl + " (" + std::to_string(c.width) + "x" + std::to_string(c.height) + "@" +
+    log::info("Streaming to " + ds.name + " at " + u.tcUrl + " (" + (ds.vertical ? "vertical " + std::to_string(c.verticalWidth) + "x" + std::to_string(c.verticalHeight)
+                                                                                     : std::to_string(c.width) + "x" + std::to_string(c.height)) + "@" +
               std::to_string(c.fps) + ", " + std::to_string(ds.videoKbps) + " kbps CBR; " + std::to_string(streamer_.encodes().size()) +
               " encode(s) running)");
     destStates_[id] = -1;
@@ -542,6 +554,18 @@ float CaptureWindow::drawDestinationSettings(int index, float x, float y0, float
         });
         y += std::max(h, 34.0f) + 12;
     }
+    {   // Which canvas it gets (0.32): the main one, or the vertical one for portrait platforms.
+        const float h = row(L"Canvas", scenes_.verticalOn ? L"The vertical canvas is for portrait platforms (Shorts, Reels and the like)."
+                                                          : L"Turn the vertical canvas on in Settings › Video to send a portrait picture here.", 240);
+        segmented("str:canvas:" + id, {x + colW - 240, y - 2, 240, 32}, {L"Main", L"Vertical"}, d.vertical ? 1 : 0, [this, find, id, busy](int i) {
+            auto* e = find(id);
+            if (!e || busy) return;
+            e->vertical = i == 1;
+            settings_.save(settingsPath_);
+            if (e->vertical && !scenes_.verticalOn) flash(L"Turn the vertical canvas on in Settings › Video before streaming here.", 6);
+        });
+        y += std::max(h, 34.0f) + 12;
+    }
     if (busy) y += gfx_.text(L"Streaming there now: stop it to change these.", {x + 14, y, colW, 20}, Font::Small, kBad) + 6;
     return y - y0;
 }
@@ -585,8 +609,8 @@ float CaptureWindow::drawStreamingSettings(float x, float y0, float colW) {
     int on = 0;
     for (auto& d : settings_.destinations)
         if (d.enabled) {
-            rates.insert(d.kbps);
-            mixes.insert({d.kbps, d.bus});
+            rates.insert(d.kbps * 2 + (d.vertical ? 1 : 0));   // one encode per bitrate and canvas
+            mixes.insert({d.kbps * 2 + (d.vertical ? 1 : 0), d.bus});
             upload += (d.kbps + 160) * 1.05;   // video, audio, and about 5% for RTMP and TLS
             ++on;
         }
@@ -600,7 +624,7 @@ float CaptureWindow::drawStreamingSettings(float x, float y0, float colW) {
         sum = t;
         sum += rates.size() <= 1 ? std::wstring(L" One encode: every destination shares it.")
                                  : L" " + std::to_wstring(rates.size()) +
-                                       L" encodes, one per bitrate (destinations at the same bitrate share one; each extra encode is more work "
+                                       L" encodes, one per bitrate and canvas (destinations alike in both share one; each extra encode is more work "
                                        L"for the graphics card).";
         if (mixes.size() > rates.size())
             sum += L" Destinations with different sound share the video but each sound is encoded on its own (a small cost).";

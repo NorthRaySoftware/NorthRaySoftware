@@ -40,6 +40,7 @@ struct Settings {
     int recordKbps = 20000;           // video bitrate for recordings
     unsigned recordTracks = 0x0F;     // bit n-1 = recording track n (1-4 by default)
     bool recordMp4 = true;
+    bool recordVertical = false;      // a recording also records the vertical canvas, as its own file (0.32)
     // Your chat and camera on your own screen while live (0.28): on or off, where (x, y, width, height; 0 = not placed yet),
     // and how see-through.
     bool overlayChat = false, overlayCamera = false;
@@ -83,6 +84,7 @@ struct Settings {
         int kbps = 6000;                  // video bitrate (CBR); destinations at the same bitrate share one encode
         bool enabled = true;              // started by "Start streaming"
         int bus = 0;                      // the sound it carries: 0 the Stream mix, 1-6 Track 1-6
+        bool vertical = false;            // it gets the vertical canvas (0.32), not the main one
     };
     std::vector<StreamDestination> destinations{StreamDestination{}};
     int streamRetryMax = 60;

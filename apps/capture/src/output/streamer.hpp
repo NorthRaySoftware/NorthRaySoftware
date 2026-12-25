@@ -27,6 +27,7 @@ namespace ncap::output {
 
 struct StreamCommon {
     int width = 1920, height = 1080, fps = 60;
+    int verticalWidth = 1080, verticalHeight = 1920;   // the vertical canvas (0.32)
     std::wstring encoder;            // as for recording: "" = automatic
     int audioKbps = 160;
     int longestWaitSeconds = 60;     // between reconnection attempts
@@ -38,10 +39,12 @@ struct DestinationStart {
     std::string url, key;            // the key is never logged
     int videoKbps = 6000;
     int bus = 0;                     // the mixer bus it carries: 0 Stream, 1-6 Track 1-6
+    bool vertical = false;           // the vertical canvas (0.32): encoded apart from the main one
 };
 
 struct EncodeStatus {
     int videoKbps = 0;
+    bool vertical = false;
     std::wstring encoder;
     bool hardware = false;
     std::uint64_t encoderDropped = 0;
@@ -78,6 +81,7 @@ private:
     };
     struct Path {
         int kbps = 0;
+        bool vertical = false;
         std::string sink;
         std::unique_ptr<encode::VideoEncoder> video;
         std::thread thread;
@@ -101,7 +105,7 @@ private:
 
     video::Engine* engine_ = nullptr;
     audio::Mixer* mixer_ = nullptr;
-    std::map<int, std::unique_ptr<Path>> paths_;                    // by video bitrate
+    std::map<int, std::unique_ptr<Path>> paths_;                    // by video bitrate × 2, +1 for the vertical canvas (Entry::kbps too)
     std::map<std::string, Entry> dests_;                            // by destination id
     mutable std::mutex m_;
 };

@@ -152,6 +152,7 @@ void CaptureWindow::onDestroy() {
     saveNotes();
     streamer_.stop();
     recorder_.stop();   // the file is finished properly even when the window closes mid-recording
+    vrecorder_.stop();
     recordTick();
     replay_.stop();   // a replay being saved is finished first
     replayTick();
@@ -683,6 +684,7 @@ bool CaptureWindow::onMouseDown(float x, float y) {
             return true;
         }
     if (drawMode_ && drawMouseDown(x, y)) return true;
+    if (canvasSwitchR_.w > 0 && canvasSwitchR_.contains(x, y)) return false;   // the Main | Vertical switch
     if (previewMouseDown(x, y)) return true;
     // A panel's header: dragged sideways, it trades places with its neighbours.
     for (auto& [p, r] : panelRects_)
@@ -850,7 +852,7 @@ bool CaptureWindow::onRightClick(float x, float y) {
     if (previewLive_ && previewInner_.contains(x, y)) {
         focus_ = Focus::Preview;
         if (const Scene* sc = scenes_.scene(scenes_.current())) {
-            const Id hit = itemAt(sc->items, sizesOf(*sc), toCanvas(x, y));
+            const Id hit = itemAt(shownItems(*sc), sizesOf(*sc), toCanvas(x, y));
             if (!hit.empty()) itemMenu(hit, pt);
         }
         return true;
@@ -1288,8 +1290,8 @@ void CaptureWindow::drawPreviewArea(const Rect& r) {
     const std::wstring name = sc ? widen(sc->name) : L"";
     if (!previewLive_) {
         // The canvas, its shape kept, with a word on why there's no live picture.
-        const video::Fit f = video::fitCanvas((float)scenes_.canvasWidth, (float)scenes_.canvasHeight, previewInner_.w, previewInner_.h, 0);
-        const Rect c{previewInner_.x + f.x, previewInner_.y + f.y, std::floor(scenes_.canvasWidth * f.scale), std::floor(scenes_.canvasHeight * f.scale)};
+        const video::Fit f = video::fitCanvas(editCanvasW(), editCanvasH(), previewInner_.w, previewInner_.h, 0);
+        const Rect c{previewInner_.x + f.x, previewInner_.y + f.y, std::floor(editCanvasW() * f.scale), std::floor(editCanvasH() * f.scale)};
         if (c.w > 4 && c.h > 4) {
             gfx_.fill(c, cjui::hexColor("#000000"));
             gfx_.stroke({c.x - 0.5f, c.y - 0.5f, c.w + 1, c.h + 1}, cjui::hexColor("#2A3550"), 1);
@@ -1303,7 +1305,7 @@ void CaptureWindow::drawPreviewArea(const Rect& r) {
         }
     }
     // Under it: the scene, the canvas, the rate, and how the video thread is keeping up.
-    std::wstring info = name + L"   ·   " + std::to_wstring(scenes_.canvasWidth) + L" × " + std::to_wstring(scenes_.canvasHeight) +
+    std::wstring info = name + (editingVertical() ? L"   ·   vertical " : L"   ·   ") + std::to_wstring((int)editCanvasW()) + L" × " + std::to_wstring((int)editCanvasH()) +
                         L"   ·   " + std::to_wstring(settings_.outputFps) + L" fps";
     std::wstring advice;
     if (engine_.running()) {
@@ -1330,14 +1332,28 @@ void CaptureWindow::drawPreviewArea(const Rect& r) {
                   Font::Small, cjui::hexColor("#8A94AA"), {Align::Left, false, true, true});
         return;
     }
-    const Rect infoR{r.x + 14, r.bottom() - 28, r.w - 100, 20};
+    // Which canvas the preview shows and edits, when there's a vertical one (0.32).
+    const bool vSwitch = scenes_.verticalOn;
+    const float switchW = 190;
+    const Rect infoR{r.x + 14, r.bottom() - 28, r.w - (vSwitch ? switchW + 40 : 100), 20};
     gfx_.text(info, infoR, Font::Small, advice.empty() ? cjui::hexColor("#8A94AA") : cjui::hexColor("#E8C547"), {Align::Left, false, true, true});
     if (!advice.empty()) {
         addHit("pv:keepup", infoR, nullptr, false);
         accessible("pv:keepup", info, cjui::AccRole::Text);
         tooltip("pv:keepup", advice);
     }
-    gfx_.text(L"PREVIEW", {r.x + 14, r.bottom() - 28, r.w - 28, 20}, Font::Label, cjui::hexColor("#5A6680"), {Align::Right, false, false, true});
+    canvasSwitchR_ = vSwitch ? Rect{r.right() - 14 - switchW, r.bottom() - 32, switchW, 26} : Rect{};
+    if (vSwitch) {
+        segmented("pv:canvas", canvasSwitchR_, {L"Main", L"Vertical"}, editVertical_ ? 1 : 0, [this](int i) {
+            editVertical_ = i == 1;
+            guidesX_.clear();
+            guidesY_.clear();
+            pushSnapshot();
+            invalidate();
+        });
+    } else {
+        gfx_.text(L"PREVIEW", {r.x + 14, r.bottom() - 28, r.w - 28, 20}, Font::Label, cjui::hexColor("#5A6680"), {Align::Right, false, false, true});
+    }
 }
 
 float CaptureWindow::panelHeader(const Rect& r, int panel, const std::wstring& title) {
@@ -1803,12 +1819,29 @@ void CaptureWindow::drawSettings(const Rect& area) {
                 return;
             }
             const int W[] = {1920, 1280, 2560, 1080}, Hh[] = {1080, 720, 1440, 1920};
-            scenes_.canvasWidth = W[i];
-            scenes_.canvasHeight = Hh[i];
+            scenes_.setCanvas(W[i], Hh[i]);
             scenesChanged();
             saveScenes();
         });
         y += std::max(h, 34.0f) + 14;
+        // A second canvas, portrait, from the same scenes (0.32): for a destination that wants a vertical picture
+        // while the others get the main one.
+        const float hv = row(L"Vertical canvas", L"A portrait picture made from the same scenes at the same time, for a destination set to it "
+                                                 L"(Settings › Streaming). Lay it out with Vertical under the preview.", 330);
+        const int vsel = !scenes_.verticalOn ? 0 : scenes_.verticalWidth == 720 ? 2 : 1;
+        segmented("set:vcanvas", {x + colW - 330, y - 2, 330, 32}, {L"Off", L"1080 × 1920", L"720 × 1280"}, vsel, [this](int i) {
+            if (streamer_.active() || verticalRecording()) {
+                flash(L"Stop streaming and recording to change the vertical canvas.", 4);
+                return;
+            }
+            const int vw = i == 2 ? 720 : i == 1 ? 1080 : scenes_.verticalWidth;
+            const int vh = i == 2 ? 1280 : i == 1 ? 1920 : scenes_.verticalHeight;
+            scenes_.setVerticalCanvas(i > 0, vw, vh);
+            if (!scenes_.verticalOn) editVertical_ = false;
+            scenesChanged();
+            saveScenes();
+        });
+        y += std::max(hv, 34.0f) + 14;
         const float h2 = row(L"Frame rate", L"For streams and recordings. 30 is kinder to older computers.", 300);
         const int fps[] = {24, 30, 50, 60};
         int fsel = 3;

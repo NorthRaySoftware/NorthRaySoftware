@@ -72,6 +72,7 @@ bool Settings::load(const std::wstring& path) {
     recordTracks = (unsigned)cj::valueOr(j, "recordTracks", 0x0F) & 0x3Fu;
     if (!recordTracks) recordTracks = 1;
     recordMp4 = cj::valueOr(j, "recordMp4", true);
+    recordVertical = cj::valueOr(j, "recordVertical", false);
     timelapse = std::clamp(cj::valueOr(j, "timelapse", 0.0), 0.0, 600.0);
     replaySeconds = std::clamp(cj::valueOr(j, "replaySeconds", 30), 5, 600);
     replayWhenLive = cj::valueOr(j, "replayWhenLive", false);
@@ -169,6 +170,7 @@ bool Settings::load(const std::wstring& path) {
             sd.enabled = cj::valueOr(d, "enabled", true);
             const int b = cj::valueOr(d, "bus", 0);
             sd.bus = b >= 0 && b <= 6 ? b : 0;
+            sd.vertical = cj::valueOr(d, "vertical", false);
             destinations.push_back(sd);
         }
     } else if (j.contains("streamService")) {   // 0.6: one destination ("main", whose key is already "stream/main")
@@ -193,13 +195,13 @@ bool Settings::save(const std::wstring& path) const {
     nlohmann::json layouts = nlohmann::json::object();
     for (auto& [k, v] : savedLayouts) layouts[k] = v;
     nlohmann::json dests = nlohmann::json::array();
-    for (auto& d : destinations) dests.push_back({{"id", d.id}, {"service", d.service}, {"url", d.url}, {"kbps", d.kbps}, {"enabled", d.enabled}, {"bus", d.bus}});
+    for (auto& d : destinations) dests.push_back({{"id", d.id}, {"service", d.service}, {"url", d.url}, {"kbps", d.kbps}, {"enabled", d.enabled}, {"bus", d.bus}, {"vertical", d.vertical}});
     const nlohmann::json j = {{"version", kVersion},        {"theme", (int)theme},       {"lowResource", lowResource}, {"libraryFolder", libraryFolder}, {"seenVersion", seenVersion}, {"compactLayout", compactLayout},
                               {"previewFps", previewFps},   {"outputFps", outputFps},    {"layout", layout},
                               {"savedLayouts", layouts},    {"sceneCollection", sceneCollection}, {"profile", profile},
                               {"recordingsFolder", narrow(recordingsFolder)}, {"welcomed", welcomed},
                               {"monitorDevice", narrow(monitorDevice)}, {"monitorHeadphones", monitorHeadphones}, {"secondDevice", narrow(secondDevice)}, {"secondBus", secondBus},
-                              {"recordEncoder", narrow(recordEncoder)}, {"recordKbps", recordKbps}, {"recordTracks", recordTracks}, {"recordMp4", recordMp4}, {"timelapse", timelapse}, {"replaySeconds", replaySeconds}, {"replayWhenLive", replayWhenLive}, {"drawTool", drawTool}, {"drawColour", drawColour}, {"drawSize", drawSize}, {"drawFade", drawFade}, {"notesSpeed", notesSpeed}, {"dndReminder", dndReminder}, {"mediaKeys", mediaKeys}, {"overlayChat", overlayChat}, {"overlayCamera", overlayCamera}, {"overlayOpacity", overlayOpacity}, {"overlayChatRect", overlayChatRect}, {"overlayCameraRect", overlayCameraRect}, {"notesSize", notesSize}, {"recordWhileStreaming", recordWhileStreaming}, {"sceneChapters", sceneChapters}, {"brbScene", brbScene}, {"goLiveAt", goLiveAt}, {"goLiveStarts", goLiveStarts}, {"goLiveScene", goLiveScene}, {"goLiveDone", goLiveDone}, {"plannedMinutes", plannedMinutes}, {"nextStreamAt", nextStreamAt}, {"preLiveChecklist", preLiveChecklist}, {"checklistItems", checklistItems}, {"streamTheme", streamTheme}, {"ownThemes", ownThemesJson.empty() ? nlohmann::json::object() : nlohmann::json::parse(ownThemesJson, nullptr, false)}, {"themeWorldAccent", themeWorldAccent}, {"themeWorldStrength", themeWorldStrength}, {"themeApplied", themeApplied},
+                              {"recordEncoder", narrow(recordEncoder)}, {"recordKbps", recordKbps}, {"recordTracks", recordTracks}, {"recordMp4", recordMp4}, {"recordVertical", recordVertical}, {"timelapse", timelapse}, {"replaySeconds", replaySeconds}, {"replayWhenLive", replayWhenLive}, {"drawTool", drawTool}, {"drawColour", drawColour}, {"drawSize", drawSize}, {"drawFade", drawFade}, {"notesSpeed", notesSpeed}, {"dndReminder", dndReminder}, {"mediaKeys", mediaKeys}, {"overlayChat", overlayChat}, {"overlayCamera", overlayCamera}, {"overlayOpacity", overlayOpacity}, {"overlayChatRect", overlayChatRect}, {"overlayCameraRect", overlayCameraRect}, {"notesSize", notesSize}, {"recordWhileStreaming", recordWhileStreaming}, {"sceneChapters", sceneChapters}, {"brbScene", brbScene}, {"goLiveAt", goLiveAt}, {"goLiveStarts", goLiveStarts}, {"goLiveScene", goLiveScene}, {"goLiveDone", goLiveDone}, {"plannedMinutes", plannedMinutes}, {"nextStreamAt", nextStreamAt}, {"preLiveChecklist", preLiveChecklist}, {"checklistItems", checklistItems}, {"streamTheme", streamTheme}, {"ownThemes", ownThemesJson.empty() ? nlohmann::json::object() : nlohmann::json::parse(ownThemesJson, nullptr, false)}, {"themeWorldAccent", themeWorldAccent}, {"themeWorldStrength", themeWorldStrength}, {"themeApplied", themeApplied},
                               {"writingStudio", {{"spoilerSafe", writing.spoilerSafe}, {"worldColour", writing.worldColour}, {"celebrate", writing.celebrate},
                                                  {"markers", writing.markers}, {"scenes", writing.scenes}, {"sceneFor", writing.sceneFor}, {"hiddenParts", writing.hiddenParts}}}, {"automation", nlohmann::json::parse(automation::toJson(automationRules))}, {"hotkeys", nlohmann::json::parse(hotkeys::toJson(hotkeys))}, {"audioKbps", audioKbps},
                               {"streamDestinations", dests}, {"streamRetryMax", streamRetryMax},

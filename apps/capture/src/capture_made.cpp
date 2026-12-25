@@ -1005,13 +1005,13 @@ bool CaptureWindow::madeCommand(UINT cmd, const Id& source) {
 void CaptureWindow::itemExtraItems(const SceneItem& item, std::vector<MenuItem>& menu) {
     const bool movable = !item.locked;
     std::vector<MenuItem> op;
-    const int now = (int)std::lround(item.transform.opacity * 100);
+    const int now = (int)std::lround(shownTransform(item).opacity * 100);
     for (int i = 0; i < 6; ++i) op.push_back(MenuItem::item(std::to_wstring(kOpacities[i]) + L"%", CmdOpacity0 + (UINT)i, {}, movable, now == kOpacities[i]));
     op.push_back(MenuItem::item(L"Another amount…", CmdOpacityOther, std::to_wstring(now) + L"%", movable));
     const ItemSize sz = sizeOf(item.source);
-    menu.push_back(MenuItem::item(L"Position and size…", CmdPlacement, widen(su::placementText(item.transform, sz.w, sz.h)), movable && sz.w > 0));
+    menu.push_back(MenuItem::item(L"Position and size…", CmdPlacement, widen(su::placementText(shownTransform(item), sz.w, sz.h)), movable && sz.w > 0));
     wchar_t deg[32];
-    swprintf(deg, 32, L"%g°", std::round(item.transform.rotation * 10) / 10);
+    swprintf(deg, 32, L"%g°", std::round(shownTransform(item).rotation * 10) / 10);
     menu.push_back(MenuItem::item(L"Rotation…", CmdRotation, deg, movable));
     menu.push_back(MenuItem::sub(L"Opacity", op));
     menu.push_back(MenuItem::item(L"Border…", CmdBorder, item.border.on ? L"on" : L"rounded corners, a ring, a glow"));
@@ -1089,22 +1089,22 @@ bool CaptureWindow::itemExtraCommand(UINT cmd, const Id& itemId) {
         return true;
     }
     if (cmd >= CmdOpacity0 && cmd < CmdOpacity0 + 6) {
-        Transform t = item->transform;
+        Transform t = shownTransform(*item);
         t.opacity = kOpacities[cmd - CmdOpacity0] / 100.0f;
         setTransform(itemId, t);
     } else if (cmd == CmdOpacityOther) {
-        askText(L"Opacity in percent (0 is invisible, 100 solid)", std::to_wstring((int)std::lround(item->transform.opacity * 100)),
+        askText(L"Opacity in percent (0 is invisible, 100 solid)", std::to_wstring((int)std::lround(shownTransform(*item).opacity * 100)),
                 [this, itemId](const std::wstring& v) {
                     const SceneItem* i = scenes_.item(scenes_.current(), itemId);
                     const int n = _wtoi(v.c_str());
                     if (!i || n < 0 || n > 100) return;
-                    Transform t = i->transform;
+                    Transform t = shownTransform(*i);
                     t.opacity = n / 100.0f;
                     setTransform(itemId, t);
                 });
     } else if (cmd == CmdPlacement) {
         const ItemSize sz = sizeOf(item->source);
-        askText(L"x, y, width, height on the canvas (pixels; - keeps one as it is)", widen(su::placementText(item->transform, sz.w, sz.h)),
+        askText(L"x, y, width, height on the canvas (pixels; - keeps one as it is)", widen(su::placementText(shownTransform(*item), sz.w, sz.h)),
                 [this, itemId](const std::wstring& v) {
                     const SceneItem* i = scenes_.item(scenes_.current(), itemId);
                     su::Placement p;
@@ -1112,7 +1112,7 @@ bool CaptureWindow::itemExtraCommand(UINT cmd, const Id& itemId) {
                         flash(L"Type four numbers: x, y, width, height (or just x, y).", 6);
                         return;
                     }
-                    Transform t = i->transform;
+                    Transform t = shownTransform(*i);
                     if (p.hasX) t.x = p.x;
                     if (p.hasY) t.y = p.y;
                     if (p.hasSize) {
@@ -1123,7 +1123,7 @@ bool CaptureWindow::itemExtraCommand(UINT cmd, const Id& itemId) {
                 });
     } else if (cmd == CmdRotation) {
         wchar_t now[32];
-        swprintf(now, 32, L"%g", std::round(item->transform.rotation * 10) / 10);
+        swprintf(now, 32, L"%g", std::round(shownTransform(*item).rotation * 10) / 10);
         askText(L"Rotation in degrees, clockwise", now, [this, itemId](const std::wstring& v) {
             const SceneItem* i = scenes_.item(scenes_.current(), itemId);
             float d = 0;
@@ -1131,7 +1131,7 @@ bool CaptureWindow::itemExtraCommand(UINT cmd, const Id& itemId) {
                 flash(L"Type a number of degrees, e.g. 15 or -90.", 5);
                 return;
             }
-            Transform t = i->transform;
+            Transform t = shownTransform(*i);
             t.rotation = d;
             setTransform(itemId, t);
         });

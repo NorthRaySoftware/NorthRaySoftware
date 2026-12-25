@@ -30,6 +30,7 @@ struct RecordSettings {
     int audioKbps = 160;
     std::string profile = "Default";   // names the file: "<profile> 2026-11-15 14-00-05"
     double timelapse = 0;                // seconds between frames (0: an ordinary recording); no sound when set
+    bool vertical = false;               // the vertical canvas (0.32): its own file, "... vertical.mkv"
 };
 
 struct RecordStatus {

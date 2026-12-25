@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.281.0",
+      "date": "2026-12-25",
+      "notes": [
+        "Brings NorthRay Capture 0.32.0: a vertical canvas beside the main one, laid out from the same scenes, that any streaming destination or recording can take."
+      ]
+    },
+    {
       "version": "0.280.0",
       "date": "2026-12-24",
       "notes": [
