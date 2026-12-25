@@ -1,6 +1,17 @@
 {
   "releases": [
     {
+      "version": "0.33.0",
+      "date": "2026-12-25",
+      "notes": [
+        "Your camera's background without a green screen: right-click a camera › Background to blur it (light, medium or strong) or make it see-through, so only you show over whatever is under the camera in the scene. Choose a sharp, soft or softer edge.",
+        "Auto-framing: right-click a camera › Auto-framing › Follow me zooms in on your head and shoulders and glides after you as you move, a little closer, closer or very close. It eases back out when nobody is there.",
+        "Capture finds you itself with Google's MediaPipe Selfie Segmenter (Apache 2.0), shipped inside Capture and run on your PC's processor; nothing is sent anywhere. The blur and cut-out are drawn on the graphics card.",
+        "Menus no longer show a back arrow beside words that only start with \"back\", such as Background.",
+        "Not yet tried with a real camera: checked with a drawn test figure in the test setup, which has no camera."
+      ]
+    },
+    {
       "version": "0.32.0",
       "date": "2026-12-25",
       "notes": [

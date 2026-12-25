@@ -5,8 +5,20 @@ file(READ "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" NCAP_VERSION)
 string(STRIP "${NCAP_VERSION}" NCAP_VERSION)
 string(REPLACE "." "," NCAP_VERSION_COMMAS "${NCAP_VERSION}.0")
 
+# The person model (0.33) compiled in as bytes, so the app and the tests both have it without a file to find.
+set(NCAP_PERSON_MODEL ${CMAKE_CURRENT_SOURCE_DIR}/resources/models/person.nrseg)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${NCAP_PERSON_MODEL})
+file(READ ${NCAP_PERSON_MODEL} NCAP_MODEL_HEX HEX)
+string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," NCAP_MODEL_BYTES "${NCAP_MODEL_HEX}")
+file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/person_model.cpp.new
+  "// Made by CMake from resources/models/person.nrseg (MediaPipe Selfie Segmenter, Apache 2.0).\n"
+  "#include <cstddef>\n#include <cstdint>\nnamespace ncap::segment {\n"
+  "static const std::uint8_t kModel[] = {${NCAP_MODEL_BYTES}};\n"
+  "const std::uint8_t* bundledModel(std::size_t& size) { size = sizeof kModel; return kModel; }\n}\n")
+file(COPY_FILE ${CMAKE_CURRENT_BINARY_DIR}/person_model.cpp.new ${CMAKE_CURRENT_BINARY_DIR}/person_model.cpp ONLY_IF_DIFFERENT)
+
 # The portable core: scenes, routing and leak checks, log redaction, layouts. Tested everywhere.
-add_library(capturecore STATIC core/src/scenes.cpp core/src/placement.cpp core/src/audio.cpp core/src/media.cpp core/src/mkv.cpp core/src/rtmp.cpp core/src/oauth.cpp core/src/transition.cpp core/src/sourceutil.cpp core/src/border.cpp core/src/design.cpp core/src/themes.cpp core/src/chat.cpp core/src/mp4.cpp core/src/profiles.cpp core/src/wizard.cpp core/src/soundboard.cpp core/src/keying.cpp core/src/gif.cpp core/src/checklist.cpp core/src/automation.cpp core/src/hotkeys.cpp core/src/aurora_sky.cpp core/src/scene_templates.cpp core/src/visualiser.cpp ${CMAKE_SOURCE_DIR}/libs/third_party/qrcodegen/qrcodegen.cpp core/src/dsp.cpp core/src/plugins.cpp core/src/routing.cpp core/src/diag.cpp core/src/live.cpp core/src/pointer.cpp core/src/music_collection.cpp core/src/backup.cpp core/src/obs_import.cpp core/src/grade.cpp core/src/replay.cpp core/src/ink.cpp core/src/web.cpp)
+add_library(capturecore STATIC core/src/scenes.cpp core/src/placement.cpp core/src/audio.cpp core/src/media.cpp core/src/mkv.cpp core/src/rtmp.cpp core/src/oauth.cpp core/src/transition.cpp core/src/sourceutil.cpp core/src/border.cpp core/src/design.cpp core/src/themes.cpp core/src/chat.cpp core/src/mp4.cpp core/src/profiles.cpp core/src/wizard.cpp core/src/soundboard.cpp core/src/keying.cpp core/src/gif.cpp core/src/checklist.cpp core/src/automation.cpp core/src/hotkeys.cpp core/src/aurora_sky.cpp core/src/scene_templates.cpp core/src/visualiser.cpp ${CMAKE_SOURCE_DIR}/libs/third_party/qrcodegen/qrcodegen.cpp core/src/dsp.cpp core/src/plugins.cpp core/src/routing.cpp core/src/diag.cpp core/src/live.cpp core/src/pointer.cpp core/src/music_collection.cpp core/src/backup.cpp core/src/obs_import.cpp core/src/grade.cpp core/src/replay.cpp core/src/ink.cpp core/src/web.cpp core/src/segment.cpp ${CMAKE_CURRENT_BINARY_DIR}/person_model.cpp)
 target_include_directories(capturecore PUBLIC core/include PRIVATE ${CMAKE_SOURCE_DIR}/libs/third_party)
 target_link_libraries(capturecore PUBLIC miniz)
 if(MSVC)

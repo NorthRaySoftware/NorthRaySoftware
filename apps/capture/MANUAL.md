@@ -77,6 +77,11 @@ The full list is in `shared/metadata/apps/capture.json` (features) and the relea
   - Looks (warm, cool, vivid, soft, film, black and white, sepia, night) with a strength.
   - Shown live; done on the graphics card after any green-screen key. It belongs to the source, so it's the same in every scene. Clicking another item in the preview switches the editor to it.
   - Checked in Wine on a colour source (the picture changes, settings survive a restart); not yet tried with a real camera.
+- **A camera's background without a green screen**: right-click a camera › **Background**: **Keep it**, **Blur it** (light, medium or strong) or **Make it see-through** (only you show, over whatever is under the camera in the scene: an image, a video, a design). **Sharp, soft or softer edge** sets how gradually you fade into the background.
+  - Capture finds you in the picture itself, on the processor, up to 20 times a second, with Google's MediaPipe Selfie Segmenter (Apache 2.0, shipped inside Capture; nothing is sent anywhere). The blur and the cut-out are done on the graphics card. It belongs to the camera, so it's the same in every scene, and changing it doesn't reopen the camera.
+  - It works best with one person, facing the camera, with some light on them. Hair and fast hand movements can show a soft or slightly late edge.
+- **Auto-framing**: right-click a camera › **Auto-framing** › **Follow me**: the picture zooms in on your head and shoulders and glides after you as you move (small shifts are ignored, so it holds still while you settle). **A little closer**, **Closer** or **Very close**. If nobody is found for two seconds it eases back out to the whole picture. It works with or without a background effect.
+- Background and auto-framing were checked in Wine with a drawn test figure (`NORTHRAY_TEST_CAMERA=1`, since Wine has no camera); the model's results were checked against TensorFlow Lite's. Not yet tried with a real camera and a real person.
 - Transitions: cut, fade, slide, swipe, luma wipe, stinger, custom shader, aurora sweep.
 
 **Scenes**
@@ -234,9 +239,7 @@ The full list is in `shared/metadata/apps/capture.json` (features) and the relea
 
 ### Planned (from the director's answers; not in the release notes yet)
 
-- Camera background blur or removal without a green screen.
 - A dedicated Stream Deck plug-in.
-- Auto-framing.
 - WebM export. Windows has no WebM encoder, so this would mean bundling one.
 
 ### Known limitations

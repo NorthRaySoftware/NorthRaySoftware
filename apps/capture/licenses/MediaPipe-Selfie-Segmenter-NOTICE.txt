@@ -1,0 +1,12 @@
+NorthRay Capture: the person model used for camera background blur, removal and auto-framing
+
+The model in Capture (resources/models/person.nrseg, compiled into NorthRayCapture.exe) is Google's
+MediaPipe Selfie Segmenter (landscape, 256 x 144), released by Google under the Apache License,
+Version 2.0 (see MediaPipe-Selfie-Segmenter-LICENSE.txt).
+
+From the MediaPipe project: https://github.com/google-ai-edge/mediapipe
+
+Changes made by the NorthRay Software project: the network's operations and weights were converted
+from TensorFlow Lite to Capture's own file format (tools/capture/export-segmenter.py), with the
+weights kept as 16-bit floats. The arithmetic is unchanged; Capture's results match TensorFlow
+Lite's to within 0.00002.

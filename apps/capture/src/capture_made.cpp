@@ -2,6 +2,7 @@
 // screen regions) and the exact controls every item has (opacity, position and size, rotation,
 // duplicating). Settings are chosen from the item's menu, with typed values where a list isn't enough.
 #include "capture_window.hpp"
+#include "ncap/segment.hpp"
 
 #include "log.hpp"
 
@@ -47,6 +48,8 @@ enum : UINT {
     // Any item (itemExtraCommand).
     CmdSkySpeed0 = 6750, CmdSkyBright0 = 6760, CmdSkyStars = 6770, CmdSkyBrand, CmdSkyC1, CmdSkyC2, CmdSkyNight, CmdSkyPulse = 6780, CmdSkyWave, CmdSkyStyle0 = 6785,
     CmdColourCorrect = 6990,   // (0.29) after the green screen's and pointer's commands
+    // A camera's background and auto-framing (0.33).
+    CmdBgKeep = 6860, CmdBgBlur, CmdBgRemove, CmdBlur0 = 6865, CmdEdge0 = 6870, CmdFraming = 6875, CmdZoom0 = 6876,
     CmdOpacity0 = 6800, CmdOpacityOther = 6850, CmdPlacement, CmdRotation, CmdDuplicate, CmdUngroup, CmdBorder,
     CmdGroupWith0 = 7000, CmdAddToGroup0 = 7500, CmdFollow0 = 8000, CmdUnfollow = 8400,
 };
@@ -1021,6 +1024,29 @@ void CaptureWindow::itemExtraItems(const SceneItem& item, std::vector<MenuItem>&
         const bool on = gj.is_object() && gj.contains("grade") && gj["grade"].is_object() && gj["grade"].value("on", false);
         menu.push_back(MenuItem::item(L"Colour correction…", CmdColourCorrect, on ? L"on" : L"brightness, warmth, looks"));
     }
+    if (const Source* cs = scenes_.source(item.source); cs && cs->kind == SourceKind::Camera) {
+        // Background blur or removal without a green screen, and auto-framing (0.33).
+        const nlohmann::json cj = nlohmann::json::parse(cs->settings, nullptr, false);
+        const segment::Effect e = cj.is_object() && cj.contains("effect") ? segment::fromJson(cj["effect"].dump()) : segment::Effect{};
+        using segment::Background;
+        const bool cut = e.background != Background::Keep;
+        std::vector<MenuItem> bg = {
+            MenuItem::item(L"Keep it", CmdBgKeep, {}, true, e.background == Background::Keep),
+            MenuItem::item(L"Blur it", CmdBgBlur, {}, true, e.background == Background::Blur),
+            MenuItem::item(L"Make it see-through", CmdBgRemove, L"only you show", true, e.background == Background::Remove),
+            MenuItem::sep(),
+        };
+        const wchar_t* blurs[] = {L"Light blur", L"Medium blur", L"Strong blur"};
+        for (int k = 0; k < 3; ++k) bg.push_back(MenuItem::item(blurs[k], CmdBlur0 + (UINT)k, {}, e.background == Background::Blur, e.blur == k + 1));
+        bg.push_back(MenuItem::sep());
+        const wchar_t* edges[] = {L"Sharp edge", L"Soft edge", L"Softer edge"};
+        for (int k = 0; k < 3; ++k) bg.push_back(MenuItem::item(edges[k], CmdEdge0 + (UINT)k, {}, cut, e.edge == k + 1));
+        menu.push_back(MenuItem::sub(L"Background", bg));
+        std::vector<MenuItem> fr = {MenuItem::item(L"Follow me (auto-framing)", CmdFraming, {}, true, e.framing), MenuItem::sep()};
+        const wchar_t* zooms[] = {L"A little closer", L"Closer", L"Very close"};
+        for (int k = 0; k < 3; ++k) fr.push_back(MenuItem::item(zooms[k], CmdZoom0 + (UINT)k, {}, e.framing, e.zoom == k + 1));
+        menu.push_back(MenuItem::sub(L"Auto-framing", fr));
+    }
     if (const Source* src = scenes_.source(item.source);
         src && (src->kind == SourceKind::Display || src->kind == SourceKind::Window || src->kind == SourceKind::Region))
         menu.push_back(MenuItem::sub(L"Highlight the pointer", pointerMenuItems(item)));
@@ -1086,6 +1112,23 @@ bool CaptureWindow::itemExtraCommand(UINT cmd, const Id& itemId) {
     }
     if (cmd == CmdColourCorrect) {
         openGrade(itemId);
+        return true;
+    }
+    if (cmd >= CmdBgKeep && cmd < CmdZoom0 + 3) {   // a camera's background and auto-framing (0.33)
+        const Source* cs = scenes_.source(item->source);
+        if (!cs) return true;
+        const nlohmann::json cj = nlohmann::json::parse(cs->settings, nullptr, false);
+        segment::Effect e = cj.is_object() && cj.contains("effect") ? segment::fromJson(cj["effect"].dump()) : segment::Effect{};
+        if (cmd == CmdBgKeep) e.background = segment::Background::Keep;
+        else if (cmd == CmdBgBlur) e.background = segment::Background::Blur;
+        else if (cmd == CmdBgRemove) e.background = segment::Background::Remove;
+        else if (cmd >= CmdBlur0 && cmd < CmdBlur0 + 3) e.blur = (int)(cmd - CmdBlur0) + 1;
+        else if (cmd >= CmdEdge0 && cmd < CmdEdge0 + 3) e.edge = (int)(cmd - CmdEdge0) + 1;
+        else if (cmd == CmdFraming) e.framing = !e.framing;
+        else if (cmd >= CmdZoom0 && cmd < CmdZoom0 + 3) e.zoom = (int)(cmd - CmdZoom0) + 1;
+        else return true;
+        changeSourceSetting(cs->id, "effect", nlohmann::json::parse(segment::toJson(e)));
+        log::info(std::string("Camera: background ") + segment::backgroundKey(e.background) + (e.framing ? ", auto-framing on" : ""));
         return true;
     }
     if (cmd >= CmdOpacity0 && cmd < CmdOpacity0 + 6) {

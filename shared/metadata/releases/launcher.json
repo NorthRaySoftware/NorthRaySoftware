@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "version": "0.282.0",
+      "date": "2026-12-25",
+      "notes": [
+        "Brings NorthRay Capture 0.33.0: camera background blur or removal without a green screen, and auto-framing that follows you."
+      ]
+    },
+    {
       "version": "0.281.0",
       "date": "2026-12-25",
       "notes": [

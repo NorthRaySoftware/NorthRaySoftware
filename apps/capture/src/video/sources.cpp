@@ -6,6 +6,7 @@
 #include "video/web_source.hpp"
 
 #include "nlohmann/json.hpp"
+#include "ncap/segment.hpp"
 
 #include <dwmapi.h>
 #include <dxgi1_2.h>
@@ -16,6 +17,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <cstdlib>
 #include <thread>
 #include <vector>
 
@@ -613,36 +615,294 @@ private:
 
 // ------------------------------------------------------------------ cameras
 
+// Background blur or removal and auto-framing (0.33): the shaders. uv = box.xy + t * box.zw, so the same pass
+// crops for auto-framing.
+const char kPersonShader[] = R"(
+Texture2D tex : register(t0);
+Texture2D mask : register(t1);
+SamplerState s : register(s0);
+cbuffer C : register(b0) { float4 pos[4]; float4 uv[4]; float4 box; float4 edge; };
+struct V { float4 p : SV_Position; float2 t : TEXCOORD0; };
+float4 ps(V v) : SV_Target {
+    float2 u = box.xy + v.t * box.zw;
+    float3 c = tex.Sample(s, u).rgb;
+    float a = edge.z > 0.5 ? smoothstep(edge.x, edge.y, mask.Sample(s, u).r) : 1.0;
+    return float4(c, a);
+}
+)";
+// A blur along one direction (box.xy, one texel times the spread), 9 taps weighted like a Gaussian.
+const char kBlurShader[] = R"(
+Texture2D tex : register(t0);
+SamplerState s : register(s0);
+cbuffer C : register(b0) { float4 pos[4]; float4 uv[4]; float4 box; float4 edge; };
+struct V { float4 p : SV_Position; float2 t : TEXCOORD0; };
+float4 ps(V v) : SV_Target {
+    const float w[5] = {0.227, 0.195, 0.122, 0.054, 0.016};
+    float3 c = tex.Sample(s, v.t).rgb * w[0];
+    [unroll] for (int i = 1; i < 5; ++i) {
+        c += tex.Sample(s, v.t + box.xy * i).rgb * w[i];
+        c += tex.Sample(s, v.t - box.xy * i).rgb * w[i];
+    }
+    return float4(c, 1);
+}
+)";
+
 class CameraSource : public VideoSource {
 public:
     explicit CameraSource(const std::string& settings) { setSettings(settings); }
-    ~CameraSource() override { stop(); }
+    ~CameraSource() override {
+        stopPerson();
+        stop();
+    }
+
+    bool hasAlpha() const override { return cutOut_; }
 
     void update(Gpu& gpu) override {
         wanted();
         std::string j;
         if (takeSettings(j)) {
             const json s = json::parse(j, nullptr, false);
-            stop();
-            link_ = widen(str(s, "device"));
+            const std::wstring link = widen(str(s, "device"));
             name_ = widen(str(s, "name"));
-            quit_ = false;
-            thread_ = std::thread([this] { run(); });
+            // The background and framing (0.33) change without reopening the camera.
+            segment::Effect e;
+            if (s.is_object() && s.contains("effect")) e = segment::fromJson(s["effect"].dump());
+            {
+                std::lock_guard<std::mutex> l(personM_);
+                effect_ = e;
+            }
+            if (e.active() && !personThread_.joinable()) startPerson();
+            if (!e.active()) stopPerson();
+            if (link != link_ || !thread_.joinable()) {
+                stop();
+                link_ = link;
+                quit_ = false;
+                thread_ = std::thread([this] { run(); });
+            }
         }
-        if (upload(gpu, cpu_, seen_, out_)) {
-            hasPicture_ = true;
-            w_ = out_.w;
-            h_ = out_.h;
+        segment::Effect e;
+        {
+            std::lock_guard<std::mutex> l(personM_);
+            e = effect_;
         }
+        if (!e.active()) {
+            cutOut_ = false;
+            if (upload(gpu, cpu_, seen_, out_)) {
+                hasPicture_ = true;
+                w_ = out_.w;
+                h_ = out_.h;
+            }
+            return;
+        }
+        const bool fresh = upload(gpu, cpu_, seen_, raw_);
+        if (!raw_.tex) return;
+        drawPerson(gpu, e, fresh);
     }
 
 private:
+    // ---------------------------------------------------------------- the person (0.33)
+
+    void startPerson() {
+        stopPerson();
+        personQuit_ = false;
+        personThread_ = std::thread([this] { personLoop(); });
+    }
+    void stopPerson() {
+        personQuit_ = true;
+        if (personThread_.joinable()) personThread_.join();
+        std::lock_guard<std::mutex> l(personM_);
+        maskBytes_.clear();
+        maskSerial_ = 0;
+    }
+
+    // Its own thread: the newest camera picture, at most about 20 times a second, through the network.
+    void personLoop() {
+        segment::Network net;
+        std::size_t size = 0;
+        const std::uint8_t* model = segment::bundledModel(size);
+        std::string err;
+        if (!net.load(model, size, err)) {
+            setStatus(L"The background effect couldn't start: " + widen(err), true);
+            return;
+        }
+        const int W = net.inputWidth(), H = net.inputHeight();
+        std::vector<float> in, mask((std::size_t)W * H);
+        std::vector<std::uint8_t> bytes;
+        std::uint64_t done = 0;
+        while (!personQuit_) {
+            const ULONGLONG t0 = GetTickCount64();
+            bool have = false;
+            if (recentlyWanted()) {
+                std::lock_guard<std::mutex> l(cpu_.m);
+                if (cpu_.serial != done && cpu_.w > 0 && cpu_.h > 0) {
+                    segment::inputFromBgra(cpu_.bgra.data(), cpu_.w, cpu_.h, cpu_.stride, W, H, in);
+                    done = cpu_.serial;
+                    have = true;
+                }
+            }
+            if (have) {
+                net.run(in.data(), mask.data());
+                segment::toBytes(mask, bytes, 0.35f);   // a little of the last frame, so the edge doesn't shimmer
+                segment::Box box;
+                const bool found = segment::personBox(mask, W, H, box);
+                std::lock_guard<std::mutex> l(personM_);
+                maskBytes_ = bytes;
+                maskW_ = W;
+                maskH_ = H;
+                personBox_ = box;
+                personFound_ = found;
+                ++maskSerial_;
+            }
+            const ULONGLONG spent = GetTickCount64() - t0;
+            for (ULONGLONG waited = spent; waited < 50 && !personQuit_; waited += 5) Sleep(5);
+        }
+    }
+
+    // Video thread: the picture with its background blurred or cut out, and auto-framed.
+    void drawPerson(Gpu& gpu, const segment::Effect& e, bool fresh) {
+        if (!personPs_ && !personFailed_) {
+            std::string err;
+            personPs_ = gpu.compilePixelShader(kPersonShader, err);
+            if (personPs_) blurPs_ = gpu.compilePixelShader(kBlurShader, err);
+            if (!personPs_ || !blurPs_) {
+                personFailed_ = true;
+                setStatus(L"The background effect couldn't be drawn: " + widen(err.substr(0, 200)), true);
+            }
+        }
+        if (!personPs_ || !blurPs_) return;
+        bool haveMask = false;
+        {
+            std::lock_guard<std::mutex> l(personM_);
+            if (maskSerial_ && maskSerial_ != maskSeen_) {
+                maskSeen_ = maskSerial_;
+                uploadMask(gpu, maskBytes_.data(), maskW_, maskH_);
+                if (e.framing) wantedBox_ = personFound_ ? segment::frameFor(personBox_, e.zoom, (float)raw_.w / (float)raw_.h) : segment::Box{};
+                found_ = personFound_;
+            }
+            haveMask = mask_ != nullptr;
+        }
+        if (!fresh && !haveMask) return;
+        // Auto-framing glides at the video thread's pace.
+        const ULONGLONG now = GetTickCount64();
+        const float dt = lastFrame_ ? (float)(now - lastFrame_) / 1000.0f : 0.0f;
+        lastFrame_ = now;
+        const segment::Box box = e.framing ? framer_.step(wantedBox_, found_, dt) : segment::Box{};
+        if (!e.framing) framer_.reset();
+        const int W = raw_.w, H = raw_.h;
+        if (!out_.ensure(gpu.device(), W, H)) return;
+        const bool cut = e.background != segment::Background::Keep && haveMask;
+        float lo = 0, hi = 1;
+        segment::edgeRange(e.edge, lo, hi);
+        const Pt full[4] = {{0, 0}, {(float)W, 0}, {(float)W, (float)H}, {0, (float)H}};
+        if (e.background == segment::Background::Blur && haveMask) {
+            // The background: a quarter-size copy, blurred twice (across, then down), stretched back up.
+            const int sw = std::max(1, W / 4), sh = std::max(1, H / 4);
+            if (!small_.ensure(gpu.device(), sw, sh) || !small2_.ensure(gpu.device(), sw, sh)) return;
+            const Pt sfull[4] = {{0, 0}, {(float)sw, 0}, {(float)sw, (float)sh}, {0, (float)sh}};
+            gpu.setBlend(Gpu::Blend::Replace);
+            gpu.begin(small_.rtv.Get(), sw, sh);
+            const float copy[8] = {box.x, box.y, box.w, box.h, 0, 1, 0, 0};
+            gpu.drawWithValues(personPs_.Get(), raw_.srv.Get(), nullptr, sfull, copy);
+            const float r = segment::blurRadius(e.blur) / 2;
+            for (int pass = 0; pass < 2; ++pass) {
+                const float across[8] = {r / sw, 0, 0, 0, 0, 0, 0, 0};
+                gpu.begin(small2_.rtv.Get(), sw, sh);
+                gpu.drawWithValues(blurPs_.Get(), small_.srv.Get(), nullptr, sfull, across);
+                const float down[8] = {0, r / sh, 0, 0, 0, 0, 0, 0};
+                gpu.begin(small_.rtv.Get(), sw, sh);
+                gpu.drawWithValues(blurPs_.Get(), small2_.srv.Get(), nullptr, sfull, down);
+            }
+            gpu.begin(out_.rtv.Get(), W, H);
+            const Pt suv[4] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+            gpu.drawTexture(small_.srv.Get(), full, suv, 1, true);
+            gpu.setBlend(Gpu::Blend::Alpha);   // the person, sharp, over it
+            const float person[8] = {box.x, box.y, box.w, box.h, lo, hi, 1, 0};
+            gpu.drawWithValues(personPs_.Get(), raw_.srv.Get(), mask_.Get(), full, person);
+            cutOut_ = false;
+        } else {
+            // Removed (the person alone, see-through round them), or only framed.
+            gpu.clear(out_.rtv.Get(), 0, 0, 0, 0);
+            gpu.begin(out_.rtv.Get(), W, H);
+            gpu.setBlend(Gpu::Blend::Replace);
+            const float person[8] = {box.x, box.y, box.w, box.h, lo, hi, cut ? 1.0f : 0.0f, 0};
+            gpu.drawWithValues(personPs_.Get(), raw_.srv.Get(), cut ? mask_.Get() : nullptr, full, person);
+            gpu.setBlend(Gpu::Blend::Alpha);
+            cutOut_ = cut;
+        }
+        hasPicture_ = true;
+        w_ = W;
+        h_ = H;
+    }
+
+    void uploadMask(Gpu& gpu, const std::uint8_t* bytes, int w, int h) {
+        if (!bytes || w <= 0 || h <= 0) return;
+        if (!maskTex_ || maskTexW_ != w || maskTexH_ != h) {
+            D3D11_TEXTURE2D_DESC d{};
+            d.Width = (UINT)w;
+            d.Height = (UINT)h;
+            d.MipLevels = 1;
+            d.ArraySize = 1;
+            d.Format = DXGI_FORMAT_R8_UNORM;
+            d.SampleDesc.Count = 1;
+            d.Usage = D3D11_USAGE_DEFAULT;
+            d.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+            maskTex_.Reset();
+            mask_.Reset();
+            if (FAILED(gpu.device()->CreateTexture2D(&d, nullptr, &maskTex_)) ||
+                FAILED(gpu.device()->CreateShaderResourceView(maskTex_.Get(), nullptr, &mask_))) {
+                maskTex_.Reset();
+                mask_.Reset();
+                return;
+            }
+            maskTexW_ = w;
+            maskTexH_ = h;
+        }
+        gpu.context()->UpdateSubresource(maskTex_.Get(), 0, nullptr, bytes, (UINT)w, 0);
+    }
+
     void stop() {
         quit_ = true;
         if (thread_.joinable()) thread_.join();
     }
 
+    // NORTHRAY_TEST_CAMERA=1 (a diagnostic, for checking the background effect where there's no camera, as in Wine):
+    // every camera shows a drawn head-and-shoulders figure moving slowly in front of a striped wall instead.
+    void runTestPicture() {
+        setStatus(L"Test picture (NORTHRAY_TEST_CAMERA)");
+        const int w = 1280, h = 720;
+        std::vector<std::uint8_t> px((std::size_t)w * h * 4);
+        const ULONGLONG start = GetTickCount64();
+        while (!quit_) {
+            const float t = (float)(GetTickCount64() - start) / 1000.0f;
+            const float cx = w * (0.5f + 0.18f * std::sin(t * 0.4f));
+            for (int y = 0; y < h; ++y)
+                for (int x = 0; x < w; ++x) {
+                    std::uint8_t* p = px.data() + ((std::size_t)y * w + x) * 4;
+                    const bool stripe = (x / 12) % 2 == 0;   // thin upright stripes: easy to see blurred
+                    std::uint8_t r = stripe ? 150 : 110, g = stripe ? 160 : 120, b = stripe ? 120 : 90;
+                    const float hx = (x - cx) / (w * 0.09f), hy = (y - h * 0.38f) / (h * 0.2f);
+                    const float bx = (x - cx) / (w * 0.22f), by = (y - h * 1.05f) / (h * 0.5f);
+                    if (bx * bx + by * by < 1) r = 51, g = 77, b = 153;
+                    if (hx * hx + hy * hy < 1) r = 217, g = 166, b = 128;
+                    p[0] = b, p[1] = g, p[2] = r, p[3] = 255;
+                }
+            if (recentlyWanted()) {
+                std::lock_guard<std::mutex> l(cpu_.m);
+                cpu_.w = w;
+                cpu_.h = h;
+                cpu_.stride = w * 4;
+                cpu_.bgra = px;
+                ++cpu_.serial;
+            }
+            for (int i = 0; i < 6 && !quit_; ++i) Sleep(5);
+        }
+    }
+
     void run() {
+        if (const char* test = std::getenv("NORTHRAY_TEST_CAMERA"); test && *test == '1') {
+            runTestPicture();
+            return;
+        }
         const HRESULT co = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
         const bool mf = SUCCEEDED(MFStartup(MF_VERSION, MFSTARTUP_LITE));
         while (!quit_ && mf) {
@@ -763,6 +1023,29 @@ private:
     std::atomic<bool> quit_{false};
     CpuPicture cpu_;
     std::uint64_t seen_ = 0;
+
+    // The person (0.33). personM_ guards effect_ and the mask hand-over.
+    std::mutex personM_;
+    segment::Effect effect_;
+    std::thread personThread_;
+    std::atomic<bool> personQuit_{false};
+    std::vector<std::uint8_t> maskBytes_;
+    int maskW_ = 0, maskH_ = 0;
+    std::uint64_t maskSerial_ = 0, maskSeen_ = 0;
+    segment::Box personBox_;
+    bool personFound_ = false;
+    // Video thread only.
+    Target raw_, small_, small2_;
+    ComPtr<ID3D11Texture2D> maskTex_;
+    ComPtr<ID3D11ShaderResourceView> mask_;
+    int maskTexW_ = 0, maskTexH_ = 0;
+    ComPtr<ID3D11PixelShader> personPs_, blurPs_;
+    bool personFailed_ = false;
+    std::atomic<bool> cutOut_{false};
+    segment::Framer framer_;
+    segment::Box wantedBox_;
+    bool found_ = false;
+    ULONGLONG lastFrame_ = 0;
 };
 
 // ------------------------------------------------------------------ the sync test pattern

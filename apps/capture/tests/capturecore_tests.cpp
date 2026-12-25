@@ -2,6 +2,7 @@
 #include <set>
 // Unit tests for NorthRay Capture's portable core. Dependency-free like the other suites.
 #include "ncap/audio.hpp"
+#include "ncap/segment.hpp"
 #include "ncap/diag.hpp"
 #include "ncap/media.hpp"
 #include "ncap/mkv.hpp"
@@ -4547,6 +4548,149 @@ static void testReplay() {
 
 // ---------------------------------------------------------------- drawing on the stream (0.30)
 
+// Background blur and auto-framing (0.33): the person model, its input, the settings and the framing maths.
+static void testSegment() {
+    using namespace ncap::segment;
+    using SBox = ncap::segment::Box;
+    std::size_t size = 0;
+    const std::uint8_t* bytes = bundledModel(size);
+    CHECK(bytes && size > 100000);
+    Network net;
+    std::string err;
+    CHECK(net.load(bytes, size, err));
+    CHECK(err.empty() && net.inputWidth() == 256 && net.inputHeight() == 144);
+    // The same head-and-shoulders figure the exporter checks against TensorFlow Lite (tools/capture/export-segmenter.py).
+    const int H = 144, W = 256;
+    std::vector<float> img((std::size_t)W * H * 3, 0.35f);
+    std::vector<bool> fig((std::size_t)W * H, false);
+    for (int y = 0; y < H; ++y)
+        for (int x = 0; x < W; ++x) {
+            const float fx = (float)x, fy = (float)y;
+            const bool head = (fx - W / 2.0f) * (fx - W / 2.0f) / ((W * 0.09f) * (W * 0.09f)) + (fy - H * 0.38f) * (fy - H * 0.38f) / ((H * 0.2f) * (H * 0.2f)) < 1;
+            const bool body = (fx - W / 2.0f) * (fx - W / 2.0f) / ((W * 0.22f) * (W * 0.22f)) + (fy - H * 1.05f) * (fy - H * 1.05f) / ((H * 0.5f) * (H * 0.5f)) < 1;
+            float* p = img.data() + ((std::size_t)y * W + x) * 3;
+            if (body) p[0] = 0.2f, p[1] = 0.3f, p[2] = 0.6f;
+            if (head) p[0] = 0.85f, p[1] = 0.65f, p[2] = 0.5f;
+            fig[(std::size_t)y * W + x] = head || body;
+        }
+    std::vector<float> mask((std::size_t)W * H, -1.0f);
+    net.run(img.data(), mask.data());
+    long long sum = 0;
+    for (float v : mask) sum += std::lround(std::clamp(v, 0.0f, 1.0f) * 255);
+    CHECK(std::llabs(sum - 723492) < 7235);   // within 1% of what numpy and TensorFlow Lite get
+    auto at = [&](int y, int x) { return std::lround(mask[(std::size_t)y * W + x] * 255); };
+    CHECK(at(55, 128) >= 250 && at(40, 128) >= 250);   // the face
+    CHECK(at(20, 20) <= 3 && at(72, 200) <= 3 && at(140, 250) <= 3 && at(100, 100) <= 3);   // the wall
+    {   // running it again gives the same (no state carried between frames)
+        std::vector<float> again((std::size_t)W * H);
+        net.run(img.data(), again.data());
+        CHECK(again == mask);
+    }
+    // Damaged files are refused, not run.
+    CHECK(!net.load(bytes, 20, err) && !err.empty());
+    {
+        std::vector<std::uint8_t> cut(bytes, bytes + size / 2);
+        Network n2;
+        CHECK(!n2.load(cut.data(), cut.size(), err) && !n2.loaded());
+        std::vector<std::uint8_t> bad(bytes, bytes + size);
+        bad[3] = 'X';
+        CHECK(!n2.load(bad.data(), bad.size(), err));
+        bad = std::vector<std::uint8_t>(bytes, bytes + size);
+        bad[44] = 99;   // the first operation's kind
+        CHECK(!n2.load(bad.data(), bad.size(), err));
+    }
+    // The input from a camera's BGRA picture: averaged, RGB order, 0..1.
+    {
+        const int w = 1280, h = 720;
+        std::vector<std::uint8_t> bgra((std::size_t)w * h * 4);
+        for (int y = 0; y < h; ++y)
+            for (int x = 0; x < w; ++x) {
+                std::uint8_t* p = bgra.data() + ((std::size_t)y * w + x) * 4;
+                p[0] = 10, p[1] = 20, p[2] = x < w / 2 ? 255 : 0, p[3] = 255;
+            }
+        std::vector<float> in;
+        inputFromBgra(bgra.data(), w, h, w * 4, 256, 144, in);
+        CHECK(in.size() == 256u * 144 * 3);
+        CHECK(std::fabs(in[0] - 1.0f) < 1e-5f && std::fabs(in[1] - 20 / 255.0f) < 1e-5f && std::fabs(in[2] - 10 / 255.0f) < 1e-5f);
+        CHECK(in[(size_t)(10 * 256 + 200) * 3] == 0.0f);
+        inputFromBgra(nullptr, w, h, w * 4, 256, 144, in);
+        CHECK(in.size() == 256u * 144 * 3 && in[0] == 0.0f);
+    }
+    // Bytes for the graphics card, eased against the last frame.
+    {
+        std::vector<std::uint8_t> prev;
+        toBytes({0.0f, 1.0f, 0.5f, 2.0f}, prev, 0.5f);
+        CHECK(prev == (std::vector<std::uint8_t>{0, 255, 128, 255}));
+        toBytes({1.0f, 0.0f, 0.5f, 0.0f}, prev, 0.5f);
+        CHECK(prev[0] == 128 && prev[1] == 128 && prev[2] == 128 && prev[3] == 128);
+        toBytes({1.0f}, prev, 0.5f);   // another size: no easing
+        CHECK(prev.size() == 1 && prev[0] == 255);
+    }
+    // Settings.
+    {
+        Effect e;
+        CHECK(!e.active() && e.background == Background::Keep);
+        e.background = Background::Blur;
+        e.blur = 3;
+        e.edge = 1;
+        e.framing = true;
+        e.zoom = 3;
+        CHECK(fromJson(toJson(e)) == e && e.active());
+        const Effect odd = fromJson(R"({"background":"sparkles","blur":9,"edge":-4,"framing":"yes","zoom":2.6})");
+        CHECK(odd.background == Background::Keep && odd.blur == 3 && odd.edge == 1 && !odd.framing && odd.zoom == 3);
+        CHECK(fromJson("not json") == Effect{});
+        CHECK(fromJson(R"({"background":"remove"})").background == Background::Remove);
+        CHECK(blurRadius(1) < blurRadius(2) && blurRadius(2) < blurRadius(3));
+        float lo, hi, lo3, hi3;
+        edgeRange(1, lo, hi);
+        edgeRange(3, lo3, hi3);
+        CHECK(lo < hi && lo3 < lo && hi3 > hi);
+    }
+    // Where the person is, and the view round them.
+    {
+        std::vector<float> m((std::size_t)W * H, 0.0f);
+        SBox b;
+        CHECK(!personBox(m, W, H, b));   // nobody
+        for (int y = 30; y < H; ++y)
+            for (int x = 100; x < 160; ++x) m[(std::size_t)y * W + x] = 0.9f;
+        m[5 * W + 5] = 1.0f;   // a stray speck doesn't stretch the box
+        CHECK(personBox(m, W, H, b));
+        CHECK(std::fabs(b.x - 100.0f / W) < 1e-4f && std::fabs(b.w - 60.0f / W) < 1e-4f && std::fabs(b.y - 30.0f / H) < 1e-4f);
+        CHECK(!personBox(m, W, H - 200, b));
+        {   // wide shoulders and arms lower down don't widen the head-and-shoulders box
+            std::vector<float> wide = m;
+            for (int y = 100; y < H; ++y)
+                for (int x = 40; x < 220; ++x) wide[(std::size_t)y * W + x] = 0.9f;
+            SBox u;
+            CHECK(personBox(wide, W, H, u) && std::fabs(u.w - 60.0f / W) < 1e-4f && u.y + u.h < 100.0f / H);
+        }
+        const SBox f1 = frameFor(b, 1, 16.0f / 9), f3 = frameFor(b, 3, 16.0f / 9);
+        CHECK(f3.w < f1.w && std::fabs(f1.w - f1.h) < 1e-6f);   // closer at 3; the picture's own shape
+        for (const SBox& f : {f1, f3}) {
+            CHECK(f.x >= 0 && f.y >= 0 && f.x + f.w <= 1.0001f && f.y + f.h <= 1.0001f);
+            CHECK(f.y <= b.y);   // the top of the head is in view
+            CHECK(std::fabs((f.x + f.w / 2) - (b.x + b.w / 2)) < 0.02f || f.x == 0 || f.x + f.w >= 0.999f);
+        }
+        const SBox edge = frameFor({0.9f, 0.0f, 0.1f, 1.0f}, 3, 16.0f / 9);   // at the picture's edge: kept inside
+        CHECK(edge.x + edge.w <= 1.0001f && edge.y >= 0);
+        Framer fr;
+        CHECK(fr.current().w == 1.0f);
+        SBox cur{};
+        for (int i = 0; i < 120; ++i) cur = fr.step(f3, true, 1 / 30.0f);   // four seconds: there
+        CHECK(std::fabs(cur.w - f3.w) < 0.01f && std::fabs(cur.x - f3.x) < 0.01f);
+        SBox nudged = f3;
+        nudged.x += 0.01f;   // a small shift: the view holds still
+        for (int i = 0; i < 60; ++i) cur = fr.step(nudged, true, 1 / 30.0f);
+        CHECK(std::fabs(cur.x - f3.x) < 0.005f);
+        SBox half = fr.step(f3, false, 1.0f);   // lost for a second: stays
+        CHECK(std::fabs(half.w - f3.w) < 0.02f);
+        for (int i = 0; i < 200; ++i) cur = fr.step(f3, false, 1 / 30.0f);   // lost for longer: back out
+        CHECK(cur.w > 0.98f);
+        const SBox first = fr.step(f1, true, 0.0f);   // no time passed: nothing moves
+        CHECK(std::fabs(first.w - cur.w) < 1e-6f);
+    }
+}
+
 static void testVertical() {
     using namespace ncap;
     auto near = [](float a, float b) { return std::fabs(a - b) < 0.01f; };
@@ -4849,6 +4993,7 @@ int main() {
     testInk();
     testWeb();
     testVertical();
+    testSegment();
     std::printf("\n%d passed, %d failed\n", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

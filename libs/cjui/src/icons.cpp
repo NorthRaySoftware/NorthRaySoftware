@@ -294,7 +294,8 @@ Icon iconFor(const std::wstring& label) {
     auto starts = [&](const wchar_t* k) { return t.rfind(k, 0) == 0; };
     // "Back up..." is a backup, not a way back (suite 0.278).
     if (starts(L"back up") || has(L"backup")) return Icon::Archive;
-    if (starts(L"‹") || starts(L"back")) return Icon::Back;
+    // "Back" as a word only: "Background" isn't a way back (suite 0.282).
+    if (starts(L"‹") || (starts(L"back") && (t.size() == 4 || !std::iswalpha(t[4])))) return Icon::Back;
     if (has(L"website")) return Icon::Link;
     // "New world" and "New book" side by side mustn't be two of the same plus: name what's new (0.88).
     if (starts(L"new world") || starts(L"+ world")) return Icon::World;
