@@ -87,6 +87,14 @@ static std::unique_ptr<Library> openOk(const std::string& dir) {
 }
 
 // Another program writing to the library (NorthRay Drawing, Conlang) is noticed, and the program's own writes aren't (0.194).
+// A PDF text string as the writer makes it (UTF-16BE hex with a byte-order mark), for finding titles in a PDF (0.189).
+static std::string pdfStringForTest(const std::string& ascii) {
+    static const char* hex = "0123456789ABCDEF";
+    std::string out = "<FEFF";
+    for (unsigned char c : ascii) { out += "00"; out += hex[c >> 4]; out += hex[c & 15]; }
+    return out + ">";
+}
+
 static void testChangedElsewhere() {
     const std::string dir = tempLibrary("elsewhere");
     auto a = openOk(dir);
@@ -2067,6 +2075,25 @@ static void testTypeset() {
         // The ordinary PDF is unchanged: PDF 1.7, no PDF/X keys.
         const std::string plainPdf = pdfBytes(tb, err);
         CHECK(plainPdf.rfind("%PDF-1.7", 0) == 0 && plainPdf.find("GTS_PDFX") == std::string::npos);
+    }
+    // Several books as one PDF (0.189): every page of each, in the order given, each at its own size, a bookmark per book.
+    {
+        std::string err;
+        studio::typeset::Book second = tb;
+        second.title = "The Second Book";
+        second.width = 360;
+        second.height = 576;
+        const std::string both = pdfBytesOf({&second, &tb}, "Both books", "Demo Author", err);
+        CHECK(!both.empty());
+        CHECK(both.find("/Count " + std::to_string(tb.pages.size() * 2) + " >>") != std::string::npos);
+        CHECK(both.find("/MediaBox [0 0 360 576]") != std::string::npos && both.find("/MediaBox [0 0 432 648]") != std::string::npos);
+        CHECK(both.find("/Type /Outlines") != std::string::npos && both.find("/PageMode /UseOutlines") != std::string::npos);
+        CHECK(both.find(pdfStringForTest("The Second Book")) != std::string::npos && both.find(pdfStringForTest("Both books")) != std::string::npos);
+        // The smaller book comes first: its first page is before the larger one's.
+        CHECK(both.find("/MediaBox [0 0 360 576]") < both.find("/MediaBox [0 0 432 648]"));
+        // One book: no bookmarks, as before.
+        CHECK(pdfBytesOf({&tb}, tb.title, tb.author, err).find("/Outlines") == std::string::npos);
+        CHECK(pdfBytesOf({}, "None", "", err).empty() && !err.empty());
     }
     // Pre-flight.
     {

@@ -301,10 +301,15 @@ private:
     bool searchKey(WPARAM vk);
     // The searchable picker (0.171, studio_picker.cpp): a card over the page with a search box, the matches listed under
     // it with the current one marked, and, when the list is the author's own, a last row "+ Add" for what was typed.
+    // Since 0.189 it's a window of cards: each with the book's cover, the entry's portrait or a mark when the item names
+    // one, else its words on a small card. With `several` the window stays open: each card is ticked or unticked (its act
+    // runs each time) and Done closes it.
     struct PickItem {
         std::wstring label, detail;
         bool current = false;
         std::function<void()> act;
+        Id book, entry;            // a cover or a portrait on its card (0.189)
+        std::wstring mark;         // else a short mark drawn big ("Aa", a symbol); "" for none
     };
     struct Picker {
         bool open = false;
@@ -312,7 +317,28 @@ private:
         std::vector<PickItem> items;
         std::function<void(const std::wstring&)> onAdd;
         int sel = 0;
+        bool several = false;      // choose several (0.189)
+        std::function<void()> onDone;
+        int cols = 1;              // cards per row as last drawn
+        float scroll = 0;
     } picker_;
+    // Several books as one PDF (0.189, studio_combined.cpp): a window to choose the books (the card picker), put them in
+    // order and export them, each set in its own Typesetting design, as one file with a bookmark per book.
+    struct CombinedPdf {
+        bool open = false;
+        std::vector<Id> books;
+        bool busy = false;
+        std::wstring status;
+    } cp_;
+    void openCombinedPdf(std::vector<Id> books);
+    void drawCombinedPdf();
+    void exportCombinedPdf();
+    void addCombinedBooks();
+    Rect pickerList_{};            // the cards' area as last drawn, for the wheel
+    float pickerContent_ = 0;
+    // Several at once (0.189): ticking runs each item's act; Done runs onDone.
+    void openPickerSeveral(const std::wstring& title, std::vector<PickItem> items, std::function<void()> onDone);
+    void drawPickCard(const PickItem& it, const Rect& r, bool selected, bool visual);
     float frameW_ = 0, frameH_ = 0;
     void openPicker(const std::wstring& title, std::vector<PickItem> items, const std::wstring& addLabel = {},
                     std::function<void(const std::wstring&)> onAdd = {});

@@ -497,6 +497,10 @@ article { max-width: var(--page-width, 44rem); margin: 36px auto 120px; backgrou
 .nc-name { font: 600 17px/1.25 var(--serif); color: var(--ink); }
 .nc-aka { color: var(--muted); font-size: 12px; }
 .nc-summary { margin-top: 10px; color: var(--ink); }
+.nc-book { margin-top: 10px; padding: 6px 0 2px 10px; border-left: 3px solid var(--accent, #2f7d6b); }
+.nc-book-head { font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.nc-book-age { margin-top: 3px; font-size: 12px; color: var(--ink); }
+.nc-book-note { margin-top: 3px; font-size: 12px; color: var(--ink); }
 .nc-details { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 10px 0 0; font-size: 12px; }
 .nc-details dt { color: var(--muted); }
 .nc-details dd { margin: 0; color: var(--ink); }

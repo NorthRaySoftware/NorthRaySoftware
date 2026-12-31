@@ -67,6 +67,28 @@ function entryBlock(e, compact) {
     s.textContent = compact && e.summary.length > 140 ? e.summary.slice(0, 138) + "…" : e.summary;
     box.append(s);
   }
+  // As they are in the book being written (0.189): the book, their age there and that book's note.
+  if (!compact && e.book && (e.age || e.bookNote || e.changed)) {
+    const b = document.createElement("div");
+    b.className = "nc-book";
+    const h = document.createElement("div");
+    h.className = "nc-book-head";
+    h.textContent = "In " + e.book + (e.changed ? " \u00B7 as they are here" : "");
+    b.append(h);
+    if (e.age) {
+      const a = document.createElement("div");
+      a.className = "nc-book-age";
+      a.textContent = "Age " + e.age;
+      b.append(a);
+    }
+    if (e.bookNote) {
+      const n = document.createElement("div");
+      n.className = "nc-book-note";
+      n.textContent = e.bookNote.length > 260 ? e.bookNote.slice(0, 258) + "\u2026" : e.bookNote;
+      b.append(n);
+    }
+    box.append(b);
+  }
   const lines = compact ? [] : String(e.details || "").split("\n").map((l) => l.trim()).filter(Boolean);
   if (lines.length) {
     const t = document.createElement("dl");

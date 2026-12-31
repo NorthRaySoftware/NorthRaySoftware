@@ -1,6 +1,17 @@
 {
   "releases": [
     {
+      "version": "0.189.0",
+      "date": "2026-12-31",
+      "notes": [
+        "Books as one PDF: choose several books, put them in the order you want and save them as one PDF. Each book is set in its own Typesetting design and page size, one after another, with a bookmark for each in the PDF's side panel. Open it from All books (Books as one PDF…) or a series page (As one PDF…, which starts with the series in reading order). Books with no chapters yet are left out and named.",
+        "Choosers are now pop-up windows of cards: books show their covers, bible entries their pictures or icons, and other choices a mark. Type to search, use the arrow keys or the wheel to move, and Enter or a click to choose. Where several can be chosen (the books for a PDF), each card has a tick and Done closes the window.",
+        "Book by book on character and creature pages: a section for each book of the world, in reading order, with their age in that book (from Born and the calendar), what happens to them there, and what changes on the page in that book, with + A change in this book and Show the page as of this book. Book versions show there instead of under their parts.",
+        "The name card in Writing now says how a character is in the book you're writing: the book, their age there and that book's note, above their details as they stand in that book.",
+        "Fixed: a chooser's search box didn't take typing until it was clicked."
+      ]
+    },
+    {
       "version": "0.188.0",
       "date": "2026-12-24",
       "notes": [

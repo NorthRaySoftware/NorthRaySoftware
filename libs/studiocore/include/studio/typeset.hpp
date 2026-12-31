@@ -307,6 +307,12 @@ struct PdfOptions {
 bool writePdf(const Book& book, const std::string& path, std::string& error, const PdfOptions& options = {});
 // The same, as bytes (for tests and checks).
 std::string pdfBytes(const Book& book, std::string& error, const PdfOptions& options = {});
+// Several books in one PDF (0.189), in the order given: each page keeps its book's page size, fonts and pictures, and
+// with more than one book each is a bookmark at its first page.
+std::string pdfBytesOf(const std::vector<const Book*>& books, const std::string& title, const std::string& author, std::string& error,
+                       const PdfOptions& options = {});
+bool writePdfOf(const std::vector<const Book*>& books, const std::string& title, const std::string& author, const std::string& path,
+                std::string& error, const PdfOptions& options = {});
 
 // -------------------------------------------------------------- hyphenation
 

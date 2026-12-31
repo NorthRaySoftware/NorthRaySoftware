@@ -4,6 +4,7 @@
 // relationships and where it appears in the manuscripts; the right-hand panel
 // edits it.
 #include "studio_app.hpp"
+#include "studio/calendar.hpp"
 #include "studio/quotes.hpp"
 #include "studio/asof.hpp"
 #include "studio/compare.hpp"
@@ -535,6 +536,7 @@ void StudioApp::addRelationship() {
                 PickItem p;
                 p.label = w(x->name);
                 p.detail = w(entryKindLabel(x->kind));
+                p.entry = x->id;   // (0.189)
                 p.act = [this, fromId, to = x->id, label = ch.label] {
                     if (!lib_->addLink(fromId, to, label)) flash(w("Couldn't link them: " + lib_->lastError()), 6);
                     invalidate();
@@ -1523,17 +1525,31 @@ void StudioApp::drawWorldPage(const Rect& r) {
             e = &asOfCopy;
         }
         // A part's book versions (0.136), under its text: each with its book, From or Only, Adds or Replaces, and its text.
-        auto versionsUnder = [&](const std::string& part, float x, float yy, float wid) -> float {
+        // A character's page (0.189) has a section for each book, and a book's versions show there instead of under
+        // their parts (a line under the part points to them).
+        if (wb_.bookOrder.empty()) wb_.bookOrder = booksInReadingOrder(*lib_, wb_.world, wb_.book);
+        const bool perBook = (real.kind == "character" || real.kind == "creature") && real.bookId.empty() && !wb_.bookOrder.empty();
+        auto versionsUnder = [&](const std::string& part, float x, float yy, float wid, const Id& onlyBook = Id()) -> float {
             if (asOfView) return 0;
+            if (perBook && onlyBook.empty()) {
+                int n = 0;
+                for (const auto& v : real.versions) if (v.part == part) ++n;
+                if (!n) return 0;
+                return gfx_.text(n == 1 ? std::wstring(L"Changes in one book: see Book by book below.")
+                                        : L"Changes in " + std::to_wstring(n) + L" books: see Book by book below.",
+                                 {x, yy, wid, 20}, Font::Small, pal_.inkFaint, {Align::Left, false, true, true}) + 10;
+            }
             float vy = yy;
             for (size_t i = 0; i < real.versions.size(); ++i) {
                 const Entry::Version& v = real.versions[i];
-                if (v.part != part) continue;
+                if (onlyBook.empty() ? v.part != part : v.book != onlyBook) continue;
                 const studio::Book* vb = lib_->book(v.book);
                 // By its series (0.147): "FROM THE HARBOUR TRILOGY 2 · THE SECOND SIEGE", a book in no series by its title.
                 const std::string sl = worldShelf().seriesLabel(v.book);
-                const std::wstring head = (v.only ? L"ONLY IN " : L"FROM ") + (sl.empty() ? std::wstring() : upper(w(sl)) + L" \u00B7 ") +
-                                          upper(vb ? w(vb->title) : std::wstring(L"a book that's gone")) + (v.only || !sl.empty() ? L"" : L" ON");
+                const std::wstring head = !onlyBook.empty()
+                    ? upper(w(studio::asof::partLabel(v.part))) + (v.only ? L" \u00B7 ONLY IN THIS BOOK" : L" \u00B7 FROM THIS BOOK ON")
+                    : (v.only ? L"ONLY IN " : L"FROM ") + (sl.empty() ? std::wstring() : upper(w(sl)) + L" \u00B7 ") +
+                          upper(vb ? w(vb->title) : std::wstring(L"a book that's gone")) + (v.only || !sl.empty() ? L"" : L" ON");
                 const cjui::Color band = pal_.ribbon.withAlpha(0.55f);
                 // The heading beside the chips when there's room, else on a line of its own above them (0.147: series names
                 // make it longer).
@@ -1598,7 +1614,7 @@ void StudioApp::drawWorldPage(const Rect& r) {
                     float& hh = areaH_["wb:" + key];
                     editableArea("wb:ed:" + key, {x, vy, wid, std::max(hh, 18.0f)}, L"Click to change this book's version",
                                  [this, key] { startEntryEdit(key, FVersion); });
-                    hh = v.text.empty() ? gfx_.text(part == "details" ? L"Lines such as Title: Admiral…" : L"Write what changes in this book…",
+                    hh = v.text.empty() ? gfx_.text(v.part == "details" ? L"Lines such as Title: Admiral…" : L"Write what changes in this book…",
                                                     {x, vy, wid, 22}, Font::Body, pal_.inkFaint)
                                         : drawLinkedText(v.text, {x, vy, wid, 0}, Font::Body, pal_.ink, real.id, "wb:lv" + std::to_string(i) + ":");
                     vy += hh + 16;
@@ -2028,9 +2044,80 @@ void StudioApp::drawWorldPage(const Rect& r) {
             y += 10;
         }
 
+        // Book by book (0.189): a character's page has a section for each book, in reading order: their age there, what
+        // happens to them (the book's note), what changes on the page in that book (its versions), and a way to add one.
+        if (perBook && !asOfView) {
+            gfx_.text(L"BOOK BY BOOK", {m.x, y, cw, 18}, Font::Label, pal_.inkFaint, {Align::Left, false});
+            y += 26;
+            const studio::cal::Calendar bc = studio::cal::calendarOfWorld(*lib_, wb_.world);
+            const studio::cal::Birth bi = studio::cal::birthOf(bc, real);
+            std::vector<studio::cal::BookAge> ages;
+            if (bi.known && !bi.ageless && bi.appears.empty()) ages = studio::cal::agesThroughBooks(*lib_, bc, bi, wb_.bookOrder);
+            for (const Id& bid : wb_.bookOrder) {
+                const studio::Book* b = lib_->book(bid);
+                if (!b) continue;
+                const std::string key = "bn:" + bid;
+                const bool editing = editingInline(key);
+                const float top = y;
+                gfx_.fillRounded({m.x - 14, y + 4, 3, 22}, 1.5f, pal_.ribbon.withAlpha(0.55f));
+                gfx_.text(bookPlaceLabel(bid), {m.x, y, measure, 28}, Font::Heading, pal_.ink, {Align::Left, false, true, true});
+                y += 32;
+                std::wstring ageLine;
+                if (bi.ageless) ageLine = L"Ageless";
+                else if (!bi.appears.empty()) ageLine = L"Looks " + w(bi.appears);
+                else for (const auto& a : ages) if (a.book == bid) ageLine = L"Age " + w(studio::cal::ageText(bc, a));
+                if (!ageLine.empty()) y += gfx_.text(ageLine, {m.x, y, measure, 40}, Font::Small, pal_.ribbon) + 8;
+                const std::string& note = real.bookNote(bid);
+                if (editing) {
+                    gfx_.text(L"What happens to them in this book, what they know", {m.x, y, measure, 18}, Font::Small, pal_.inkMuted, {Align::Left, false});
+                    const float h = inlineHeight(100);
+                    inlineBox({m.x - 8, y + 20, measure + 8, h});
+                    y += 20 + h + 24;
+                } else {
+                    y += editable(key, FBookNote, m.x, y, measure,
+                                  [&] {
+                                      return note.empty() ? gfx_.text(L"What happens to them in this book, what they know…", {m.x, y, measure, 22}, Font::Body, pal_.inkFaint)
+                                                          : drawLinkedText(note, {m.x, y, measure, 0}, Font::Body, pal_.ink, real.id, "wb:lbn" + bid + ":");
+                                  },
+                                  L"Click to change it") + 18;
+                }
+                if (const float vh = versionsUnder("", m.x, y, measure, bid); vh > 0) y += vh + 2;
+                // Add a change for this book: a part to give a version here; and the page as it stands in it.
+                float lx = m.x;
+                const std::wstring addL = L"+ A change in this book";
+                linkText("wb:bbadd:" + bid, lx, y, addL, [this, id = real.id, bid] {
+                    const Entry* x = lib_->entry(id);
+                    if (!x) return;
+                    std::vector<PickItem> items;
+                    std::vector<std::pair<std::string, std::wstring>> list{{"summary", L"Summary"}, {"details", L"Details (lines such as Title: Admiral)"}};
+                    for (const auto& [title, text] : x->sections) if (!text.empty()) list.push_back({"section:" + title, w(title)});
+                    for (const auto& [part, label] : list) {
+                        PickItem it;
+                        it.label = label;
+                        it.mark = part == "summary" ? L"S" : part == "details" ? L"D" : std::wstring(L"\u00A7");
+                        it.act = [this, id, part, bid] {
+                            commitFields();
+                            const Entry* xe = lib_->entry(id);
+                            if (!xe) return;
+                            Entry u = *xe;
+                            u.versions.push_back({part, bid, false, false, std::string()});
+                            lib_->updateEntry(u);
+                            startEntryEdit("ver:" + std::to_string(u.versions.size() - 1), FVersion);
+                        };
+                        items.push_back(std::move(it));
+                    }
+                    openPicker(L"What changes in this book?", std::move(items));
+                });
+                lx += gfx_.measureWidth(addL, Font::Small) + 24;
+                if (wb_.bookOrder.size() >= 2)
+                    linkText("wb:bbasof:" + bid, lx, y, L"Show the page as of this book", [this, bid] { commitFields(); wb_.asOf = bid; invalidate(); });
+                y += 34;
+                (void)top;
+            }
+            y += 6;
+        }
         // Notes for each book, in reading order: what happens to it there, what it knows.
-        {
-            if (wb_.bookOrder.empty()) wb_.bookOrder = booksInReadingOrder(*lib_, wb_.world, wb_.book);
+        if (!perBook || asOfView) {
             for (const Id& bid : wb_.bookOrder) {
                 const std::string& note = e->bookNote(bid);
                 const studio::Book* b = lib_->book(bid);
@@ -3006,6 +3093,8 @@ void StudioApp::entrySpoilerChoice(const std::string& key) {
         PickItem it;
         it.label = label;
         it.current = cur;
+        it.book = book;   // its cover on the card (0.189)
+        if (book.empty()) it.mark = L"\u2014";
         it.act = [this, key, book] {
             const Entry* c = lib_->entry(wb_.entry);
             if (!c || c->revealedIn(key) == book) return;
@@ -3034,6 +3123,7 @@ void StudioApp::entryNoteBookChoice() {
         const studio::Book* bk = lib_->book(b);
         PickItem it;
         it.label = bk ? w(bk->title) : std::wstring(L"?");
+        it.book = b;   // (0.189)
         if (bk && !x->bookNote(bk->id).empty()) it.detail = L"has a note";
         it.current = b == now;
         it.act = [this, b, now] {

@@ -48,6 +48,7 @@ void StudioApp::drawFrame(float W, float H) {
     frameW_ = W;
     frameH_ = H;
     drawFrameBody(W, H);
+    drawCombinedPdf();   // (0.189) under the picker, which opens over it
     drawPicker();   // over everything, its hits registered last so they win
 }
 
@@ -2081,6 +2082,8 @@ float StudioApp::pageAllBooks(const Rect& r) {
         smallButton("all:import2", bx, y, L"Import a book...", [this] { startImport({}); }, &bw);
         bx += bw + 8;
         smallButton("all:world", bx, y, L"New world", [this] { newWorld(); }, &bw);
+        bx += bw + 8;
+        smallButton("all:pdf", bx, y, L"Books as one PDF…", [this] { openCombinedPdf({}); }, &bw);   // (0.189)
         y += 44;
     }
     y += toolbar({r.x, y, r.w, 32}, true);
@@ -2397,7 +2400,12 @@ float StudioApp::pageSeries(const Rect& r) {
     const auto books = lib_->booksInSeries(s.id, chrono_);
     float bx = r.x, bw = 0;
     smallButton("series:newbook", bx, y, L"New book in series", [this] { newBook({}, viewId_); }, &bw); bx += bw + 8;
-    smallButton("series:newarc", bx, y, L"New arc", [this] { newArc(viewId_); }, &bw); bx += bw + 12;
+    smallButton("series:newarc", bx, y, L"New arc", [this] { newArc(viewId_); }, &bw); bx += bw + 8;
+    {   // (0.189) the series' books, in reading order, as one PDF
+        std::vector<Id> ids;
+        for (const auto* b : lib_->booksInSeries(s.id)) ids.push_back(b->id);
+        smallButton("series:pdf", bx, y, L"As one PDF…", [this, ids] { openCombinedPdf(ids); }, &bw); bx += bw + 12;
+    }
     const float ow = std::max(260.0f, gfx_.measureWidth(L"Reading order", Font::SmallStrong) + gfx_.measureWidth(L"Chronological", Font::SmallStrong) + 64);
     if (bx + ow > r.right()) { bx = r.x; y += 38; }
     segmented("series:order", {bx, y, ow, 28}, {L"Reading order", L"Chronological"}, chrono_ ? 1 : 0, [this](int i) { chrono_ = i == 1; });

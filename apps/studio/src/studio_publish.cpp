@@ -162,6 +162,11 @@ void StudioApp::removeCurrentEdition() {
 
 std::wstring StudioApp::askSavePath(const wchar_t* kind, const wchar_t* pattern, const wchar_t* ext, const std::wstring& name,
                                     const wchar_t* title) {
+    if (const wchar_t* dir = _wgetenv(L"NORTHRAY_TEST_SAVE_DIR"); dir && *dir) {   // tests only: no dialog, a set folder (0.189)
+        std::wstring n = name.empty() ? std::wstring(L"Book") : name;
+        for (auto& c : n) if (wcschr(L"\\/:*?\"<>|", c)) c = L' ';
+        return std::wstring(dir) + L"\\" + n + L"." + ext;
+    }
     IFileSaveDialog* dlg = nullptr;
     if (FAILED(CoCreateInstance(CLSID_FileSaveDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dlg)))) return {};
     COMDLG_FILTERSPEC spec[] = {{kind, pattern}};

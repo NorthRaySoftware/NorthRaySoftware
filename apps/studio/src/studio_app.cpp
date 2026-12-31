@@ -1510,6 +1510,10 @@ void StudioApp::popupFilterMenu(float, float) {
 
 bool StudioApp::onKeyDown(WPARAM vk, bool ctrl, bool shift) {
     if (!lib_) return false;
+    if (cp_.open && !picker_.open) {   // books as one PDF (0.189): Esc closes it, and keys don't reach the page under it
+        if (vk == VK_ESCAPE && !cp_.busy) { cp_.open = false; invalidate(); }
+        return vk == VK_ESCAPE;
+    }
     if (wmKey(vk, ctrl, shift)) return true;   // world maps (0.169)
     if (ws_ == Workspace::Review && !ctrl && vk == VK_ESCAPE) { ws_ = Workspace::Library; goTo(View::Book, rv_.book); return true; }
     if (ws_ == Workspace::Planning && !ctrl && vk == VK_ESCAPE) {
@@ -2084,6 +2088,11 @@ bool StudioApp::onRightClick(float x, float y) {
 }
 
 bool StudioApp::onWheel(float x, float y, float lines) {
+    if (picker_.open) {   // the card window scrolls (0.189); nothing under it does
+        if (pickerList_.contains(x, y)) picker_.scroll = std::clamp(picker_.scroll + lines * 30, 0.0f, std::max(0.0f, pickerContent_ - pickerList_.h));
+        invalidate();
+        return true;
+    }
     if (toolsShown_ && panelRect_.contains(x, y)) {   // the side panel's tools (0.131)
         toolsScroll_ = std::clamp(toolsScroll_ + lines * 20, 0.0f, std::max(0.0f, toolsContent_ - panelRect_.h + 20));
         invalidate();
@@ -2265,6 +2274,8 @@ bool StudioApp::preTranslate(const MSG& msg) {
     if (current < 0) return false;
     if (current == FPicker && (msg.wParam == VK_UP || msg.wParam == VK_DOWN || msg.wParam == VK_RETURN || msg.wParam == VK_ESCAPE))
         return pickerKey(msg.wParam);
+    // Left and Right move between cards while nothing is typed (0.189); with words typed they move in the words.
+    if (current == FPicker && (msg.wParam == VK_LEFT || msg.wParam == VK_RIGHT) && fieldText(FPicker).empty()) return pickerKey(msg.wParam);
     if (current == FTopSearch && (msg.wParam == VK_UP || msg.wParam == VK_DOWN || msg.wParam == VK_RETURN || msg.wParam == VK_ESCAPE))
         return searchKey(msg.wParam);
     const bool multi = isMultiField(current);
@@ -2383,12 +2394,20 @@ void StudioApp::placeField(Field f, const Rect& rIn, bool raw) {
         fieldRects_[f] = rc;
         SetWindowPos(fields_[f], nullptr, rc.left, rc.top, rc.right - rc.left, rc.bottom - rc.top,
                      SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+        RedrawWindow(fields_[f], nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME);   // drawn afresh where it now is (0.189)
     }
 }
 
 void StudioApp::hideUnplacedFields() {
     // A field asked to be focused (a new relationship's name, say): once it's on screen. Pages that edit in place
     // took theirs while drawing (0.68).
+    // Placed before the focus below, so the picker's search box takes the keys from its first frame (0.189).
+    if (picker_.open) {   // nothing shows through the picker's card but its own search box
+        for (int f = 0; f < FieldCount; ++f) placed_[f] = false;
+        placeField(FPicker, pickerFieldRect(), true);
+    } else if (cp_.open) {   // nor through the books-as-one-PDF window (0.189)
+        for (int f = 0; f < FieldCount; ++f) placed_[f] = false;
+    }
     if (focusFieldSoon_ >= 0 && focusFieldSoon_ < FieldCount) {
         if (placed_[focusFieldSoon_]) {
             SetFocus(fields_[focusFieldSoon_]);
@@ -2398,10 +2417,6 @@ void StudioApp::hideUnplacedFields() {
         focusFieldSoon_ = -1;
     }
     settleInline();   // an edit in place: focused once placed, ended once left
-    if (picker_.open) {   // nothing shows through the picker's card but its own search box
-        for (int f = 0; f < FieldCount; ++f) placed_[f] = false;
-        placeField(FPicker, pickerFieldRect(), true);
-    }
     for (int f = 0; f < FieldCount; ++f) {
         if (!placed_[f] && IsWindowVisible(fields_[f])) {
             if (GetFocus() == fields_[f]) SetFocus(hwnd());

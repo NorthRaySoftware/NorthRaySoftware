@@ -620,6 +620,8 @@ void StudioApp::chooseBreakViewpoint(const BreakAt& b) {
         PickItem it;
         it.label = label;
         it.current = cur;
+        it.entry = pov;   // its portrait on the card (0.189)
+        if (pov.empty()) it.mark = L"\u2014";
         it.act = [this, breakSid, nodeId, bookId, pov, label] {
             if (editor_.ready()) editor_.send(nlohmann::json{{"type", "breakPov"}, {"sid", breakSid}, {"pov", pov}}.dump());
             const studio::typeset::Design d = studio::typeset::designFromJson(lib_->setting("typeset:" + bookId));

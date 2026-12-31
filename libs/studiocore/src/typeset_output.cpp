@@ -339,8 +339,13 @@ bool writePdf(const Book& book, const std::string& path, std::string& error, con
     return atomicWrite(path, bytes, error);
 }
 
-std::string pdfBytes(const Book& book, std::string& error, const PdfOptions& options) {
-    if (book.pages.empty()) { error = "There's nothing to export yet."; return {}; }
+// Several typeset books in one PDF (0.189): each page keeps its own book's size, fonts and pictures, and each book is a
+// bookmark (an outline entry) at its first page when there's more than one.
+std::string pdfBytesOf(const std::vector<const Book*>& books, const std::string& docTitle, const std::string& docAuthor, std::string& error,
+                       const PdfOptions& options) {
+    size_t totalPages = 0;
+    for (const Book* b : books) if (b) totalPages += b->pages.size();
+    if (totalPages == 0) { error = "There's nothing to export yet."; return {}; }
     const bool x1a = options.printReady;
     const double bleed = x1a && options.bleed ? 9.0 : 0.0;   // 0.125in
     PdfWriter pdf;
@@ -349,93 +354,103 @@ std::string pdfBytes(const Book& book, std::string& error, const PdfOptions& opt
     std::lock_guard<std::recursive_mutex> guard(Fonts::get().lock());
     Fonts& fonts = Fonts::get();
 
-    // Glyphs used per font, with their widths.
-    std::vector<std::set<std::uint32_t>> used(book.fonts.size());
-    for (auto& p : book.pages) for (auto& r : p.runs) used[r.font].insert(r.glyphs.begin(), r.glyphs.end());
-    std::vector<int> fontObj(book.fonts.size());
-    std::vector<int> faceOf(book.fonts.size());
-    for (size_t f = 0; f < book.fonts.size(); ++f) {
-        const int fi = fonts.open(book.fonts[f].path);
-        if (fi < 0) { error = "A font couldn't be read: " + book.fonts[f].path; return {}; }
-        faceOf[f] = fi;
-        const Face& face = fonts.face(fi);
-        const double k = 1000.0 / face.upem;
-        const int type0 = pdf.reserve(), cid = pdf.reserve(), desc = pdf.reserve(), file = pdf.reserve(), cmap = pdf.reserve();
-        fontObj[f] = type0;
-        std::string name = face.postscriptName;
-        for (auto& c : name) if (c == ' ' || c == '/' || c == '(' || c == ')') c = '-';
-        // Embed only the glyphs used (glyph ids kept, so the text needs no renumbering).
-        std::string fontData = face.data;
-        {
-            hb_subset_input_t* in = hb_subset_input_create_or_fail();
-            if (in) {
-                hb_set_t* gs = hb_subset_input_glyph_set(in);
-                hb_set_add(gs, 0);
-                for (std::uint32_t g : used[f]) hb_set_add(gs, g);
-                hb_subset_input_set_flags(in, HB_SUBSET_FLAGS_RETAIN_GIDS);
-                hb_set_t* drop = hb_subset_input_set(in, HB_SUBSET_SETS_DROP_TABLE_TAG);
-                for (hb_tag_t t : {HB_TAG('G', 'S', 'U', 'B'), HB_TAG('G', 'P', 'O', 'S'), HB_TAG('G', 'D', 'E', 'F'), HB_TAG('k', 'e', 'r', 'n'),
-                                   HB_TAG('D', 'S', 'I', 'G')})
-                    hb_set_add(drop, t);
-                if (hb_face_t* sub = hb_subset_or_fail(face.hbFace, in)) {
-                    hb_blob_t* blob = hb_face_reference_blob(sub);
-                    unsigned len = 0;
-                    const char* d = hb_blob_get_data(blob, &len);
-                    if (d && len > 12) {
-                        fontData.assign(d, len);
-                        // Subset fonts are named with a six-letter tag (PDF convention).
-                        std::uint32_t h = 2166136261u;
-                        for (std::uint32_t g : used[f]) h = (h ^ g) * 16777619u;
-                        std::string tag;
-                        for (int k = 0; k < 6; ++k) { tag += (char)('A' + h % 26); h /= 26; }
-                        name = tag + "+" + name;
+    // Glyphs used per font, with their widths: each book's fonts are its own (its pages name them /F0, /F1...).
+    std::vector<std::vector<int>> fontObjs(books.size()), facesOf(books.size());
+    for (size_t bi = 0; bi < books.size(); ++bi) {
+        if (!books[bi]) continue;
+        const Book& book = *books[bi];
+        std::vector<std::set<std::uint32_t>> used(book.fonts.size());
+        for (auto& p : book.pages) for (auto& r : p.runs) used[r.font].insert(r.glyphs.begin(), r.glyphs.end());
+        std::vector<int> fontObj(book.fonts.size());
+        std::vector<int> faceOf(book.fonts.size());
+        for (size_t f = 0; f < book.fonts.size(); ++f) {
+            const int fi = fonts.open(book.fonts[f].path);
+            if (fi < 0) { error = "A font couldn't be read: " + book.fonts[f].path; return {}; }
+            faceOf[f] = fi;
+            const Face& face = fonts.face(fi);
+            const double k = 1000.0 / face.upem;
+            const int type0 = pdf.reserve(), cid = pdf.reserve(), desc = pdf.reserve(), file = pdf.reserve(), cmap = pdf.reserve();
+            fontObj[f] = type0;
+            std::string name = face.postscriptName;
+            for (auto& c : name) if (c == ' ' || c == '/' || c == '(' || c == ')') c = '-';
+            // Embed only the glyphs used (glyph ids kept, so the text needs no renumbering).
+            std::string fontData = face.data;
+            {
+                hb_subset_input_t* in = hb_subset_input_create_or_fail();
+                if (in) {
+                    hb_set_t* gs = hb_subset_input_glyph_set(in);
+                    hb_set_add(gs, 0);
+                    for (std::uint32_t g : used[f]) hb_set_add(gs, g);
+                    hb_subset_input_set_flags(in, HB_SUBSET_FLAGS_RETAIN_GIDS);
+                    hb_set_t* drop = hb_subset_input_set(in, HB_SUBSET_SETS_DROP_TABLE_TAG);
+                    for (hb_tag_t t : {HB_TAG('G', 'S', 'U', 'B'), HB_TAG('G', 'P', 'O', 'S'), HB_TAG('G', 'D', 'E', 'F'), HB_TAG('k', 'e', 'r', 'n'),
+                                       HB_TAG('D', 'S', 'I', 'G')})
+                        hb_set_add(drop, t);
+                    if (hb_face_t* sub = hb_subset_or_fail(face.hbFace, in)) {
+                        hb_blob_t* blob = hb_face_reference_blob(sub);
+                        unsigned len = 0;
+                        const char* d = hb_blob_get_data(blob, &len);
+                        if (d && len > 12) {
+                            fontData.assign(d, len);
+                            // Subset fonts are named with a six-letter tag (PDF convention).
+                            std::uint32_t h = 2166136261u;
+                            for (std::uint32_t g : used[f]) h = (h ^ g) * 16777619u;
+                            std::string tag;
+                            for (int k = 0; k < 6; ++k) { tag += (char)('A' + h % 26); h /= 26; }
+                            name = tag + "+" + name;
+                        }
+                        hb_blob_destroy(blob);
+                        hb_face_destroy(sub);
                     }
-                    hb_blob_destroy(blob);
-                    hb_face_destroy(sub);
+                    hb_subset_input_destroy(in);
                 }
-                hb_subset_input_destroy(in);
             }
-        }
-        pdf.stream(file, "<< /Length1 " + std::to_string(fontData.size()) + " >>", fontData, true);
-        const FT_Face ft = face.ft;
-        pdf.object(desc, "<< /Type /FontDescriptor /FontName /" + name + " /Flags 6 /FontBBox [" + num(ft->bbox.xMin * k) + " " +
-                             num(ft->bbox.yMin * k) + " " + num(ft->bbox.xMax * k) + " " + num(ft->bbox.yMax * k) + "] /ItalicAngle 0 /Ascent " +
-                             num(face.ascender * 1000) + " /Descent " + num(-face.descender * 1000) + " /CapHeight " +
-                             num(face.capHeight * 1000) + " /StemV 80 /FontFile2 " + std::to_string(file) + " 0 R >>");
-        std::string w = "[";
-        for (std::uint32_t g : used[f]) w += " " + std::to_string(g) + " [" + num(fonts.advance(fi, g) * k) + "]";
-        w += " ]";
-        pdf.object(cid, "<< /Type /Font /Subtype /CIDFontType2 /BaseFont /" + name +
-                            " /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor " +
-                            std::to_string(desc) + " 0 R /CIDToGIDMap /Identity /W " + w + " >>");
-        // ToUnicode: what each glyph stands for, so text can be searched and copied.
-        std::string cm = "/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n"
-                         "/CMapName /NorthRay-UCS def\n/CMapType 2 def\n1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n";
-        std::vector<std::pair<std::uint32_t, std::string>> maps;
-        for (std::uint32_t g : used[f])
-            if (auto it = book.fonts[f].toUnicode.find(g); it != book.fonts[f].toUnicode.end()) maps.push_back(*it);
-        for (size_t i = 0; i < maps.size(); i += 100) {
-            const size_t n = std::min<size_t>(100, maps.size() - i);
-            cm += std::to_string(n) + " beginbfchar\n";
-            char gh[8];
-            for (size_t j = i; j < i + n; ++j) {
-                std::snprintf(gh, sizeof gh, "%04X", maps[j].first & 0xFFFF);
-                std::string u = pdfString(maps[j].second);
-                u = "<" + u.substr(5);   // without the byte-order mark
-                cm += std::string("<") + gh + "> " + u + "\n";
+            pdf.stream(file, "<< /Length1 " + std::to_string(fontData.size()) + " >>", fontData, true);
+            const FT_Face ft = face.ft;
+            pdf.object(desc, "<< /Type /FontDescriptor /FontName /" + name + " /Flags 6 /FontBBox [" + num(ft->bbox.xMin * k) + " " +
+                                 num(ft->bbox.yMin * k) + " " + num(ft->bbox.xMax * k) + " " + num(ft->bbox.yMax * k) + "] /ItalicAngle 0 /Ascent " +
+                                 num(face.ascender * 1000) + " /Descent " + num(-face.descender * 1000) + " /CapHeight " +
+                                 num(face.capHeight * 1000) + " /StemV 80 /FontFile2 " + std::to_string(file) + " 0 R >>");
+            std::string w = "[";
+            for (std::uint32_t g : used[f]) w += " " + std::to_string(g) + " [" + num(fonts.advance(fi, g) * k) + "]";
+            w += " ]";
+            pdf.object(cid, "<< /Type /Font /Subtype /CIDFontType2 /BaseFont /" + name +
+                                " /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor " +
+                                std::to_string(desc) + " 0 R /CIDToGIDMap /Identity /W " + w + " >>");
+            // ToUnicode: what each glyph stands for, so text can be searched and copied.
+            std::string cm = "/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n"
+                             "/CMapName /NorthRay-UCS def\n/CMapType 2 def\n1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n";
+            std::vector<std::pair<std::uint32_t, std::string>> maps;
+            for (std::uint32_t g : used[f])
+                if (auto it = book.fonts[f].toUnicode.find(g); it != book.fonts[f].toUnicode.end()) maps.push_back(*it);
+            for (size_t i = 0; i < maps.size(); i += 100) {
+                const size_t n = std::min<size_t>(100, maps.size() - i);
+                cm += std::to_string(n) + " beginbfchar\n";
+                char gh[8];
+                for (size_t j = i; j < i + n; ++j) {
+                    std::snprintf(gh, sizeof gh, "%04X", maps[j].first & 0xFFFF);
+                    std::string u = pdfString(maps[j].second);
+                    u = "<" + u.substr(5);   // without the byte-order mark
+                    cm += std::string("<") + gh + "> " + u + "\n";
+                }
+                cm += "endbfchar\n";
             }
-            cm += "endbfchar\n";
+            cm += "endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend\n";
+            pdf.stream(cmap, "<< >>", cm, true);
+            pdf.object(type0, "<< /Type /Font /Subtype /Type0 /BaseFont /" + name + " /Encoding /Identity-H /DescendantFonts [" +
+                                  std::to_string(cid) + " 0 R] /ToUnicode " + std::to_string(cmap) + " 0 R >>");
         }
-        cm += "endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend\n";
-        pdf.stream(cmap, "<< >>", cm, true);
-        pdf.object(type0, "<< /Type /Font /Subtype /Type0 /BaseFont /" + name + " /Encoding /Identity-H /DescendantFonts [" +
-                              std::to_string(cid) + " 0 R] /ToUnicode " + std::to_string(cmap) + " 0 R >>");
+        fontObjs[bi] = fontObj;
+        facesOf[bi] = faceOf;
     }
 
     // Pictures: each stored once.
     std::map<std::string, int> imageObj;
-    for (auto& p : book.pages)
+    for (const Book* bp : books)
+      if (bp)
+       for (auto& p : bp->pages)
         for (auto& pic : p.pictures) {
+            const Book& book = *bp;
             const std::string key = imageKey(pic);
             if (imageObj.count(key)) continue;
             auto where = book.picturePaths.find(pic.blob);
@@ -467,12 +482,19 @@ std::string pdfBytes(const Book& book, std::string& error, const PdfOptions& opt
 
     // Pages.
     std::string kids;
-    const double H = book.height;
     std::vector<int> pageIds;
-    for (size_t pi = 0; pi < book.pages.size(); ++pi) {
+    std::vector<std::pair<std::string, int>> marks;   // each book's title and first page object
+    for (size_t bi = 0; bi < books.size(); ++bi) {
+      if (!books[bi]) continue;
+      const Book& book = *books[bi];
+      const double H = book.height;
+      const std::vector<int>& fontObj = fontObjs[bi];
+      const std::vector<int>& faceOf = facesOf[bi];
+      for (size_t pi = 0; pi < book.pages.size(); ++pi) {
         const Page& p = book.pages[pi];
         const int pid = pdf.reserve(), content = pdf.reserve();
         pageIds.push_back(pid);
+        if (pi == 0) marks.push_back({book.title.empty() ? std::string("Untitled") : book.title, pid});
         std::string c;
         // With bleed, the extra is at the top, bottom and outside edge: on the right of
         // a right-hand page (page 1, 3, ...), on the left of a left-hand page.
@@ -566,8 +588,9 @@ std::string pdfBytes(const Book& book, std::string& error, const PdfOptions& opt
                             " /Resources << /Font <<" + fontsRes + " >>" + (xobj.empty() ? "" : " /XObject <<" + xobj + " >>") +
                             " >> /Contents " + std::to_string(content) + " 0 R >>");
         kids += " " + std::to_string(pid) + " 0 R";
+      }
     }
-    pdf.object(pagesId, "<< /Type /Pages /Kids [" + kids + " ] /Count " + std::to_string(book.pages.size()) + " >>");
+    pdf.object(pagesId, "<< /Type /Pages /Kids [" + kids + " ] /Count " + std::to_string(totalPages) + " >>");
     char date[32];
     const std::time_t t = std::time(nullptr);
     std::strftime(date, sizeof date, "D:%Y%m%d%H%M%SZ", std::gmtime(&t));
@@ -579,12 +602,38 @@ std::string pdfBytes(const Book& book, std::string& error, const PdfOptions& opt
                        "/RegistryName (http://www.color.org) /Info (U.S. Web Coated \\(SWOP\\) v2) >>");
         intents = " /OutputIntents [" + std::to_string(oi) + " 0 R]";
     }
-    pdf.object(catalog, "<< /Type /Catalog /Pages " + std::to_string(pagesId) + " 0 R" + intents + " >>");
-    const std::string title = book.title.empty() ? std::string("Untitled") : book.title;
-    pdf.object(info, "<< /Title " + pdfString(title) + (book.author.empty() ? "" : " /Author " + pdfString(book.author)) +
+    // Bookmarks: one per book, when there's more than one.
+    std::string outlines;
+    if (marks.size() > 1) {
+        const int root = pdf.reserve();
+        std::vector<int> ids;
+        for (size_t i = 0; i < marks.size(); ++i) ids.push_back(pdf.reserve());
+        for (size_t i = 0; i < marks.size(); ++i)
+            pdf.object(ids[i], "<< /Title " + pdfString(marks[i].first) + " /Parent " + std::to_string(root) + " 0 R" +
+                                   (i > 0 ? " /Prev " + std::to_string(ids[i - 1]) + " 0 R" : std::string()) +
+                                   (i + 1 < ids.size() ? " /Next " + std::to_string(ids[i + 1]) + " 0 R" : std::string()) + " /Dest [" +
+                                   std::to_string(marks[i].second) + " 0 R /Fit] >>");
+        pdf.object(root, "<< /Type /Outlines /First " + std::to_string(ids.front()) + " 0 R /Last " + std::to_string(ids.back()) + " 0 R /Count " +
+                             std::to_string(ids.size()) + " >>");
+        outlines = " /Outlines " + std::to_string(root) + " 0 R /PageMode /UseOutlines";
+    }
+    pdf.object(catalog, "<< /Type /Catalog /Pages " + std::to_string(pagesId) + " 0 R" + intents + outlines + " >>");
+    const std::string title = docTitle.empty() ? std::string("Untitled") : docTitle;
+    pdf.object(info, "<< /Title " + pdfString(title) + (docAuthor.empty() ? "" : " /Author " + pdfString(docAuthor)) +
                          " /Creator (NorthRay Writing Studio) /Producer (NorthRay Writing Studio) /CreationDate (" + date + ") /ModDate (" + date + ")" +
                          (x1a ? " /Trapped /False /GTS_PDFXVersion (PDF/X-1:2001) /GTS_PDFXConformance (PDF/X-1a:2001)" : "") + " >>");
-    return pdf.finish(catalog, info, hexId(title + book.author + date + std::to_string(book.pages.size())));
+    return pdf.finish(catalog, info, hexId(title + docAuthor + date + std::to_string(totalPages)));
+}
+
+std::string pdfBytes(const Book& book, std::string& error, const PdfOptions& options) {
+    return pdfBytesOf({&book}, book.title, book.author, error, options);
+}
+
+bool writePdfOf(const std::vector<const Book*>& books, const std::string& title, const std::string& author, const std::string& path,
+                std::string& error, const PdfOptions& options) {
+    const std::string bytes = pdfBytesOf(books, title, author, error, options);
+    if (bytes.empty()) return false;
+    return atomicWrite(path, bytes, error);
 }
 
 }  // namespace studio::typeset

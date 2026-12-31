@@ -630,6 +630,8 @@ void StudioApp::drawWorldMaps(const Rect& r) {
                         PickItem it;
                         it.label = label;
                         it.current = cur;
+                        it.entry = rid;   // (0.189)
+                        if (rid.empty()) it.mark = L"\u2014";
                         it.act = [this, rid] { if (auto* m2 = wmCurrent()) { m2->realm = rid; wmSave(); } };
                         items.push_back(std::move(it));
                     };

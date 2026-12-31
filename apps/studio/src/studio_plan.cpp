@@ -114,6 +114,8 @@ void StudioApp::chooseViewpoint(const Id& nodeId) {
         PickItem it;
         it.label = label;
         it.current = cur;
+        it.entry = pov;   // its portrait on the card (0.189)
+        if (pov.empty()) it.mark = L"\u2014";
         it.act = [this, nodeId, pov] {
             const ManuscriptNode* c = lib_->node(nodeId);
             if (!c || c->povId == pov) return;
@@ -145,6 +147,8 @@ void StudioApp::choosePlace(const Id& nodeId) {
         PickItem it;
         it.label = label;
         it.current = cur;
+        it.entry = place;   // its portrait on the card (0.189)
+        if (place.empty()) it.mark = L"\u2014";
         it.act = [this, nodeId, place] {
             commitFields();
             plan::setNodePlace(*lib_, pl_.book, nodeId, place);
@@ -194,6 +198,7 @@ void StudioApp::quoteFromScene(const Id& nodeId) {
                 PickItem p;
                 p.label = w(e->name);
                 p.detail = detail;
+                p.entry = e->id;   // (0.189)
                 p.act = [this, id = e->id, nodeId, sen] {
                     std::string err;
                     if (studio::quotes::add(*lib_, id, nodeId, sen, err)) flash(L"Added as a quote for " + w(lib_->entry(id) ? lib_->entry(id)->name : std::string()) + L".", 5);

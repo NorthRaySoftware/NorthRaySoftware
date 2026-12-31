@@ -1,6 +1,7 @@
 // The Writing workspace (manuscript outline, editor, details) and the import preview.
 #include "studio_app.hpp"
 #include "studio/asof.hpp"
+#include "studio/calendar.hpp"
 #include "studio/chapter_dates.hpp"
 #include <ctime>
 #include "cjui/dialog.hpp"
@@ -475,6 +476,10 @@ void StudioApp::sendView() {
     if (const Book* b = lib_->book(writingBook_)) {
         // As of the book being written (0.136): its versions, and nothing revealed in a later book.
         const studio::asof::Shelf order = b->worldId.empty() ? studio::asof::Shelf{} : studio::asof::shelfOf(*lib_, b->worldId, {});   // by series (0.147)
+        // The book as the card names it, and its calendar for ages (0.189: each card says how they are in this book).
+        const std::string seriesLabel = order.seriesLabel(b->id);
+        const std::string bookLabel = (seriesLabel.empty() ? std::string() : seriesLabel + ": ") + b->title;
+        const studio::cal::Calendar bookCal = studio::cal::calendarOfBook(*lib_, b->id);
         for (const Entry* real : lib_->entriesOf(b->worldId, b->worldId.empty() ? b->id : Id{})) {
             const Entry asOf = order.order.empty() ? *real : studio::asof::entryIn(*real, b->id, order);
             const Entry* e = &asOf;
@@ -494,6 +499,21 @@ void StudioApp::sendView() {
             json one = {{"id", e->id}, {"names", names}, {"name", e->name}, {"kind", entryKindLabel(e->kind)},
                         {"summary", e->summary.substr(0, 600)}, {"details", details}, {"image", e->imageBlob}};
             one["icon"] = iconJson(*e);   // the bible's icon on the name card (0.102)
+            // In this book (0.189): their age here, this book's note, and whether its versions change the card.
+            {
+                one["book"] = bookLabel;
+                one["bookNote"] = real->bookNote(b->id).substr(0, 600);
+                one["changed"] = asOf.summary != real->summary || asOf.details != real->details;
+                if (real->kind == "character" || real->kind == "creature") {
+                    const studio::cal::Birth bi = studio::cal::birthOf(bookCal, asOf);
+                    if (bi.ageless) one["age"] = "ageless";
+                    else if (!bi.appears.empty()) one["age"] = "looks " + bi.appears;
+                    else if (bi.known) {
+                        const auto ages = studio::cal::agesThroughBooks(*lib_, bookCal, bi, {b->id});
+                        if (!ages.empty()) one["age"] = studio::cal::ageText(bookCal, ages.front());
+                    }
+                }
+            }
             msg["names"].push_back(std::move(one));
         }
     }

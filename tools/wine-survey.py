@@ -35,7 +35,7 @@ os.makedirs(a.out, exist_ok=True)
 PFX = f"/tmp/nr-wine-{a.display}"
 DISP = ":" + a.display
 ENV = {"HOME": "/root", "PATH": "/usr/bin:/bin", "WINEPREFIX": PFX, "WINEDEBUG": "-all", "DISPLAY": DISP,
-       "NORTHRAY_ACCESSIBILITY_DUMP": "Z:\\tmp\\nr-a11y.txt"}
+       "NORTHRAY_ACCESSIBILITY_DUMP": "Z:\\tmp\\nr-a11y.txt", "NORTHRAY_TEST_SAVE_DIR": "Z:\\tmp\\nr-saved"}
 
 
 def run(cmd, **kw):
