@@ -1375,7 +1375,7 @@ void StudioApp::restorePlace() {
                 if (v == View::World && lib_->world(id)) { goTo(View::World, id); return; }
                 if (const Series* sr = v == View::Series ? lib_->seriesById(id) : nullptr; sr && !sr->deleted) { goTo(View::Series, id); return; }
                 if (v == View::Settings) { openSettings(); return; }
-                if (v == View::AllBooks || v == View::Independent || v == View::Artwork) { goTo(v, {}); return; }
+                if (v == View::AllBooks || v == View::Independent || v == View::Artwork || v == View::Authors) { goTo(v, {}); return; }
                 break;
             }
         }

@@ -1,4 +1,5 @@
 #include "studio_app.hpp"
+#include "studio/authors.hpp"
 #include "studio/goals.hpp"
 #include "studio/planning.hpp"
 #include "cjui/dialog.hpp"
@@ -1095,6 +1096,12 @@ void StudioApp::newSeries(const Id& worldId) {
 void StudioApp::newBook(const Id& worldId, const Id& seriesId) {
     const Id id = lib_->createBook("Untitled book", worldId, seriesId);
     if (id.empty()) { flash(w("Couldn't create the book: " + lib_->lastError()), 8); return; }
+    {   // (0.190) a world one author writes: the new book is theirs
+        Id world = worldId;
+        if (world.empty() && !seriesId.empty()) if (const Series* s = lib_->seriesById(seriesId)) world = s->worldId;
+        const std::string sole = studio::authors::soleAuthorOf(studio::authors::profiles(*lib_), world);
+        if (!sole.empty()) studio::authors::setProfile(*lib_, id, sole);
+    }
     setFocus({Focus::Book, id, seriesId});
     renameFocused();
 }
@@ -1220,6 +1227,10 @@ void StudioApp::chooseImage(Focus::Kind kind, const Id& id, int which) {
         if (const World* s = lib_->world(id)) { World x = *s; (which ? x.logoBlob : x.bannerBlob) = hash; lib_->updateWorld(x); }
     } else if (kind == Focus::Entry) {
         if (const Entry* s = lib_->entry(id)) { Entry x = *s; x.imageBlob = hash; lib_->updateEntry(x); }
+    } else if (kind == Focus::Author) {   // (0.190) the author's photo
+        auto list = studio::authors::profiles(*lib_);
+        for (auto& p : list) if (p.id == id) p.photoBlob = hash;
+        studio::authors::saveProfiles(*lib_, list);
     }
     const auto [pw, ph] = gfx_.imageSize(w(lib_->blobPath(hash)));
     flash(L"Image added (" + std::to_wstring(pw) + L" × " + std::to_wstring(ph) + L" px).", 5);
@@ -2568,6 +2579,14 @@ void StudioApp::loadFields() {
         setFieldText(FAuthor, cv_.spec.author);
         setFieldText(FDescription, cv_.spec.series);
         setFieldText(FSynopsis, withCrLf(cv_.spec.backText));
+    } else if (focus_.kind == Focus::Author) {   // (0.190)
+        const auto list = studio::authors::profiles(*lib_);
+        if (const auto* p = studio::authors::find(list, focus_.id)) {
+            setFieldText(FName, p->name);
+            setFieldText(FAuthor, p->legalName);
+            setFieldText(FSubtitle, p->website);
+            setFieldText(FSynopsis, withCrLf(p->bio));
+        }
     } else if (focus_.kind == Focus::Artwork) {
         if (const Artwork* a = lib_->artwork(focus_.id)) {
             setFieldText(FName, a->name);
@@ -2713,6 +2732,17 @@ void StudioApp::commitFields() {
             ok = lib_->updateEdition(n);
             if (ok && changed && ws_ == Workspace::Publishing) editionChanged();
         }
+    } else if (f.kind == Focus::Author) {   // (0.190): the profile, then every book that uses it
+        auto list = studio::authors::profiles(*lib_);
+        for (auto& p : list)
+            if (p.id == f.id) {
+                p.name = fieldText(FName);
+                p.legalName = fieldText(FAuthor);
+                p.website = fieldText(FSubtitle);
+                p.bio = fieldText(FSynopsis);
+                ok = studio::authors::saveProfiles(*lib_, list);
+                if (ok) studio::authors::applyProfile(*lib_, p);
+            }
     } else if (f.kind == Focus::Artwork) {
         if (const Artwork* x = lib_->artwork(f.id)) {
             Artwork n = *x;

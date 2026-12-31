@@ -158,6 +158,11 @@ void StudioApp::drawPickCard(const PickItem& it, const Rect& r, bool selected, b
                 drawPortrait(*e, {pic.x + (pic.w - d) / 2, pic.y + (pic.h - d) / 2, d, d}, d / 2);
                 drawn = true;
             }
+        if (!drawn && !it.photo.empty()) {   // an author (0.190)
+            const float d = std::min(pic.w, pic.h);
+            drawAuthorPhoto(it.label, it.photo == "-" ? std::string() : it.photo, {pic.x + (pic.w - d) / 2, pic.y + (pic.h - d) / 2, d, d});
+            drawn = true;
+        }
         if (!drawn) {
             gfx_.fillRounded(pic, 8, pal_.sunken);
             std::wstring mk = it.mark;
@@ -190,7 +195,7 @@ void StudioApp::drawPicker() {
     const bool canAdd = picker_.onAdd && !picker_.addLabel.empty();
     const int n = (int)m.size() + (canAdd ? 1 : 0);
     bool visual = false;
-    for (const PickItem& it : picker_.items) if (!it.book.empty() || !it.entry.empty() || !it.mark.empty()) { visual = true; break; }
+    for (const PickItem& it : picker_.items) if (!it.book.empty() || !it.entry.empty() || !it.mark.empty() || !it.photo.empty()) { visual = true; break; }
     const float cw = pickerWidth(frameW_);
     const float x = (frameW_ - cw) / 2, top = pickerTop(frameH_);
     // Cards: with pictures 150 x 170, else 180 x 62 (two lines of words and a detail).

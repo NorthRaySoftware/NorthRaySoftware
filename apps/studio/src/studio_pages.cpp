@@ -1,5 +1,6 @@
 // Drawing: workspace bar, library sidebar, pages, properties panel.
 #include "studio_app.hpp"
+#include "studio/authors.hpp"
 #include "studio/world_zip.hpp"
 #include "cjui/dialog.hpp"
 #include "cjui/icons.hpp"
@@ -85,7 +86,7 @@ void StudioApp::drawFrameBody(float W, float H) {
     const bool libLayout = ws_ == Workspace::Library && !focusing;
     const bool libOwn = libLayout && lib_ && !settingsPage && view_ != View::Book && view_ != View::FromGitHub &&
                         (focus_.kind == Focus::World || focus_.kind == Focus::Series || focus_.kind == Focus::Artwork ||
-                         focus_.kind == Focus::Picture);
+                         focus_.kind == Focus::Picture || focus_.kind == Focus::Author);
     // The side panel of tools (0.131) on every page that has tools, unless Settings asks for menus.
     const bool panelTools = toolsInPanel() && !focusing && lib_;
     const bool libCard = libOwn || (libLayout && panelTools && !settingsPage && view_ != View::FromGitHub);
@@ -591,6 +592,7 @@ void StudioApp::drawFrameBody(float W, float H) {
         case View::Trash: h += pageTrash(page); break;
         case View::Settings: h += pageSettings(page); break;
         case View::Artwork: h += pageArtwork(page); break;
+        case View::Authors: h += pageAuthors(page); break;
         case View::FromGitHub: h += pageFromGitHub(page); break;
         case View::Book: h += lib_->book(viewId_) ? pageBook(page) : pageAllBooks(page); break;
         }
@@ -603,7 +605,7 @@ void StudioApp::drawFrameBody(float W, float H) {
         panelRect_ = cardRect;
         card(panelRect_, 14);
         gfx_.pushClip(panelRect_.inset(0, 6));
-        toolsCard(panelRect_, "library", focus_.kind == Focus::World ? L"World" : focus_.kind == Focus::Series ? L"Series" : L"Picture",
+        toolsCard(panelRect_, "library", focus_.kind == Focus::World ? L"World" : focus_.kind == Focus::Series ? L"Series" : focus_.kind == Focus::Author ? L"Author" : L"Picture",
                   libOwn ? std::function<void(const Rect&)>([this](const Rect& x) { drawPanel(x); }) : nullptr);
         gfx_.popClip();
     } else if (libLayout) {
@@ -1001,6 +1003,7 @@ void StudioApp::drawSidebar(const Rect& r) {
 
     y += 10;
     row("side:artwork", 0, L"Artwork", std::to_wstring(lib_->liveArtworks().size()), view_ == View::Artwork, [this] { goTo(View::Artwork); });
+    row("side:authors", 0, L"Authors", std::to_wstring(studio::authors::profiles(*lib_).size()), view_ == View::Authors, [this] { goTo(View::Authors); });
     const auto tc = lib_->trashCounts();
     int inTrash = tc.worlds + tc.series + tc.books;
     for (auto& a : lib_->artworks()) if (a.deleted) ++inTrash;
@@ -1272,6 +1275,7 @@ float StudioApp::libraryTabs(const Rect& page) {
     add(L"All books", (int)lib_->liveBooks().size(), view_ == View::AllBooks, View::AllBooks);
     add(L"Independent books", (int)indie, view_ == View::Independent || indieSeries, View::Independent);
     add(L"Artwork", (int)lib_->liveArtworks().size(), view_ == View::Artwork, View::Artwork);
+    add(L"Authors", (int)studio::authors::profiles(*lib_).size(), view_ == View::Authors, View::Authors);   // (0.190)
     add(L"Trash", inTrash, view_ == View::Trash, View::Trash);
     // Tools (0.100): a toolbar under the tabs, or the Library tools menu at the tabs' end when it's hidden.
     if (toolBarOn("library")) {
@@ -1332,7 +1336,7 @@ void StudioApp::card(const Rect& r, float radius, float lift) {
 static cjui::Icon tabIcon(const std::wstring& label) {
     using I = cjui::Icon;
     static const std::pair<const wchar_t*, I> known[] = {
-        {L"Your worlds", I::World}, {L"All books", I::Book}, {L"Independent books", I::Book}, {L"Artwork", I::Picture},
+        {L"Your worlds", I::World}, {L"All books", I::Book}, {L"Independent books", I::Book}, {L"Artwork", I::Picture}, {L"Authors", I::Person},
         {L"Trash", I::Trash}, {L"Corkboard", I::Cards}, {L"Timeline", I::Timeline}, {L"Structure", I::Flag},
         {L"Threads", I::Thread}, {L"Changes", I::Pencil}, {L"Snapshots", I::Camera}, {L"Names", I::Person},
         {L"Goals", I::Target}, {L"Comments", I::Comment}, {L"Quotes", I::Speech}, {L"Revision", I::Check},
@@ -2699,6 +2703,8 @@ float StudioApp::pageBook(const Rect& r) {
             float cy = c2.y + 16;
             gfx_.text(L"Author and publishing", {c.x, cy, c.w, 26}, Font::Heading, pal_.ink, {Align::Left, false});
             cy += 34;
+            panelChoice("book:authorprof", c, cy, L"Author profile", bookAuthorLabel(b.id), [this, bid = b.id] { chooseBookAuthor(bid); });   // (0.190)
+            cy = aboutAuthorRow("book:about", c, cy, b.id);
             cy = pageField(c, cy, L"Author", FAuthor);
             cy = pageField(c, cy, L"Pen name", FPenName);
             cy = pageField(c, cy, L"Genre", FGenre);
@@ -3025,6 +3031,8 @@ void StudioApp::drawPanel(const Rect& r) {
         drawCommentPanel(c, y);
     } else if (focus_.kind == Focus::Artwork) {
         drawArtworkPanel(c, y);
+    } else if (focus_.kind == Focus::Author) {
+        drawAuthorPanel(c, y);
     } else if (focus_.kind == Focus::Node) {
         drawNodePanel(r, c, y);
     } else if (focus_.kind == Focus::None) {
@@ -3166,6 +3174,8 @@ void StudioApp::drawPanel(const Rect& r) {
             panelChoice("panel:bookfont", c, y, L"Font for the whole book", bookFontLabel(b->id), [this] { chooseBookFont(focus_.id); });
             heading(L"PUBLISHING DETAILS");
             panelChoice("panel:trim", c, y, L"Trim size (for print)", w(trimSize(b->trim).label), [this] { popupTrimMenu(); });
+            panelChoice("panel:authorprof", c, y, L"Author profile", bookAuthorLabel(b->id), [this] { chooseBookAuthor(focus_.id); });   // (0.190)
+            y = aboutAuthorRow("panel:about", c, y, b->id);
             y = panelField(c, y, L"Author", FAuthor);
             y = panelField(c, y, L"Pen name", FPenName);
             y = panelField(c, y, L"Genre", FGenre);

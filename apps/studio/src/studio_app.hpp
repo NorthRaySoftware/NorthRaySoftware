@@ -58,7 +58,7 @@ namespace nrs {
 using namespace cjui;
 using studio::Id;
 
-enum class View { Worlds, AllBooks, World, Series, Independent, Trash, Book, Settings, Artwork, FromGitHub };
+enum class View { Worlds, AllBooks, World, Series, Independent, Trash, Book, Settings, Artwork, FromGitHub, Authors };
 // The workspace tabs along the top. Import is the preview shown before an import.
 enum class Workspace { Library, Writing, Import, Typesetting, Preview, Publishing, Worldbuilding, Planning, Review };
 
@@ -82,7 +82,8 @@ enum WCmd {
 
 // What the properties panel is editing.
 struct Focus {
-    enum Kind { None, World, Series, Book, Node, Artwork, Picture, Edition, Entry, Plan, Snapshot, Goal, Comment, Board, BoardItem, Cover, Language, Share, Relation, Font, Thread, Beat, Structure, Sync, BookType, Calendar } kind = None;
+    enum Kind { None, World, Series, Book, Node, Artwork, Picture, Edition, Entry, Plan, Snapshot, Goal, Comment, Board, BoardItem, Cover, Language, Share, Relation, Font, Thread, Beat, Structure, Sync, BookType, Calendar, Author } kind = None;
+    // Author (0.190): an author profile (id), on the Library's Authors page.
     // Calendar (0.74): the bible's calendar (id its setting key), contextSeries the value being edited ("m:2:name").
     // BookType (0.73): one of the author's own book types (id), edited on the Settings page.
     // Thread, Beat (0.50): a plot thread or a structure beat (id), of a book (contextSeries). Structure: one of the
@@ -310,6 +311,7 @@ private:
         std::function<void()> act;
         Id book, entry;            // a cover or a portrait on its card (0.189)
         std::wstring mark;         // else a short mark drawn big ("Aa", a symbol); "" for none
+        std::string photo;         // an author's photo (0.190): a round picture, or their initials when "-"
     };
     struct Picker {
         bool open = false;
@@ -571,6 +573,16 @@ private:
     void drawStatusBar(const Rect& r);
     void drawPanel(const Rect& r);
     float pageAllBooks(const Rect& r);
+    // Author profiles (0.190, studio_authors.cpp): the Library's Authors page, its panel, and a book's author.
+    float pageAuthors(const Rect& r);
+    void drawAuthorPanel(const Rect& c, float& y);
+    void chooseBookAuthor(const Id& book);
+    std::wstring bookAuthorLabel(const Id& book);
+    void newAuthor();
+    void authorsFromBooks();
+    void deleteAuthor(const std::string& id);
+    void drawAuthorPhoto(const std::wstring& name, const std::string& blob, const Rect& r);
+    float aboutAuthorRow(const std::string& id, const Rect& c, float y, const Id& book);
     float pageWorlds(const Rect& r);   // the start page: a card for each world (0.38)
     float pageWorld(const Rect& r);
     float pageSeries(const Rect& r);

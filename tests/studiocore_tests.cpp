@@ -10227,6 +10227,86 @@ static void testCrashRecovery186() {
 #endif
 }
 
+
+#include "studio/authors.hpp"
+// Author profiles (0.190): library-wide, each with its worlds; a book's names follow its profile.
+static void testAuthorProfiles190() {
+    namespace au = studio::authors;
+    const std::string dir = tempLibrary("authors");
+    auto lib = openOk(dir);
+    const Id w1 = lib->createWorld("The Lantern Coast");
+    const Id w2 = lib->createWorld("Glass Hills");
+    const Id b1 = lib->createBook("The Last Light", w1);
+    const Id b2 = lib->createBook("The Drowned Bell", w1);
+    const Id b3 = lib->createBook("Under Glass", w2);
+    const Id b4 = lib->createBook("A Quiet Garden", {});
+    { studio::Book u = *lib->book(b1); u.author = "Ann Smith"; u.penName = "A. M. Harbour"; lib->updateBook(u); }
+    { studio::Book u = *lib->book(b2); u.author = "Ann Smith"; u.penName = "A. M. Harbour"; lib->updateBook(u); }
+    { studio::Book u = *lib->book(b3); u.author = "Ann Smith"; lib->updateBook(u); }
+    CHECK(au::profiles(*lib).empty());
+    // From the names books carry: one per shown name, with the legal name and the worlds.
+    auto made = au::fromBooks(*lib, {});
+    CHECK(made.size() == 2);
+    const au::Profile* pen = nullptr; const au::Profile* own = nullptr;
+    for (const auto& p : made) { if (p.name == "A. M. Harbour") pen = &p; if (p.name == "Ann Smith") own = &p; }
+    CHECK(pen && own);
+    if (pen && own) {
+        CHECK(pen->legalName == "Ann Smith" && pen->worlds == std::vector<Id>{w1});
+        CHECK(own->legalName.empty() && own->worlds == std::vector<Id>{w2});
+    }
+    CHECK(au::saveProfiles(*lib, made));
+    CHECK(au::fromBooks(*lib, au::profiles(*lib)).empty());   // nothing more to make
+    CHECK(au::linkBooksByName(*lib) == 3);
+    auto list = au::profiles(*lib);
+    CHECK(list.size() == 2);
+    const std::string penId = au::profileOf(*lib, b1);
+    CHECK(!penId.empty() && au::profileOf(*lib, b2) == penId && au::profileOf(*lib, b4).empty());
+    // Renaming the profile renames its books; the other author's book is left alone.
+    for (auto& p : list) if (p.id == penId) { p.name = "Anna Harbour"; p.bio = "Writes about lighthouses."; CHECK(au::applyProfile(*lib, p) == 2); }
+    au::saveProfiles(*lib, list);
+    CHECK(lib->book(b1)->penName == "Anna Harbour" && lib->book(b1)->author == "Ann Smith");
+    CHECK(lib->book(b3)->penName.empty() && lib->book(b3)->author == "Ann Smith");
+    CHECK(au::profiles(*lib)[0].bio == "Writes about lighthouses." || au::profiles(*lib)[1].bio == "Writes about lighthouses.");
+    // Choosing a profile writes its names; none keeps the typed names.
+    CHECK(au::setProfile(*lib, b4, penId));
+    CHECK(lib->book(b4)->penName == "Anna Harbour" && lib->book(b4)->author == "Ann Smith");
+    CHECK(au::setProfile(*lib, b4, ""));
+    CHECK(au::profileOf(*lib, b4).empty() && lib->book(b4)->penName == "Anna Harbour");
+    // The chooser: the world's authors first; the one author of a world for a new book there.
+    size_t here = 0;
+    auto order = au::forBook(list, w2, &here);
+    CHECK(here == 1 && order.size() == 2 && order[0]->name == "Ann Smith");
+    au::forBook(list, {}, &here);
+    CHECK(here == 0);
+    CHECK(au::soleAuthorOf(list, w1) == penId);
+    for (auto& p : list) p.worlds.push_back(w1);
+    for (auto& p : list) p.worlds.erase(std::unique(p.worlds.begin(), p.worlds.end()), p.worlds.end());
+    CHECK(au::soleAuthorOf(list, w1).empty());   // two authors write it now
+    // A profile that's gone isn't reported for a book.
+    au::saveProfiles(*lib, {});
+    CHECK(au::profileOf(*lib, b1).empty());
+    // Reopening keeps them.
+    au::saveProfiles(*lib, list);
+    lib.reset();
+    lib = openOk(dir);
+    CHECK(au::profiles(*lib).size() == 2 && au::profileOf(*lib, b2) == penId);
+    // About the author: a back-matter page when the profile has a bio, unless the book turns it off; never in a manuscript.
+    {
+        auto has = [&](const Id& b) { for (const auto& sec : studio::typeset::snapshot(*lib, b).sections) if (sec.node == au::kAboutNode) return true; return false; };
+        CHECK(au::aboutPageOn(*lib, b2) && has(b2));
+        for (const auto& sec : studio::typeset::snapshot(*lib, b2).sections)
+            if (sec.node == au::kAboutNode) CHECK(sec.matter == 2 && sec.title == "About the author" && sec.content.find("Writes about lighthouses.") != std::string::npos);
+        CHECK(!au::aboutPageOn(*lib, b3) && !has(b3));   // that author has no bio
+        au::setAboutPageOn(*lib, b2, false);
+        CHECK(!has(b2));
+        au::setAboutPageOn(*lib, b2, true);
+        CHECK(has(b2));
+        bool inManuscript = false;
+        for (const auto& sec : studio::submission::manuscriptSource(*lib, b2, {}).sections) if (sec.node == au::kAboutNode) inManuscript = true;
+        CHECK(!inManuscript);
+    }
+}
+
 static void testPageTargets185() {
     using json = nlohmann::json;
     namespace pt = studio::pagetargets;
@@ -10800,6 +10880,7 @@ int main() {
     testReadAloud184();
     testFamilyNodes184();
     testPageTargets185();
+    testAuthorProfiles190();
     testArcsAndSupplements185();
     testLegacyNumbers185();
     testCrashRecovery186();

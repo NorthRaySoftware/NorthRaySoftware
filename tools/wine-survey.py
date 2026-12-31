@@ -79,6 +79,7 @@ STOPS = [
     ("library-book-settings", {"ws": LIBRARY, "view": 6, "id": B, "tab": 1}),
     ("library-book-editions", {"ws": LIBRARY, "view": 6, "id": B, "tab": 2}),
     ("library-artwork", {"ws": LIBRARY, "view": 8}),
+    ("library-authors", {"ws": LIBRARY, "view": 10}),
     ("settings", {"ws": LIBRARY, "view": 7}),
     ("writing", {"ws": WRITING, "book": B, "node": chap}),
     ("plan-corkboard", {"ws": PLAN, "book": B, "view": 0}),

@@ -1,6 +1,7 @@
 // Typesetting: manuscript -> paragraphs -> lines (Knuth–Plass) -> pages.
 #include "typeset_internal.hpp"
 #include "studio/fonts.hpp"
+#include "studio/authors.hpp"
 
 #include "internal.hpp"
 #include "studio/document.hpp"
@@ -1248,6 +1249,20 @@ Source snapshot(const Library& lib, const Id& bookId) {
             }
         }
         s.sections.push_back(std::move(sec));
+    }
+    // About the author (0.190): a back-matter page from the book's author profile, after its own back matter.
+    if (authors::aboutPageOn(lib, bookId)) {
+        const auto list = authors::profiles(lib);
+        if (const authors::Profile* p = authors::find(list, authors::profileOf(lib, bookId))) {
+            Source::Section sec;
+            sec.node = authors::kAboutNode;
+            sec.kind = NodeKind::Chapter;
+            sec.matter = 2;
+            sec.title = "About the author";
+            sec.content = authors::aboutDoc(*p);
+            if (p->photoBlob.size() == 64 && !s.picturePaths.count(p->photoBlob)) s.picturePaths[p->photoBlob] = lib.blobPath(p->photoBlob);
+            s.sections.push_back(std::move(sec));
+        }
     }
     // The scene break's picture in the book's design (0.91).
     {

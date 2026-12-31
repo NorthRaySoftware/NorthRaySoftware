@@ -1,6 +1,16 @@
 {
   "releases": [
     {
+      "version": "0.190.0",
+      "date": "2026-12-31",
+      "notes": [
+        "Author profiles: a new Authors tab in the Library keeps the names your books are written under, for the whole library. Each has the name on the book (a pen name, or your own), your own name, a photo, About the author and a website, and the worlds that author writes.",
+        "Each book chooses its author under Book settings › Author profile, in a card window with the authors of the book's world first and the rest under Other authors. Choosing one fills in the book's Author and Pen name, and changing a profile changes every book that uses it. None keeps the names typed on the book. A new book in a world only one author writes is theirs from the start.",
+        "Make authors from my books' names makes a profile for each name your books already carry (a pen name keeps its writer's own name with it), set to the worlds those books are in, and links the books.",
+        "About the author: with a bio in the book's author profile, the typeset book, its PDF, the ebook and the Word document end with an About the author page (the photo, the bio and the website). Each book can leave it out. It's never in a manuscript for agents."
+      ]
+    },
+    {
       "version": "0.189.0",
       "date": "2026-12-31",
       "notes": [
